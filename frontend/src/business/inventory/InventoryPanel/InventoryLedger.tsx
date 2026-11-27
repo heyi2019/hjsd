@@ -141,8 +141,8 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
           disabled={exporting}
           trigger={["click"]}
           menu={{
-            items: [{ key: "visible", label: "导出页面可见列" }, { key: "full", label: "导出完整明细" }],
-            onClick: ({ key }) => void handleExport(key === "visible" ? "visible" : "full"),
+            items: [{ key: "visible", label: "导出页面可见列" }, { key: "xlsx", label: "导出库存与逐行明细（工作簿）" }, { key: "full", label: "导出完整明细" }],
+            onClick: ({ key }) => void handleExport(key === "visible" ? "visible" : key === "xlsx" ? "xlsx" : "full"),
           }}
         >
           <ExportButton permission="report.export" aria-label="导出" loading={exporting} />

@@ -187,6 +187,12 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
   const full = await readDownload("导出完整明细");
   expect(full).toContain("执行明细");
   expect(full).toContain(order.order_no);
+  await page.getByRole("button", { name: "导出", exact: true }).click();
+  const workbookDownload = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "导出库存与逐行明细（工作簿）" }).click();
+  const workbook = await workbookDownload;
+  expect(workbook.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect((await readFile((await workbook.path())!)).subarray(0, 2).toString()).toBe("PK");
 });
 
 test("分润比例即时换算并按最新利润保存", async ({ page, request }) => {
@@ -302,3 +308,60 @@ test("经营中心切换我的收益和全员分润，导出遵循时序", async
   expect(new URL(result.url()).searchParams.get("all_people")).toBe("true");
 });
 
+
+test("编辑订单资金明细时金额和长备注完整可见", async ({ page, request }) => {
+  const base = apiBase();
+  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+    order_type: "HS", trade_date: TRADE_DATE,
+    account_snapshot: { game_account: `e2e-finance-display-${Date.now()}`, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = await created.json();
+  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: ADMIN, data: {
+    event_type: "BUY", amount: "1234567.89", occurred_on: TRADE_DATE, operator_user_ids: [1],
+    note: "这是一条较长的历史导入备注，用于核对原始订单与资金流水信息是否完整显示。",
+  } });
+  expect(posted.status(), await posted.text()).toBe(201);
+  await page.route("**/api/users/options*", async (route) => {
+    const response = await route.fetch();
+    const users = await response.json();
+    await route.fulfill({ response, json: [...users, { id: 99991, username: "test_second", display_name: "第二位操作人员", is_active: true }] });
+  });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const row = page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first();
+  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  const amount = page.getByLabel(/编辑资金明细金额/).first();
+  const note = page.getByLabel(/编辑资金明细备注/).first();
+  await expect(amount).toHaveValue("1234567.89");
+  await expect(note).toHaveValue(/较长的历史导入备注/);
+  const operator = page.getByRole("combobox", { name: /编辑资金明细操作人/ }).first();
+  const selector = operator.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]");
+  const initialWidth = (await selector.boundingBox())!.width;
+  await operator.click();
+  await page.getByRole("option", { name: "第二位操作人员" }).click();
+  await expect.poll(async () => (await selector.boundingBox())!.width).toBeGreaterThan(initialWidth);
+  const tags = selector.locator(".ant-select-selection-item");
+  await expect(tags).toHaveCount(2);
+  for (const tag of await tags.all()) {
+    const within = await tag.evaluate((el) => {
+      const tagBox = el.getBoundingClientRect();
+      const box = el.closest(".ant-select-selector")!.getBoundingClientRect();
+      return tagBox.bottom <= box.bottom + 1 && tagBox.right <= box.right + 1;
+    });
+    expect(within, "已选操作人应完整显示在选择框内").toBe(true);
+  }
+  for (const width of [1366, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const amountFits = await amount.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1);
+    expect(amountFits, `${width}px 金额应完整显示`).toBe(true);
+    await expect.poll(() => note.evaluate((el: HTMLTextAreaElement) => el.scrollHeight <= el.clientHeight + 1), { message: `${width}px 备注应完整显示` }).toBe(true);
+    if (width === 375) {
+      const scrollable = page.locator(".order-finance-table .ant-table-content");
+      expect(await scrollable.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+  }
+});

@@ -20,11 +20,12 @@ import "./Select.css";
 type SelectRef = React.ElementRef<typeof AntdSelect>;
 
 export const Select = forwardRef<SelectRef, SelectProps>((props, ref) => {
-  const { popupClassName, classNames, virtual, popupMatchSelectWidth, ...restProps } = props;
+  const { popupClassName, classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
   const mergedPopup = ["ui-select-pop", popupClassName, classNames?.popup?.root].filter(Boolean).join(" ").trim();
   return (
     <AntdSelect
       {...restProps}
+      className={[className, props.mode === "multiple" || props.mode === "tags" ? "ui-select-multiple" : ""].filter(Boolean).join(" ")}
       // 下拉默认按内容撑开，避免公共选择器把较长选项截成省略号；调用方仍可显式指定宽度策略。
       popupMatchSelectWidth={popupMatchSelectWidth ?? false}
       // 关闭虚拟列表：antd 默认 virtual 只渲染可视区选项，导致无障碍辅助树只暴露前两项，

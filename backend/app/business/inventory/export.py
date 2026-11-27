@@ -13,10 +13,11 @@ from app.shared.game_references import game_reference_labels
 from app.business.inventory.collaboration import load_order_execution, load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
 from app.settings.lists import service as list_columns_service
+from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 
 
 INVENTORY_EXPORT_HEADERS = (
-    "订单号", "业务", "类型", "游戏/产品类型", "营地账号", "库存编号", "成本", "库存状态", "在手时间",
+    "订单号", "业务", "类型", "游戏/产品类型", "游戏账号/产品", "营地账号", "库存编号", "成本", "库存状态", "在手时间",
     "建档操作人", "登记时间", "出售时间", "下架时间", "寄售时间", "寄售平台",
     "渠道 / 区服", "绑定手机号", "有无二次", "账号描述", "账号图片", "备注", "执行明细", "资金明细",
     "支出笔数", "收入笔数", "总支出", "总收入",
@@ -100,6 +101,7 @@ def _row(account: AccountOut, detail_text: dict[str, Any], game_labels: dict[str
         BUSINESS_MODE_LABEL.get(account.business_mode or "", account.business_mode or ""),
         INVENTORY_TYPE_LABEL.get(account.inventory_type or "", account.inventory_type or ""),
         _historical_label(order, "game_type", account.game_type, game_labels),
+        getattr(account, "game_account", None) or "",
         account.camp_account or "",
         account.stock_no or "",
         account.cost_amount,
@@ -215,4 +217,48 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     return f"\ufeff{output.getvalue()}"
 
 
-__all__ = ["build_inventory_ledger_csv", "build_inventory_visible_csv"]
+def build_inventory_workbook(pairs: Sequence[tuple[Any, Any]], accounts: Sequence[AccountOut], *, db: Any, user: CurrentUser) -> tuple[bytes, int]:
+    """把库存与执行、资金明细分别导出为可筛选的行。"""
+    if len(pairs) != len(accounts):
+        raise ValueError("库存与账号数量不匹配")
+    game_labels, channel_labels = game_reference_labels(db)
+    headers = [header for header in INVENTORY_EXPORT_HEADERS if header not in {"执行明细", "资金明细"}]
+    master, execution, finance = [], [], []
+    failed = 0
+    for start in range(0, len(pairs), 500):
+        batch = pairs[start:start + 500]
+        try:
+            with db.begin_nested():
+                details = load_order_execution_batch(db, [order.id for _, order in batch], user)
+                if len(details) != len(batch):
+                    raise ValueError("订单详情数量不匹配")
+        except Exception:
+            details = []
+            for _, order in batch:
+                try:
+                    with db.begin_nested():
+                        details.append(load_order_execution(db, order.id, user))
+                except Exception:
+                    details.append(None)
+        for (_, order), account, detail in zip(batch, accounts[start:start + 500], details, strict=True):
+            failed += detail is None
+            item = dict(zip(INVENTORY_EXPORT_HEADERS, _row(account, _detail_text(detail, order.id), game_labels, channel_labels, order), strict=True))
+            master.append({header: item[header] for header in headers})
+            if detail is None or detail.detail_view is None:
+                continue
+            event_numbers = {event.id: event.event_no for item in detail.orders for event in item.events}
+            for row in detail.detail_view.execution_rows:
+                execution.append({"订单号": order.order_no, "事件号": event_numbers.get(row.event_id, ""), "分类": row.category, "动作": row.action, "时间": _minute(row.occurred_at), "金额": row.amount, "操作人": row.operator, "平台": row.platform, "备注": row.note})
+            for row in detail.detail_view.finance_rows:
+                finance.append({"订单号": order.order_no, "流水号": row.flow_no, "类型": row.type, "方向": row.direction, "金额": row.amount, "时间": _minute(row.occurred_at), "操作人": row.operator, "资金账户": row.pool_name, "备注": row.note})
+    workbook = new_workbook(write_only=True)
+    for title, records, columns in (
+        ("库存台账", master, headers),
+        ("执行明细", execution, ["订单号", "事件号", "分类", "动作", "时间", "金额", "操作人", "平台", "备注"]),
+        ("资金明细", finance, ["订单号", "流水号", "类型", "方向", "金额", "时间", "操作人", "资金账户", "备注"]),
+    ):
+        write_sheet(workbook, title=title, rows=records, columns=[(name, name, True) for name in columns])
+    return xlsx_bytes(workbook), failed
+
+
+__all__ = ["build_inventory_ledger_csv", "build_inventory_visible_csv", "build_inventory_workbook"]

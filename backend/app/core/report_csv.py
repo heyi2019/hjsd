@@ -71,6 +71,7 @@ def report_csv(
     force_registered_keys: bool = False,
     row_type_label: str = ROW_TYPE_KEY,
     include_header: bool = True,
+    include_row_type: bool = True,
 ) -> str:
     """将报表 items 与 total 统一导出为 UTF-8 CSV，嵌套字段保留为 JSON。"""
     items = report.get("items") if isinstance(report.get("items"), list) else []
@@ -119,6 +120,11 @@ def report_csv(
             row_type_label if key == ROW_TYPE_KEY else labels.get(key, key)
             for key in fieldnames
         ]
+
+    if not include_row_type and ROW_TYPE_KEY in fieldnames:
+        position = fieldnames.index(ROW_TYPE_KEY)
+        fieldnames.pop(position)
+        header.pop(position)
 
     def normalize(value: Any) -> Any:
         if value is None:

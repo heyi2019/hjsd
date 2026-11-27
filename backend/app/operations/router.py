@@ -173,7 +173,8 @@ def export_report(
     scope = report_scope(report_name)
     total = report.get("total") if isinstance(report.get("total"), dict) else None
     csv_text, export_meta = build_list_csv(
-        db, scope.code, report.get("items") or [], total=total
+        db, scope.code, report.get("items") or [], total=total,
+        extra_columns=[("order_count", "订单数", True)] if scope.code == "RPT_COMMISSION" else None,
     )
     record_audit(
         db,

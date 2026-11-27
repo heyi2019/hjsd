@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import csv
+from io import BytesIO
+from openpyxl import load_workbook
 from datetime import date
 from decimal import Decimal
 
@@ -126,6 +128,22 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     contract_rows = [row for row in rows[1:] if contract.inst_no in row]
     assert contract_rows, "导出应包含刚创建的合约"
     assert contract_rows[0][index] == "1200.00"
+    row = dict(zip(header, contract_rows[0]))
+    order = seeded_db.get(Order, contract.order_id)
+    assert row["订单"] == order.order_no
+    assert row["业务类型"] == "提号"
+    assert Decimal(row["总应收"]) == Decimal("1200.00")
+    assert Decimal(row["坏账"]) == Decimal("0.00")
+    assert row["状态"] == "还款中"
+    workbook_response = seeded_client.get("/api/installments/export.xlsx", headers=headers)
+    assert workbook_response.status_code == 200
+    workbook = load_workbook(BytesIO(workbook_response.content), data_only=True)
+    assert workbook.sheetnames == ["分期合约", "期次明细", "处置记录"]
+    rows = list(workbook["期次明细"].values)
+    assert "合约号" in rows[0] and "期次" in rows[0] and len(rows) == 4
+    assert [row[1] for row in rows[1:]] == [0, 1, 2]
+    assert Decimal(str(rows[2][3])) == Decimal("500.00")
+    assert all(row[0] == contract.inst_no for row in rows[1:])
 
     stored = seeded_db.scalar(select(Installment).where(Installment.id == contract.id))
     assert stored is not None

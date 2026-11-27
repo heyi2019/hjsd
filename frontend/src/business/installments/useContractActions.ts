@@ -40,10 +40,11 @@ export function useContractActions(params: {
     });
   };
 
-  const exportCsv = async () => {
+  const exportCsv = async (format: "csv" | "xlsx" = "csv") => {
     setExporting(true);
     try {
-      downloadBlob(await installmentsApi.exportCsv(filters), `分期与回款-${today()}.csv`);
+      const data = format === "xlsx" ? await installmentsApi.exportXlsx(filters) : await installmentsApi.exportCsv(filters);
+      downloadBlob(data, `分期与回款-${today()}.${format}`);
     } catch (err) {
       appMessage.error(normalizeError(err).message);
     } finally {

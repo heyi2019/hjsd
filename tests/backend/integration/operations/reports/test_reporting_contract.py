@@ -182,7 +182,10 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)
     assert [group["order_id"] for group in ascending.json()["order_groups"]] == [orders[0].id, orders[1].id]
     exported = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true", "user_id": 7, "sort_desc": "true"}, headers=headers)
-    rows = [row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
+    all_rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
+    assert "订单数" in all_rows[0] and "order_count" not in all_rows[0]
+    assert next(row for row in all_rows if row["行类型"] == "合计")["订单数"] == "3"
+    rows = [row for row in all_rows if row["行类型"] == "明细"]
     assert [row["订单号"] for row in rows] == [order.order_no for order in reversed(orders)]
 
 

@@ -1,5 +1,6 @@
 """订单台账 CSV / XLSX 导出接口。"""
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
@@ -80,6 +81,7 @@ def _import_identity_columns(config: dict) -> list[tuple[str, str, bool]]:
 
 @export_router.get("/orders/export.csv")
 def export_orders_csv(
+    mode: Literal["full", "visible"] = Query(default="full"),
     order_type: str | None = Query(default=None),
     status: str | None = Query(default=None),
     trade_date_from: date | None = Query(default=None),
@@ -121,17 +123,16 @@ def export_orders_csv(
         user=_user,
     )
     rows = _order_list_payload(db, orders)
-    value_labels = {
-        **list_columns_service.get_value_labels(db, "LEDGER"),
-        **_detail_value_labels(db),
-    }
-    names = user_name_map(db)
-    details = _order_details_output(db, orders, _user)
-    account_profiles = _account_export_profiles(db, orders)
-    for row, order, detail_output in zip(rows, orders, details, strict=True):
+    if mode == "full":
+        value_labels = {**list_columns_service.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
+        names = user_name_map(db)
+        details = _order_details_output(db, orders, _user)
+        account_profiles = _account_export_profiles(db, orders)
+        for row, order, detail_output in zip(rows, orders, details, strict=True):
+            detail = detail_output.model_dump(mode="json")
+            row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
+    for row in rows:
         row["account_game_type"] = row.get("account_game_type_label") or row.get("account_game_type")
-        detail = detail_output.model_dump(mode="json")
-        row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
         # 注册表的 `party` 列是前端由 party_name/party_source 合成的派生列，导出前补齐
         row["party"] = " · ".join(
             part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
@@ -139,14 +140,15 @@ def export_orders_csv(
         # 注册表的 `business_mode` / `inventory_type` 列，前端由账号字段/订单类型
         # 渲染函数合成；行数据只有 account_business_mode，导出前补齐同名派生列，
         # 中文文案由静态列字典统一翻译。
-        row["business_mode"] = row.get("account_business_mode")
-        row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(order.order_type)
+        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
+        row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(row.get("order_type"))
     config = list_columns_service.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
         db,
         "LEDGER",
         rows,
-        extra_columns=[*_import_identity_columns(config), *ORDER_DETAIL_EXPORT_COLUMNS],
+        extra_columns=[*_import_identity_columns(config), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
+        include_row_type=mode == "full",
     )
     record_audit(
         db,
@@ -154,7 +156,7 @@ def export_orders_csv(
         entity_type="list_export",
         entity_id="LEDGER",
         actor=_user.username,
-        after={"rows": len(rows), "column_count": meta["column_count"]},
+        after={"rows": len(rows), "column_count": meta["column_count"], "mode": mode},
     )
     return file_response(csv_text, f"订单台账-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
 
@@ -219,7 +221,7 @@ def export_orders_xlsx(
             part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
         )
         # `business_mode` / `inventory_type` 派生列：口径同 CSV 导出
-        row["business_mode"] = row.get("account_business_mode")
+        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
         row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(order.order_type)
     detail_rows: list[dict[str, object]] = []
     event_rows: list[dict[str, object]] = []

@@ -153,7 +153,7 @@
       "config": "frontend/playwright.config.ts",
       "expected": {
         "files": 16,
-        "cases": 73,
+        "cases": 74,
         "byArea": {
           "system": 7,
           "finance": 1,

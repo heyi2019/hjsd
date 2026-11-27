@@ -34,15 +34,17 @@ export const stocksApi = {
     age_gt_days?: number;
     sort_desc?: boolean;
     mode?: "full" | "visible";
+    format?: "csv" | "xlsx";
   }): Promise<{ blob: Blob; failedDetailCount: number }> => {
+    const { format = "csv", ...filters } = params;
     const config: CacheAwareRequestConfig = {
-      params,
+      params: filters,
       paramsSerializer: { indexes: null },
       responseType: "blob",
       bypassCache: true,
       timeout: 120_000,
     };
-    const response = await api.get<Blob>("/stocks/inventory/ledger/export.csv", config);
+    const response = await api.get<Blob>(`/stocks/inventory/ledger/export.${format}`, config);
     return {
       blob: response.data,
       failedDetailCount: Number(response.headers["x-inventory-detail-failures"] ?? 0),

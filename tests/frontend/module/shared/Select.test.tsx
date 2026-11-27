@@ -17,11 +17,11 @@ import { ToolbarMultiSelect } from "@/shared/ui/ToolbarMultiSelect";
 import { toolbarSelectionWidth } from "@/shared/ui/toolbarSelectionWidth";
 
 describe("工具栏多选宽度", () => {
-  it("随已选姓名增长，清空后恢复，并限制最大宽度", () => {
+  it("随已选姓名增长，清空后恢复，由容器限制可用宽度", () => {
     expect(toolbarSelectionWidth([])).toBe(120);
     expect(toolbarSelectionWidth(["何一", "何二"])).toBeGreaterThan(toolbarSelectionWidth(["何一"]));
     expect(toolbarSelectionWidth(["何一", "何二", "何三"])).toBeGreaterThan(toolbarSelectionWidth(["何一", "何二"]));
-    expect(toolbarSelectionWidth(["很长的员工姓名", "另一个很长的员工姓名", "第三个员工"])).toBe(240);
+    expect(toolbarSelectionWidth(["很长的员工姓名", "另一个很长的员工姓名", "第三个员工"])).toBeGreaterThan(240);
   });
 });
 
@@ -57,6 +57,8 @@ describe("公共下拉配置透传", () => {
     render(<ToolbarMultiSelect selectedLabels={["何一"]} className="custom-multi" style={{ marginTop: 8 }} />);
     expect(receivedProps.className).toContain("ui-filter-multi");
     expect(receivedProps.className).toContain("custom-multi");
+    expect(receivedProps.className).toContain("ui-select-multiple");
+    expect(receivedProps.maxTagCount).toBeUndefined();
     expect(receivedProps.style).toEqual({ marginTop: 8, width: toolbarSelectionWidth(["何一"]) });
   });
 });

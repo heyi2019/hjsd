@@ -249,6 +249,22 @@
 .order-finance-time-input .ant-picker-input > input { min-width: 0; white-space: nowrap; text-overflow: clip; }
 .order-finance-amount-input .ant-input { padding-inline: var(--space-1); }
 .order-finance-pool-select .ant-select-selector { padding-inline: var(--space-1) !important; }
+.order-finance-table--editing .ant-table-content { overflow-x: auto !important; }
+.order-finance-table--editing .ant-table-content > table {
+  width: max-content !important;
+  min-width: 1202px !important;
+  max-width: none !important;
+}
+@media (max-width: 640px) {
+  .order-finance-table--editing .ant-table-content > table { table-layout: auto !important; }
+  .order-finance-table--editing .order-finance-col-type { min-width: 120px; }
+  .order-finance-table--editing .order-finance-col-direction { min-width: 72px; }
+  .order-finance-table--editing .order-finance-col-amount { min-width: 180px; }
+  .order-finance-table--editing .order-finance-col-occurredAt { min-width: 205px; }
+  .order-finance-table--editing .order-finance-col-operator { min-width: 180px; }
+  .order-finance-table--editing .order-finance-col-poolName { min-width: 165px; }
+  .order-finance-table--editing .order-finance-col-note { min-width: 280px; }
+}
 @media (max-width: 640px) { .order-finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .order-detail {

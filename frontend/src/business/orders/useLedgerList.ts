@@ -53,10 +53,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [ledgerSortDesc, setLedgerSortDesc] = useState(true);
   const [ledgerExporting, setLedgerExporting] = useState(false);
 
-  const exportLedger = async () => {
+  const exportLedger = async (mode: "full" | "visible" = "full") => {
     setLedgerExporting(true);
     try {
-      downloadBlob(await ordersApi.exportCsv({ ...queryFilters, sort_desc: ledgerSortDesc }), `订单台账-${today()}.csv`);
+      downloadBlob(await ordersApi.exportCsv({ ...queryFilters, sort_desc: ledgerSortDesc, mode }), `订单台账-${mode === "visible" ? "可见列" : "完整明细"}-${today()}.csv`);
     } catch (error) {
       appMessage.error(normalizeError(error).message);
     } finally {

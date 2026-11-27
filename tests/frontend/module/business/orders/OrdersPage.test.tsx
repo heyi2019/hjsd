@@ -380,6 +380,10 @@ describe("OrdersPage：四类订单台账", () => {
     await waitFor(() => expect(vi.mocked(ordersApi.exportCsv)).toHaveBeenCalledWith(
       expect.objectContaining({ mine: true, status: "IN_PROGRESS", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16", sort_desc: true }),
     ));
+    await ui.click(screen.getByRole("button", { name: /导出/ }));
+    const visibleItem = await screen.findAllByText("导出页面可见列（CSV）");
+    fireEvent.click(visibleItem[visibleItem.length - 1]);
+    await waitFor(() => expect(vi.mocked(ordersApi.exportCsv)).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, mode: "visible" })));
 
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
     await ui.click(screen.getByRole("button", { name: /导出/ }));

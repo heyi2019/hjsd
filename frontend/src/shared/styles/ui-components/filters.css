@@ -132,7 +132,7 @@
 .ui-filter-multi {
   width: max-content;
   min-width: var(--col-w-120);
-  max-width: min(var(--col-w-240), 100%);
+  max-width: 100%;
 }
 
 /* 资金流水筛选项较多：桌面端按语义宽度收敛，避免每个字段被 flex 拉满；窄屏再自然堆叠。 */

@@ -4,5 +4,5 @@ export function toolbarLabelWidth(label: string): number {
 
 export function toolbarSelectionWidth(labels: string[]): number {
   const width = labels.reduce((total, label) => total + 36 + toolbarLabelWidth(label), 48);
-  return Math.min(240, Math.max(120, width));
+  return Math.max(120, width);
 }

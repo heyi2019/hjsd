@@ -5,7 +5,7 @@
 
 from datetime import date
 from typing import Literal
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -20,13 +20,13 @@ from app.settings.auth.session import (
 )
 from app.domain.enums import AuditAction
 from app.settings.lists.export import build_list_csv
-from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
+from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.business.inventory.inventory import (
     inventory_ledger as query_inventory_ledger,
     list_accounts as query_inventory_accounts,
 )
 from app.business.inventory.deletion import delete_inventory as reject_inventory_deletion
-from app.business.inventory.export import build_inventory_ledger_csv, build_inventory_visible_csv
+from app.business.inventory.export import build_inventory_ledger_csv, build_inventory_visible_csv, build_inventory_workbook
 from app.shared.audit import record_audit
 from app.core.errors import PermissionDenied
 
@@ -149,7 +149,9 @@ def inventory_ledger(
 
 
 @router.get("/stocks/inventory/ledger/export.csv")
+@router.get("/stocks/inventory/ledger/export.xlsx")
 def export_inventory_ledger_csv(
+    request: Request,
     business_mode: str | None = Query(default=None),
     inventory_type: str | None = Query(default=None),
     game_type: str | None = Query(default=None),
@@ -183,14 +185,17 @@ def export_inventory_ledger_csv(
     pairs = result["items"]
     accounts = _account_outputs(db, [account for account, _order in pairs], user,
                                 loaded_orders=[order for _account, order in pairs], include_images=mode == "full")
-    if mode == "visible":
+    is_workbook = request.url.path.endswith(".xlsx")
+    if is_workbook:
+        content, failed_details = build_inventory_workbook(pairs, accounts, db=db, user=user)
+    elif mode == "visible":
         csv_text, failed_details = build_inventory_visible_csv(pairs, accounts, db=db), 0
     else:
         csv_text, failed_details = build_inventory_ledger_csv(pairs, accounts, db=db, user=user)
     response = file_response(
-        csv_text,
-        f"库存中心-{date.today().isoformat()}.csv",
-        CSV_MEDIA_TYPE,
+        content if is_workbook else csv_text,
+        f"库存中心-{date.today().isoformat()}.{'xlsx' if is_workbook else 'csv'}",
+        XLSX_MEDIA_TYPE if is_workbook else CSV_MEDIA_TYPE,
     )
     response.headers["X-Inventory-Detail-Failures"] = str(failed_details)
     record_audit(

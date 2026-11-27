@@ -135,6 +135,7 @@ def build_list_csv(
     total: dict[str, Any] | None = None,
     extra_columns: list[tuple[str, str, bool]] | None = None,
     include_header: bool = True,
+    include_row_type: bool = True,
 ) -> tuple[str, dict[str, Any]]:
     """按 scope 的列配置把行 dict 列表拼成 CSV 文本。
 
@@ -174,6 +175,7 @@ def build_list_csv(
         # 机器行标记翻中文（明细/合计），与业务人员看到的界面同语言
         row_type_label="行类型",
         include_header=include_header,
+        include_row_type=include_row_type,
     )
     return csv_text, {
         "column_count": sum(1 for _key, _label, visible in columns if visible),

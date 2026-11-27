@@ -1,4 +1,13 @@
 /* 统一业务下拉的选项节奏与选中态；只作用于 Select 封装注入的 ui-select-pop。 */
+.ui-select-multiple .ant-select-selector {
+  height: auto !important;
+  min-height: var(--ui-control-height) !important;
+}
+
+.ui-select-multiple .ant-select-selection-overflow {
+  flex-wrap: wrap;
+}
+
 :where(.ui-select-pop .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
         .ui-select-pop .ant-select-item-option-active:not(.ant-select-item-option-disabled)) {
   background: var(--brand-soft) !important;

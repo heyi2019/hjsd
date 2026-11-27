@@ -11,6 +11,7 @@ import type { FinanceDraft, OrderDraft } from "./editing/editor-types";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
 import { currentDevUser } from "../../../shared/api/client";
 import { buildFinanceSelectOptions } from "./finance-options";
+import { toolbarSelectionWidth } from "../../../shared/ui/toolbarSelectionWidth";
 
 const FINANCE_SECTION_TITLE = "费用与资金补充信息";
 
@@ -45,9 +46,12 @@ function editableFinanceColumns(
   employees: EmployeeOption[],
   pools: Pool[],
   defaultOperatorIds: number[],
+  operatorWidth: number,
 ): ColumnsType<OrderFinanceRow> {
   const options = buildFinanceSelectOptions(employees, pools);
+  const widths: Record<string, number> = { type: 120, direction: 72, amount: 180, occurredAt: 205, operator: operatorWidth, poolName: 165, note: 280 };
   return FINANCE_COLUMNS.map((column) => {
+    column = { ...column, width: widths[String(column.key)], className: `order-finance-col-${String(column.key)}` };
     if (column.key === "occurredAt") {
       return {
         ...column,
@@ -98,7 +102,7 @@ function editableFinanceColumns(
     if (column.key === "note") {
       return {
         ...column,
-        render: (_value: string, row: OrderFinanceRow) => <Input aria-label={`编辑资金明细备注 ${row.flowNo}`} value={drafts?.[row.flowNo]?.note ?? row.note} onChange={(event) => onEdit?.(row.flowNo, { note: event.target.value })} />,
+        render: (_value: string, row: OrderFinanceRow) => <Input.TextArea autoSize={{ minRows: 1 }} aria-label={`编辑资金明细备注 ${row.flowNo}`} value={drafts?.[row.flowNo]?.note ?? row.note} onChange={(event) => onEdit?.(row.flowNo, { note: event.target.value })} />,
       };
     }
     if (column.key === "poolName") {
@@ -186,6 +190,12 @@ export function OrderDetailFinanceSection({
   operatorUsername?: string;
 }) {
   const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
+  const names = new Map(employees.map((employee) => [employee.id, employee.display_name]));
+  const operatorWidth = Math.max(180, ...rows.map((row) => {
+    const ids = financeDrafts?.[row.flowNo]?.operator_user_ids ?? row.operatorUserIds ?? defaultOperatorIds;
+    return Math.min(600, toolbarSelectionWidth(ids.map((id) => names.get(id) ?? String(id))));
+  }));
+  const tableWidth = 1022 + operatorWidth;
   const financeFields = useMemo(
     () => orderExtras.filter((field) => field.section === "FINANCE"),
     [orderExtras],
@@ -203,7 +213,7 @@ export function OrderDetailFinanceSection({
           <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{totalExpense === null ? <span>不可用</span> : <MoneyText value={totalExpense} />}</div>
           <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{totalIncome === null ? <span>不可用</span> : <MoneyText value={totalIncome} />}</div>
         </div>
-        <DataTable className="order-detail__data-table order-finance-table" columns={editing ? editableFinanceColumns(financeDrafts, onFinanceEdit, employees, pools, defaultOperatorIds) : FINANCE_COLUMNS} rows={rows} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} pagination={false} rowKey="key" size="small" />
+        <DataTable className={`order-detail__data-table order-finance-table${editing ? " order-finance-table--editing" : ""}`} columns={editing ? editableFinanceColumns(financeDrafts, onFinanceEdit, employees, pools, defaultOperatorIds, operatorWidth) : FINANCE_COLUMNS} scroll={editing ? { x: tableWidth } : undefined} rows={rows} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} pagination={false} rowKey="key" size="small" />
       </div>
     </div>
   );

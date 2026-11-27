@@ -1712,11 +1712,16 @@ def test_unbound_order_export_keeps_business_operator_when_inventory_operator_is
     assert exported.status_code == 200, exported.text
     row = next(csv.DictReader(StringIO(exported.content.decode("utf-8-sig"))))
     assert row["入库操作人"] == ""
+    assert row["业务模式"] == "分销"
     assert row["业务操作人"] in {user.username, user.display_name}
+    reimport = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
+                                   files={"file": ("订单.csv", exported.content, "text/csv")})
+    assert reimport.status_code == 200, reimport.text
     xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": "DG0951"})
     assert xlsx.status_code == 200, xlsx.text
     workbook = load_workbook(BytesIO(xlsx.content), read_only=True)
     values = list(workbook["主订单信息"].values)
+    assert values[1][values[0].index("业务模式")] == "分销"
     assert values[1][values[0].index("业务操作人")] in {user.username, user.display_name}
 
 

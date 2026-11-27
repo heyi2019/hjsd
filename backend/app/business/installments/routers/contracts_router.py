@@ -4,10 +4,13 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from app.shared.audit import record_audit
+from app.shared.game_references import game_reference_labels
+from app.shared.scope import owner_scope_filter
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.order_access import get_order
 from app.core.database import get_db
@@ -25,6 +28,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AuditAction
+from app.domain.trade import Order
 from app.business.installments import schemas
 from app.business.installments import create as inst_create
 from app.business.installments.create_details.plan import sale_installment_plan
@@ -34,7 +38,9 @@ from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 from app.settings.lists import service as list_columns_service
 from app.settings.lists.export import build_list_csv, detail_json
-from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
+from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
+from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
+from app.settings.lists.export import inject_custom_columns
 from app.core.actor import actor_name as _actor
 
 
@@ -103,7 +109,9 @@ def preview_sale_installment_plan(
     )
 
 @router.get("/installments/export.csv")
+@router.get("/installments/export.xlsx")
 def export_installments_csv(
+    request: Request,
     status: str | None = Query(default=None),
     order_id: int | None = Query(default=None),
     contract_type: str | None = Query(default=None),
@@ -123,9 +131,21 @@ def export_installments_csv(
         user=_user,
     )
     outputs = _installment_outputs(db, items, include_details=True)
-    rows = [output.model_dump(mode="json") for output in outputs]
+    rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_columns_service.get_value_labels(db, "INSTALLMENT")
+    games, _channels = game_reference_labels(db)
+    status_options = list_columns_service.option_labels_by_code(db, ("INSTALLMENT_STATUS", "SCHEDULE_STATUS"))
+    contract_status = {"ACTIVE": "还款中", "PENDING": "还款中", "OVERDUE": "逾期", "SETTLED": "已结清", "DELIVERED": "已交付", "DEFAULTED": "违约", "CLOSED": "已关闭", "CANCELLED": "已取消", **status_options.get("INSTALLMENT_STATUS", {})}
     for row, output in zip(rows, outputs, strict=True):
+        order = output.order
+        row["order"] = order.order_no
+        row["business"] = {"SELF": "自营", "DISTRIBUTION": "分销"}.get(order.account_business_mode, order.account_business_mode or "-")
+        row["order_type"] = {"HS": "回收", "TH": "提号", "DG": "代挂"}.get(order.order_type, order.order_type)
+        row["product"] = " / ".join(filter(None, (games.get(order.account_game_type, order.account_game_type), order.account_game_account))) or "-"
+        row["party"] = order.party_name or "-"
+        row["receivable"] = output.total_receivable
+        row["bad_debt"] = output.bad_debt_amount
+        row["status"] = contract_status.get("ACTIVE" if output.status == "PENDING" else output.status, output.status)
         # 列表列注册表里「剩余」的列 key 是 remaining，而响应字段是 remaining_receivable；
         # 直接读取输出模型的计算字段，保证导出与列表接口使用同一服务端口径。
         row["remaining"] = output.remaining_receivable
@@ -142,12 +162,33 @@ def export_installments_csv(
             [item.model_dump(mode="json") for item in output.dispositions],
             value_labels,
         )
-    csv_text, meta = build_list_csv(
-        db,
-        "INSTALLMENT",
-        rows,
-        extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS,
-    )
+    is_workbook = request.url.path.endswith(".xlsx")
+    if is_workbook:
+        config = list_columns_service.get_config(db, "INSTALLMENT")
+        main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] != "actions"]
+        main_columns.extend(INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2])
+        schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python")} for output in outputs for schedule in output.schedules]
+        disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
+        related_ids = {row["related_order_id"] for row in disposition_rows if row["related_order_id"] is not None}
+        related_query = select(Order.id, Order.order_no).where(Order.id.in_(related_ids))
+        scope = owner_scope_filter(Order.owner_id, _user, db)
+        if scope is not None:
+            related_query = related_query.where(scope)
+        related_orders = dict(db.execute(related_query).all()) if related_ids else {}
+        for row in disposition_rows:
+            row["related_order_no"] = related_orders.get(row["related_order_id"], "")
+        workbook = new_workbook(write_only=True)
+        write_sheet(workbook, title="分期合约", rows=inject_custom_columns(rows, config), columns=main_columns, value_labels=value_labels)
+        schedule_status = {"PENDING": "待收", "PARTIAL": "部分收款", "PAID": "已收", "OVERDUE": "逾期", "WAIVED": "已减免", **status_options.get("SCHEDULE_STATUS", {})}
+        write_sheet(workbook, title="期次明细", rows=schedule_rows, value_labels={"status": schedule_status}, columns=[(key, label, True) for key, label in (
+            ("inst_no", "合约号"), ("period_no", "期次"), ("due_on", "到期日"), ("due_amount", "应收金额"),
+            ("received_amount", "已收金额"), ("waived_amount", "减免金额"), ("status", "状态"))])
+        write_sheet(workbook, title="处置记录", rows=disposition_rows, value_labels={"action": {"RECOVER": "回收", "RESELL": "出售"}}, columns=[(key, label, True) for key, label in (
+            ("inst_no", "合约号"), ("action", "动作"), ("occurred_on", "日期"), ("related_order_no", "关联订单号"), ("note", "备注"))])
+        content = xlsx_bytes(workbook)
+        meta = {"column_count": sum(bool(visible) for _, _, visible in main_columns)}
+    else:
+        content, meta = build_list_csv(db, "INSTALLMENT", rows, extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS)
     record_audit(
         db,
         action=AuditAction.LIST_EXPORT,
@@ -156,7 +197,7 @@ def export_installments_csv(
         actor=_user.username,
         after={"rows": len(rows), "column_count": meta["column_count"]},
     )
-    return file_response(csv_text, f"分期与回款-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
+    return file_response(content, f"分期与回款-{date.today().isoformat()}.{'xlsx' if is_workbook else 'csv'}", XLSX_MEDIA_TYPE if is_workbook else CSV_MEDIA_TYPE)
 
 @router.post("/installments/stock-sale", response_model=schemas.InstallmentOut, status_code=201)
 def create_stock_sale(

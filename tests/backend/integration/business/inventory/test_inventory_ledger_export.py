@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from contextlib import nullcontext
+from openpyxl import load_workbook
 import csv
 import io
 import pytest
@@ -39,6 +40,8 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
     assert exported.status_code == 200, exported.text
     assert "原神" in exported.text
     assert "安卓QQ" in exported.text
+    records = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
+    assert records[0]["游戏账号/产品"] == "code-search"
     assert game.value not in exported.text
     assert game.channel_regions[0]["value"] not in exported.text
 
@@ -85,7 +88,7 @@ def test_visible_inventory_export_uses_configured_columns_and_no_detail_reads(se
 
 @pytest.mark.parametrize("role,allowed", [("admin", True), ("operator", True), ("finance", True), ("auditor", True), ("viewer", False), ("employee", False)])
 def test_inventory_and_order_exports_require_export_permission(seeded_client, role, allowed):
-    for path in ("/api/orders/export.csv", "/api/orders/export.xlsx", "/api/stocks/export.csv", "/api/stocks/inventory/ledger/export.csv"):
+    for path in ("/api/orders/export.csv", "/api/orders/export.xlsx", "/api/stocks/export.csv", "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx"):
         response = seeded_client.get(path, headers={"X-Dev-User": role})
         assert response.status_code == (200 if allowed else 403), (role, path, response.text[:200])
 
@@ -104,6 +107,15 @@ def test_export_recovers_when_batch_loader_is_unavailable(seeded_client, headers
     assert response.headers["X-Inventory-Detail-Failures"] == "0"
     rows = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert next(row for row in rows if row["订单号"] == order.order_no)["支出笔数"] == "1"
+    workbook_response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    assert workbook_response.status_code == 200
+    workbook = load_workbook(io.BytesIO(workbook_response.content), data_only=True)
+    assert workbook.sheetnames == ["库存台账", "执行明细", "资金明细"]
+    finance = list(workbook["资金明细"].values)
+    assert "订单号" in finance[0] and "金额" in finance[0]
+    record = dict(zip(finance[0], finance[1]))
+    assert record["订单号"] == order.order_no
+    assert Decimal(str(record["金额"])) == Decimal("100.00")
 
 
 def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch):

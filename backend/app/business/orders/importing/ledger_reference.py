@@ -19,7 +19,7 @@ _KEYS = frozenset({
     "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "sale_at",
     "sale_operator", "sale_amount", "status", "account_status", "profit_base",
 })
-_COLUMNS = [("trade_date", "业务日期", True)] + [
+_COLUMNS = [("trade_date", "业务日期", True), ("business_operator", "业务操作人", True)] + [
     (column.key, column.label, True) for column in SCOPE_MAP["LEDGER"].columns if column.key in _KEYS
 ]
 _LABELS = {label: key for key, label, _visible in _COLUMNS}
@@ -31,7 +31,7 @@ def ledger_reference_values(session: Session, orders: list[Order]) -> dict[str, 
         return {}
     rows = _order_list_payload(session, orders)
     for row in rows:
-        row["business_mode"] = row.get("account_business_mode")
+        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
     # 复用正式导出格式及字典，避免导入侧维护另一套状态与日期文案。
     text = report_csv({"items": rows}, columns=[("order_no", "订单号", True), *_COLUMNS],
                       value_labels=merge_static_value_labels(get_value_labels(session, "LEDGER")),

@@ -1,7 +1,7 @@
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Card, Space, Typography } from "antd";
+import { Card, Dropdown, Space, Typography } from "antd";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
 import { useEffect, useState } from "react";
 import type { Dayjs } from "dayjs";
@@ -123,11 +123,12 @@ function ContractTable({
               }}>查看全部合约</Typography.Link>
             </Space> : null}
             <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
-            <ExportButton
-              aria-label="导出分期与回款数据"
-              loading={exporting}
-              onClick={() => void exportCsv()}
-            />
+            <Dropdown disabled={exporting} trigger={["click"]} menu={{
+              items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
+              onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
+            }}>
+              <ExportButton aria-label="导出分期与回款数据" loading={exporting} />
+            </Dropdown>
           </Space>
         <StatRow
           items={[

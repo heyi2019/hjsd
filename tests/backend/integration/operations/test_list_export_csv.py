@@ -467,6 +467,11 @@ def test_orders_export_appends_full_detail_in_the_same_csv_table(seeded_client, 
     assert "操作明细" in header
     assert "delivery_note" in body
     assert "HS9803" in body
+    visible = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "visible"}).text
+    assert "HS9803" in visible
+    assert "行类型" not in _headers(visible)
+    assert "操作明细" not in _headers(visible)
+    assert "delivery_note" not in visible
 
 
 def test_order_detail_export_does_not_include_account_password():

@@ -5,6 +5,7 @@ import { reconciliationsApi } from "../../shared/api/reconciliations.api";
 import type { Reconciliation } from "../../shared/api/types/finance";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { today } from "../../shared/lib/format";
 
 interface ReconciliationActionsDeps {
   load: () => Promise<void>;
@@ -18,6 +19,11 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const [resolveTarget, setResolveTarget] = useState<Reconciliation | null>(null);
   const [reconciliationForm] = Form.useForm();
   const [resolveForm] = Form.useForm();
+
+  const openReconciliation = () => {
+    reconciliationForm.setFieldsValue({ reconciled_on: today() });
+    setReconciliationOpen(true);
+  };
 
   const submitReconciliation = async (values: Record<string, unknown>) => {
     const poolId = Number(values.pool_id);
@@ -67,6 +73,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
 
   return {
     reconciliationOpen,
+    openReconciliation,
     setReconciliationOpen,
     resolveTarget,
     setResolveTarget,

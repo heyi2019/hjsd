@@ -3,14 +3,13 @@ import { Card, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { today } from "../../shared/lib/format";
 import type { FinancePageController } from "../useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 
-export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "employees" | "openDepositCreate" | "openDepositEdit" | "returnForm" | "setReturnTarget" | "lossForm" | "setLossTarget" | "cancelForm" | "setCancelTarget" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
-  const { deposits, employees, openDepositCreate, openDepositEdit, returnForm, setReturnTarget, lossForm, setLossTarget, cancelForm, setCancelTarget, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
+export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "employees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "openCancel" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+  const { deposits, employees, openDepositCreate, openDepositEdit, openReturn, openLoss, openCancel, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
@@ -55,7 +54,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             permission="deposit.post"
             size="small"
             disabled={!row.available_actions?.includes("RETURN")}
-            onClick={() => { setReturnTarget(row); returnForm.setFieldsValue({ released_on: today() }); }}
+            onClick={() => openReturn(row)}
           >
             释放
           </PermissionButton>
@@ -63,7 +62,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             permission="deposit.post"
             size="small"
             disabled={!row.available_actions?.includes("LOSS")}
-            onClick={() => { setLossTarget(row); lossForm.setFieldsValue({ lost_on: today() }); }}
+            onClick={() => openLoss(row)}
           >
             登记损失
           </PermissionButton>
@@ -72,7 +71,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
             size="small"
             danger
             disabled={!row.available_actions?.includes("CANCEL")}
-            onClick={() => { setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); }}
+            onClick={() => openCancel(row)}
           >
             取消
           </PermissionButton>

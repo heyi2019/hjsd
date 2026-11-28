@@ -55,6 +55,21 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     depositForm.resetFields();
   };
 
+  const openReturn = (target: Deposit) => {
+    setReturnTarget(target);
+    returnForm.setFieldsValue({ released_on: today() });
+  };
+
+  const openLoss = (target: Deposit) => {
+    setLossTarget(target);
+    lossForm.setFieldsValue({ lost_on: today() });
+  };
+
+  const openCancel = (target: Deposit) => {
+    setCancelTarget(target);
+    cancelForm.setFieldsValue({ cancelled_on: today() });
+  };
+
   const submitDeposit = async (values: Record<string, unknown>) => {
     const editing = depositEditTarget;
     await write.run(async () => {
@@ -149,6 +164,9 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     openDepositCreate,
     openDepositEdit,
     closeDeposit,
+    openReturn,
+    openLoss,
+    openCancel,
     returnTarget,
     setReturnTarget,
     lossTarget,

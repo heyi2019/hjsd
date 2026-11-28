@@ -1,7 +1,7 @@
 import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { installmentsApi } from "@/shared/api/installments.api";
-import { attachmentsApi, gameTypesApi, sequencesApi } from "@/shared/api/misc.api";
+import { gameTypesApi, sequencesApi } from "@/shared/api/misc.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { listColumnsApi, orderFormFieldsApi, orderTypesApi, ordersApi } from "@/shared/api/orders.api";
@@ -45,7 +45,7 @@ import { MemoryRouter } from "react-router-dom";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
-const __allApi = { workbenchApi, cashflowsApi, orderCashflowsApi, counterpartiesApi, customersApi, leadsApi, depositsApi, installmentsApi, attachmentsApi, gameTypesApi, notificationsApi, sequencesApi, optionSetsApi, listColumnsApi, orderFormFieldsApi, orderTypesApi, ordersApi, employeesApi, teamsApi, usersApi, profitAllocationApi, poolsApi, reconciliationsApi, transfersApi, rebatesApi, auditApi, reportsApi, stocksApi };
+const __allApi = { workbenchApi, cashflowsApi, orderCashflowsApi, counterpartiesApi, customersApi, leadsApi, depositsApi, installmentsApi, gameTypesApi, notificationsApi, sequencesApi, optionSetsApi, listColumnsApi, orderFormFieldsApi, orderTypesApi, ordersApi, employeesApi, teamsApi, usersApi, profitAllocationApi, poolsApi, reconciliationsApi, transfersApi, rebatesApi, auditApi, reportsApi, stocksApi };
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });

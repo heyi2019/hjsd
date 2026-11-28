@@ -62,9 +62,6 @@ export interface DocumentSequence {
   near_exhaustion?: boolean;
 }
 
-export interface AttachmentItem { id: number; file_name: string; size_bytes: number; created_by: string }
-
-
 export interface NotificationItem {
   id: number;
   notification_no?: string;

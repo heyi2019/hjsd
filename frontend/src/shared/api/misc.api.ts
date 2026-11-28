@@ -1,6 +1,6 @@
 import { api, type CacheAwareRequestConfig } from "./client";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
-import type { AttachmentItem, DocumentSequence } from "./types/common";
+import type { DocumentSequence } from "./types/common";
 import type { GameTypeOption } from "./types/org";
 
 function gameTypesChanged<T>(value: T): T {
@@ -26,11 +26,4 @@ export const gameTypesApi = {
 
 export const sequencesApi = {
   list: () => api.get<DocumentSequence[]>("/sequences").then(r => r.data),
-};
-
-export const attachmentsApi = {
-  list: (entity_type: string, entity_id: string) => api.get<{ items: AttachmentItem[] }>("/attachments", { params: { entity_type, entity_id }, refreshCache: true } as CacheAwareRequestConfig).then(r => r.data),
-  create: (data: Record<string, unknown>) => api.post<AttachmentItem>("/attachments", data).then(r => r.data),
-  download: (id: number) => api.get<Blob>(`/attachments/${id}/download`, { responseType: "blob" }).then(r => r.data),
-  remove: (id: number) => api.delete(`/attachments/${id}`).then(r => r.data),
 };

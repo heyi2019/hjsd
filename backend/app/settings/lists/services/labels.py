@@ -22,6 +22,8 @@ def option_labels_by_code(
     labels: dict[str, dict[str, str]] = {}
     for (group, value), label in option_label_maps(session, set(codes)).items():
         labels.setdefault(group, {})[value] = label
+    if "DEPOSIT_STATUS" in codes:
+        labels.setdefault("DEPOSIT_STATUS", {}).setdefault("PARTIALLY_LOST", "部分损失")
     return labels
 
 

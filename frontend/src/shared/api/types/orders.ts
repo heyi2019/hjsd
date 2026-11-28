@@ -23,6 +23,8 @@ export interface Order {
   business_type?: string | null;
   value_added_service?: string | null;
   trade_date: string;
+  profit_rule_id?: number | null;
+  profit_rule?: "profit_allocation_rule_01" | "profit_allocation_rule_02" | null;
   account_id?: number | null;
   stock_no?: string | null;
   status: string;
@@ -56,6 +58,8 @@ export interface Order {
   installment_paid?: string | null;
   installment_periods?: number | null;
   installment_status?: string | null;
+  profit_allocation_allowed?: boolean;
+  profit_allocation_block_reason?: string | null;
   events?: OrderEvent[];
   cashflows?: OrderCashflow[];
   rebates?: OrderRebate[];

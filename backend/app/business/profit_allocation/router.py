@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 from typing import Annotated
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -15,11 +14,27 @@ from app.core.database import get_db
 from app.core.security import PERM_ORDER_CREATE, PERM_POLICY_MANAGE, CurrentUser
 from app.settings.auth.session import require_permissions
 from . import schemas, service
-from .company_settings import CompanyProfitSettings, get_company_settings, update_company_settings
+from .rules import list_rules, save_rule
 
 router = APIRouter(tags=["profit-allocation"])
 manage_access = require_permissions(PERM_POLICY_MANAGE)
 read_access = require_permissions(PERM_ORDER_CREATE)
+
+
+@router.get("/profit-allocation/rules", response_model=list[schemas.ProfitRuleOut])
+def get_profit_rules(db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+    del user
+    return list_rules(db)
+
+
+@router.post("/profit-allocation/rules", response_model=schemas.ProfitRuleOut, status_code=201)
+def create_profit_rule(payload: schemas.ProfitRuleIn, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+    return save_rule(db, **payload.model_dump(), actor=user.username)
+
+
+@router.put("/profit-allocation/rules/{rule_id}", response_model=schemas.ProfitRuleOut)
+def update_profit_rule(rule_id: int, payload: schemas.ProfitRuleIn, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+    return save_rule(db, **payload.model_dump(), rule_id=rule_id, actor=user.username)
 
 
 def _allocation_response(view: dict) -> schemas.ProfitAllocationListOut:
@@ -28,24 +43,19 @@ def _allocation_response(view: dict) -> schemas.ProfitAllocationListOut:
         total=view["total"],
         order_profit=view["order_profit"],
         company_rate=view["company_rate"],
+        company_rate_editable=view["company_rate_editable"],
+        rule_configured=view["rule_configured"],
+        needs_adjustment=view["needs_adjustment"],
+        allocation_allowed=view["allocation_allowed"],
+        allocation_block_reason=view["allocation_block_reason"],
+        profit_rule=view["profit_rule"],
+        sale_date=view["sale_date"],
+        remainder_recipient=view["remainder_recipient"],
         allocatable_profit=view["allocatable_profit"],
         totals_by_type=view["totals_by_type"],
         action_candidates=view["action_candidates"],
         form_rows=view["form_rows"],
     )
-
-
-@router.get("/profit-allocation/company-settings", response_model=schemas.CompanyProfitSettingsOut)
-def get_company_profit_settings(db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access) -> schemas.CompanyProfitSettingsOut:
-    del user
-    settings = get_company_settings(db)
-    return schemas.CompanyProfitSettingsOut(profit_rate=settings.profit_rate, loss_rate=settings.loss_rate)
-
-
-@router.put("/profit-allocation/company-settings", response_model=schemas.CompanyProfitSettingsOut)
-def set_company_profit_settings(payload: schemas.CompanyProfitSettingsIn, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access) -> schemas.CompanyProfitSettingsOut:
-    settings = update_company_settings(db, CompanyProfitSettings(profit_rate=payload.profit_rate.quantize(Decimal("0.01")), loss_rate=payload.loss_rate.quantize(Decimal("0.01"))), actor=user.username)
-    return schemas.CompanyProfitSettingsOut(profit_rate=settings.profit_rate, loss_rate=settings.loss_rate)
 
 
 @router.get("/orders/{order_id}/profit-allocations", response_model=schemas.ProfitAllocationListOut)
@@ -97,6 +107,7 @@ def set_allocations(
         items=items,
         actor=user.username,
         form_extra=payload.form_extra,
+        remainder_recipient=payload.remainder_recipient.model_dump() if payload.remainder_recipient else None,
         user=user,
     )
     view = service.get_allocations_view(db, order_id, user=user)

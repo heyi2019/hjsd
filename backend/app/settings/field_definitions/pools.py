@@ -159,7 +159,7 @@ def update_pool(
     )
     return pool
 def set_pool_status(session: Session, pool_id: int, status: str, *, actor: str) -> Pool:
-    """启用/停用；停用后禁止新增流水（V17 只允许停用不允许删除）。"""
+    """启用/停用；停用后禁止新业务登记，历史押金按原流程处理。"""
     if status not in PoolStatus.values():
         raise Validation("资金账户状态取值非法", details={"status": status})
     # 与落账共享同一事务锁：等待未提交的写入结束，再读取最新状态。
@@ -217,7 +217,7 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
         before=before,
     )
 def assert_pool_usable(session: Session, pool_id: int) -> Pool:
-    """写入前的池校验：存在、启用；停用池不得承接新流水。"""
+    """新业务登记前的池校验：存在且启用。"""
     # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
     session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
     pool = session.get(Pool, pool_id, populate_existing=True)

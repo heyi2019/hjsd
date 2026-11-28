@@ -68,8 +68,9 @@ def test_status_after_return_partial_is_partially_returned() -> None:
     assert _status_after_return(_deposit("300", returned="100")) == "PARTIALLY_RETURNED"
 
 
-def test_status_after_loss_partial_keeps_original_status() -> None:
-    assert _status_after_loss(_deposit("300", returned="100", lost="50", status="PARTIALLY_RETURNED")) == "PARTIALLY_RETURNED"
+def test_partial_loss_has_priority_even_after_partial_return() -> None:
+    assert _status_after_loss(_deposit("300", returned="100", lost="50", status="PARTIALLY_RETURNED")) == "PARTIALLY_LOST"
+    assert _status_after_return(_deposit("300", returned="100", lost="50", status="PARTIALLY_LOST")) == "PARTIALLY_LOST"
 
 
 def test_status_after_loss_full_is_lost() -> None:

@@ -79,6 +79,7 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
         "personal_orders": personal_orders,
         "personal_customers": personal_customers,
         "personal_earnings": personal_earnings,
+        "personal_earnings_pending": can_reports and personal_earnings is None,
         "inventory": inventory,
         "installments": installments,
     }

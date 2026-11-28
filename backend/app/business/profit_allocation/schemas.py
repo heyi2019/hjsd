@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -14,8 +15,13 @@ class ProfitAllocationItem(RequestModel):
     employee_ids: list[int] = Field(default_factory=list)
     role: str = Field(default="OWNER", min_length=1, max_length=32)
     allocation_type: str | None = Field(default=None, max_length=16)
-    allocation_rate: Decimal | None = Field(default=Decimal("0"), ge=0)
-    allocation_amount: Decimal | None = Field(default=Decimal("0"))
+    allocation_rate: Decimal | None = Field(default=None, ge=0)
+    allocation_amount: Decimal | None = Field(default=None)
+
+
+class RemainderRecipient(RequestModel):
+    allocation_type: Literal["BUY", "SELL", "OPERATION"]
+    user_id: int = Field(gt=0)
 
 
 class ProfitAllocationSet(RequestModel):
@@ -24,6 +30,7 @@ class ProfitAllocationSet(RequestModel):
     amounts_changed: bool | None = None
     rates_changed: bool = False
     expected_order_profit: Decimal | None = Field(default=None, decimal_places=2)
+    remainder_recipient: RemainderRecipient | None = None
 
     @model_validator(mode="after")
     def require_grouped_form_state(self):
@@ -48,14 +55,17 @@ class ProfitAllocationConvertOut(BaseModel):
     value: Decimal | None
 
 
-class CompanyProfitSettingsIn(RequestModel):
-    profit_rate: Decimal = Field(ge=0, le=100, decimal_places=2)
-    loss_rate: Decimal = Field(ge=0, le=100, decimal_places=2)
+class ProfitRuleIn(RequestModel):
+    rule_type: Literal["profit_allocation_rule_01", "profit_allocation_rule_02"]
+    starts_on: date | None = None
+    ends_on: date | None = None
+    profit_rate: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+    loss_rate: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
 
 
-class CompanyProfitSettingsOut(BaseModel):
-    profit_rate: Decimal
-    loss_rate: Decimal
+class ProfitRuleOut(ProfitRuleIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
 
 
 class ProfitAllocationOut(BaseModel):
@@ -98,8 +108,16 @@ class ProfitAllocationListOut(BaseModel):
     items: list[ProfitAllocationOut]
     total: int
     order_profit: Decimal
-    company_rate: Decimal
-    allocatable_profit: Decimal
+    company_rate: Decimal | None
+    company_rate_editable: bool = False
+    rule_configured: bool = False
+    needs_adjustment: bool = False
+    allocation_allowed: bool = False
+    allocation_block_reason: str | None = None
+    profit_rule: Literal["profit_allocation_rule_01", "profit_allocation_rule_02"] | None = None
+    sale_date: date | None = None
+    remainder_recipient: RemainderRecipient | None = None
+    allocatable_profit: Decimal | None
     totals_by_type: dict[str, ProfitAllocationTypeTotal]
     action_candidates: ActionCandidatesOut
     form_rows: list[AllocationFormRowOut]

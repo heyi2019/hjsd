@@ -36,6 +36,8 @@ class ProfitNotificationDetailOut(BaseModel):
     sale_amount: Decimal | None
     cost_amount: Decimal | None = None
     allocatable_profit: Decimal | None = None
+    rule_configured: bool = True
+    needs_adjustment: bool = False
 
 
 class PendingProfitOrderOut(BaseModel):

@@ -28,25 +28,28 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
+from app.core.money import to_money
 from app.shared.form_field_rules import validate_form_extra
 from app.core.security import CurrentUser
-from app.domain.enums import OrderStatus
 from app.domain.notifications import Notification
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.order_access import get_order
-from .company_settings import get_company_settings
-from .calculation import effective_distribution
+from app.shared.order_sale import order_sale_dates
+from app.shared.profit_allocation import order_allocation_block_reason
+from .calculation import distribution_needs_adjustment, effective_distribution
 from .candidates import allocation_candidates
 from app.domain.trade import OrderProfitAllocation
-from .action import set_action_allocations
+from .action import _resolve_action_actor_ids, set_action_allocations
 from .action_rows import expand_action_form_rows
 from .listing import collect_allocations
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .person import set_person_allocations
+from .remainder import complete_allocations, uses_remainder_rule
+from .rules import assign_sale_rule, rules_for_orders
 from .terms import (
     allocation_terms,
-    company_rate_for_profit,
+    company_rate_for_order,
     convert_action_allocation,
     order_profit_of,
 )
@@ -74,6 +77,7 @@ def set_allocations(
     items: list[dict[str, Any]],
     actor: str = "system",
     form_extra: Mapping[str, Any] | None = None,
+    remainder_recipient: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
 ) -> list[dict[str, Any]]:
     """整单重设已售订单的分润。
@@ -88,8 +92,21 @@ def set_allocations(
       因为此时「剩余未分配」默认留在公司，强行凑 100% 会逼用户编数字。
     """
     order = get_order(session, order_id, user)
-    if order.status != OrderStatus.COMPLETED.value:
-        raise Validation("订单售出完成后才能配置分润", details={"order_id": order_id})
+    block_reason = order_allocation_block_reason(session, order)
+    if block_reason:
+        raise Validation(block_reason, details={"order_id": order_id})
+    sale_date = order_sale_dates(session, [order.id]).get(order.id)
+    previous_rule_id = order.profit_rule_id
+    if order.profit_rule_id is None and sale_date is not None:
+        rule = assign_sale_rule(session, order, sale_date)
+    else:
+        rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
+    if rule is None:
+        raise Validation("售出日期尚未配置分润规则，请先设置有效期")
+    use_remainder = uses_remainder_rule(rule)
+    rule_one = rule.rule_type == "profit_allocation_rule_01"
+    order_profit = order_profit_of(session, order)
+    configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
 
     def snapshot(rows: Sequence[dict[str, Any]]) -> frozenset[tuple]:
         return frozenset((row["user_id"], row["role"], row["allocation_type"], row["allocation_rate"], row["allocation_amount"]) for row in rows)
@@ -106,6 +123,8 @@ def set_allocations(
     pending_sale = pending_id > allocated_id
 
     normalized_items = [_normalize_allocation_item(item) for item in items]
+    if not normalized_items:
+        raise Validation("分润不能为空", details={"field": "items"})
     typed = [item for item in normalized_items if item.get("allocation_type")]
     submitted_extra = dict(form_extra or {})
     if typed and any(item.get("employee_ids") for item in typed):
@@ -124,22 +143,66 @@ def set_allocations(
     try:
         if typed and len(typed) != len(normalized_items):
             raise Validation("按动作分润与按人分润不能混用，请统一为其中一种")
+        company_override = None
+        if rule_one:
+            company_rows = [item for item in normalized_items if (
+                str(item.get("allocation_type") or "").upper() == "COMPANY" if typed else item.get("user_id") is None
+            )]
+            if len(company_rows) != 1 or company_rows[0].get("allocation_rate") is None:
+                raise Validation("规则 1 须填写该订单的公司分润比例")
+            company_override = to_money(company_rows[0].get("allocation_rate") or 0)
+            if company_override < 0 or company_override > 100:
+                raise Validation("公司分润比例必须在 0% 到 100% 之间")
+            configured_rate = company_override
         if typed:
             if any(item.get("employee_ids") for item in typed):
-                order_profit = order_profit_of(session, order)
                 normalized_items = expand_action_form_rows(
                     typed,
                     order_profit=order_profit,
-                    company_rate=company_rate_for_profit(order_profit, get_company_settings(session)),
+                    company_rate=company_override if company_override is not None else configured_rate,
+                    allow_remainder=use_remainder,
+                )
+            elif use_remainder:
+                candidates = _resolve_action_actor_ids(session, order)
+                for item in normalized_items:
+                    kind = str(item.get("allocation_type") or "").upper()
+                    if item.get("user_id") is None and len(candidates.get(kind, [])) == 1:
+                        item["user_id"] = candidates[kind][0]
+            if remainder_recipient is not None:
+                if not use_remainder:
+                    raise Validation("该订单的分润规则不使用余数接收人")
+                matching = [item for item in normalized_items if (
+                    str(item.get("allocation_type") or "").upper() == remainder_recipient.get("allocation_type")
+                    and item.get("user_id") == remainder_recipient.get("user_id")
+                )]
+                if len(matching) != 1:
+                    raise Validation("余数接收人必须是已选择的分润人员")
+                last = matching[0]
+                normalized_items = [item for item in normalized_items if item is not last] + [last]
+            if use_remainder:
+                assert configured_rate is not None
+                normalized_items = complete_allocations(
+                    normalized_items, profit=order_profit,
+                    company_rate=configured_rate, typed=True,
                 )
             result = set_action_allocations(
-                session, order, items=normalized_items, actor=actor
+                session, order, items=normalized_items, actor=actor, company_rate_override=company_override if rule_one else configured_rate,
+                allow_unselected_zero=True,
             )
         else:
+            if remainder_recipient is not None:
+                raise Validation("按人分润请按人员配置顺序提交")
+            if use_remainder:
+                assert configured_rate is not None
+                normalized_items = complete_allocations(
+                    normalized_items, profit=order_profit,
+                    company_rate=configured_rate, typed=False,
+                )
             result = set_person_allocations(
-                session, order, items=normalized_items, actor=actor
+                session, order, items=normalized_items, actor=actor, company_rate_override=company_override if rule_one else configured_rate
             )
     except Exception:
+        order.profit_rule_id = previous_rule_id
         if checked_extra:
             order.form_extra = original_form_extra
         raise
@@ -173,7 +236,8 @@ def prepare_form_allocations(
                       and any(Decimal(str(item.get("allocation_rate") or 0)) != 0 for item in items))
     return [
         {**item,
-         "allocation_rate": (item.get("allocation_rate") or Decimal("0")) if preserve_rates else None,
+         "allocation_rate": (item.get("allocation_rate") if str(item.get("allocation_type") or "").upper() == "COMPANY"
+                             else (item.get("allocation_rate") or Decimal("0")) if preserve_rates else None),
          "allocation_amount": None if preserve_rates or str(item.get("allocation_type") or "").upper() == "COMPANY" else item.get("allocation_amount")}
         for item in items
     ]
@@ -191,8 +255,15 @@ def get_allocations_view(
     """
     order = get_order(session, order_id, user)
     terms = allocation_terms(session, order)
+    sale_date = order_sale_dates(session, [order.id]).get(order.id)
+    rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
+    use_remainder = uses_remainder_rule(rule)
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
-    rows, amounts, rates = effective_distribution(stored, terms["order_profit"], terms["company_rate"])
+    needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"], complete_remainder=use_remainder)
+    rows, amounts, rates = effective_distribution(
+        stored, terms["order_profit"], terms["company_rate"],
+        complete_remainder=use_remainder,
+    )
     zero_profit = terms["order_profit"] == 0
     items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
               "allocation_type": row.allocation_type, "allocation_rate": str(rates[row.id] if zero_profit else 0),
@@ -203,13 +274,26 @@ def get_allocations_view(
         item.update(total_rate=str(total_rate), total_amount=str(total_amount))
     totals_by_type = summarize_allocations_by_type(items)
     if not zero_profit:
-        for total in totals_by_type.values():
-            total["allocation_rate"] = (total["allocation_amount"] * Decimal("100") / terms["order_profit"]).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP,
-            )
+        if use_remainder:
+            for row in rows:
+                if row.allocation_type in totals_by_type:
+                    totals_by_type[row.allocation_type]["allocation_rate"] += rates[row.id]
+        else:
+            for total in totals_by_type.values():
+                total["allocation_rate"] = (total["allocation_amount"] * Decimal("100") / terms["order_profit"]).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP,
+                )
     candidates = allocation_candidates(session, order, user)
+    configured_staff = [row for row in stored if row.user_id is not None and row.allocation_type in {"BUY", "SELL", "OPERATION"}]
+    last = max(configured_staff, key=lambda row: row.id) if use_remainder and configured_staff else None
+    block_reason = order_allocation_block_reason(session, order)
     return {"items": items, "total": len(items), "totals_by_type": totals_by_type,
             "action_candidates": candidates,
+            "company_rate_editable": rule is not None and rule.rule_type == "profit_allocation_rule_01", "sale_date": sale_date,
+            "rule_configured": rule is not None, "profit_rule": rule.rule_type if rule else None,
+            "allocation_allowed": block_reason is None, "allocation_block_reason": block_reason,
+            "needs_adjustment": needs_adjustment,
+            "remainder_recipient": {"allocation_type": last.allocation_type, "user_id": last.user_id} if last else None,
             "form_rows": allocation_form_rows(items, candidates, totals_by_type, terms["company_rate"]), **terms}
 
 

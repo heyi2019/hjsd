@@ -87,6 +87,26 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("公司比例未配置的订单不显示已确认分润", async () => {
+    resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{
+      order_id: 10, order_no: "HS0001", inventory_date: "2026-09-01", outbound_date: "2026-09-04",
+      profit_base: null, personnel_profit_base: null, allocation_unconfigured: true,
+      orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: null, rate: "20.00", allocation_unconfigured: true }],
+    }], { order_count: 1, profit_base: "0.00" }));
+    renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("未配置")).toBeInTheDocument();
+    expect(screen.getByText(/未配置订单也不计入合计/)).toBeInTheDocument();
+  });
+  it("分润待调整订单不显示自动缩减后的金额", async () => {
+    resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{
+      order_id: 10, order_no: "HS0001", inventory_date: "2026-10-02", outbound_date: "2026-10-04",
+      profit_base: null, personnel_profit_base: null, needs_adjustment: true,
+      orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: null, rate: "55.00", needs_adjustment: true }],
+    }], { order_count: 1, profit_base: "0.00" }));
+    renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("待调整")).toBeInTheDocument();
+    expect(screen.getByText(/待调整订单不计入分润合计/)).toBeInTheDocument();
+  });
   it.each([
     ["月度损益", MonthlyPnl, "monthly-pnl"],
     ["订单利润", OrderProfit, "order-profit"],

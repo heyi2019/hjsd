@@ -18,6 +18,8 @@ from app.shared.option_snapshots import option_label_maps
 from app.business.inventory.collaboration import register_order_list_payload_builder
 from app.business.orders.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
+from app.business.profit_allocation.rules import rules_for_orders
+from app.shared.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.shared.order_detail.timestamps import historical_sale_timestamp
 from app.settings.field_definitions.classification import classification_for_order_type
@@ -26,6 +28,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | None = None) -> list[dict]:
     """组装工作台摘要，避免列表页为每一行再请求详情。"""
     order_ids = [item.id for item in orders]
+    profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
     account_ids = [item.account_id for item in orders if item.account_id is not None]
     accounts_by_id = (
@@ -111,6 +114,7 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
         events = events_by_order.get(order.id, [])
         installment = installments.get(order.id)
         amounts = amount_summaries[order.id]
+        block_reason = allocation_block_reason(order.status, installment.status if installment else None)
         latest = events[0] if events else None
         sale_events = [event for event in events if event.event_type == "SELL"]
         sale_event = (
@@ -137,6 +141,8 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
             "business_type": classification.get("business_type"),
             "value_added_service": classification.get("value_added_service"),
             "trade_date": order.trade_date,
+            "profit_rule_id": order.profit_rule_id,
+            "profit_rule": profit_rules[order.id].rule_type if order.id in profit_rules else None,
             "account_id": order.account_id,
             "status": order.status,
             "owner_id": order.owner_id,
@@ -179,7 +185,7 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
             "sale_amount": amounts.sale_amount,
             "cost_amount": amounts.cost_amount,
             # 台账利润与利润分配、报表共用现金流口径：所有收入 − 所有支出，
-            # 收入含返点，支出含分期坏账；不能再用 SELL/BUY/COST 事件推导。
+            # 收入含返点，支出含非现金回收成本；不能用 SELL/BUY/COST 事件推导。
             "profit_base": amounts.profit_base,
             "last_event_type": latest.event_type if latest else None,
             "last_event_amount": latest.amount if latest else None,
@@ -188,6 +194,8 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
             "installment_paid": installment.paid_amount if installment else None,
             "installment_periods": installment.periods if installment else None,
             "installment_status": installment.status if installment else None,
+            "profit_allocation_allowed": block_reason is None,
+            "profit_allocation_block_reason": block_reason,
         })
     return payloads
 

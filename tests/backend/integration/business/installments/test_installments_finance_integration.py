@@ -1,6 +1,8 @@
 """INSTALLMENT-01 账号、分期、押金和返点的跨业务联动。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -307,7 +309,7 @@ class TestDeposit:
         invest = _pool(seeded_db, "pool_01")
         before = pool_balance(seeded_db, invest.id)
         deposit = create_deposit(
-            seeded_db, pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY, actor="pytest"
         )
         seeded_db.commit()
         after = pool_balance(seeded_db, invest.id)
@@ -332,7 +334,7 @@ class TestDeposit:
     def test_return_cannot_exceed_outstanding(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
-            seeded_db, pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
         )
         seeded_db.commit()
         with pytest.raises(Exception) as exc:
@@ -418,7 +420,8 @@ class TestBusinessFinanceIntegrationApi:
         invest = _pool(seeded_db, "pool_01")
         deposit = seeded_client.post(
             "/api/deposits",
-            json={"pool_id": invest.id, "amount": "2000.00", "paid_on": TODAY.isoformat()},
+            json={"pool_id": invest.id, "amount": "2000.00", "paid_on": TODAY.isoformat(),
+                  "counterparty_id": deposit_counterparty(seeded_db)},
             headers=headers,
         )
         assert deposit.status_code == 201

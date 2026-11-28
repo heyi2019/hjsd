@@ -137,7 +137,7 @@ describe("statusColor：颜色只做辅助", () => {
   });
 
   it("进行中/待结算为蓝", () => {
-    for (const s of ["DRAFT", "PENDING", "PARTIALLY_RETURNED", "PARTIALLY_SETTLED", "INSTALLMENT"]) {
+    for (const s of ["DRAFT", "PENDING", "PARTIALLY_RETURNED", "PARTIALLY_LOST", "PARTIALLY_SETTLED", "INSTALLMENT"]) {
       expect(statusColor(s)).toBe("blue");
     }
   });

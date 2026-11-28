@@ -7,21 +7,22 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
-from sqlalchemy import case, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.domain.enums import EventType, OrderStatus
+from app.domain.enums import OrderStatus
 from app.domain.trade import (
     Account,
     Order,
-    OrderEvent,
     OrderProfitAllocation,
 )
 from app.domain.users import User
 
 from app.core.money import to_money_or_zero
-from app.business.profit_allocation.calculation import effective_distribution
-from app.business.profit_allocation.company_settings import get_company_settings
-from app.business.profit_allocation.terms import company_rate_for_profit
+from app.business.profit_allocation.calculation import distribution_needs_adjustment, effective_distribution
+from app.business.profit_allocation.terms import company_rate_for_order
+from app.business.profit_allocation.remainder import uses_remainder_rule
+from app.business.profit_allocation.rules import rules_for_orders
+from app.shared.order_sale import order_sale_date_expression, order_sale_dates
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -33,10 +34,11 @@ from .._shared import (
 def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
-) -> tuple[list[tuple[OrderProfitAllocation, Order]], dict[int, Decimal]]:
+) -> tuple[list[tuple[OrderProfitAllocation, Order]], dict[int, Decimal], set[int], set[int]]:
     _validate_date_range(from_date, to_date)
     personal_scope = mine and user is not None
     order_scope = None if all_people or personal_scope else user
+    sale_date = order_sale_date_expression()
     stmt = (
         select(OrderProfitAllocation, Order)
         .join(Order, Order.id == OrderProfitAllocation.order_id)
@@ -44,12 +46,12 @@ def _commission_rows_and_bases(
             OrderStatus.COMPLETED.value,
             OrderStatus.INSTALLMENT.value,
             OrderStatus.ACTIVE.value,
-        ]))
+        ]), sale_date.is_not(None))
     )
     if from_date is not None:
-        stmt = stmt.where(Order.trade_date >= from_date)
+        stmt = stmt.where(sale_date >= from_date)
     if to_date is not None:
-        stmt = stmt.where(Order.trade_date <= to_date)
+        stmt = stmt.where(sale_date <= to_date)
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     if personal_scope:
@@ -61,7 +63,7 @@ def _commission_rows_and_bases(
         _apply_order_scope(stmt, order_scope, session)
     ).all()
     # 利润 = 该订单所有收入 − 所有支出（2026-11-05 用户裁决）。
-    # 走报表唯一取数口，与分润弹窗同源：收入含返点记录、支出含分期坏账；
+    # 走报表唯一取数口，与分润弹窗同源：收入含返点记录、支出含非现金回收成本；
     # 不再由 SELL/BUY 事件单独推导，也不按「是否生成流水」排除有资金走向的事实。
     per_order_profit: dict[int, Decimal] = defaultdict(lambda: ZERO)
     scoped_order_ids = {order.id for _, order in rows}
@@ -74,28 +76,45 @@ def _commission_rows_and_bases(
     allocations_by_order: dict[int, list[OrderProfitAllocation]] = defaultdict(list)
     for allocation, order in rows:
         allocations_by_order[order.id].append(allocation)
-    settings = get_company_settings(session)
     orders = {order.id: order for _, order in rows}
+    sale_dates = order_sale_dates(session, orders)
+    rules = rules_for_orders(session, orders.values(), sale_dates=sale_dates)
     projected_rows = []
     base_by_allocation = {}
+    pending_order_ids: set[int] = set()
+    unconfigured_order_ids: set[int] = set()
     for order_id, allocations in allocations_by_order.items():
         order = orders[order_id]
         profit = per_order_profit[order_id]
-        effective_rows, amounts, rates = effective_distribution(allocations, profit, company_rate_for_profit(profit, settings))
+        rule = rules.get(order_id)
+        company_rate = company_rate_for_order(profit, rule=rule, allocations=allocations)
+        if company_rate is None:
+            unconfigured_order_ids.add(order_id)
+        if distribution_needs_adjustment(allocations, profit, company_rate, complete_remainder=uses_remainder_rule(rule)):
+            pending_order_ids.add(order_id)
+        effective_rows, amounts, rates = effective_distribution(
+            allocations, profit, company_rate,
+            complete_remainder=uses_remainder_rule(rule),
+        )
         for allocation in effective_rows:
+            if (allocation.user_id is None and allocation.allocation_type in {"BUY", "SELL", "OPERATION"}
+                    and not amounts[allocation.id] and not rates[allocation.id]):
+                continue
             # 独立的瞬态对象避免对持久化的历史配置造成隐式写入。
             projected_rows.append((OrderProfitAllocation(id=allocation.id, order_id=allocation.order_id, user_id=allocation.user_id, role=allocation.role, allocation_type=allocation.allocation_type, allocation_rate=rates[allocation.id], allocation_amount=amounts[allocation.id]), order))
         base_by_allocation.update(amounts)
     rows = projected_rows
-    return rows, base_by_allocation
+    return rows, base_by_allocation, pending_order_ids, unconfigured_order_ids
 
 
 def personal_commission_total(
     session: Session, *, user: CurrentUser,
     from_date: date | None = None, to_date: date | None = None,
-) -> Decimal:
+) -> Decimal | None:
     """本人收益总额，复用整单分润与尾差口径，不装配报表明细。"""
-    rows, bases = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True)
+    rows, bases, pending, unconfigured = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True)
+    if pending or unconfigured:
+        return None
     return sum((bases[allocation.id] for allocation, _ in rows if allocation.user_id == user.id), ZERO)
 
 
@@ -106,7 +125,7 @@ def commission_reconciliation(
     offset: int = 0, sort_desc: bool = True,
 ) -> dict[str, Any]:
     """分润对账：按订单汇总，展开订单查看人员明细。"""
-    rows, base_by_allocation = _commission_rows_and_bases(
+    rows, base_by_allocation, pending_order_ids, unconfigured_order_ids = _commission_rows_and_bases(
         session, from_date=from_date, to_date=to_date, user=user, mine=mine, all_people=all_people, order_id=order_id,
     )
     order_ids = {order.id for _, order in rows}
@@ -115,23 +134,7 @@ def commission_reconciliation(
         account.id: account
         for account in session.scalars(select(Account).where(Account.id.in_(account_ids))).all()
     } if account_ids else {}
-    outbound_dates: dict[int, date] = {}
-    if order_ids:
-        for order_id, occurred_on in session.execute(
-            select(OrderEvent.order_id, OrderEvent.occurred_on)
-            .join(Order, Order.id == OrderEvent.order_id)
-            .where(
-                OrderEvent.order_id.in_(order_ids),
-                OrderEvent.event_type == EventType.SELL.value,
-                OrderEvent.is_posted.is_(True),
-            )
-            .order_by(
-                OrderEvent.order_id,
-                case((Order.order_type.in_(("HS", "TH")), None), else_=OrderEvent.occurred_on).desc(),
-                OrderEvent.id.desc(),
-            )
-        ).all():
-            outbound_dates.setdefault(order_id, occurred_on)
+    outbound_dates = order_sale_dates(session, order_ids)
     if mine and user is not None:
         rows = [row for row in rows if row[0].user_id == user.id]
 
@@ -153,16 +156,21 @@ def commission_reconciliation(
         # 否则按 利润 × 比例 计算。二者由录入校验保证不会同时出现。
         # 判据必须是 `!= 0` 而非 `> 0`：亏损单的金额本身就是负数（填 -300 表示分担 300 亏损），
         # 用 `> 0` 会把负数误判成「没填金额」而回退到比例，亏损分润就算错。
-        base = base_by_allocation[allocation.id]
+        pending = order.id in pending_order_ids
+        unconfigured = order.id in unconfigured_order_ids
+        base = None if pending or unconfigured else base_by_allocation[allocation.id]
         detail = {
             "user_id": allocation.user_id,
-            "user_name": "公司" if allocation.user_id is None else person_names.get(allocation.user_id),
+            "user_name": ("公司" if allocation.allocation_type in {None, "COMPANY"} else "未配置人员")
+            if allocation.user_id is None else person_names.get(allocation.user_id),
             "order_no": order.order_no,
             "order_id": order.id,
             "inventory_date": account.inventory_entry_at.date() if account else None,
             "outbound_date": outbound_dates.get(order.id),
             "allocation_type": allocation.allocation_type,
             "profit_base": base,
+            "needs_adjustment": pending,
+            "allocation_unconfigured": unconfigured,
             "rate": allocation.allocation_rate,
         }
         group = order_grouped.setdefault(
@@ -172,13 +180,16 @@ def commission_reconciliation(
                 "order_no": order.order_no,
                 "inventory_date": detail["inventory_date"],
                 "outbound_date": detail["outbound_date"],
-                "profit_base": ZERO,
-                "personnel_profit_base": ZERO,
+                "profit_base": None if pending or unconfigured else ZERO,
+                "personnel_profit_base": None if pending or unconfigured else ZERO,
+                "needs_adjustment": pending,
+                "allocation_unconfigured": unconfigured,
                 "orders": [],
             },
         )
-        group["profit_base"] += base
-        if allocation.user_id is not None:
+        if base is not None:
+            group["profit_base"] += base
+        if allocation.user_id is not None and base is not None:
             group["personnel_profit_base"] += base
         group["orders"].append(detail)
 
@@ -187,7 +198,7 @@ def commission_reconciliation(
         for order_id in sorted(order_grouped)
     ]
     total_profit_base = sum(
-        (group["profit_base"] for group in order_groups),
+        (group["profit_base"] for group in order_groups if group["profit_base"] is not None),
         ZERO,
     )
     order_count = len(order_groups)

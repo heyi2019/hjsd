@@ -15,6 +15,8 @@
 """
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -130,6 +132,31 @@ def test_cancel_buy_flow_stays_in(seeded_db):
 
 
 # --------------------------------------------------------------- #6/#7/#18 平移归期同源
+def test_shifted_sale_date_rematches_profit_rule(seeded_db):
+    order, _account = _recovery_order(seeded_db, trade_date=D1)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
+    post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D1, actor="pytest")
+    from app.business.profit_allocation.service import get_allocations_view
+    assert get_allocations_view(seeded_db, order.id)["profit_rule"] == "profit_allocation_rule_01"
+    update_order(seeded_db, order.id, actor="pytest", trade_date=D2)
+    assert get_allocations_view(seeded_db, order.id)["profit_rule"] == "profit_allocation_rule_02"
+
+
+def test_editing_sale_date_rematches_profit_rule(seeded_client, seeded_db, headers):
+    old_day, new_day = date(2026, 9, 30), date(2026, 10, 1)
+    order, _account = _recovery_order(seeded_db, trade_date=old_day)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=old_day, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=old_day, actor="pytest")
+    assert seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()["profit_rule"] == "profit_allocation_rule_01"
+    edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": sale.id, "expected_amount": "160", "amount": "160", "occurred_at": "2026-10-01T12:00:00",
+    }]})
+    assert edited.status_code == 200, edited.text
+    detail = seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()
+    assert detail["trade_date"] == old_day.isoformat()
+    assert detail["profit_rule"] == "profit_allocation_rule_02"
+
+
 def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
     """改成交日期：事件/流水/坏账处置/旧模型返点/账号买号日同步平移。"""
     order, account = _recovery_order(seeded_db, trade_date=D1)
@@ -137,6 +164,7 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
         seeded_db, order.id, event_type="BUY", amount=Decimal("1000"),
         occurred_on=D1, actor="pytest", pool_id=1,
     )
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1200"), occurred_on=D1, actor="pytest", pool_id=1)
     assert account.buy_date == D1
 
     # 旧模型返点：collected_on = D1（无 REBATE 事件）
@@ -178,10 +206,10 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
     )
     assert disp.occurred_on == D2
 
-    # 报表归月随之迁移：9 月归零，10 月含返点收入 200 + 坏账支出 300
+    # 报表归月随之迁移；坏账留在合约中，不重复计入支出。
     oct_item = next(r for r in monthly_pnl_report(seeded_db)["items"] if r["month"] == "2026-10")
     assert oct_item["rebate_income"] == Decimal("200.00")
-    assert oct_item["cost"] >= Decimal("300.00")
+    assert oct_item["cost"] == Decimal("1000.00")
 
 
 def test_shift_crosses_reconciled_period_without_rewriting_snapshot(seeded_db):
@@ -206,13 +234,13 @@ def test_shift_crosses_reconciled_period_without_rewriting_snapshot(seeded_db):
 
 def test_shift_updates_linked_deposit_dates_and_each_cashflow(seeded_db):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
-    deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=D1,
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=D1,
                              expected_release_on=D1 + timedelta(days=40),
                              source_order_id=order.id, actor="pytest")
     return_deposit(seeded_db, deposit.id, amount="20", released_on=D1 + timedelta(days=2), actor="pytest")
     lose_deposit(seeded_db, deposit.id, amount="30", lost_on=D1 + timedelta(days=3),
                  category="OTHER", reason="损失", actor="pytest")
-    unaffected = create_deposit(seeded_db, pool_id=1, amount="50", paid_on=D1, actor="pytest")
+    unaffected = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="50", paid_on=D1, actor="pytest")
 
     update_order(seeded_db, order.id, actor="pytest", trade_date=D2)
 
@@ -232,7 +260,7 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
                           actor="pytest", pool_id=1)
     rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="10",
                            collected_on=D1 + timedelta(days=1), actor="pytest")
-    deposit = create_deposit(seeded_db, pool_id=1, amount="30", paid_on=D1 + timedelta(days=2),
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="30", paid_on=D1 + timedelta(days=2),
                              expected_release_on=D1 + timedelta(days=12), source_order_id=order.id,
                              actor="pytest")
     order_id, event_id, rebate_id, deposit_id = order.id, event.id, rebate.id, deposit.id

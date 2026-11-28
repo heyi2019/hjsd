@@ -17,6 +17,7 @@ from app.domain.trade import Order, OrderEvent, OrderProfitAllocation
 from app.domain.users import User
 from app.shared.user_identity import user_id_for_actor
 from app.shared.reminder_config import read_reminder_config
+from app.shared.profit_allocation import order_allocation_block_reason
 
 from .service import PROFIT_ALLOCATED, PROFIT_PENDING, create_notification, ensure_notification
 
@@ -74,9 +75,9 @@ def notify_seller_to_allocate(
 def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_revision: bool = False) -> int:
     """段②：分润配置保存后通知利润接收人（排除公司归属），返回新建条数。
 
-    仅在订单已 COMPLETED 时发送；分润配置入口本身也只接受已售订单。
+    普通订单售出完成或分期结束后，保存分润时发送。
     """
-    if order.status != OrderStatus.COMPLETED.value or not read_reminder_config(session)["profit_notifications_enabled"]:
+    if order_allocation_block_reason(session, order) or not read_reminder_config(session)["profit_notifications_enabled"]:
         return 0
     rows = session.scalars(
         select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)

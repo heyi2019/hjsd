@@ -5,7 +5,7 @@ from decimal import Decimal
 from collections.abc import Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.money import to_money
 from app.domain.trade import Cashflow, Order, OrderEvent
@@ -30,6 +30,11 @@ def _apply_common_output(output: schemas.OrderOut, order: Order) -> schemas.Orde
 def _order_output(order: Order) -> schemas.OrderOut:
     """输出订单详情。"""
     output = schemas.OrderOut.model_validate(order)
+    db = object_session(order)
+    if db is not None:
+        from app.business.profit_allocation.rules import rules_for_orders
+        rule = rules_for_orders(db, [order]).get(order.id)
+        output.profit_rule = rule.rule_type if rule else None
     return _apply_common_output(output, order)
 
 

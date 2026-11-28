@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
@@ -32,7 +34,7 @@ TODAY = date(2026, 10, 4)
 
 
 def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
 
     def actions():
         response = seeded_client.get("/api/deposits", headers=headers)
@@ -48,7 +50,7 @@ def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, he
 
 
 def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY,
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY,
                              actor="pytest", operator_user_ids=[1])
     return_deposit(seeded_db, deposit.id, amount="20", released_on=TODAY,
                    actor="pytest", operator_user_ids=[1])
@@ -92,7 +94,7 @@ def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, heade
     records = []
     for i in range(3):
         if kind == "deposit":
-            item = create_deposit(seeded_db, pool_id=pool.id, amount=Decimal("10"),
+            item = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("10"),
                                   paid_on=TODAY, actor="pytest", operator_user_ids=[1, 2])
         else:
             item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=TODAY,
@@ -213,11 +215,12 @@ class TestFinanceApi:
             payload = {"source_pool_id": pool.id, "target_pool_id": target.id,
                        "amount": "10", "occurred_on": TODAY.isoformat()}
         elif action in {"deposit", "deposit-edit"}:
-            payload = {"pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat()}
+            payload = {"pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
+                       "counterparty_id": deposit_counterparty(seeded_db)}
             if action == "deposit":
                 url = "/api/deposits"
             else:
-                deposit = create_deposit(seeded_db, pool_id=pool.id, amount=Decimal("100"),
+                deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"),
                                          paid_on=TODAY, actor="pytest")
                 url = f"/api/deposits/{deposit.id}"
         elif action == "reconcile":
@@ -233,7 +236,7 @@ class TestFinanceApi:
             url = f"/api/reconciliations/{created.json()['id']}/resolve"
             payload = {"reason": "核对完成"}
         else:
-            deposit = create_deposit(seeded_db, pool_id=pool.id, amount=Decimal("100"),
+            deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"),
                                      paid_on=TODAY, actor="pytest")
             if action == "return":
                 url = f"/api/deposits/{deposit.id}/returns"
@@ -278,7 +281,7 @@ class TestFinanceApi:
     def test_deposit_edit_preserves_existing_fields_and_validates_clear(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
-            seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
             form_extra={"receipt": "原始凭据", "past_action": "历史信息"},
         )
         core_field = create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="pool_id",
@@ -290,7 +293,8 @@ class TestFinanceApi:
             required_when={"field": "pool_id", "op": "filled"},
         )
         seeded_db.commit()
-        payload = {"pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat()}
+        payload = {"pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
+                   "counterparty_id": deposit.counterparty_id}
         url = f"/api/deposits/{deposit.id}"
         saved = seeded_client.put(url, headers=headers, json=payload)
         assert saved.status_code == 200, saved.text
@@ -316,13 +320,14 @@ class TestFinanceApi:
         seeded_db.commit()
         response = seeded_client.post("/api/deposits", headers=headers, json={
             "pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
+            "counterparty_id": deposit_counterparty(seeded_db),
         })
         assert response.status_code == 201, response.text
 
     def test_deposit_edit_can_clear_optional_number(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
-            seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
             form_extra={"optional_number": 17},
         )
         create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="optional_number",
@@ -330,6 +335,7 @@ class TestFinanceApi:
         seeded_db.commit()
         saved = seeded_client.put(f"/api/deposits/{deposit.id}", headers=headers, json={
             "pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(), "form_extra": {},
+            "counterparty_id": deposit.counterparty_id,
         })
         assert saved.status_code == 200, saved.text
         assert saved.json()["form_extra"] is None
@@ -347,7 +353,7 @@ class TestFinanceApi:
             url = f"/api/reconciliations/{created.json()['id']}/resolve"
             payload = {"reason": "核对完成"}
         else:
-            deposit = create_deposit(seeded_db, pool_id=pool.id, amount=Decimal("100"),
+            deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"),
                                      paid_on=TODAY, actor="pytest")
             if action == "return":
                 url = f"/api/deposits/{deposit.id}/returns"
@@ -591,10 +597,10 @@ class TestFinanceApi:
         scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
 
         create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
         )
         create_deposit(
-            seeded_db, pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
         )
         own_account = create_account(
             seeded_db,
@@ -669,10 +675,10 @@ class TestFinanceApi:
             pool_ids=frozenset({1}),
         )
         create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
         )
         create_deposit(
-            seeded_db, pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
         )
 
         deposits = list_deposits(seeded_db, user=scoped)
@@ -917,6 +923,7 @@ class TestFinanceApi:
                 "amount": "20",
                 "paid_on": TODAY.isoformat(),
                 "source_order_id": foreign_order.id,
+                "counterparty_id": deposit_counterparty(seeded_db),
             },
             headers=headers,
         )
@@ -1078,7 +1085,7 @@ class TestFinanceApi:
         invest = _pool(seeded_db, "pool_01")
         order_id = _active_order(seeded_db)
         create_deposit(
-            seeded_db, pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
             actor="pytest", source_order_id=order_id,
             expected_release_on=TODAY.replace(day=20), note="押金业务备注",
         )
@@ -1097,7 +1104,7 @@ class TestFinanceApi:
     ):
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
-            seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )
         response = seeded_client.post(
             f"/api/deposits/{deposit.id}/losses",

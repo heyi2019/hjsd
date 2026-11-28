@@ -394,14 +394,114 @@ def test_adds_idempotency_storage_to_existing_database_without_reseeding(migrati
 
 
 def test_active_migration_chain_is_single_current_baseline():
-    """活动链为 0001 基线和 0002 字典编码迁移。"""
+    """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0002 (head)"
+    assert result.stdout.strip() == "0005 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py"]
+
+
+def test_upgrade_0005_classifies_unsettled_losses_without_changing_amounts(migration_db):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from app.domain.trade import Deposit
+    from app.domain.foundation import Pool
+    from app.domain.options import OptionSet
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(Pool(id=1, code="pool_migration", name="迁移测试账户", created_by="pytest", updated_by="pytest"))
+        status_options = session.scalar(select(OptionSet).where(OptionSet.code == "DEPOSIT_STATUS"))
+        status_options.options = [{"value": "PAID", "label": "原名称"}]
+        session.flush()
+        for returned, lost, status in [(0, 20, "PAID"), (30, 20, "PARTIALLY_RETURNED"),
+                                       (0, 0, "PAID"), (80, 20, "LOST")]:
+            session.add(Deposit(pool_id=1, paid_amount=100, returned_amount=returned, lost_amount=lost,
+                                status=status, paid_on=date(2026, 10, 1), created_by="pytest", updated_by="pytest"))
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE deposits DROP CONSTRAINT ck_deposits_deposit_status_valid"))
+        connection.execute(text("ALTER TABLE deposits ADD CONSTRAINT ck_deposits_deposit_status_valid CHECK (status IN ('PAID', 'PARTIALLY_RETURNED', 'RETURNED', 'LOST', 'CANCELLED'))"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0004'"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        rows = connection.execute(text("SELECT status, returned_amount, lost_amount FROM deposits ORDER BY id")).all()
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='DEPOSIT_STATUS'"))
+    assert rows == [("PARTIALLY_LOST", Decimal("0"), Decimal("20")),
+                    ("PARTIALLY_LOST", Decimal("30"), Decimal("20")),
+                    ("PAID", Decimal("0"), Decimal("0")), ("LOST", Decimal("80"), Decimal("20"))]
+    assert options == [{"value": "PAID", "label": "原名称"}, {"value": "PARTIALLY_LOST", "label": "部分损失"}]
+
+
+def test_upgrade_0003_preserves_existing_company_rates_and_matches_sales(migration_0001_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.options import OptionSet
+    from app.domain.trade import Order, OrderEvent
+
+    engine, env = migration_0001_db
+    assert _alembic(env, "upgrade", "0002").returncode == 0
+    with Session(engine) as session:
+        session.add(OptionSet(code="COMPANY_PROFIT_SHARE", label="公司分润", group="BUSINESS", editable=False,
+                              options=[{"value": "profit_rate", "label": "35"}, {"value": "loss_rate", "label": "65"}],
+                              created_by="pytest", updated_by="pytest"))
+        for number, sale_date in (("HS8001", date(2026, 9, 30)), ("HS8002", date(2026, 10, 1))):
+            order = Order(order_no=number, order_type="HS", trade_date=sale_date, status="COMPLETED", created_by="pytest", updated_by="pytest")
+            session.add(order)
+            session.flush()
+            session.add(OrderEvent(order_id=order.id, event_no=f"{number}-SELL", event_type="SELL", amount=100,
+                                   portion="GROSS", occurred_on=sale_date, is_posted=True, created_by="pytest", updated_by="pytest"))
+        session.commit()
+    # 模拟真实 0002 库：当时不存在新表和订单字段。
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE orders DROP COLUMN profit_rule_id"))
+        connection.execute(text("DROP TABLE profit_allocation_rules"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        rules = connection.execute(text("SELECT rule_type, profit_rate, loss_rate FROM profit_allocation_rules ORDER BY id")).all()
+        assert [(row[0], str(row[1]), str(row[2])) for row in rules] == [("profit_allocation_rule_01", "None", "None"), ("profit_allocation_rule_02", "35.00", "65.00")]
+        matched = connection.execute(text("SELECT o.order_no, r.rule_type FROM orders o JOIN profit_allocation_rules r ON r.id=o.profit_rule_id ORDER BY o.order_no")).all()
+        assert matched == [("HS8001", "profit_allocation_rule_01"), ("HS8002", "profit_allocation_rule_02")]
+        assert connection.scalar(text("SELECT count(*) FROM order_events WHERE event_type='SELL'")) == 2
+
+
+def test_upgrade_0004_converts_legacy_rule_codes_without_changing_orders(migration_db):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from app.domain.trade import Order, ProfitAllocationRule
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        rule = session.scalar(select(ProfitAllocationRule).where(ProfitAllocationRule.rule_type == "profit_allocation_rule_02"))
+        rule.profit_rate, rule.loss_rate = Decimal("35"), Decimal("65")
+        session.add(Order(order_no="HS8003", order_type="HS", trade_date=date(2026, 10, 1),
+                          status="COMPLETED", profit_rule_id=rule.id, created_by="pytest", updated_by="pytest"))
+        session.commit()
+        rule_id = rule.id
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE profit_allocation_rules DROP CONSTRAINT ck_profit_allocation_rules_profit_rule_type_valid"))
+        connection.execute(text("ALTER TABLE profit_allocation_rules DROP CONSTRAINT ck_profit_allocation_rules_profit_rule_rates_valid"))
+        connection.execute(text("UPDATE profit_allocation_rules SET rule_type = CASE rule_type WHEN 'profit_allocation_rule_01' THEN 'RULE1' ELSE 'RULE2' END"))
+        connection.execute(text("ALTER TABLE profit_allocation_rules ALTER COLUMN rule_type TYPE VARCHAR(8)"))
+        connection.execute(text("ALTER TABLE profit_allocation_rules ADD CONSTRAINT ck_profit_allocation_rules_profit_rule_type_valid CHECK (rule_type IN ('RULE1', 'RULE2'))"))
+        connection.execute(text("ALTER TABLE profit_allocation_rules ADD CONSTRAINT ck_profit_allocation_rules_profit_rule_rates_valid CHECK ((rule_type = 'RULE1' AND profit_rate IS NULL AND loss_rate IS NULL) OR (rule_type = 'RULE2' AND profit_rate IS NOT NULL AND loss_rate IS NOT NULL AND profit_rate BETWEEN 0 AND 100 AND loss_rate BETWEEN 0 AND 100))"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0003'"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT rule_type, profit_rate, loss_rate FROM profit_allocation_rules WHERE id=:id"), {"id": rule_id}).one()
+        assert row == ("profit_allocation_rule_02", Decimal("35.00"), Decimal("65.00"))
+        assert connection.scalar(text("SELECT profit_rule_id FROM orders WHERE order_no='HS8003'")) == rule_id
+        assert connection.scalar(text("SELECT rule_type FROM profit_allocation_rules WHERE id=1")) == "profit_allocation_rule_01"
 
 
 def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(migration_0001_db):
@@ -454,7 +554,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -598,7 +698,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -630,7 +730,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0

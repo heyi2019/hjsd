@@ -75,13 +75,13 @@ def _buy(seeded_db, order: Order) -> None:
         actor="pytest",
     )
 
-def _sell(seeded_db, order: Order, *, operator_ids=None, actor: str = "seeduser1") -> None:
+def _sell(seeded_db, order: Order, *, operator_ids=None, actor: str = "seeduser1", sold_on: date = TODAY2) -> None:
     post_event(
         seeded_db,
         order.id,
         event_type="SELL",
         amount=Decimal("800"),
-        occurred_on=TODAY2,
+        occurred_on=sold_on,
         actor=actor,
         operator_user_ids=operator_ids,
     )
@@ -230,7 +230,7 @@ def test_set_allocations_after_completion_notifies_recipients(seeded_db):
     _set_person_allocations(
         seeded_db,
         order,
-        [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "100"}],
+        [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}],
     )
 
     assert len(_notifs(seeded_db, recipient_id, triggers.PROFIT_ALLOCATED)) == 1
@@ -244,13 +244,14 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     order = _order(seeded_db, "p2")
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=[_uid(seeded_db, "seeduser1")])
-    items = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "100"}]
+    items = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}]
     _set_person_allocations(seeded_db, order, items)
     _set_person_allocations(seeded_db, order, items)
     assert len(_notifs(seeded_db, recipient_id, triggers.PROFIT_ALLOCATED)) == 1
     notification = _notifs(seeded_db, recipient_id, triggers.PROFIT_ALLOCATED)[0]
     notification_service.mark_read_batch(seeded_db, [notification.id], recipient_user_id=recipient_id, actor="pytest")
-    changed = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"},
+    changed = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "50"},
+               {"user_id": _uid(seeded_db, "seeduser4"), "role": "OWNER", "allocation_rate": "10"},
                {"user_id": None, "role": "OWNER", "allocation_rate": "40"}]
     _set_person_allocations(seeded_db, order, changed)
     rows = _notifs(seeded_db, recipient_id, triggers.PROFIT_ALLOCATED)
@@ -269,11 +270,20 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     assert sum(row.read_at is None for row in rows) == 2
 
     replacement_id = _uid(seeded_db, "seeduser3")
-    _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "100"}])
+    _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "60"}])
     assert sum(row.read_at is None for row in _notifs(seeded_db, recipient_id, triggers.PROFIT_ALLOCATED)) == 2
     assert len([row for row in _notifs(seeded_db, replacement_id, triggers.PROFIT_ALLOCATED) if row.read_at is None]) == 1
-    _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "0"},
-                                               {"user_id": None, "role": "OWNER", "allocation_rate": "100"}])
+    from app.business.profit_allocation.rules import list_rules, save_rule
+    current_rule = next(rule for rule in list_rules(seeded_db) if rule.rule_type == "profit_allocation_rule_02")
+    save_rule(seeded_db, rule_id=current_rule.id, rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1),
+              ends_on=date(2026, 12, 31), profit_rate=Decimal("40"), loss_rate=Decimal("50"), actor="pytest")
+    save_rule(seeded_db, rule_type="profit_allocation_rule_02", starts_on=date(2027, 1, 1), ends_on=None,
+              profit_rate=Decimal("100"), loss_rate=Decimal("50"), actor="pytest")
+    zero_order = _order(seeded_db, "p2-zero")
+    _buy(seeded_db, zero_order)
+    _sell(seeded_db, zero_order, sold_on=date(2027, 1, 1))
+    _set_person_allocations(seeded_db, zero_order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "0"},
+                                                    {"user_id": None, "role": "OWNER", "allocation_rate": "100"}])
     assert sum(row.read_at is None for row in _notifs(seeded_db, replacement_id, triggers.PROFIT_ALLOCATED)) == 1
 
 def test_company_allocation_is_not_notified(seeded_db):
@@ -287,9 +297,9 @@ def test_company_allocation_is_not_notified(seeded_db):
         seeded_db,
         order,
         [
-            {"user_id": recipient_id, "role": "OWNER", "allocation_rate": "70"},
             {"user_id": zero_share_id, "role": "OWNER", "allocation_rate": "0"},
-            {"user_id": None, "role": "OWNER", "allocation_rate": "30"},
+            {"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"},
+            {"user_id": None, "role": "OWNER", "allocation_rate": "40"},
         ],
     )
     allocated = list(
@@ -357,8 +367,8 @@ def test_profit_notification_details_only_returns_visible_owned_notifications(se
     _buy(seeded_db, order)
     _sell(seeded_db, order)
     seeded_db.add_all([
-        OrderProfitAllocation(order_id=order.id, user_id=1, role="BUYER", allocation_type="BUY", allocation_rate=Decimal("60"), allocation_amount=Decimal("0")),
-        OrderProfitAllocation(order_id=order.id, user_id=2, role="SALES", allocation_type="SELL", allocation_rate=Decimal("40"), allocation_amount=Decimal("0")),
+        OrderProfitAllocation(order_id=order.id, user_id=1, role="BUYER", allocation_type="BUY", allocation_rate=Decimal("36"), allocation_amount=Decimal("0")),
+        OrderProfitAllocation(order_id=order.id, user_id=2, role="SALES", allocation_type="SELL", allocation_rate=Decimal("24"), allocation_amount=Decimal("0")),
     ])
     unrelated = _order(seeded_db, "details-other")
     _buy(seeded_db, unrelated)
@@ -417,6 +427,29 @@ def test_profit_notification_details_only_returns_visible_owned_notifications(se
     assert denied.json() == []
     denied_report = seeded_client.get("/api/reports/commission", params={"notification_id": other.id}, headers={"Authorization": f"Bearer {build_access_token(scoped)}"})
     assert denied_report.status_code == 404
+
+
+def test_profit_notification_uses_rule_one_company_rate(seeded_client, seeded_db):
+    order = _order(seeded_db, "rule-one")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, sold_on=date(2026, 9, 30))
+    seeded_db.add(OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=Decimal("25")))
+    seeded_db.flush()
+    notification = _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
+    response = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"})
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()[0]["allocatable_profit"]) == Decimal("225.00")
+
+
+def test_profit_notification_does_not_guess_missing_rule_one_company_rate(seeded_client, seeded_db):
+    order = _order(seeded_db, "rule-one-unconfigured")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, sold_on=date(2026, 9, 30))
+    seeded_db.flush()
+    notification = _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
+    response = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"})
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["allocatable_profit"] is None
 
 
 def test_profit_notifications_follow_current_order_scope(seeded_client, seeded_db):

@@ -287,6 +287,10 @@ def post_event(
     session.add(event)
     session.flush()
 
+    if event_type == EventType.SELL.value:
+        from app.business.profit_allocation.rules import assign_sale_rule
+        assign_sale_rule(session, order, occurred_on)
+
     if event_type == EventType.CANCEL.value:
         direction = cancel_direction
 

@@ -384,16 +384,21 @@ def test_update_rebate_syncs_event_and_flow(seeded_db):
     assert event.amount == Decimal("500")
     assert event.occurred_on == new_day
     assert event.note == "新备注"
+    assert event.operator_user_ids == [user.id]
+    assert event.form_extra["rebate_type"] == "BUY"
+    assert event.form_extra["对接渠道"] == "支付宝"
     flow = seeded_db.scalar(select(Cashflow).where(
         Cashflow.source_type == "ORDER_EVENT",
         Cashflow.source_id == event.event_no,
     ))
     assert flow.amount == Decimal("500.00")
     assert flow.occurred_on == new_day
+    assert flow.operator_user_ids == [user.id]
+    assert flow.form_extra["对接渠道"] == "支付宝"
 
 
-def test_update_rebate_without_action_event_still_updates_record(seeded_db):
-    """事件未回指返点记录（source_id 为空）：编辑只更新返点记录本身。"""
+def test_update_rebate_restores_missing_event_link_from_creation_audit(seeded_db):
+    """创建审计能明确定位原事件和流水时，修复回指后同步编辑。"""
     order_id = _order_with_buy(seeded_db)
     record = rebates.create_rebate(
         seeded_db, source_order_id=order_id, rebate_type="BUY",
@@ -406,12 +411,103 @@ def test_update_rebate_without_action_event_still_updates_record(seeded_db):
     )
     event.source_id = None  # 拆掉 source_id 回指
     seeded_db.flush()
+    from app.shared.order_amounts import order_amounts
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
     updated = rebates.update_rebate(
         seeded_db, record.id, actor="pytest", amount=Decimal("300"),
     )
     assert updated.amount == Decimal("300")
-    # 无回指则事件金额未被联动，流水保持原值
-    assert event.amount == Decimal("800")
+    assert event.source_id == record.rebate_no
+    assert event.amount == Decimal("300")
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    assert flow.amount == Decimal("300")
+
+
+def test_update_rebate_restores_missing_flow_link_from_creation_audit(seeded_db):
+    order_id = _order_with_buy(seeded_db)
+    record = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+                                   amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    flow.source_id = None
+    seeded_db.flush()
+    rebates.update_rebate(seeded_db, record.id, actor="pytest", amount=Decimal("300"))
+    assert flow.source_id == event.event_no
+    assert flow.amount == Decimal("300")
+
+
+def test_update_rebate_restores_missing_event_source_type(seeded_db):
+    from app.domain.foundation import AuditLog
+    from app.shared.order_amounts import order_amounts
+    order_id = _order_with_buy(seeded_db)
+    record = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+                                   amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
+    event.source_type = None
+    seeded_db.flush()
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
+    rebates.update_rebate(seeded_db, record.id, actor="pytest", amount=Decimal("300"))
+    assert event.source_type == "REBATE"
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REBATE_UPDATE", AuditLog.entity_id == record.rebate_no).order_by(AuditLog.id.desc()))
+    assert audit.before_json["event_source_type"] is None and audit.after_json["repaired_link"] is True
+
+
+def test_rebate_edit_rejects_missing_links_without_proof(seeded_db):
+    from app.domain.foundation import AuditLog
+    from app.shared.order_amounts import order_amounts
+    order_id = _order_with_buy(seeded_db)
+    record = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+                                   amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
+    event.source_id = None
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REBATE_CREATE", AuditLog.entity_id == record.rebate_no))
+    seeded_db.delete(audit)  # 模拟没有创建审计的历史数据，仅在隔离测试库操作。
+    seeded_db.flush()
+    with pytest.raises(Validation, match="关联"):
+        rebates.update_rebate(seeded_db, record.id, actor="pytest", amount=Decimal("300"))
+    assert record.amount == Decimal("800") and event.source_id is None
+    with pytest.raises(Validation, match="返点.*关联"):
+        order_amounts(seeded_db, order_id)
+
+
+def test_rebate_edit_rejects_audit_link_pointing_to_another_rebate(seeded_db):
+    from app.domain.foundation import AuditLog
+    order_id = _order_with_buy(seeded_db)
+    first = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    second = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    first_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == first.rebate_no))
+    second_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == second.rebate_no))
+    second_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == second_event.event_no))
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REBATE_CREATE", AuditLog.entity_id == first.rebate_no))
+    audit.after_json = {**audit.after_json, "event_no": second_event.event_no, "flow_no": second_flow.flow_no}
+    first_event.source_id = None
+    seeded_db.flush()
+    with pytest.raises(Validation, match="关联"):
+        rebates.update_rebate(seeded_db, first.id, actor="pytest", amount=Decimal("300"))
+    assert second_event.source_id == second.rebate_no and second_flow.amount == Decimal("800")
+
+
+def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
+    from app.shared.order_amounts import order_amounts
+    order_id = _order_with_buy(seeded_db)
+    record = rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    seeded_db.delete(flow)  # 仅在隔离测试库模拟缺失流水。
+    seeded_db.flush()
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
+    with pytest.raises(Validation, match="关联流水缺失"):
+        rebates.update_rebate(seeded_db, record.id, actor="pytest", amount=Decimal("300"))
+    assert record.amount == Decimal("800")
+
+
+def test_standalone_rebate_does_not_conflict_with_other_proven_rebate(seeded_db):
+    from app.shared.order_amounts import order_amounts
+    order_id = _order_with_buy(seeded_db)
+    rebates.create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
+    seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("0")
 
 
 def test_rebate_retry_with_same_key_returns_original_record(seeded_db, seeded_client, headers):

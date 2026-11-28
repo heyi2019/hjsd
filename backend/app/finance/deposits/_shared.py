@@ -27,7 +27,7 @@ def deposit_available_actions(
     actions: list[str] = []
     if status == DepositStatus.PAID.value and returned <= 0 and lost <= 0:
         actions.extend(("EDIT", "CANCEL"))
-    if status in (DepositStatus.PAID.value, DepositStatus.PARTIALLY_RETURNED.value) and paid - returned - lost > 0:
+    if status in (DepositStatus.PAID.value, DepositStatus.PARTIALLY_RETURNED.value, DepositStatus.PARTIALLY_LOST.value) and paid - returned - lost > 0:
         actions.extend(("RETURN", "LOSS"))
     return actions
 
@@ -57,17 +57,17 @@ def _status_after_return(deposit: Deposit) -> str:
             if to_money(deposit.lost_amount) > 0
             else DepositStatus.RETURNED.value
         )
-    return DepositStatus.PARTIALLY_RETURNED.value
+    return DepositStatus.PARTIALLY_LOST.value if to_money(deposit.lost_amount) > 0 else DepositStatus.PARTIALLY_RETURNED.value
 
 
 def _status_after_loss(deposit: Deposit) -> str:
-    """没收后的状态派生：仅全额损失时才转 LOST，部分损失保持原状态。"""
+    """有剩余为部分损失，全部处理完成为已损失。"""
     if (
         to_money(deposit.returned_amount) + to_money(deposit.lost_amount)
         >= to_money(deposit.paid_amount)
     ):
         return DepositStatus.LOST.value
-    return deposit.status
+    return DepositStatus.PARTIALLY_LOST.value
 
 
 def _assert_returnable(deposit: Deposit, action: str) -> None:
@@ -87,8 +87,8 @@ def _assert_returnable(deposit: Deposit, action: str) -> None:
 def _normalize_ledger_type(ledger_type: str, *, source_order_id: int | None) -> str:
     """押金账簿归一化：BUSINESS 业务押金 / STUDIO 工作室运营押金。
 
-    工作室押金不属于订单，强制要求 `source_order_id` 为空；业务押金保持现有自由度
-    （可挂合作方/平台，也可选挂来源订单）。口径与资金流水 `ledger_type` 同源。
+    工作室押金不属于订单，强制要求 `source_order_id` 为空；业务押金必须挂合作方，
+    来源订单可选。口径与资金流水 `ledger_type` 同源。
     """
     try:
         normalized = CashflowLedgerType(ledger_type).value

@@ -110,7 +110,7 @@ export function executionActionLabel(
 // ---- 状态 → antd Tag 颜色：表驱动，新增状态只改一处；颜色不单独承载紧急程度 ----
 const STATUS_COLOR_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["green", ["ACTIVE", "PAID", "SETTLED", "IN_STOCK", "WAITING"]],
-  ["blue", ["DRAFT", "PENDING", "PARTIALLY_RETURNED", "PARTIALLY_SETTLED", "INSTALLMENT"]],
+  ["blue", ["DRAFT", "PENDING", "PARTIALLY_RETURNED", "PARTIALLY_LOST", "PARTIALLY_SETTLED", "INSTALLMENT"]],
   ["red", ["OVERDUE", "DEFAULTED", "LOST", "DISABLED", "VOID", "SOLD"]],
   ["cyan", ["COMPLETED", "DELIVERED", "RETURNED"]],
 ];

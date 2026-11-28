@@ -9,6 +9,8 @@ export interface ProfitNotificationDetail {
   sale_amount: string | null;
   cost_amount: string | null;
   allocatable_profit: string | null;
+  rule_configured?: boolean;
+  needs_adjustment?: boolean;
 }
 
 export const notificationsApi = {

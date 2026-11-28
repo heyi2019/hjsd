@@ -160,11 +160,13 @@ export interface AccountAuditEntry {
 }
 
 export interface ExecutionFinanceSummary {
-  /** 流入流水合计（不含返点）。 */
+  /** 流入流水合计（含已入账返点）。 */
   cashflow_income: string;
   /** 返点收入合计。 */
   rebate_income: string;
-  /** 总收入 = cashflow_income + rebate_income。 */
+  /** 分期回收估值，属于非现金收入。 */
+  recovery_income?: string;
+  /** 总收入包含现金流水、未入流水返点和非现金回收估值。 */
   total_income: string;
   /** 流出流水合计。 */
   total_expense: string;

@@ -11,6 +11,9 @@
 """
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
@@ -20,6 +23,7 @@ from app.domain.enums import (
     SequenceKey,
 )
 from app.settings.field_definitions.order_types import create_order_type, get_order_type_by_code
+from app.domain.trade import ProfitAllocationRule
 
 SEED_ACTOR = "system"
 
@@ -62,6 +66,14 @@ def seed_foundation(session: Session, *, actor: str = SEED_ACTOR,
     if include_example_data:
         from scripts.test_example_seed import seed_example_data
         seed_example_data(session, actor=actor, stats=stats)
+
+    if session.scalar(select(ProfitAllocationRule.id).limit(1)) is None:
+        session.add_all([
+            ProfitAllocationRule(rule_type="profit_allocation_rule_01", starts_on=None, ends_on=date(2026, 9, 30), created_by=actor, updated_by=actor),
+            ProfitAllocationRule(rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1), ends_on=None,
+                                 profit_rate=Decimal("40.00"), loss_rate=Decimal("50.00"), created_by=actor, updated_by=actor),
+        ])
+        session.flush()
 
     for code, name, is_zero_principal, sort_order, description in SEED_ORDER_TYPES:
         existing = get_order_type_by_code(session, code)

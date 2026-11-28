@@ -109,6 +109,18 @@ it("旧周期汇总晚返回时不覆盖新周期的数据", async () => {
     expect(within(orders).queryByText("99")).not.toBeInTheDocument();
   });
 
+it("收益含待调整订单时显示状态并可进入明细", async () => {
+    vi.mocked(workbenchApi.summary).mockResolvedValueOnce(workbenchSummary({
+      period: currentReportPeriod(), personal_earnings: null, personal_earnings_pending: true,
+    }));
+    const navigate = vi.fn();
+    renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user: "admin" });
+    const card = screen.getByTestId("workbench-personal-earnings");
+    expect(await within(card).findByText("待处理")).toBeInTheDocument();
+    fireEvent.click(card);
+    expect(navigate).toHaveBeenCalledWith(expect.stringContaining("tab=my-earnings"));
+});
+
 it("切换周期加载期间隐藏旧统计并暂停旧周期跳转", async () => {
     let finish!: (value: Awaited<ReturnType<typeof workbenchApi.summary>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof workbenchApi.summary>>>((resolve) => { finish = resolve; });

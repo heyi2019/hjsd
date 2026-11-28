@@ -5,7 +5,7 @@
 
 不可突破的口径：
 - 订单汇总金额、账号成本、分期已收**均由事件派生**，不允许直接写（ORD-02-02）；
-- 一个事件最多派生一条有效现金流（FIN-02-03），`DELIVER` 无金额、无现金流；
+- 普通售出登记一笔收款，多次收款使用分期；历史事件可关联多条现金流，`DELIVER` 无金额、无现金流；
 - 所有金额列 `DECIMAL(18,2)`，禁止 float。
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from .trade_models.installment import (
     InstallmentSchedule,
 )
 from .trade_models.order import Order, OrderEvent
+from .trade_models.profit_rule import ProfitAllocationRule
 
 __all__ = [
     "Account",
@@ -39,6 +40,7 @@ __all__ = [
     "OrderFormField",
     "OrderFormSectionLabel",
     "OrderProfitAllocation",
+    "ProfitAllocationRule",
     "RebateRecord",
     "Reconciliation",
 ]

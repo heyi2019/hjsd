@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
@@ -87,7 +89,7 @@ def test_existing_database_constraint_repair_checks_data_and_is_idempotent(seede
     from datetime import date
 
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest")
-    deposit = create_deposit(seeded_db, pool_id=1, amount="10", paid_on=date(2026, 10, 1),
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="10", paid_on=date(2026, 10, 1),
                              actor="pytest", source_order_id=order.id)
     connection = seeded_db.connection()
     connection.execute(text('ALTER TABLE deposits DROP CONSTRAINT "ck_deposits_studio_deposit_no_order"'))

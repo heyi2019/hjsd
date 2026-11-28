@@ -13,6 +13,7 @@ export function BusinessOverview({
   onPersonalOrdersClick,
   onPersonalCustomersClick,
   personalEarnings,
+  personalEarningsPending = false,
   onPersonalEarningsClick,
   onInventoryClick,
   onOrdersClick,
@@ -32,6 +33,7 @@ export function BusinessOverview({
   onPersonalOrdersClick?: () => void;
   onPersonalCustomersClick?: () => void;
   personalEarnings: string | null;
+  personalEarningsPending?: boolean;
   onPersonalEarningsClick?: () => void;
   onInventoryClick?: () => void;
   onOrdersClick?: () => void;
@@ -45,7 +47,7 @@ export function BusinessOverview({
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
       <StatRow className="ui-stat-row--overview" items={[
         { label: allPeriods ? "我的订单" : "我的当期订单", kind: "count", amount: loading || personalOrders === null ? null : String(personalOrders), hint: "入库 / 售出操作人", onClick: loading || personalOrders === null ? undefined : onPersonalOrdersClick, testId: "workbench-personal-orders" },
-        { label: allPeriods ? "我的收益" : "我的当期收益", amount: loading ? null : personalEarnings, hint: allPeriods ? "全部 · 本人分润基数" : "当期 · 本人分润基数", onClick: loading || personalEarnings === null ? undefined : onPersonalEarningsClick, testId: "workbench-personal-earnings" },
+        { label: allPeriods ? "我的收益" : "我的当期收益", amount: loading ? null : personalEarningsPending ? "待处理" : personalEarnings, kind: personalEarningsPending ? "count" : "money", hint: personalEarningsPending ? "部分订单分润未配置或待调整" : allPeriods ? "全部 · 本人分润基数" : "当期 · 本人分润基数", onClick: loading || (personalEarnings === null && !personalEarningsPending) ? undefined : onPersonalEarningsClick, testId: "workbench-personal-earnings" },
         { label: "在库账号", kind: "count", amount: amount(inventoryCount), onClick: whenAvailable(inventoryCount, onInventoryClick), testId: "workbench-inventory" },
         { label: "订单总量", kind: "count", amount: amount(orderCount), onClick: loading || orderCount === null ? undefined : onOrdersClick, testId: "workbench-orders" },
         { label: allPeriods ? "我的客户数" : "我的当期客户数", kind: "count", amount: loading || personalCustomers === null ? null : String(personalCustomers), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, testId: "workbench-personal-customers" },

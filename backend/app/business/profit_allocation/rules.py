@@ -1,0 +1,150 @@
+"""分润规则有效期、订单匹配与历史保护。"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Iterable
+
+from sqlalchemy import and_, or_, select, text
+from sqlalchemy.orm import Session
+
+from app.core.errors import NotFound, Validation
+from app.core.money import to_money
+from app.domain.enums import AuditAction
+from app.domain.trade import Order, ProfitAllocationRule
+from app.shared.audit import record_audit
+from app.shared.order_sale import order_sale_date_expression, order_sale_dates
+
+_RULES_LOCK = 730264812
+
+
+def _lock_rules(session: Session, *, shared: bool = False) -> None:
+    name = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+    session.execute(text(f"SELECT {name}(:key)"), {"key": _RULES_LOCK})
+
+
+def list_rules(session: Session) -> list[ProfitAllocationRule]:
+    return list(session.scalars(select(ProfitAllocationRule).order_by(ProfitAllocationRule.starts_on.asc().nullsfirst(), ProfitAllocationRule.id)).all())
+
+
+def _contains(rule: ProfitAllocationRule, day: date) -> bool:
+    return (rule.starts_on is None or rule.starts_on <= day) and (rule.ends_on is None or day <= rule.ends_on)
+
+
+def rule_for_date(session: Session, day: date) -> ProfitAllocationRule | None:
+    matches = [rule for rule in list_rules(session) if _contains(rule, day)]
+    if len(matches) > 1:
+        raise Validation("分润规则有效期存在重叠，请先检查设置")
+    return matches[0] if matches else None
+
+
+def assign_sale_rule(session: Session, order: Order, sale_date: date) -> ProfitAllocationRule | None:
+    """售出时固定规则；无匹配规则也允许售出。"""
+    _lock_rules(session, shared=True)
+    rule = rule_for_date(session, sale_date)
+    order.profit_rule_id = rule.id if rule else None
+    return rule
+
+
+def rules_for_orders(
+    session: Session, orders: Iterable[Order], *, sale_dates: dict[int, date] | None = None,
+) -> dict[int, ProfitAllocationRule]:
+    orders = list(orders)
+    if not orders:
+        return {}
+    rules = list_rules(session)
+    by_id = {rule.id: rule for rule in rules}
+    if sale_dates is None:
+        sale_dates = order_sale_dates(session, (order.id for order in orders))
+    result = {}
+    for order in orders:
+        if order.profit_rule_id is not None:
+            rule = by_id.get(order.profit_rule_id)
+            if rule is None:
+                raise Validation("订单关联的分润规则不存在")
+        else:
+            day = sale_dates.get(order.id)
+            matches = [candidate for candidate in rules if day is not None and _contains(candidate, day)]
+            if len(matches) > 1:
+                raise Validation("分润规则有效期存在重叠，请先检查设置")
+            rule = matches[0] if matches else None
+        if rule is not None:
+            result[order.id] = rule
+    return result
+
+
+def save_rule(
+    session: Session, *, rule_type: str, starts_on: date | None, ends_on: date | None,
+    profit_rate: Decimal | None, loss_rate: Decimal | None, actor: str, rule_id: int | None = None,
+) -> ProfitAllocationRule:
+    if rule_type not in {"profit_allocation_rule_01", "profit_allocation_rule_02"}:
+        raise Validation("分润规则类型无效")
+    if starts_on is not None and ends_on is not None and starts_on > ends_on:
+        raise Validation("规则生效开始日期不能晚于结束日期")
+    if rule_type == "profit_allocation_rule_01" and (profit_rate is not None or loss_rate is not None):
+        raise Validation("规则 1 的公司比例由订单单独填写")
+    if rule_type == "profit_allocation_rule_02" and any(value is None or not value.is_finite() or value < 0 or value > 100 for value in (profit_rate, loss_rate)):
+        raise Validation("规则 2 须填写 0% 至 100% 的盈利和亏损公司比例")
+    profit_rate = to_money(profit_rate) if profit_rate is not None else None
+    loss_rate = to_money(loss_rate) if loss_rate is not None else None
+    _lock_rules(session)
+    rules = list_rules(session)
+    row = next((rule for rule in rules if rule.id == rule_id), None) if rule_id is not None else None
+    if rule_id is not None and row is None:
+        raise NotFound("分润规则不存在")
+    for other in rules:
+        if row is not None and other.id == row.id:
+            continue
+        if (ends_on is None or other.starts_on is None or other.starts_on <= ends_on) and (
+            other.ends_on is None or starts_on is None or starts_on <= other.ends_on
+        ):
+            raise Validation("分润规则有效期不可重叠")
+    before = None
+    if row is not None:
+        before = {"rule_type": row.rule_type, "starts_on": row.starts_on, "ends_on": row.ends_on,
+                  "profit_rate": row.profit_rate, "loss_rate": row.loss_rate}
+        sale_date = order_sale_date_expression()
+        inferred = [Order.profit_rule_id.is_(None), sale_date.is_not(None)]
+        if row.starts_on is not None:
+            inferred.append(sale_date >= row.starts_on)
+        if row.ends_on is not None:
+            inferred.append(sale_date <= row.ends_on)
+        used = list(session.scalars(select(Order).where(or_(Order.profit_rule_id == row.id, and_(*inferred)))).all())
+        if used and (row.rule_type != rule_type or row.profit_rate != profit_rate or row.loss_rate != loss_rate):
+            raise Validation("该规则已有订单使用，请新建有效期以调整比例")
+        used_dates = order_sale_dates(session, (order.id for order in used))
+        if any((starts_on is not None and day < starts_on) or (ends_on is not None and day > ends_on) for day in used_dates.values()):
+            raise Validation("调整后的有效期不能排除已使用该规则的订单")
+    else:
+        row = ProfitAllocationRule(created_by=actor, updated_by=actor)
+        session.add(row)
+    row.rule_type = rule_type
+    row.starts_on = starts_on
+    row.ends_on = ends_on
+    row.profit_rate = profit_rate
+    row.loss_rate = loss_rate
+    row.updated_by = actor
+    session.flush()
+
+    # 自动补齐此前售出时未匹配规则的订单；跳过被其他事务锁住的订单，
+    # 其显示仍按售出日期匹配，之后保存分润时会绑定，避免与售出事务互锁。
+    sold_on = order_sale_date_expression()
+    pending = select(Order).where(Order.profit_rule_id.is_(None), sold_on.is_not(None))
+    if starts_on is not None:
+        pending = pending.where(sold_on >= starts_on)
+    if ends_on is not None:
+        pending = pending.where(sold_on <= ends_on)
+    matched = list(session.scalars(pending.with_for_update(skip_locked=True)).all())
+    for order in matched:
+        order.profit_rule_id = row.id
+
+    def printable(value):
+        return str(value) if value is not None else None
+
+    record_audit(session, action=AuditAction.POLICY_CHANGE, entity_type="profit_allocation_rule", entity_id=str(row.id),
+                 actor=actor, before={key: printable(value) for key, value in before.items()} if before else None,
+                 after={"rule_type": rule_type, "starts_on": printable(starts_on), "ends_on": printable(ends_on),
+                        "profit_rate": printable(profit_rate), "loss_rate": printable(loss_rate),
+                        "matched_orders": len(matched)})
+    session.flush()
+    return row

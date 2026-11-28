@@ -21,7 +21,7 @@ describe("经营报表服务端分页", () => {
     vi.mocked(reportsApi.orderProfit).mockImplementation(async (params) => ({
       count: 11,
       total: { income: "1100", cost: "550", rebate: "0", net_profit: "550" },
-      items: [{ order_id: params?.offset === 10 ? 11 : 1, order_no: params?.offset === 10 ? "HS-PAGE2" : "HS-PAGE1", order_type: "HS", trade_date: "2026-10-04", status: "ACTIVE", income: "100", cost: "50", rebate: "0", net_profit: "50" }],
+      items: [{ order_id: params?.offset === 10 ? 11 : 1, order_no: params?.offset === 10 ? "HS-PAGE2" : "HS-PAGE1", order_type: "HS", trade_date: "2026-10-04", sale_date: "2026-10-04", status: "ACTIVE", income: "100", cost: "50", rebate: "0", net_profit: "50" }],
     }));
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     const { container } = renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });

@@ -2,8 +2,7 @@
 
 订单贡献口径（2026-11-05 用户裁决）：销售收入 / 成本按各订单
 「所有收入 − 所有支出」取数，与订单利润明细、业务级损益、分润基数同源。
-资金走向只有收入 / 支出两种：返点记录是收入、分期坏账是支出，即使不生成
-资金流水也按各自发生日归月计入。返点收益列是「其中返点」的展示项，
+资金走向只有收入 / 支出两种：返点记录是收入，未收款坏账不重复计入支出。返点收益列是「其中返点」的展示项，
 已含在销售收入里，不重复加进经营利润；该列独立聚合 RebateRecord
 （与利润明细同源），不复用会跳过新模型返点的 order_profit_flow_by_date。
 运营费用仍是期间调整项，独立成列。
@@ -17,7 +16,6 @@ from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import (
-    case,
     func,
     or_,
     select,
@@ -34,13 +32,14 @@ from app.domain.trade import (
     Order,
     RebateRecord,
 )
-from app.shared.order_amounts import business_cashflow_filter, order_profit_flow_by_date
+from app.shared.order_sale import order_sale_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
 from .._shared import (
     ZERO,
     _apply_order_scope,
+    cashflow_totals_by_order,
     _month_key,
     _sum_report_field,
     _validate_date_range,
@@ -56,73 +55,32 @@ def monthly_pnl_report(
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
 
-    # 订单资金明细：只认挂在订单上的流水，一次性按发生日分组求和。
-    income_case = case(
-        (Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=0
-    )
-    expense_case = case(
-        (Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=0
-    )
-    cf_stmt = (
-        select(
-            Cashflow.occurred_on,
-            func.coalesce(func.sum(income_case), 0),
-            func.coalesce(func.sum(expense_case), 0),
-        )
-        .join(Order, Order.id == Cashflow.order_id)
-        # 2026-11-12 用户裁决 C：押金完整走业务口径，与订单利润逐笔同源。
-        # 套用 business_cashflow_filter：押金占用(OUT/DEPOSIT_HOLD)计入该单直接
-        # 成本、释放/取消(IN)计入收入；押金损失(OUT/DEPOSIT+非HOLD)是已占用押金
-        # 的定性转换、非第二次现金流出，被排除；押金线只有一套逻辑：净额=收入−支出，
-        # 正为利润、负为损失（损失=−利润），不另记第二笔。推翻旧 #9「挂单押金一律剔除」。
-        .where(business_cashflow_filter())
-        .group_by(Cashflow.occurred_on)
+    # 按售出日期选单和归月；该订单全部收入、支出和非现金成本同订单利润明细同源。
+    sale_date = order_sale_date_expression()
+    orders_stmt = _apply_order_scope(
+        select(Order.id, sale_date.label("sale_date")).where(sale_date.is_not(None)), user, session,
     )
     if from_date is not None:
-        cf_stmt = cf_stmt.where(Cashflow.occurred_on >= from_date)
+        orders_stmt = orders_stmt.where(sale_date >= from_date)
     if to_date is not None:
-        cf_stmt = cf_stmt.where(Cashflow.occurred_on <= to_date)
-    cf_stmt = _apply_order_scope(cf_stmt, user, session)
-    for occurred_on, income, expense in session.execute(cf_stmt).all():
-        key = _month_key(occurred_on)
-        revenue[key] += to_money_or_zero(income)
-        cost[key] += to_money_or_zero(expense)
+        orders_stmt = orders_stmt.where(sale_date <= to_date)
+    sale_dates = {order_id: sold_on for order_id, sold_on in session.execute(orders_stmt)}
+    totals = cashflow_totals_by_order(session, order_ids=sale_dates)
+    for order_id, (income, expense, _account_cost) in totals.items():
+        month = _month_key(sale_dates[order_id])
+        revenue[month] += income
+        cost[month] += expense
 
-    # 不生成资金流水、但有明确资金走向的事实：返点记录=收入，分期坏账=支出。
-    # 与订单利润明细同源，按各自发生日归月；返点收益列只作「其中项」展示。
-    scoped_order_ids = list(
-        session.scalars(_apply_order_scope(select(Order.id), user, session)).all()
-    )
-    # 收入/支出大类继续走 order_profit_flow_by_date：新模型返点在这条线的收入
-    # 已由资金流水计入 revenue，坏账计入 cost，口径不变。
-    for occurred_on, (extra_income, extra_expense) in order_profit_flow_by_date(
-        session,
-        order_ids=scoped_order_ids,
-        from_date=from_date,
-        to_date=to_date,
-    ).items():
-        key = _month_key(occurred_on)
-        revenue[key] += extra_income
-        cost[key] += extra_expense
-
-    # 「其中返点」列独立聚合 RebateRecord（与利润明细 profit.py 同源）：
-    # 不能复用 order_profit_flow_by_date 的 extra_income——那个函数对「已生成资金流水
-    # 的新模型返点」做了 continue 防重复计收入，连带把它的「其中项展示」也跳过了，
-    # 导致同一笔新模型返点在月度损益列=0、利润明细列=amount 的口径打架。
-    # 本列只作展示、不参与经营利润（operating_profit 不含它），故独立 sum 不会重复加回。
+    # 返点是收入其中项；单列按订单售出月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    if scoped_order_ids:
+    if sale_dates:
         rebate_stmt = (
-            select(RebateRecord.collected_on, func.sum(RebateRecord.amount))
-            .where(RebateRecord.source_order_id.in_(scoped_order_ids))
-            .group_by(RebateRecord.collected_on)
+            select(RebateRecord.source_order_id, func.sum(RebateRecord.amount))
+            .where(RebateRecord.source_order_id.in_(sale_dates))
+            .group_by(RebateRecord.source_order_id)
         )
-        if from_date is not None:
-            rebate_stmt = rebate_stmt.where(RebateRecord.collected_on >= from_date)
-        if to_date is not None:
-            rebate_stmt = rebate_stmt.where(RebateRecord.collected_on <= to_date)
-        for occurred_on, amount in session.execute(rebate_stmt):
-            rebate_income[_month_key(occurred_on)] += to_money_or_zero(amount)
+        for order_id, amount in session.execute(rebate_stmt):
+            rebate_income[_month_key(sale_dates[order_id])] += to_money_or_zero(amount)
 
     # 押金损失是已占用押金的重分类，不是第二笔经营支出；无论费用分类如何，
     # 都不能作为独立运营费用重复计入。

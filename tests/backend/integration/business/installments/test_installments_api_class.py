@@ -1143,6 +1143,7 @@ class TestInstallmentsApi:
         from app.shared.order_amounts import order_cashflow_profit_by_order
 
         account = _account(seeded_db, "overdue-recovery-manual-cost")
+        account.note = "原库存备注"
         order = _order(seeded_db, order_type="HS", account_id=account.id, owner_id=1)
         _buy(seeded_db, order.id, amount="800")
         contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
@@ -1159,6 +1160,11 @@ class TestInstallmentsApi:
         seeded_db.expire_all()
         recovered = seeded_db.get(Installment, contract.id)
         assert recovered.bad_debt_amount == Decimal("1000.00")
+        assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-600.00")
+        original_detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+        assert original_detail.status_code == 200, original_detail.text
+        assert Decimal(original_detail.json()["finance_summary"]["net_amount"]) == Decimal("-600.00")
+        assert Decimal(original_detail.json()["finance_summary"]["recovery_income"]) == Decimal("200.00")
         seeded_db.refresh(allocation)
         assert allocation.allocation_rate == Decimal("25.00")
         assert allocation.allocation_amount == Decimal("123.00")
@@ -1168,6 +1174,12 @@ class TestInstallmentsApi:
         assert len(rows) == 1
         new_order_id = rows[0]["order"]["id"]
         assert new_order_id != order.id
+        recovered_order = seeded_db.get(Order, new_order_id)
+        recovered_account = seeded_db.get(Account, recovered_order.account_id)
+        assert contract.inst_no in recovered_order.note
+        assert contract.inst_no in recovered_account.note
+        assert "原库存备注" in recovered_account.note
+        assert seeded_db.get(Account, account.id).note == "原库存备注"
         assert Decimal(rows[0]["account"]["cost_amount"]) == Decimal("200.00")
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == new_order_id)) is None
         from app.business.shared.cancellation_model import get_cancellation_offset
@@ -1186,6 +1198,12 @@ class TestInstallmentsApi:
         })
         assert sale.status_code == 201, sale.text
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("300.00")
+        profits = order_cashflow_profit_by_order(seeded_db, order_ids=[order.id, new_order_id])
+        assert profits[order.id] + profits[new_order_id] == Decimal("-300.00")  # 500 实收 − 800 原成本
+        from app.operations.reports.profit import order_profit_detail
+        report = order_profit_detail(seeded_db)
+        report_rows = {row["order_id"]: row for row in report["items"]}
+        assert report_rows[new_order_id]["net_profit"] == Decimal("300.00")
         seeded_db.refresh(recovered)
         assert recovered.bad_debt_amount == Decimal("1000.00")
         dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers).json()

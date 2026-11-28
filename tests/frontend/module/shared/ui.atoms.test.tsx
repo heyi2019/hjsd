@@ -96,6 +96,11 @@ describe("StatusTag：文案承载语义，颜色只是辅助", () => {
     expect(screen.getByText("待结算")).toBeInTheDocument();
   });
 
+  it("押金部分损失显示中文状态", () => {
+    render(<StatusTag status="PARTIALLY_LOST" />);
+    expect(screen.getByText("部分损失")).toBeInTheDocument();
+  });
+
   it("未知状态回落到原始状态码（不显示空白）", () => {
     render(<StatusTag status="SOME_NEW_STATUS" />);
     expect(screen.getByText("SOME_NEW_STATUS")).toBeInTheDocument();

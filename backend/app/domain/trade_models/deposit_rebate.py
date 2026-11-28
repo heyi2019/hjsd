@@ -28,7 +28,7 @@ from sqlalchemy.orm import (
 )
 
 class Deposit(Base, AuditMixin):
-    """押金占用：不进损益，只影响可用余额（FIN-04）。"""
+    """押金占用：挂单业务押金按占用和退回流水计入订单收支。"""
 
     __tablename__ = "deposits"
     __table_args__ = (
@@ -62,7 +62,7 @@ class Deposit(Base, AuditMixin):
         ForeignKey("pools.id", ondelete="RESTRICT"), nullable=False
     )
     # 押金所属顶层账簿：BUSINESS 业务押金（挂合作方/平台/房租）或 STUDIO 工作室运营押金。
-    # 决定占用/释放/损失/取消四条派生的 Cashflow.ledger_type，押金不进损益的口径不变。
+    # 决定占用/释放/损失/取消四条派生的 Cashflow.ledger_type。
     ledger_type: Mapped[str] = mapped_column(
         String(16), nullable=False,
         default=CashflowLedgerType.BUSINESS.value,
@@ -116,7 +116,6 @@ class RebateRecord(Base, AuditMixin):
     )
     channel: Mapped[str | None] = mapped_column(String(64), nullable=True)
     amount: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
-    # BAS-06-04 规则快照：创建时固化当时生效的规则版本与参数。
     collected_on: Mapped[date] = mapped_column(Date, nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 返点业务操作人：可多选；created_by 仍保留为审计操作者。

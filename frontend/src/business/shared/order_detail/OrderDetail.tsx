@@ -280,6 +280,7 @@ export function OrderDetail({
       incomeCount={incomeFlows.length}
       totalExpense={totalExpense}
       totalIncome={totalIncome}
+      recoveryIncome={validTotal(summary?.recovery_income)}
       extraForm={extraForm}
       onSave={onSave}
       onCancel={onCancel}

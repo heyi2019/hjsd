@@ -1775,6 +1775,39 @@ def test_exported_ledger_updates_existing_order_without_rewriting_derived_column
     assert any("成本" in error for error in mismatch.json()["rows"][0]["errors"])
 
 
+def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_client, seeded_db, headers):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "规则回流", "game_type": "手游"})
+    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    content = _without_business_operator_from_export(exported.content, "csv")
+    reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
+    row = next(reader)
+    assert row["分润规则"] == "规则二"
+
+    def preview(value):
+        row["分润规则"] = value
+        output = StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        writer.writerow(row)
+        return seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
+                                  files={"file": ("订单.csv", output.getvalue().encode(), "text/csv")})
+
+    same = preview("规则二")
+    assert same.status_code == 200 and same.json()["rows"][0]["action"] == "update", same.text
+    changed = preview("规则一")
+    assert changed.status_code == 200
+    assert any("分润规则" in error for error in changed.json()["rows"][0]["errors"])
+
+
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_exported_dictionary_labels_can_round_trip_into_existing_order(seeded_client, seeded_db, headers, extension):
     from datetime import date

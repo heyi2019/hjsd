@@ -206,17 +206,25 @@ export function BusinessDictionaryPanel() {
         <Descriptions.Item label="返点规则">
           <EntryLine
             name="买号返点"
-            desc="买号结束后的返点。"
+            desc="回收和提号订单可登记买号返点；登记即形成收入流水。"
           />
           <EntryLine
             name="卖号返点"
-            desc="卖号的返点。"
+            desc="回收、提号和代挂订单均可登记，订单建立后可在售出前登记；登记即形成收入流水。"
           />
         </Descriptions.Item>
         <Descriptions.Item label="分润规则">
           <EntryLine
-            name="分润"
-            desc="订单利润分润：按参与方分配订单利润，支持按比例或按金额两种口径。"
+            name="适用时间"
+            desc="订单按售出日期自动匹配分润规则；规则有效期不能重叠，无匹配规则时可先售出，配置后再分润。分期须已结清、已交付或已结案才能分润。"
+          />
+          <EntryLine
+            name="规则一"
+            desc="每笔订单单独填写公司比例，盈利和亏损均可填写 0% 至 100%；剩余份额给最后实际配置的分润人员。"
+          />
+          <EntryLine
+            name="规则二"
+            desc="公司盈利和亏损比例按有效期配置；保留公司比例后，剩余份额给最后实际配置的分润人员。"
           />
         </Descriptions.Item>
         <Descriptions.Item label="取消模型">

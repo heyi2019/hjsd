@@ -43,6 +43,24 @@ beforeEach(() => {
 });
 
 describe("工作台消息", () => {
+it("分润通知详情明确显示未配置公司比例", async () => {
+    vi.mocked(reportsApi.commission).mockResolvedValue({ order_groups: [{
+      order_id: 1, order_no: "HS1", profit_base: null, personnel_profit_base: null, allocation_unconfigured: true,
+      orders: [{ user_id: 1, user_name: "何一", order_id: 1, order_no: "HS1", profit_base: null, rate: "20", allocation_unconfigured: true }],
+    }], people: [], total: { order_count: 1, profit_base: "0" } });
+    const selected = { id: 1, notification_type: "PROFIT_ALLOCATED", title: "分润", message: "订单 HS1", entity_type: "order", entity_id: "HS1", created_at: "2026-11-20T08:30:00", read_at: null };
+    renderLight(<ProfitNotificationModal selected={selected} onClose={() => {}} />, { user: "admin" });
+    expect(await screen.findByText("可见人员分润合计")).toBeInTheDocument();
+    const label = screen.getByText("可见人员分润合计");
+    expect(label.closest("tr")).toHaveTextContent("未配置");
+});
+it("利润变化后消息标明分润待调整", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 1, notification_type: "PROFIT_ALLOCATED", title: "分润", message: "订单 HS1 分润", entity_type: "order", entity_id: "HS1", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
+    vi.mocked(notificationsApi.profitDetails).mockResolvedValue([{ notification_id: 1, order_no: "HS1", sale_amount: "300", cost_amount: "100", allocatable_profit: "150", needs_adjustment: true }]);
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText(/分润待调整/)).toBeInTheDocument();
+});
+
 it("切换分类后旧分类的迟到消息不会混入当前列表", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof notificationsApi.list>>) => void;
     const oldRequest = new Promise<Awaited<ReturnType<typeof notificationsApi.list>>>((resolve) => { finishOld = resolve; });
@@ -178,6 +196,16 @@ it("点击分润通知只标记当前消息并展示详情", async () => {
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true, imagePreviews: true });
     fireEvent.click(screen.getByRole("button", { name: "客户详情" }));
     expect(navigate).toHaveBeenCalledWith("/customers?customer_id=7");
+  });
+
+it.each([
+  [true, "未配置公司比例"],
+  [false, "未配置分润规则"],
+])("分润信息未配置时，通知显示原因且不猜测金额", async (ruleConfigured, expected) => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
+    vi.mocked(notificationsApi.profitDetails).mockResolvedValue([{ notification_id: 7, order_no: "HS7", sale_amount: "200", cost_amount: "100", allocatable_profit: null, rule_configured: ruleConfigured }]);
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText(new RegExp(`待分配利润 ${expected}`))).toBeInTheDocument();
   });
 
 it("消息不等待库存同步和金额摘要，并在摘要返回后更新", async () => {

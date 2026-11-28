@@ -124,6 +124,11 @@ class TestProfitAllocation:
     def _sold_order(seeded_db):
         order = TestProfitAllocation._order(seeded_db)
         order.status = "COMPLETED"
+        seeded_db.add(OrderEvent(
+            event_no=f"{order.order_no}-TEST-SELL", order_id=order.id, event_type="SELL",
+            amount=0, occurred_on=date(2026, 6, 1), is_posted=True,
+            created_by="seeduser1", updated_by="seeduser1",
+        ))
         seeded_db.flush()
         return order
 
@@ -248,7 +253,7 @@ class TestProfitAllocation:
         )
         by_type = {item["allocation_type"]: item for item in items}
         assert by_type["BUY"]["user_id"] == 1
-        assert by_type["SELL"]["user_id"] is None
+        assert by_type["SELL"]["user_id"] == 1
 
     def test_action_allocations_use_order_and_sale_responsibles(self, seeded_db):
         order = self._sold_order(seeded_db)
@@ -306,28 +311,30 @@ class TestProfitAllocation:
         by_type = {item["allocation_type"]: item for item in list_allocations(seeded_db, order.id)}
         assert by_type["SELL"]["user_id"] == 2
 
-    def test_total_must_be_100(self, seeded_db):
+    def test_rule_one_completes_single_person_to_100(self, seeded_db):
         order = self._sold_order(seeded_db)
-        with pytest.raises(Validation, match="有效分配比例合计必须为 100%"):
-            policy_allocations.set_allocations(
+        items = policy_allocations.set_allocations(
                 seeded_db,
                 order.id,
-                items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}],
+                items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
+                       {"user_id": None, "role": "OWNER", "allocation_rate": "0"}],
                 actor="pytest",
             )
+        assert next(to_money(row["allocation_rate"]) for row in items if row["user_id"] == 1) == to_money("100")
 
-    def test_sum_99_rejected(self, seeded_db):
+    def test_rule_one_completes_last_person_from_99(self, seeded_db):
         order = self._sold_order(seeded_db)
-        with pytest.raises(Validation, match="有效分配比例合计必须为 100%"):
-            policy_allocations.set_allocations(
+        items = policy_allocations.set_allocations(
                 seeded_db,
                 order.id,
                 items=[
                     {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
                     {"user_id": 2, "role": "SALES", "allocation_rate": "49"},
+                    {"user_id": None, "role": "OWNER", "allocation_rate": "0"},
                 ],
                 actor="pytest",
             )
+        assert next(to_money(row["allocation_rate"]) for row in items if row["user_id"] == 2) == to_money("50")
 
     def test_negative_rate_rejected(self, seeded_db):
         order = self._sold_order(seeded_db)
@@ -351,6 +358,7 @@ class TestProfitAllocation:
                 items=[
                     {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
                     {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
+                    {"user_id": None, "role": "OWNER", "allocation_rate": "0"},
                 ],
                 actor="pytest",
             )

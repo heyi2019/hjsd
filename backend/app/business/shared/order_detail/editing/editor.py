@@ -14,7 +14,7 @@ from app.domain.trade import Account, Order
 from app.business.inventory.profile import update_account_profile
 
 from .schemas import ExecutionEditRequest
-from .cashflows import apply_cashflow_edits, lock_edit_pools, prepare_cashflow_event_edits
+from .cashflows import apply_cashflow_edits, check_linked_cashflow_snapshots, lock_edit_pools, prepare_cashflow_event_edits
 from .events import apply_event_edits, apply_operation_event_creates, validate_event_edits
 from .orders import apply_order_edits
 from .parties import apply_party_edits
@@ -69,6 +69,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     if payload.orders:
         db.flush()
     event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user)
+    cashflow_items = check_linked_cashflow_snapshots(payload.cashflows, event_changes)
     if payload.profile is not None:
         profile = payload.profile.model_dump(exclude_unset=True)
         if payload.expected_profile is not None:
@@ -88,10 +89,18 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     elif payload.expected_profile is not None:
         raise Validation("账号资料的并发检查缺少修改内容")
     apply_event_edits(db, event_changes, user.username)
+    if any(event.event_type == "SELL" and item.occurred_at is not None for event, _flow, item, _rebate in event_changes):
+        from app.business.profit_allocation.rules import assign_sale_rule
+        from app.shared.order_sale import order_sale_dates
+
+        db.flush()
+        sale_date = order_sale_dates(db, [order.id]).get(order.id)
+        if sale_date is not None:
+            assign_sale_rule(db, order, sale_date)
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
-    apply_cashflow_edits(db, account.id, order, payload.cashflows, user)
+    apply_cashflow_edits(db, account.id, order, cashflow_items, user)
     apply_party_edits(db, account.id, order, payload.parties, user)
 
     account.cost_amount = Decimal(str(account.cost_amount)) + cost_delta

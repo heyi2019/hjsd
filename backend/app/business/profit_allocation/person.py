@@ -15,8 +15,7 @@ from app.domain.trade import Order, OrderProfitAllocation
 from app.domain.users import User
 
 from .listing import collect_allocations
-from .terms import validate_amount_directions, order_profit_of, company_rate_for_profit
-from .company_settings import get_company_settings
+from .terms import validate_amount_directions
 
 
 def set_person_allocations(
@@ -25,6 +24,7 @@ def set_person_allocations(
     *,
     items: list[dict[str, Any]],
     actor: str,
+    company_rate_override: Decimal | None = None,
 ) -> list[dict[str, Any]]:
     """按人分润：姓名 + 比例或金额（二者都选填，同一行不可同时填）。"""
     if not items:
@@ -147,8 +147,9 @@ def set_person_allocations(
         session.add(row)
         created.append(row)
     # 按人录入也保存当时的公司比例，供以后调整比例时保留原分配口径。
-    profit = order_profit_of(session, order)
-    company_rate = company_rate_for_profit(profit, get_company_settings(session))
+    if company_rate_override is None:
+        raise Validation("分润规则公司比例未配置")
+    company_rate = company_rate_override
     company = next((row for row in created if row.user_id is None), None)
     if company is None:
         company = OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type=None)

@@ -36,6 +36,10 @@ def _order_detail_output(
     """订单详情统一返回主字段和执行事件，避免前端再拼接隐式查询。"""
     output = schemas.OrderDetailOut.model_validate(order)
     _apply_common_output(output, order)
+    from app.business.profit_allocation.rules import rules_for_orders
+    profit_rules = preloaded["profit_rules"] if preloaded is not None else rules_for_orders(db, [order])
+    rule = profit_rules.get(order.id)
+    output.profit_rule = rule.rule_type if rule else None
     events = preloaded["events"].get(order.id, []) if preloaded is not None else db.scalars(
         select(OrderEvent)
         .where(OrderEvent.order_id == order.id)
@@ -205,6 +209,8 @@ def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> l
         ]
     ids = [order.id for order in orders]
     data = {name: defaultdict(list) for name in ("events", "cashflows", "rebates", "installments", "schedules", "attachments", "audits")}
+    from app.business.profit_allocation.rules import rules_for_orders
+    data["profit_rules"] = rules_for_orders(db, orders)
     events = db.scalars(select(OrderEvent).where(OrderEvent.order_id.in_(ids)).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
     for event in events:
         data["events"][event.order_id].append(event)

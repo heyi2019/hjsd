@@ -1,6 +1,8 @@
 """REPORT-01 报表功能契约：月度损益、分润对账、业务损益 与订单利润口径。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 import csv
 import io
 from datetime import date, datetime
@@ -32,6 +34,7 @@ from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
+from app.shared.order_amounts import order_amounts
 
 
 def test_report_viewer_can_read_employee_options_for_operations_filter(
@@ -99,6 +102,17 @@ def _direct_cost(seeded_db, order_id: int, amount: str, occurred_on: date) -> No
     )
 
 
+def _set_equal_allocations(seeded_db, order) -> None:
+    profit = order_amounts(seeded_db, order.id)["PROFIT"]
+    company_rate = Decimal("50") if profit < 0 else Decimal("40")
+    person_rate = (Decimal("100") - company_rate) / 2
+    policy_allocations.set_allocations(seeded_db, order.id, items=[
+        {"user_id": 7, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": 8, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
+    ], actor="pytest")
+
+
 @pytest.mark.parametrize("report_name", ["monthly-pnl", "order-profit", "commission"])
 @pytest.mark.parametrize("descending", [False, True])
 def test_report_export_matches_page_order(seeded_db, seeded_client, headers, report_name, descending):
@@ -107,10 +121,7 @@ def test_report_export_matches_page_order(seeded_db, seeded_client, headers, rep
         order = _order(seeded_db, trade_date=occurred_on)
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=occurred_on, actor="pytest")
         post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=occurred_on, actor="pytest")
-        policy_allocations.set_allocations(seeded_db, order.id, items=[
-            {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-            {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-        ], actor="pytest")
+        _set_equal_allocations(seeded_db, order)
         orders.append(order)
     response = seeded_client.get(f"/api/reports/{report_name}/export.csv", headers=headers,
         params={"sort_desc": str(descending).lower(), "all_people": "true"})
@@ -166,10 +177,7 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
         order = _order(seeded_db, trade_date=trade_day)
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
         post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
-        policy_allocations.set_allocations(seeded_db, order.id, items=[
-            {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-            {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-        ], actor="pytest")
+        _set_equal_allocations(seeded_db, order)
         orders.append(order)
     params = {"all_people": "true", "user_id": 7, "limit": 1, "offset": 1, "sort_desc": "true"}
     page = seeded_client.get("/api/reports/commission", params=params, headers=headers)
@@ -230,7 +238,7 @@ class TestMonthlyPnl:
         pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
         assert pool is not None
         deposit = create_deposit(
-            seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=D,
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=D,
             ledger_type=ledger_type, actor="pytest",
         )
         lose_deposit(
@@ -255,7 +263,7 @@ class TestMonthlyPnl:
                 to_date=date(2026, 10, 1),
             )
 
-    def test_sell_revenue_and_event_date_filters(self, seeded_db):
+    def test_sell_revenue_and_sale_date_filters(self, seeded_db):
         order = _order(seeded_db)
         post_event(
             seeded_db, order.id, event_type="BUY", amount="1000.00",
@@ -270,19 +278,18 @@ class TestMonthlyPnl:
         full = monthly_pnl_report(seeded_db)
         oct_item = _month_item(full, "2026-10")
         assert oct_item["sales_income"] == 1300
-        assert oct_item["cost"] == 1000
-        assert _month_item(full, "2026-09")["cost"] == 200
+        assert oct_item["cost"] == 1200
+        assert not any(item["month"] == "2026-09" for item in full["items"])
 
-        # from 过滤：9 月事件被 continue
+        # 按售出日期筛选时，早于售出的成本仍归该订单售出月份。
         gated = monthly_pnl_report(seeded_db, from_date=MID_GATE)
         assert [i["month"] for i in gated["items"]] == ["2026-10"]
         assert gated["total"]["sales_income"] == 1300
-        assert gated["total"]["operating_profit"] == 300
-        # to 过滤：10 月事件被 continue
+        assert gated["total"]["operating_profit"] == 100
         early_only = monthly_pnl_report(
             seeded_db, to_date=date(2026, 9, 30)
         )
-        assert [i["month"] for i in early_only["items"]] == ["2026-09"]
+        assert early_only["items"] == []
 
     def test_cancelled_sell_is_reversed_in_reports(self, seeded_db):
         order = _order(seeded_db)
@@ -326,10 +333,19 @@ class TestMonthlyPnl:
         assert detail["cost"] == 1300
         assert detail["net_profit"] == -500
 
+        # 售出后取消使账号回到库存，但售出及冲销的实际收支仍按售出日期计入利润。
+        from app.operations.data_center import data_center_summary
 
-def test_order_profit_scopes_downstream_reads_to_requested_trade_dates(seeded_db, monkeypatch):
+        summary = data_center_summary(seeded_db, from_date=D, to_date=D)
+        assert summary["account_sale_profit"] == detail["net_profit"]
+
+
+def test_order_profit_scopes_downstream_reads_to_requested_sale_dates(seeded_db, monkeypatch):
     in_range = _order(seeded_db, trade_date=D)
-    _order(seeded_db, trade_date=EARLY)
+    outside = _order(seeded_db, trade_date=EARLY)
+    for order, day in ((in_range, D), (outside, EARLY)):
+        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
+        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=day, actor="pytest")
     captured_order_ids: list[list[int]] = []
 
     def capture_cashflow_order_ids(session, *, order_ids=None, from_date=None, to_date=None):
@@ -357,10 +373,7 @@ class TestCommission:
             order = _order(seeded_db)
             post_event(seeded_db, order.id, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest")
             post_event(seeded_db, order.id, event_type="SELL", amount=sale, occurred_on=D, actor="pytest")
-            policy_allocations.set_allocations(seeded_db, order.id, items=[
-                {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-                {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-            ], actor="pytest")
+            _set_equal_allocations(seeded_db, order)
 
         user = CurrentUser.build(id=7, username="seeduser7", roles=["OPERATOR"], owner_scope="SELF")
         report = commission_reconciliation(seeded_db, user=user, mine=True, from_date=MID_GATE, to_date=D)
@@ -376,7 +389,9 @@ class TestCommission:
             summary = workbench_summary(seeded_db, user=user, from_date=MID_GATE, to_date=D)
         finally:
             event.remove(connection, "before_cursor_execute", record)
-        assert summary["personal_earnings"] == report["total"]["profit_base"] == Decimal("-2.49")
+        # 盈利一分钱时，人员池四舍五入为一分钱；先配置的 30% 取整为零，
+        # 最后配置的人员取得一分钱。亏损单本人承担 2.50 元。
+        assert summary["personal_earnings"] == report["total"]["profit_base"] == Decimal("-2.50")
         assert not any("from accounts where accounts.id in" in sql for sql in statements)
         # personal_commission_total 只取本人分润总额，不得装配 commission_reconciliation
         # 那种「两列 + join orders」逐单查最新售出日期的报表明细 SQL（N+1 风险）。
@@ -396,10 +411,7 @@ class TestCommission:
             order = _order(seeded_db, trade_date=trade_day)
             post_event(seeded_db, order.id, event_type="BUY", amount="1000.00", occurred_on=trade_day, actor="pytest")
             post_event(seeded_db, order.id, event_type="SELL", amount="1300.00", occurred_on=trade_day, actor="pytest")
-            policy_allocations.set_allocations(seeded_db, order.id, items=[
-                {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-                {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-            ], actor="pytest")
+            _set_equal_allocations(seeded_db, order)
             orders.append(order)
 
         user = CurrentUser.build(id=7, username="seeduser7", roles=["OPERATOR"], owner_scope="SELF")
@@ -438,15 +450,7 @@ class TestCommission:
             seeded_db, order.id, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="seeduser7",
         )
-        policy_allocations.set_allocations(
-            seeded_db,
-            order.id,
-            items=[
-                {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-                {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-            ],
-            actor="pytest",
-        )
+        _set_equal_allocations(seeded_db, order)
 
         user = CurrentUser.build(
             id=7,
@@ -465,7 +469,7 @@ class TestCommission:
         assert commission_reconciliation(seeded_db, user=user)["total"]["order_count"] == 0
         assert commission_reconciliation(seeded_db, user=user, mine=True, user_id=8)["total"]["order_count"] == 0
         from app.workbench.overview.service import workbench_summary
-        assert workbench_summary(seeded_db, user=user)["personal_earnings"] == Decimal("90.00")
+        assert workbench_summary(seeded_db, user=user, from_date=D, to_date=D)["personal_earnings"] == Decimal("90.00")
 
     def test_all_people_commission_can_be_filtered_back_to_one_person(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db)
@@ -477,15 +481,7 @@ class TestCommission:
             seeded_db, order.id, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="seeduser1",
         )
-        policy_allocations.set_allocations(
-            seeded_db,
-            order.id,
-            items=[
-                {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-                {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-            ],
-            actor="pytest",
-        )
+        _set_equal_allocations(seeded_db, order)
         former_employee = seeded_db.get(User, 7)
         assert former_employee is not None
         former_employee.display_name = "离职同事"
@@ -532,7 +528,7 @@ class TestCommission:
         )
         policy_allocations.set_allocations(
             seeded_db, order.id,
-            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 100 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
+            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 60 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
             actor="pytest",
         )
 
@@ -566,7 +562,7 @@ class TestCommission:
         completed.status = OrderStatus.COMPLETED.value
         policy_allocations.set_allocations(
             seeded_db, completed.id,
-            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 100 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
+            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 60 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
             actor="pytest",
         )
 
@@ -606,14 +602,7 @@ class TestCommission:
             seeded_db, order.id, event_type="SELL", amount="1300.00",
             occurred_on=D, actor="pytest",
         )
-        policy_allocations.set_allocations(
-            seeded_db, order.id,
-            items=[
-                {"user_id": 7, "role": "OWNER", "allocation_rate": 50},
-                {"user_id": 8, "role": "OWNER", "allocation_rate": 50},
-            ],
-            actor="pytest",
-        )
+        _set_equal_allocations(seeded_db, order)
 
         def exported_user_ids(query: dict, auth: dict) -> set[int]:
             response = seeded_client.get(
@@ -691,6 +680,7 @@ class TestReportsApiDateParams:
                 seeded_db, order.id, event_type="BUY", amount=amount,
                 occurred_on=D, actor="pytest",
             )
+            post_event(seeded_db, order.id, event_type="SELL", amount=amount, occurred_on=D, actor="pytest")
 
         operator = CurrentUser.build(
             id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
@@ -785,6 +775,7 @@ class TestReports:
             occurred_on=date(2026, 10, 4),
             actor="pytest",
         )
+        post_event(seeded_db, order.id, event_type="SELL", amount="1500", occurred_on=D, actor="pytest")
         pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
         create_cashflow(
             seeded_db,

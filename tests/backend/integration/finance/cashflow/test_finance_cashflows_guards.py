@@ -1,6 +1,8 @@
 """CASHFLOW-01 现金流与押金服务拆分后的直接契约测试。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -268,36 +270,36 @@ def test_update_cashflow_rejects_invisible_pool(seeded_db):
 def test_update_unknown_deposit_not_found(seeded_db):
     with pytest.raises(NotFound, match="押金 999999 不存在"):
         update_deposit(
-            seeded_db, 999999, pool_id=1, amount=Decimal("10"),
+            seeded_db, 999999, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"),
             paid_on=TODAY, actor="pytest",
         )
 
 def test_update_deposit_rejects_after_return(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     return_deposit(
         seeded_db, deposit.id, amount=Decimal("40"), released_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="只有未发生退还/损失的押金可编辑"):
         update_deposit(
-            seeded_db, deposit.id, pool_id=1, amount=Decimal("10"),
+            seeded_db, deposit.id, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"),
             paid_on=TODAY, actor="pytest",
         )
 
 def test_update_deposit_rejects_invisible_target_pool(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound, match="资金账户不存在"):
         update_deposit(
-            seeded_db, deposit.id, pool_id=2, amount=Decimal("10"),
+            seeded_db, deposit.id, counterparty_id=deposit_counterparty(seeded_db), pool_id=2, amount=Decimal("10"),
             paid_on=TODAY, actor="pytest", user=_pool1_user(),
         )
 
 def test_update_deposit_rejects_unknown_counterparty(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound):
         update_deposit(
@@ -307,17 +309,17 @@ def test_update_deposit_rejects_unknown_counterparty(seeded_db):
 
 def test_update_deposit_rejects_unknown_source_order(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound, match="来源订单 999999 不存在"):
         update_deposit(
-            seeded_db, deposit.id, pool_id=1, amount=Decimal("10"),
+            seeded_db, deposit.id, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"),
             paid_on=TODAY, actor="pytest", source_order_id=999999,
         )
 
 def test_update_deposit_missing_hold_flow(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     hold = seeded_db.scalar(select(Cashflow).where(
         Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
@@ -328,16 +330,16 @@ def test_update_deposit_missing_hold_flow(seeded_db):
     seeded_db.flush()
     with pytest.raises(Validation, match="押金占用对应流水不存在"):
         update_deposit(
-            seeded_db, deposit.id, pool_id=1, amount=Decimal("10"),
+            seeded_db, deposit.id, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"),
             paid_on=TODAY, actor="pytest",
         )
 
 def test_update_deposit_with_form_extra(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     update_deposit(
-        seeded_db, deposit.id, pool_id=1, amount=Decimal("120"),
+        seeded_db, deposit.id, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("120"),
         paid_on=TODAY, actor="pytest", form_extra={"交接说明": "换池"},
     )
     assert (deposit.form_extra or {}).get("交接说明") == "换池"
@@ -345,7 +347,7 @@ def test_update_deposit_with_form_extra(seeded_db):
 
 def test_delete_deposit_rejects_with_subsequent_flows(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     # 状态干净的押金 + 一笔非占用的押金来源流水（模拟历史脏数据/孤儿流水）
     seeded_db.add(Cashflow(
@@ -368,7 +370,7 @@ def test_create_deposit_rejects_unknown_counterparty(seeded_db):
 
 def test_list_deposits_pool_filter_respects_user_scope(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     # pool_id 过滤 + 授权用户可见
     assert list_deposits(seeded_db, pool_id=1, user=_pool1_user()) == [deposit]
@@ -377,7 +379,7 @@ def test_list_deposits_pool_filter_respects_user_scope(seeded_db):
 
 def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_db):
     deposits = [
-        create_deposit(seeded_db, pool_id=pool, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
+        create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
         for pool in (1, 2, 1)
     ]
     reconciliations = [
@@ -404,14 +406,14 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
 
 def test_deposit_held_total_filters_by_pool(seeded_db):
     create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     assert deposit_held_total(seeded_db, pool_id=1) == Decimal("100")
     assert deposit_held_total(seeded_db, pool_id=2) == Decimal("0")
 
 def test_return_deposit_with_form_extra(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     return_deposit(
         seeded_db, deposit.id, amount=Decimal("60"), released_on=TODAY,
@@ -422,7 +424,7 @@ def test_return_deposit_with_form_extra(seeded_db):
 
 def test_cancel_deposit_with_form_extra(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     cancel_deposit(
         seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误",
@@ -433,7 +435,7 @@ def test_cancel_deposit_with_form_extra(seeded_db):
 
 def test_deposit_held_total_scoped_for_operator(seeded_db):
     create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     # 只授权池 1 的用户：能看到本池在押合计
     assert deposit_held_total(seeded_db, user=_pool1_user()) == Decimal("100")

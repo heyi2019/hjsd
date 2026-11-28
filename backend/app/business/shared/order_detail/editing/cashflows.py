@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Cashflow, Order, OrderEvent
+from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.foundation import Pool
 from app.domain.users import User
@@ -17,7 +17,8 @@ from .schemas import ExecutionCashflowEditItem, ExecutionEditItem, ExecutionEdit
 
 def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionEditRequest, user: CurrentUser) -> ExecutionEditRequest:
     """关联事件的金额和日期统一走事件编辑，保留库存与资金的勾稽。"""
-    candidates = [item for item in payload.cashflows if item.amount is not None or item.occurred_at is not None]
+    candidates = [item for item in payload.cashflows if item.amount is not None or item.occurred_at is not None
+                  or "note" in item.model_fields_set or "operator_user_ids" in item.model_fields_set]
     if not candidates:
         return payload
     rows = db.execute(select(Cashflow, OrderEvent).join(
@@ -36,7 +37,9 @@ def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionE
             raise NotFound("资金明细不存在")
         amount_changed = item.amount is not None and item.amount != flow.amount
         time_changed = item.occurred_at is not None and item.occurred_at.replace(tzinfo=None) != business_timestamp(flow.occurred_on, flow.created_at)
-        if not amount_changed and not time_changed:
+        rebate_note = event.event_type == "REBATE" and "note" in item.model_fields_set
+        rebate_operators = event.event_type == "REBATE" and "operator_user_ids" in item.model_fields_set
+        if not amount_changed and not time_changed and not rebate_note and not rebate_operators:
             continue
         if amount_changed and event.event_type not in {"BUY", "SELL"}:
             raise Validation("关联业务的金额请通过原业务修改", details={"flow_no": flow.flow_no})
@@ -58,6 +61,14 @@ def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionE
             if edit.occurred_at is not None and edit.occurred_at != item.occurred_at:
                 raise Validation("执行记录与资金明细的修改时间不一致")
             changes["occurred_at"] = item.occurred_at
+        if rebate_note:
+            if "note" in edit.model_fields_set and edit.note != item.note:
+                raise Validation("返点事件与资金流水的备注不一致")
+            changes["note"] = item.note
+        if rebate_operators:
+            if "operator_user_ids" in edit.model_fields_set and edit.operator_user_ids != item.operator_user_ids:
+                raise Validation("返点事件与资金流水的操作人不一致")
+            changes["operator_user_ids"] = item.operator_user_ids
         if changes:
             updated = edit.model_copy(update=changes)
             events[events.index(edit)] = updated
@@ -65,10 +76,29 @@ def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionE
     return payload.model_copy(update={"events": events})
 
 
+def check_linked_cashflow_snapshots(items: list[ExecutionCashflowEditItem], changes: list) -> list[ExecutionCashflowEditItem]:
+    """Check locked snapshots before event edits change their linked cashflows."""
+    from .expected import check_expected
+
+    flows = {flow.flow_no: flow for _, flow, _, _ in changes if flow is not None}
+    result = []
+    for item in items:
+        flow = flows.get(item.flow_no)
+        if flow is not None and item.expected is not None:
+            check_expected(item.expected, {"amount": flow.amount, "pool_id": flow.pool_id,
+                           "note": flow.note or "", "occurred_at": business_timestamp(flow.occurred_on, flow.created_at),
+                           "operator_user_ids": flow.operator_user_ids or []}, "资金明细")
+            item = item.model_copy(update={"expected": None})
+        result.append(item)
+    return result
+
+
 def lock_edit_pools(db: Session, order_id: int, payload: ExecutionEditRequest, user: CurrentUser) -> None:
     """按账户编号取得与对账相同的锁，再锁事件及流水。"""
-    event_ids = [item.id for item in payload.events if item.occurred_at is not None or item.amount != item.expected_amount]
-    flow_items = [item for item in payload.cashflows if item.amount is not None or item.occurred_at is not None or item.pool_id is not None]
+    event_ids = [item.id for item in payload.events if item.occurred_at is not None or item.amount != item.expected_amount
+                 or "note" in item.model_fields_set or "operator_user_ids" in item.model_fields_set or item.form_extra is not None]
+    flow_items = [item for item in payload.cashflows if item.amount is not None or item.occurred_at is not None or item.pool_id is not None
+                  or "note" in item.model_fields_set or "operator_user_ids" in item.model_fields_set]
     if not event_ids and not flow_items:
         return
     event_nos = select(OrderEvent.event_no).where(OrderEvent.order_id == order_id, OrderEvent.id.in_(event_ids))
@@ -108,6 +138,15 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
         # 编排入口已锁定目标订单与账号，复用该事务中的订单，不逐条重新查询。
         if flow.order_id != target_order.id or target_order.account_id != account_id:
             raise NotFound("资金明细不存在")
+        if flow.category == "REBATE" and flow.source_type == CashflowSourceType.ORDER_EVENT.value:
+            linked = db.scalar(select(OrderEvent.id).join(RebateRecord, and_(
+                OrderEvent.source_type == CashflowSourceType.REBATE.value,
+                OrderEvent.source_id == RebateRecord.rebate_no,
+                OrderEvent.order_id == RebateRecord.source_order_id,
+            )).where(OrderEvent.event_no == flow.source_id, OrderEvent.order_id == target_order.id,
+                     OrderEvent.event_type == "REBATE"))
+            if linked is None:
+                raise Validation("返点关联异常，请先在返点记录中核对并修复", details={"flow_no": flow.flow_no})
         if item.expected is not None:
             from ..timestamps import business_timestamp
             from .expected import check_expected

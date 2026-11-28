@@ -41,6 +41,13 @@ from ._shared import (
 
 
 # --------------------------------------------------------------------- 押金
+def _validate_counterparty(session: Session, ledger_type: str, counterparty_id: int | None) -> None:
+    if ledger_type == CashflowLedgerType.BUSINESS.value and counterparty_id is None:
+        raise Validation("业务押金必须填写合作方", details={"field": "counterparty_id"})
+    if counterparty_id is not None:
+        assert_counterparty_usable(session, counterparty_id)
+
+
 def create_deposit(
     session: Session,
     *,
@@ -64,8 +71,7 @@ def create_deposit(
     if not _can_see_pool(user, pool_id):
         raise _out_of_scope_error(pool_id)
     pool = assert_pool_usable(session, pool_id)
-    if counterparty_id is not None:
-        assert_counterparty_usable(session, counterparty_id)
+    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
     if source_order_id is not None:
         try:
             get_order(session, source_order_id, user)
@@ -180,8 +186,7 @@ def update_deposit(
     if not _can_see_pool(user, pool_id):
         raise _out_of_scope_error(pool_id)
     pool = assert_pool_usable(session, pool_id)
-    if counterparty_id is not None:
-        assert_counterparty_usable(session, counterparty_id)
+    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
     if source_order_id is not None:
         try:
             get_order(session, source_order_id, user)

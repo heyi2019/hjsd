@@ -165,6 +165,7 @@ export function OrderDetailFinanceSection({
   incomeCount,
   totalExpense,
   totalIncome,
+  recoveryIncome,
   editing,
   financeDrafts,
   onFinanceEdit,
@@ -180,6 +181,7 @@ export function OrderDetailFinanceSection({
   incomeCount: number;
   totalExpense: string | null;
   totalIncome: string | null;
+  recoveryIncome?: string | null;
   editing?: boolean;
   financeDrafts?: Record<string, FinanceDraft>;
   onFinanceEdit?: (flowNo: string, changes: Partial<Omit<FinanceDraft, "flow_no">>) => void;
@@ -212,6 +214,7 @@ export function OrderDetailFinanceSection({
           <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{incomeCount} 笔</strong></div>
           <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{totalExpense === null ? <span>不可用</span> : <MoneyText value={totalExpense} />}</div>
           <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{totalIncome === null ? <span>不可用</span> : <MoneyText value={totalIncome} />}</div>
+          {recoveryIncome && Number(recoveryIncome) !== 0 ? <div className="order-finance-summary__item order-finance-summary__item--amount"><span>其中回收估值（非现金）</span><MoneyText value={recoveryIncome} /></div> : null}
         </div>
         <DataTable className={`order-detail__data-table order-finance-table${editing ? " order-finance-table--editing" : ""}`} columns={editing ? editableFinanceColumns(financeDrafts, onFinanceEdit, employees, pools, defaultOperatorIds, operatorWidth) : FINANCE_COLUMNS} scroll={editing ? { x: tableWidth } : undefined} rows={rows} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} pagination={false} rowKey="key" size="small" />
       </div>

@@ -2,7 +2,7 @@
 
 口径（勿凭直觉改，详见 orders/amounts.py 顶部）：
 - 只有收入大类、支出大类两个池子；售出价/返点是收入子类型，提号价/回收价/
-  直接费用/分期坏账是支出子类型。子类型只作「其中项」展示，不加回净利。
+  直接费用是支出子类型；未收款坏账不重复扣减利润。
 - 返点登记即收入确认；退回走真实 OUT 支出流水，不改写已确认收入。
 
 验证范围：
@@ -25,6 +25,7 @@ from app.domain.trade import Cashflow, RebateRecord
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.business.orders.create import create_order
+from app.business.orders.events import post_event
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 D = date(2026, 10, 17)
@@ -34,6 +35,8 @@ def _bare_order(seeded_db) -> int:
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=D, actor="pytest"
     )
+    post_event(seeded_db, order.id, event_type="BUY", amount="0", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, event_type="SELL", amount="1", occurred_on=D, actor="pytest")
     return order.id
 
 

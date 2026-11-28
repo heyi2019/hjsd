@@ -1,4 +1,6 @@
 """REVERSAL-02 同一笔流水的冲销、编辑和删除必须串行检查。"""
+
+from _deposit_test_data import deposit_counterparty
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date
 from threading import Barrier, Event
@@ -54,6 +56,51 @@ def concurrency_schema_template(v1_engine):
                     connection.exec_driver_sql(f'DROP DATABASE "{database}"')
         finally:
             admin.dispose()
+
+
+def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine, concurrency_schema_template):
+    from decimal import Decimal
+    from sqlalchemy import text
+    from app.business.orders.events import post_event
+    from app.business.profit_allocation.rules import assign_sale_rule, list_rules, save_rule
+    from app.domain.trade import Order
+
+    database = f"heijin_profit_rule_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            rule = next(item for item in list_rules(session) if item.rule_type == "profit_allocation_rule_02")
+            save_rule(session, rule_id=rule.id, rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1),
+                      ends_on=date(2026, 10, 31), profit_rate=Decimal("40"), loss_rate=Decimal("50"), actor="pytest")
+            account = create_account(session, game_account="rule-gap-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+            order = create_order(session, order_type="HS", trade_date=date(2026, 10, 17), account_id=account.id, actor="pytest")
+            post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+            post_event(session, order.id, event_type="SELL", amount="160", occurred_on=date(2026, 11, 2), actor="pytest")
+            order_id = order.id
+            session.commit()
+
+        with factory() as first, factory() as second:
+            locked = first.scalar(select(Order).where(Order.id == order_id).with_for_update())
+            second.execute(text("SET LOCAL lock_timeout = '2s'"))
+            new_rule = save_rule(second, rule_type="profit_allocation_rule_02", starts_on=date(2026, 11, 1), ends_on=None,
+                                 profit_rate=Decimal("25"), loss_rate=Decimal("50"), actor="pytest")
+            rule_id = new_rule.id
+            second.commit()
+            assert locked.profit_rule_id is None
+            assign_sale_rule(first, locked, date(2026, 11, 2))
+            first.commit()
+        with factory() as session:
+            assert session.get(Order, order_id).profit_rule_id == rule_id
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()
 
 
 def test_concurrency_template_creates_independent_databases(v1_engine, concurrency_schema_template):
@@ -479,7 +526,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
                 row = create_reconciliation(session, pool_id=pool_id, reconciled_on=day,
                                             account_label="并发账户", statement_balance="0", actor="pytest")
             else:
-                row = create_deposit(session, pool_id=pool_id, amount="100", paid_on=day, actor="pytest")
+                row = create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, amount="100", paid_on=day, actor="pytest")
             row_id = row.id
             session.commit()
         reached, proceed = Event(), Event()
@@ -512,7 +559,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
                     elif action == "cancel":
                         cancel_deposit(session, row_id, cancelled_on=day, reason="取消", actor="pytest")
                     elif action == "edit":
-                        update_deposit(session, row_id, pool_id=pool_id, amount="200", paid_on=day, actor="pytest")
+                        update_deposit(session, row_id, counterparty_id=deposit_counterparty(session), pool_id=pool_id, amount="200", paid_on=day, actor="pytest")
                     else:
                         resolve_reconciliation(session, row_id, actor="pytest", reason="第二次核销")
                     session.commit()
@@ -1014,7 +1061,7 @@ def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurr
                     if "insert into deposits" in sql or ("from orders" in sql and "for update" in sql):
                         writer_reached.set()
                 event.listen(session.connection(), "before_cursor_execute", before)
-                create_deposit(session, pool_id=pool_id, amount="50", paid_on=old_day,
+                create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, amount="50", paid_on=old_day,
                                source_order_id=order_id, actor="pytest")
                 session.commit()
 
@@ -1060,7 +1107,7 @@ def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurre
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
             order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
-            deposit = create_deposit(session, pool_id=pool.id, amount="50", paid_on=old_day,
+            deposit = create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool.id, amount="50", paid_on=old_day,
                                      source_order_id=order.id, actor="pytest")
             order_id, deposit_id = order.id, deposit.id
             session.commit()
@@ -1292,7 +1339,7 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
                         create_cashflow(session, pool_id=pool_id, order_id=order_id, amount="10", occurred_on=day,
                                         direction="OUT", category="OTHER", actor="pytest")
                     else:
-                        create_deposit(session, pool_id=pool_id, source_order_id=order_id, amount="10", paid_on=day, actor="pytest")
+                        create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, source_order_id=order_id, amount="10", paid_on=day, actor="pytest")
                     session.commit()
                     return "accepted"
                 except Validation:
@@ -1377,4 +1424,64 @@ def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurren
         engine.dispose()
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()
+
+
+def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine, concurrency_schema_template):
+    """库存和流水同时提交时，汇总不得混用新旧两次提交的数据。"""
+    import time
+    from decimal import Decimal
+    from sqlalchemy import text
+    from app.core.security import DEV_USERS
+    from app.operations.finance_overview import finance_overview_summary
+
+    database = f"heijin_overview_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            pool = session.scalar(select(Pool).order_by(Pool.id))
+            stock = create_account(session, game_account="overview-race", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
+            stock.inventory_status = "IN_STOCK"
+            stock.cost_amount = Decimal("300.00")
+            stock_id, pool_id = stock.id, pool.id
+            session.commit()
+
+        started = Event()
+        def pause_summary(_conn, _cursor, statement, parameters, _context, _many):
+            if "visible_pools AS" in statement:
+                statement = statement.replace("SELECT visible_pools.id,", "SELECT (SELECT visible_pools.id FROM pg_sleep(1.5)) AS id,", 1)
+                started.set()
+            return statement, parameters
+        event.listen(engine, "before_cursor_execute", pause_summary, retval=True)
+        def read_summary():
+            with factory() as session:
+                return finance_overview_summary(session, user=DEV_USERS["admin"])
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(read_summary)
+            assert started.wait(5)
+            deadline = time.monotonic() + 5
+            with engine.connect() as observer:
+                while not observer.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'")):
+                    assert time.monotonic() < deadline, "汇总查询未进入暂停状态"
+                    time.sleep(0.02)
+            with factory() as writer:
+                from app.domain.trade import Account
+                writer.get(Account, stock_id).inventory_status = "OUT_OF_STOCK"
+                create_cashflow(writer, pool_id=pool_id, occurred_on=date(2026, 10, 4), direction="IN", category="OPERATING", amount=Decimal("100.00"), actor="pytest")
+                writer.commit()
+            result = future.result(timeout=5)
+        assert (result["available"], result["in_transit_cost"], result["total_funds"]) == (Decimal("0.00"), Decimal("300.00"), Decimal("300.00"))
+        event.remove(engine, "before_cursor_execute", pause_summary)
+        with factory() as session:
+            updated = finance_overview_summary(session, user=DEV_USERS["admin"])
+        assert (updated["available"], updated["in_transit_cost"], updated["total_funds"]) == (Decimal("100.00"), Decimal("0.00"), Decimal("100.00"))
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
         admin.dispose()

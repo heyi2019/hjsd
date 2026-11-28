@@ -3,7 +3,7 @@
 利润口径（2026-11-05 用户裁决）：**该订单所有收入 − 所有支出**，
 可正可负可 0；与分润基数同源，取数统一走 `cashflow_totals_by_order`。
 资金走向只有收入 / 支出两种，不以「是否生成资金流水」为界：
-收入 = 资金流水 IN + 返点记录金额；支出 = 资金流水 OUT + 分期坏账金额。
+收入 = 资金流水 IN + 未入流水的返点 + 原订单回收估值；支出 = 资金流水 OUT + 分期回收的非现金库存成本。
 收入大类 = 售出价 + 返点 + 其他收入子类型；支出大类 = 所有支出子类型。
 返点列是「其中返点收入」展示项、已含在收入大类，不重复计入净利。
 返点无作废状态；退回走真实 OUT 支出流水，不由本报表改写收入。
@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.form_values import get_extra_values_bulk
+from app.shared.order_sale import order_sale_date_expression
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.domain.trade import (
@@ -37,32 +38,31 @@ def order_profit_detail(
     user: CurrentUser | None = None, limit: int | None = None, offset: int = 0,
     sort_desc: bool = True,
 ) -> dict[str, Any]:
-    """订单利润明细：按订单日期筛选，金额包含该订单所有日期的收支。
-
-    经营损益按收支发生日期统计，跨期数据不必相等。订单范围先按权限过滤，
-    再一次性按订单汇总资金流水，避免逐单查询。
-    """
+    """订单利润明细：按售出日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
+    sale_date = order_sale_date_expression()
     orders_stmt = _apply_order_scope(
         select(
             Order.id.label("id"),
             Order.order_no.label("order_no"),
             Order.order_type.label("order_type"),
             Order.trade_date.label("trade_date"),
+            sale_date.label("sale_date"),
             Order.status.label("status"),
         ),
         user,
         session,
     )
+    orders_stmt = orders_stmt.where(sale_date.is_not(None))
     if from_date is not None:
-        orders_stmt = orders_stmt.where(Order.trade_date >= from_date)
+        orders_stmt = orders_stmt.where(sale_date >= from_date)
     if to_date is not None:
-        orders_stmt = orders_stmt.where(Order.trade_date <= to_date)
+        orders_stmt = orders_stmt.where(sale_date <= to_date)
     if limit is None:
         orders = session.execute(orders_stmt).all()
         order_ids = [row.id for row in orders]
     else:
-        order_columns = (Order.trade_date.desc(), Order.id.desc()) if sort_desc else (Order.trade_date.asc(), Order.id.asc())
+        order_columns = (sale_date.desc(), Order.id.desc()) if sort_desc else (sale_date.asc(), Order.id.asc())
         order_ids = list(session.scalars(orders_stmt.with_only_columns(Order.id).order_by(*order_columns)))
         page_ids = order_ids[offset:offset + limit]
         orders = session.execute(orders_stmt.where(Order.id.in_(page_ids)).order_by(*order_columns)).all() if page_ids else []
@@ -94,6 +94,7 @@ def order_profit_detail(
                 "order_id": order.id,
                 "order_type": order.order_type,
                 "trade_date": order.trade_date.isoformat(),
+                "sale_date": order.sale_date.isoformat(),
                 "status": order.status,
                 "income": income,
                 "cost": expense,

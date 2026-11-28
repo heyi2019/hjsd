@@ -3,7 +3,7 @@
 口径锚点：利润=收入大类−支出大类；资金中心每个资金账户的所有资金流动只按
 收入(IN)/支出(OUT)两个方向呈现，业务名词都是大类下的「子类型 / 其中项」：
 - 收入大类：售出价(SELL)、返点(REBATE)、外部注入、押金释放、其他流入；
-- 支出大类：回收价/提号价(BUY)、押金占用、直接费用、分期坏账、其他流出。
+- 支出大类：回收价/提号价(BUY)、押金占用、直接费用、其他流出。
 子类型不单列、不另立大类；资金中心只按 (direction) 分箱进 income/expense。
 
 验证范围（2026-11-12 资金中心两方向 + 押金完整走业务口径 C）：
@@ -19,6 +19,8 @@
 - 售出/返点是收入子类型、回收/提号是支出子类型，均进大类不单列。
 """
 from __future__ import annotations
+
+from _deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal
@@ -64,7 +66,7 @@ def test_deposit_hold_in_expense_release_in_income(seeded_db):
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)
     deposit = create_deposit(
-        seeded_db, pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY, actor="pytest"
     )
     seeded_db.expire_all()
     after_hold = pool_balance(seeded_db, invest.id)
@@ -100,6 +102,9 @@ def test_deposit_linked_to_order_in_r2_direct_cost_same_source_as_profit(seeded_
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
     )
+    from app.business.orders.events import post_event
+    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1"), occurred_on=TODAY, actor="pytest")
     invest = _pool(seeded_db, "pool_01")
 
     def october_monthly_totals():
@@ -118,7 +123,7 @@ def test_deposit_linked_to_order_in_r2_direct_cost_same_source_as_profit(seeded_
 
     # 占用 2000：进 月度损益 直接成本、进订单利润支出侧。
     dep = create_deposit(
-        seeded_db, pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY,
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("2000"), paid_on=TODAY,
         source_order_id=order.id, actor="pytest",
     )
     seeded_db.expire_all()
@@ -168,6 +173,9 @@ def test_order_linked_normal_expense_still_in_r2_direct_cost(seeded_db):
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
     )
+    from app.business.orders.events import post_event
+    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1"), occurred_on=TODAY, actor="pytest")
     invest = _pool(seeded_db, "pool_01")
     base = monthly_pnl_report(seeded_db)
     oct_before = next((r for r in base["items"] if r["month"] == "2026-10"), None)
@@ -261,7 +269,7 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
     profit0 = order_cashflow_profit_by_order(seeded_db, order_ids=[order.id]).get(order.id, Decimal("0"))
 
     dep = create_deposit(
-        seeded_db, pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
         source_order_id=order.id, actor="pytest",
     )
     seeded_db.expire_all()
@@ -319,7 +327,7 @@ def test_deposit_hold_available_not_deducted_twice(seeded_db):
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)
     create_deposit(
-        seeded_db, pool_id=invest.id, amount=Decimal("1000"),
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"),
         paid_on=TODAY, actor="pytest",
     )
     seeded_db.expire_all()

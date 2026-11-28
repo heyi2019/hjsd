@@ -161,11 +161,12 @@ describe("FinancePage：押金操作", () => {
   });
 
   it("部分损失后的押金不能编辑或取消，仍可释放和登记损失", async () => {
-    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", returned_amount: "0.00", lost_amount: "50.00", remaining_amount: "450.00" }] as never);
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PARTIALLY_LOST", returned_amount: "0.00", lost_amount: "50.00", remaining_amount: "450.00", available_actions: ["RETURN", "LOSS"] }] as never);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     const row = screen.getByText("#99").closest("tr") as HTMLElement;
+    expect(within(row).getByText("部分损失")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: /编\s*辑/ })).toBeDisabled();
     expect(within(row).getByRole("button", { name: /取\s*消/ })).toBeDisabled();
     expect(within(row).getByRole("button", { name: /释\s*放/ })).toBeEnabled();

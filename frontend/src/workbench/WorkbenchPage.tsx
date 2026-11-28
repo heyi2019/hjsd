@@ -96,6 +96,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           onPersonalOrdersClick={() => openWorkbenchPath(withPeriod("/business/ledger?mine=true"))}
           onPersonalCustomersClick={() => onWorkbenchNavigate ? openWorkbenchPath(withPeriod("/customers?mine_orders=true")) : undefined}
           personalEarnings={summary?.personal_earnings ?? null}
+          personalEarningsPending={summary?.personal_earnings_pending === true}
           onPersonalEarningsClick={() => openWorkbenchPath(period
               ? `/operations?tab=my-earnings&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`
               : "/operations?tab=my-earnings&period=all")}

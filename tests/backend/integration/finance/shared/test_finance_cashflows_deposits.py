@@ -1,6 +1,8 @@
 """CASHFLOW-01 现金流与押金服务拆分后的直接契约测试。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -131,7 +133,7 @@ def _pool1_user() -> CurrentUser:
 
 def test_lose_deposit_rejects_system_category(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="押金损失费用分类不能使用系统分类"):
         lose_deposit(
@@ -141,7 +143,7 @@ def test_lose_deposit_rejects_system_category(seeded_db):
 
 def test_list_deposits_user_filter(seeded_db):
     create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     assert list_deposits(seeded_db, pool_id=1, user=_restricted_user()) == []
 
@@ -211,7 +213,7 @@ def test_list_cashflows_user_only_filter(seeded_db):
     assert rows == [] and total == 0
 
 def test_list_cashflows_deposit_source(seeded_db):
-    create_deposit(seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
+    create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
     rows, _ = list_cashflows(seeded_db)
     deposit_rows = [r for r in rows if r["source_type"] == CashflowSourceType.DEPOSIT.value]
     assert deposit_rows
@@ -225,7 +227,7 @@ def test_return_deposit_rejects_unknown(seeded_db):
 
 def test_return_deposit_rejects_exceeds(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="退还金额超过未释放余额"):
         return_deposit(
@@ -234,7 +236,7 @@ def test_return_deposit_rejects_exceeds(seeded_db):
 
 def test_cancel_paid_deposit_writes_one_reversal(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
     )
     cancelled = cancel_deposit(
         seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest"
@@ -258,7 +260,7 @@ def test_cancel_unknown_deposit_not_found(seeded_db):
 
 def test_cancel_returned_deposit_rejected(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
     )
     return_deposit(
         seeded_db, deposit.id, amount=Decimal("100"), released_on=TODAY, actor="pytest"
@@ -272,12 +274,12 @@ def test_cancel_returned_deposit_rejected(seeded_db):
 def test_create_deposit_rejects_negative_amount(seeded_db):
     with pytest.raises(Validation):
         create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("-100"), paid_on=TODAY, actor="pytest"
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("-100"), paid_on=TODAY, actor="pytest"
         )
 
 def test_return_deposit_partial(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     returned = return_deposit(
         seeded_db, deposit.id, amount=Decimal("4"), released_on=TODAY, actor="pytest"
@@ -287,7 +289,7 @@ def test_return_deposit_partial(seeded_db):
 
 def test_lose_deposit_marks_lost(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     lost = lose_deposit(
         seeded_db, deposit.id, amount=Decimal("10"), lost_on=TODAY,
@@ -296,16 +298,29 @@ def test_lose_deposit_marks_lost(seeded_db):
     assert lost.source_type == CashflowSourceType.DEPOSIT.value
     assert lost.source_id == str(deposit.id)
 
+
+def test_partial_loss_remains_actionable_until_fully_resolved(seeded_db):
+    from app.finance.deposits._shared import deposit_available_actions
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1,
+                             amount=Decimal("100"), paid_on=TODAY, actor="pytest")
+    lose_deposit(seeded_db, deposit.id, amount="20", lost_on=TODAY, category="OFFICE", reason="损失", actor="pytest")
+    assert deposit.status == "PARTIALLY_LOST"
+    assert deposit_available_actions(deposit.status, deposit.paid_amount, deposit.returned_amount, deposit.lost_amount) == ["RETURN", "LOSS"]
+    return_deposit(seeded_db, deposit.id, amount="30", released_on=TODAY, actor="pytest")
+    assert deposit.status == "PARTIALLY_LOST"
+    return_deposit(seeded_db, deposit.id, amount="50", released_on=TODAY, actor="pytest")
+    assert deposit.status == "LOST"
+
 def test_create_deposit_rejects_unknown_source_order(seeded_db):
     with pytest.raises(NotFound, match="来源订单 999999 不存在"):
         create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
             source_order_id=999999,
         )
 
 def test_list_deposits_user_only_filter(seeded_db):
     create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     assert list_deposits(seeded_db, user=_restricted_user()) == []
 

@@ -203,18 +203,34 @@ describe("BusinessReminderSettingsPanel", () => {
 });
 
 describe("CompanyProfitSettingsPanel", () => {
-  it("读取并保存盈利和亏损的公司分润比例", async () => {
+  it("按有效期配置分润规则并可新增后续比例", async () => {
     vi.clearAllMocks();
-    vi.mocked(profitAllocationApi.companySettings).mockResolvedValue({ profit_rate: "40.00", loss_rate: "50.00" });
-    vi.mocked(profitAllocationApi.updateCompanySettings).mockResolvedValue({ profit_rate: "35.00", loss_rate: "45.00" });
+    const rules = [
+      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+    ];
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
+    vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[1], ends_on: "2026-12-31" });
+    vi.mocked(profitAllocationApi.createRule).mockResolvedValue({ id: 3, rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25.00", loss_rate: "50.00" });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    expect(await screen.findByText(/规则一.*2026-09-30/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
     const loss = screen.getByRole("spinbutton", { name: "亏损时公司比例" });
-    await waitFor(() => expect(profit).toHaveValue("40.00"));
+    expect(profit).toHaveValue("40.00");
     expect(loss).toHaveValue("50.00");
-    fireEvent.change(profit, { target: { value: "35" } });
-    fireEvent.change(loss, { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("结束日期"), { target: { value: "2026-12-31" } });
     await act(async () => { fireEvent.submit(profit.closest("form")!); });
-    await waitFor(() => expect(profitAllocationApi.updateCompanySettings).toHaveBeenCalledWith({ profit_rate: "35", loss_rate: "45" }));
+    await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(2, {
+      rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: "2026-12-31", profit_rate: "40", loss_rate: "50",
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "新增有效期" }));
+    fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2027-01-01" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "盈利时公司比例" }), { target: { value: "25" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "亏损时公司比例" }), { target: { value: "50" } });
+    await act(async () => { fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!); });
+    await waitFor(() => expect(profitAllocationApi.createRule).toHaveBeenCalledWith({
+      rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25", loss_rate: "50",
+    }));
   });
 });

@@ -1,5 +1,7 @@
 """API-01 订单详情编辑接口的账号、事件与资金契约。"""
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 import pytest
@@ -664,7 +666,7 @@ def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, se
     order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     target = seeded_db.scalar(select(Pool).where(Pool.id != pool.id, Pool.status == "ACTIVE").order_by(Pool.id))
-    deposit = create_deposit(seeded_db, pool_id=pool.id, source_order_id=order.id, amount="100", paid_on=day, actor="admin")
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, source_order_id=order.id, amount="100", paid_on=day, actor="admin")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(deposit.id)))
     deposit_id, flow_id, flow_no, pool_id = deposit.id, flow.id, flow.flow_no, pool.id
     seeded_db.commit()
@@ -748,6 +750,48 @@ def test_order_detail_rebate_date_edit_syncs_all_records(seeded_client, seeded_d
     assert seeded_db.get(RebateRecord, rebate_id).collected_on == date(2026, 10, 2)
     assert seeded_db.get(OrderEvent, event_id).occurred_on == date(2026, 10, 2)
     assert seeded_db.get(Cashflow, flow_id).occurred_on == date(2026, 10, 2)
+
+
+@pytest.mark.parametrize("entry", ["event", "cashflow"])
+def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, seeded_db, headers, entry):
+    from app.finance.rebates import create_rebate
+    from app.domain.trade import RebateRecord
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account=f"edit-rebate-operator-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    rebate_id, event_id, flow_id, flow_no = rebate.id, event.id, flow.id, flow.flow_no
+    seeded_db.commit()
+    payload = ({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "note": "修正说明", "operator_user_ids": [1]}]}
+               if entry == "event" else {"events": [], "cashflows": [{"flow_no": flow_no, "note": "修正说明", "operator_user_ids": [1], "expected": {"note": flow.note or "", "operator_user_ids": flow.operator_user_ids or []}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    for model, identifier in ((RebateRecord, rebate_id), (OrderEvent, event_id), (Cashflow, flow_id)):
+        row = seeded_db.get(model, identifier)
+        assert row.note == "修正说明" and row.operator_user_ids == [1]
+    if entry == "cashflow":
+        stale = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "cashflows": [{"flow_no": flow_no, "note": "过期修改", "expected": {"note": "旧备注"}}],
+        })
+        assert stale.status_code == 409, stale.text
+        seeded_db.expire_all()
+        assert seeded_db.get(RebateRecord, rebate_id).note == "修正说明"
+
+
+def test_order_detail_rebate_cashflow_with_missing_link_cannot_be_edited(seeded_client, seeded_db, headers):
+    from app.finance.rebates import create_rebate
+    account = create_account(seeded_db, game_account="rebate-broken-flow-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=date(2026, 10, 1), actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no, OrderEvent.source_type == "REBATE"))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no, Cashflow.source_type == "ORDER_EVENT"))
+    flow.source_id = None
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [], "cashflows": [{"flow_no": flow.flow_no, "note": "不应保存"}]})
+    assert response.status_code == 422, response.text
 
 
 def test_batch_cashflow_edits_reuse_locked_order(seeded_client, seeded_db, headers):

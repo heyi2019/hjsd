@@ -134,11 +134,11 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   },
   {
     key: "company-profit",
-    label: "公司分润",
-    summary: "设置盈利及亏损时公司的分润比例",
+    label: "分润规则设置",
+    summary: "按有效期设置分润规则和公司比例",
     group: "BUSINESS",
     permission: "policy.manage",
-    entityTypes: ["company_profit_settings"],
+    entityTypes: ["company_profit_settings", "profit_allocation_rule"],
   },
   {
     key: "organization",

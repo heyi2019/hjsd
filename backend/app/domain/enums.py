@@ -292,6 +292,7 @@ class InstallmentDispositionAction(StrEnum):
 class DepositStatus(StrEnum):
     PAID = "PAID"
     PARTIALLY_RETURNED = "PARTIALLY_RETURNED"
+    PARTIALLY_LOST = "PARTIALLY_LOST"
     RETURNED = "RETURNED"
     LOST = "LOST"
     CANCELLED = "CANCELLED"

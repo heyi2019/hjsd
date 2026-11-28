@@ -38,7 +38,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     <Card className="glass" title="月度经营损益">
       <ErrorBanner error={error} onRetry={reload} retrying={loading} />
       <Space wrap className="ui-filter-bar ui-filter-bar--spaced">{showPicker && picker}<TimeOrderControl descending={sortDesc} onChange={setSortDesc} /><ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} /></Space>
-      <Note>返点已包含在收入中，不能重复相加。</Note>
+      <Note>订单全部收支归入售出月份，工作室收支按实际收付月份统计；返点已包含在收入中。</Note>
       <StatRow
         items={[
           { label: "销售收入", amount: data?.total.sales_income ?? "-" },

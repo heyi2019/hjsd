@@ -35,5 +35,6 @@ class WorkbenchSummaryOut(BaseModel):
     personal_orders: int | None
     personal_customers: int | None
     personal_earnings: Decimal | None
+    personal_earnings_pending: bool = False
     inventory: WorkbenchInventoryOut | None
     installments: WorkbenchInstallmentsOut | None

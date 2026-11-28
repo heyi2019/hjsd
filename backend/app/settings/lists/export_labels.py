@@ -19,6 +19,7 @@ COLUMN_VALUE_LABELS: dict[str, dict[str, str]] = {
     "inventory_type": {"RECOVERY": "回收", "PICKUP": "提号", "CONSIGNMENT": "代挂"},
     # AccountStatus（前端 format.ts ACCOUNT_STATUS_LABEL，台账「库存状态」列）
     "account_status": {"WAITING": "在库", "SOLD": "已售", "VOID": "失效"},
+    "profit_rule": {"profit_allocation_rule_01": "规则一", "profit_allocation_rule_02": "规则二", "UNCONFIGURED": "未配置"},
     # 报表/主列表共用的机器行标记：导出翻中文，便于业务人员读表
     "row_type": {"ITEM": "明细", "TOTAL": "合计"},
 }
@@ -26,6 +27,7 @@ COLUMN_VALUE_LABELS: dict[str, dict[str, str]] = {
 # ---------------------------------------------------------------- 明细 JSON 键
 # 明细 JSON 列里出现过的字段键 → 中文；未收录的键保留原样。
 DETAIL_KEY_LABELS: dict[str, str] = {
+    "profit_rule": "分润规则",
     # 事件（操作明细）
     "event_no": "事件号",
     "import_sequence": "事件顺序",
@@ -119,6 +121,7 @@ DETAIL_PRUNED_KEYS: frozenset[str] = frozenset(
     {
         "id",
         "order_id",
+        "profit_rule_id",
         "pool_id",
         "offset_event_id",
         "operator_user_ids",

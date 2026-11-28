@@ -301,6 +301,38 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("分润超额时提示待调整并允许重新配置", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
+      needs_adjustment: true,
+    } as never));
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText(/待调整：订单利润变化/)).toBeInTheDocument();
+    expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeEnabled();
+  });
+  it("分期未结束时禁用分润入口，结清后允许分润", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
+      { ...order3, status: "INSTALLMENT", sale_at: "2026-10-03T00:00:00", installment_status: "ACTIVE",
+        profit_allocation_allowed: false, profit_allocation_block_reason: "分期结束后才能配置分润" },
+      { ...order3, id: 4, order_no: "HS-2026-0004", status: "INSTALLMENT", sale_at: "2026-10-03T00:00:00",
+        installment_status: "SETTLED", profit_allocation_allowed: true },
+    ]));
+    await openLedger();
+    expect(within(tableRow("HS-2026-0003")).getByRole("button", { name: "分润配置" })).toBeDisabled();
+    expect(within(tableRow("HS-2026-0004")).getByRole("button", { name: "分润配置" })).toBeEnabled();
+  });
+
+  it("从分润消息打开未结束的分期订单时提示原因并禁止保存", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
+      allocation_allowed: false, allocation_block_reason: "分期结束后才能配置分润",
+    } as never));
+    renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order1.id} />, { user: "admin", syncDevUser: true });
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText("分期结束后才能配置分润")).toBeInTheDocument();
+    expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
+  });
+
   it("分润消息直接打开不在当前页的订单，弹窗打开后才标记已读", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order1]));
     let finish!: (order: Order) => void;
@@ -485,6 +517,52 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() => expect(within(second).getByLabelText("分润备注")).toHaveValue(""));
   });
 
+  it("规则 1 的公司分润比例可按订单修改", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
+      order_profit: "500.00", company_rate: "25.00", company_rate_editable: true,
+    } as never));
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    const companyRate = within(modal).getByLabelText("公司分润比例");
+    expect(companyRate).toHaveValue("25.00");
+    fireEvent.change(companyRate, { target: { value: "30" } });
+    await clickModalOk(modal);
+    await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
+      expect.objectContaining({ allocation_type: "COMPANY", allocation_rate: "30" }),
+    ]), undefined, false, "500.00", true, { allocation_type: "SELL", user_id: 9 }));
+  });
+
+  it("规则 1 未配置公司比例时显示未配置并要求手动填写", async () => {
+    const result = profitAllocationResponse([], {
+      order_profit: "500.00", company_rate: null, allocatable_profit: null, company_rate_editable: true,
+    } as never);
+    result.form_rows.find((row) => row.allocation_type === "COMPANY")!.allocation_rate = "";
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(result);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText("公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" )).toBeInTheDocument();
+    expect(within(modal).getByLabelText("公司分润比例")).toHaveValue("");
+    await clickModalOk(modal);
+    expect(await within(modal).findByText("请填写公司分润比例")).toBeInTheDocument();
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
+  });
+
+  it("售出日期没有规则时显示未配置并禁止保存分润", async () => {
+    const result = profitAllocationResponse([], {
+      order_profit: "500.00", company_rate: null, allocatable_profit: null,
+      company_rate_editable: false, rule_configured: false, profit_rule: null,
+    } as never);
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(result);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText("该订单售出日期未配置分润规则，请先在设置中配置有效期。" )).toBeInTheDocument();
+    expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
+  });
+
   it("零利润订单修改比例时保持金额为零并按比例保存", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
       order_profit: "0.00", allocatable_profit: "0.00",
@@ -500,7 +578,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
       expect.objectContaining({ allocation_type: "BUY", allocation_rate: "55", allocation_amount: "0.00" }),
-    ]), undefined, false, "0.00", true));
+    ]), undefined, false, "0.00", true, { allocation_type: "SELL", user_id: 9 }));
   });
 
   it("公司比例为 100% 但订单有利润时，仍按金额提交", async () => {
@@ -513,7 +591,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(await modalOf(/分润 · HS-2026-0001/));
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
       expect.objectContaining({ allocation_type: "BUY", allocation_rate: "0.00", allocation_amount: "0.00" }),
-    ]), undefined, false, "500.00", false));
+    ]), undefined, false, "500.00", false, { allocation_type: "SELL", user_id: 9 }));
   });
 
   it("打开分润配置直接展示后端汇总金额与比例，不逐行换算", async () => {
@@ -701,6 +779,23 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByText("售出员")).toBeInTheDocument();
     expect(within(modal).getByText("运营员")).toBeInTheDocument();
   });
+
+  it("最后配置的动作人员取得分润余数，不受页面行顺序影响", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
+      order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00",
+      action_candidates: { BUY: [11], SELL: [22], OPERATION: [33], COMPANY: [] },
+    }));
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    const rates = within(modal).getAllByLabelText("比例");
+    fireEvent.change(rates[2], { target: { value: "5" } });
+    fireEvent.change(rates[0], { target: { value: "10" } });
+    await clickModalOk(modal);
+    await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
+    expect(vi.mocked(profitAllocationApi.set).mock.calls[0][6]).toEqual({ allocation_type: "BUY", user_id: 11 });
+  });
+
   it("分润：一个动作多人时提交动作合计，均分由后端处理", async () => {
     // 前端只提交动作合计和人员名单；按人数均分由后端保存服务统一处理。
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "5000.00", action_candidates: { BUY: [11, 22], SELL: [22], OPERATION: [33], COMPANY: [] } }));

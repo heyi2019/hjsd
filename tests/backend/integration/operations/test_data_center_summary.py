@@ -1,6 +1,8 @@
 """REPORT-01 数据中心汇总口径：售出、库存、工作室成本与利润。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -114,7 +116,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         actor="pytest",
     )
     create_deposit(
-        seeded_db,
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db),
         pool_id=pool_id,
         paid_on=TODAY,
         amount=Decimal("50.00"),

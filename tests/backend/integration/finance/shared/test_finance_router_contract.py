@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -41,7 +43,7 @@ def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
 
 def test_cancel_deposit_endpoint_returns_cancelled_deposit(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     out = cancel_deposit(
         deposit.id,
@@ -157,7 +159,7 @@ def test_router_return_deposit_not_found(seeded_db):
 
 def test_router_return_deposit_not_visible(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound):
         return_deposit(
@@ -182,7 +184,7 @@ def test_router_lose_deposit_not_found(seeded_db):
 
 def test_router_lose_deposit_not_visible(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound):
         lose_deposit(
@@ -416,13 +418,13 @@ def test_resolve_reconciliation_with_form_extra(seeded_db):
 
 def test_router_update_deposit_endpoint(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     out = update_deposit_endpoint(
         deposit.id,
         schemas.DepositUpdate(
             pool_id=1, amount=Decimal("120"), paid_on=TODAY,
-            operator_user_ids=[1],
+            operator_user_ids=[1], counterparty_id=deposit.counterparty_id,
         ),
         db=seeded_db, user=_all_scope_user(),
     )
@@ -431,7 +433,7 @@ def test_router_update_deposit_endpoint(seeded_db):
 
 def test_router_delete_deposit_endpoint(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(Validation, match="押金不能删除，请使用取消"):
         delete_deposit_endpoint(deposit.id, db=seeded_db, user=_all_scope_user())

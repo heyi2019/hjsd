@@ -2,7 +2,7 @@
 
 主营利润口径（2026-11-05 用户裁决）：按业务类型汇总各订单
 「所有收入 − 所有支出」，与订单利润明细 / 分润基数同源。
-资金走向只有收入 / 支出两种：返点记录计入收入、分期坏账计入支出，
+资金走向只有收入 / 支出两种：返点记录计入收入，分期坏账不重复扣减利润，
 两者即使不生成资金流水也进主营利润。
 
 结算展示层与模型层均已下线（11-05 二次裁决）：`rebate_settlements` 表 /
@@ -21,6 +21,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade import Order
+from app.shared.order_sale import order_sale_date_expression
 
 from .._shared import (
     ZERO,
@@ -34,17 +35,21 @@ def business_pnl_report(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
-    """业务级损益：按收支发生日期汇总可见订单的资金明细。"""
+    """业务级损益：按售出日期选单，汇总各订单全部收支。"""
     _validate_date_range(from_date, to_date)
     orders_stmt = _apply_order_scope(
         select(Order.id, Order.order_type), user, session
     )
+    sale_date = order_sale_date_expression()
+    orders_stmt = orders_stmt.where(sale_date.is_not(None))
+    if from_date is not None:
+        orders_stmt = orders_stmt.where(sale_date >= from_date)
+    if to_date is not None:
+        orders_stmt = orders_stmt.where(sale_date <= to_date)
     order_rows = session.execute(orders_stmt).all()
     cashflow_by_order = cashflow_totals_by_order(
         session,
         order_ids=[row[0] for row in order_rows],
-        from_date=from_date,
-        to_date=to_date,
     )
 
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)

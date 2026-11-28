@@ -39,7 +39,7 @@ def test_profit_notification_setting_controls_new_messages_only(seeded_db):
         post_event(seeded_db, order.id, event_type="BUY", amount="500", occurred_on=date(2026, 10, 4), actor="pytest")
         post_event(seeded_db, order.id, event_type="SELL", amount="800", occurred_on=date(2026, 10, 18),
                    actor="seeduser1", operator_user_ids=[seller_id])
-        set_allocations(seeded_db, order.id, items=[{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "100"}], actor="pytest")
+        set_allocations(seeded_db, order.id, items=[{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
         return order
 
     def messages(order):

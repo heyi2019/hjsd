@@ -54,7 +54,10 @@ def report_for_export(
             groups = sorted(groups, key=lambda row: (str(row["outbound_date"] or row["inventory_date"] or ""), row["order_id"]), reverse=sort_desc)
         return {
             "items": [
-                detail
+                ({**detail, "allocation_status": "未配置", "profit_base": "未配置", "rate": None}
+                 if order["allocation_unconfigured"] else
+                 {**detail, "allocation_status": "待调整", "profit_base": "待调整", "rate": None}
+                 if order["needs_adjustment"] else {**detail, "allocation_status": "已配置"})
                 for order in groups
                 for detail in order["orders"]
             ],
@@ -64,7 +67,7 @@ def report_for_export(
         return business_pnl_report(session, from_date=from_date, to_date=to_date, user=user)
     report = order_profit_detail(session, from_date=from_date, to_date=to_date, user=user)
     if sort_desc is not None:
-        report["items"].sort(key=lambda row: (row["trade_date"], row["order_id"]), reverse=sort_desc)
+        report["items"].sort(key=lambda row: (row["sale_date"], row["order_id"]), reverse=sort_desc)
     return report
 
 

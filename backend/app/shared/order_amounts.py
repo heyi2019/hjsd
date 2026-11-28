@@ -10,12 +10,13 @@
   CANCEL 仅在其显式 offset 某事件时才做会计冲销；裸取消只改流程状态。
 - PROFIT（2026-11-05 用户裁决）：该订单**收入大类 − 支出大类**，可正、可负、可为 0。
   **只有收入、支出两个大类**；业务名词都是大类下的子类型，地位平等、同类同规则：
-  · 收入大类：售出价（SELL）、返点、其他一切流入；
-  · 支出大类：提号价 / 回收价（BUY）、其他费用、分期坏账、非现金回收成本。
+  · 收入大类：售出价（SELL）、返点、其他一切流入及回收估值。
+  · 支出大类：提号价 / 回收价（BUY）、其他费用、非现金回收成本。
   子类型只在报表里作「其中项」展示（如「其中返点」「其中账号成本」），不是独立的钱，
   绝不再加回净利。
   资金走向不以「有没有生成 cashflow 行」为界：生成流水走流水汇总；不生成流水的
-  （返点登记即收入确认 / 分期坏账回收确认）在各源自成口径补入。
+  （返点登记即收入确认 / 非现金回收估值及成本）在各源自成口径补入。
+  未收分期款未计入收入，坏账仅作应收记录，不再重复扣减利润。
 - 返点登记即收入确认；退回走真实 OUT 支出流水，不改写已确认收入。
 """
 
@@ -30,19 +31,19 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money, to_money_or_zero
+from app.core.errors import Validation
 from app.domain.enums import (
     AccountingAttribute,
     Direction,
     EventType,
-    InstallmentDispositionAction,
 )
 from app.domain.trade import (
     Cashflow,
     Installment,
-    InstallmentDisposition,
     OrderEvent,
     RebateRecord,
 )
+from app.shared.rebate_links import audit_proven_rebate_links
 
 ZERO = Decimal("0.00")
 
@@ -146,28 +147,27 @@ def _profit_flow_rows(
 
     - 返点记录 = 收入，金额取返点金额 `amount`，按 `collected_on` 归期；
       与库存详情「资金明细」的返点收入行同源（前端标为「收入」）。
-    - 分期坏账 = 支出，金额取 `Installment.bad_debt_amount`，按回收处置归期。
-    - 分期回收的非现金库存成本 = 新订单支出，按回收入库日期归期。
+    - 分期回收估值 = 原订单非现金收入、新订单非现金成本，按回收入库日期归期。
 
-    返点登记即确认收入并生成资金流水；这里只补尚无对应过账事件的返点记录，
-    已有过账事件的由资金流水口径承载，避免重复计入。返点无结算进度 / 作废状态，
+    返点登记即确认收入并生成资金流水；已有可确认的收入流水由流水口径承载，
+    未有流水的返点记录在此补入。回指缺失时用创建审计核对原事件和流水；无法
+    可靠判断同单返点流水是否对应时拒绝核算，避免重复计入。返点无结算进度 / 作废状态，
     退回走真实 OUT 流水，不在本条补入路径里。
     收入 / 支出归属只按资金走向判定——只有这两个大类。
     """
     rows: list[tuple[int, date, Decimal, Decimal]] = []
 
-    action_model_stmt = select(OrderEvent.source_id).where(
+    action_model_stmt = select(OrderEvent.source_id, OrderEvent.order_id).join(Cashflow, and_(
+        Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == OrderEvent.event_no,
+        Cashflow.order_id == OrderEvent.order_id, Cashflow.direction == Direction.IN.value,
+    )).where(
         OrderEvent.event_type == EventType.REBATE.value,
         OrderEvent.source_type == "REBATE",
         OrderEvent.is_posted.is_(True),
     )
     if order_ids is not None:
         action_model_stmt = action_model_stmt.where(OrderEvent.order_id.in_(order_ids))
-    action_model_rebate_nos = {
-        source_id
-        for source_id in session.scalars(action_model_stmt).all()
-        if source_id
-    }
+    represented_rebates = {(source_id, order_id) for source_id, order_id in session.execute(action_model_stmt).all() if source_id}
     rebate_stmt = select(
         RebateRecord.rebate_no,
         RebateRecord.source_order_id,
@@ -180,34 +180,36 @@ def _profit_flow_rows(
         rebate_stmt = rebate_stmt.where(RebateRecord.collected_on >= from_date)
     if to_date is not None:
         rebate_stmt = rebate_stmt.where(RebateRecord.collected_on <= to_date)
-    for rebate_no, order_id, occurred_on, amount in session.execute(rebate_stmt).all():
-        if rebate_no in action_model_rebate_nos:
+    rebates = session.execute(rebate_stmt).all()
+    missing_links = {number: int(order_id) for number, order_id, _occurred_on, _amount in rebates
+                     if (number, order_id) not in represented_rebates}
+    audited_links = audit_proven_rebate_links(session, missing_links)
+    unproven = {number: order_id for number, order_id in missing_links.items() if number not in audited_links}
+    if unproven:
+        uncertain_orders = set(unproven.values())
+        confirmed_flow_ids = set(session.scalars(select(Cashflow.id).join(OrderEvent, and_(
+            Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == OrderEvent.event_no,
+            Cashflow.order_id == OrderEvent.order_id, OrderEvent.event_type == "REBATE",
+            OrderEvent.source_type == "REBATE", OrderEvent.is_posted.is_(True),
+        )).join(RebateRecord, and_(RebateRecord.rebate_no == OrderEvent.source_id,
+                                  RebateRecord.source_order_id == OrderEvent.order_id)).where(
+            Cashflow.order_id.in_(uncertain_orders), Cashflow.direction == Direction.IN.value,
+            Cashflow.category == "REBATE",
+        )).all())
+        all_rebates = dict(session.execute(select(RebateRecord.rebate_no, RebateRecord.source_order_id).where(
+            RebateRecord.source_order_id.in_(uncertain_orders))).all())
+        confirmed_flow_ids.update(flow.id for _event, flow in audit_proven_rebate_links(session, all_rebates).values())
+        possible_flow_orders = {order_id for flow_id, order_id in session.execute(select(Cashflow.id, Cashflow.order_id).where(
+            Cashflow.order_id.in_(uncertain_orders), Cashflow.direction == Direction.IN.value,
+            Cashflow.category == "REBATE",
+        )).all() if flow_id not in confirmed_flow_ids}
+        ambiguous = [number for number, order_id in unproven.items() if order_id in possible_flow_orders]
+        if ambiguous:
+            raise Validation("返点关联异常，无法可靠核算订单利润，请先核对返点事件和流水", details={"rebate_nos": ambiguous[:10]})
+    for rebate_no, order_id, occurred_on, amount in rebates:
+        if (rebate_no, order_id) in represented_rebates or rebate_no in audited_links:
             continue
         rows.append((int(order_id), occurred_on, to_money_or_zero(amount), ZERO))
-
-    bad_debt_stmt = (
-        select(
-            Installment.order_id,
-            InstallmentDisposition.occurred_on,
-            Installment.bad_debt_amount,
-        )
-        .join(
-            InstallmentDisposition,
-            InstallmentDisposition.installment_id == Installment.id,
-        )
-        .where(
-            InstallmentDisposition.action == InstallmentDispositionAction.RECOVER.value,
-            Installment.bad_debt_amount > 0,
-        )
-    )
-    if order_ids is not None:
-        bad_debt_stmt = bad_debt_stmt.where(Installment.order_id.in_(order_ids))
-    if from_date is not None:
-        bad_debt_stmt = bad_debt_stmt.where(InstallmentDisposition.occurred_on >= from_date)
-    if to_date is not None:
-        bad_debt_stmt = bad_debt_stmt.where(InstallmentDisposition.occurred_on <= to_date)
-    for order_id, occurred_on, amount in session.execute(bad_debt_stmt).all():
-        rows.append((int(order_id), occurred_on, ZERO, to_money_or_zero(amount)))
 
     # 回收估值不是付款，按入库日期计入成本及利润，但不生成资金流水。
     recovery_stmt = select(OrderEvent.order_id, OrderEvent.occurred_on, OrderEvent.amount).where(
@@ -223,6 +225,19 @@ def _profit_flow_rows(
         recovery_stmt = recovery_stmt.where(OrderEvent.occurred_on <= to_date)
     for order_id, occurred_on, amount in session.execute(recovery_stmt).all():
         rows.append((int(order_id), occurred_on, ZERO, to_money_or_zero(amount)))
+
+    recovery_income = select(Installment.order_id, OrderEvent.occurred_on, OrderEvent.amount).join(
+        OrderEvent, OrderEvent.source_id == Installment.inst_no,
+    ).where(OrderEvent.source_type == "INSTALLMENT_RECOVERY",
+            OrderEvent.event_type == EventType.BUY.value, OrderEvent.is_posted.is_(True))
+    if order_ids is not None:
+        recovery_income = recovery_income.where(Installment.order_id.in_(order_ids))
+    if from_date is not None:
+        recovery_income = recovery_income.where(OrderEvent.occurred_on >= from_date)
+    if to_date is not None:
+        recovery_income = recovery_income.where(OrderEvent.occurred_on <= to_date)
+    for order_id, occurred_on, amount in session.execute(recovery_income).all():
+        rows.append((int(order_id), occurred_on, to_money_or_zero(amount), ZERO))
 
     return rows
 
@@ -265,7 +280,7 @@ def cashflow_buckets_by_order(
     这是分润基数（``order_cashflow_profit_by_order``）与报表取数
     （``operations._shared.cashflow_totals_by_order``）共用的**唯一聚合原语**——
     两者从同一个 bucket 投影，杜绝「利润说 100、报表说 90」的口径漂移（PROFIT-02 /
-    REPORT-01 铁律）。口径：收入 = 流水 IN + 返点记录；支出 = 流水 OUT + 分期坏账；
+    REPORT-01 铁律）。口径：收入 = 流水 IN + 返点记录；支出 = 流水 OUT + 分期回收的非现金库存成本；
     其中账号成本 = category=BUY 的 OUT 流水（仅作报表「其中项」展示，不参与净额）。
     押金损失重分类流水由 ``business_cashflow_filter`` 排除；冲销是反向流水自然计入。
     """
@@ -303,11 +318,11 @@ def cashflow_buckets_by_order(
         int(order_id): [to_money_or_zero(income), to_money_or_zero(expense), to_money_or_zero(cost)]
         for order_id, income, expense, cost in session.execute(stmt).all()
     }
-    for order_id, (rebate_income, noncash_expense) in order_profit_flow_by_order(
+    for order_id, (noncash_income, noncash_expense) in order_profit_flow_by_order(
         session, order_ids=ids, from_date=from_date, to_date=to_date
     ).items():
         row = buckets.setdefault(order_id, [ZERO, ZERO, ZERO])
-        row[0] += rebate_income
+        row[0] += noncash_income
         row[1] += noncash_expense
     recovery_costs = select(OrderEvent.order_id, func.sum(OrderEvent.amount)).where(
         OrderEvent.source_type == "INSTALLMENT_RECOVERY",
@@ -332,7 +347,8 @@ def order_cashflow_profit_by_order(
 ) -> dict[int, Decimal]:
     """按订单批量汇总现金流利润，供列表与报表复用。
 
-    收入 = 资金流水 IN + 返点记录；支出 = 资金流水 OUT + 分期坏账。
+    收入 = 资金流水 IN + 尚无对应流水的返点 + 原订单回收估值；
+    支出 = 资金流水 OUT + 分期回收的非现金库存成本。
     与 :func:`order_cashflow_profit` 使用同一口径，避免订单列表逐行回查或复制利润公式。
     """
     ids = _resolved_ids(order_ids)
@@ -371,7 +387,8 @@ def order_profit_flow_by_date(
 def order_cashflow_profit(session: Session, order_id: int) -> Decimal:
     """订单利润：所有收入 − 所有支出（可正、可负、可为 0）。
 
-    收入 = 资金流水 IN 合计 + 返点记录金额；支出 = 资金流水 OUT 合计 + 分期坏账。
+    收入 = 资金流水 IN 合计 + 尚无对应过账事件的历史返点；
+    支出 = 资金流水 OUT + 分期回收的非现金库存成本。
     不过滤审核状态；冲销流水本身是反向流水，自然被计入。
     """
     return order_cashflow_profit_by_order(session, order_ids=[order_id]).get(order_id, ZERO)

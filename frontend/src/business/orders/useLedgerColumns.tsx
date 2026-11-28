@@ -49,6 +49,7 @@ export function useLedgerColumns(params: {
   const ledgerColumns: ColumnsType<Order> = [
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
+    { title: "分润规则", dataIndex: "profit_rule", width: "var(--col-w-80)", ellipsis: true, render: (value: Order["profit_rule"], order) => value === "profit_allocation_rule_01" ? "规则一" : value === "profit_allocation_rule_02" ? "规则二" : order.sale_at ? "未配置" : "-" },
     { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "-" },
     { title: "成本", dataIndex: "cost_amount", width: "var(--col-w-90)", ellipsis: true, render: (_v: string | null, order) => order.cost_amount != null ? `¥${money(order.cost_amount)}` : "-" },
@@ -80,6 +81,7 @@ export function useLedgerColumns(params: {
           || order.last_event_type === "SELL"
           || Boolean(order.sale_at)
           || (order.events ?? []).some((event) => event.event_type === "SELL");
+        const canAllocate = order.profit_allocation_allowed ?? (hasSold && ['ACTIVE', 'INSTALLMENT', 'COMPLETED'].includes(order.status));
         const canOperateAccount = Boolean(order.account_id) && order.status !== "CANCELLED";
         const operationItems = authorizedOrderOperationItems(orderOperationMenuItems(
           {
@@ -148,8 +150,8 @@ export function useLedgerColumns(params: {
               permission="order.event.post"
               type="link"
               size="small"
-              disabled={!hasSold || !['ACTIVE', 'INSTALLMENT', 'COMPLETED'].includes(order.status)}
-              title={hasSold ? undefined : "订单售出后才能配置分润"}
+              disabled={!canAllocate}
+              title={canAllocate ? undefined : order.profit_allocation_block_reason ?? "订单售出后才能配置分润"}
               onClick={(event) => { event.stopPropagation(); void openAllocations(order); }}
             >分润配置</PermissionButton>
             {order.account_id || ["ACTIVE", "INSTALLMENT"].includes(order.status) ? (

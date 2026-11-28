@@ -71,11 +71,13 @@ def test_workbench_summary_exposes_one_backend_aggregate(seeded_client, headers)
         "personal_orders",
         "personal_customers",
         "personal_earnings",
+        "personal_earnings_pending",
         "inventory",
         "installments",
     }
     assert set(payload["period"]) == {"from", "to"}
     assert set(payload["orders"]) == {"total_count"}
+    assert payload["personal_earnings_pending"] is False
     assert seeded_client.get("/api/stocks/dashboard-summary", headers=headers).status_code in {404, 405}
 
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -195,6 +196,8 @@ class OrderOut(BaseModel):
     business_type: str | None = None
     value_added_service: str | None = None
     trade_date: date
+    profit_rule_id: int | None = None
+    profit_rule: Literal["profit_allocation_rule_01", "profit_allocation_rule_02"] | None = None
     account_snapshot: dict | None = None
     option_label_snapshot: dict[str, str | dict[str, str]] | None = None
     account_id: int | None = None
@@ -239,6 +242,8 @@ class OrderListOut(OrderOut):
     installment_paid: Decimal | None = None
     installment_periods: int | None = None
     installment_status: str | None = None
+    profit_allocation_allowed: bool = False
+    profit_allocation_block_reason: str | None = None
 
 
 class OrderLedgerSummaryOut(BaseModel):

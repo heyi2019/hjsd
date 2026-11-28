@@ -44,8 +44,10 @@ class CommissionOrderOut(ReportModel):
     inventory_date: date | None = None
     outbound_date: date | None = None
     allocation_type: str | None = None
-    profit_base: Decimal
+    profit_base: Decimal | None
     rate: Decimal
+    needs_adjustment: bool = False
+    allocation_unconfigured: bool = False
 
 
 class CommissionOrderGroupOut(ReportModel):
@@ -53,8 +55,10 @@ class CommissionOrderGroupOut(ReportModel):
     order_no: str
     inventory_date: date | None = None
     outbound_date: date | None = None
-    profit_base: Decimal
-    personnel_profit_base: Decimal
+    profit_base: Decimal | None
+    personnel_profit_base: Decimal | None
+    needs_adjustment: bool = False
+    allocation_unconfigured: bool = False
     orders: list[CommissionOrderOut]
 
 
@@ -138,6 +142,7 @@ class OrderProfitItemOut(ReportModel):
     order_id: int
     order_type: str
     trade_date: str
+    sale_date: str
     status: str
     income: Decimal
     cost: Decimal

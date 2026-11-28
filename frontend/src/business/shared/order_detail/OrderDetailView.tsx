@@ -36,6 +36,7 @@ type OrderDetailViewProps = {
   incomeCount: number;
   totalExpense: string | null;
   totalIncome: string | null;
+  recoveryIncome: string | null;
   editing?: Account | null;
   eventDrafts?: Record<number, OrderEventDraft>;
   operationDrafts?: Partial<Record<string, OrderOperationDraft>>;
@@ -91,6 +92,7 @@ export function OrderDetailView({
   incomeCount,
   totalExpense,
   totalIncome,
+  recoveryIncome,
   extraForm,
   onSave,
   onCancel,
@@ -123,6 +125,7 @@ export function OrderDetailView({
               incomeCount={incomeCount}
               totalExpense={totalExpense}
               totalIncome={totalIncome}
+              recoveryIncome={recoveryIncome}
               financeDrafts={financeDrafts}
               onFinanceEdit={onFinanceEdit}
               orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
@@ -175,6 +178,7 @@ export function OrderDetailView({
         incomeCount={incomeCount}
         totalExpense={totalExpense}
         totalIncome={totalIncome}
+        recoveryIncome={recoveryIncome}
         pools={pools}
       />
       <OrderDetailPartySection meta={meta} />

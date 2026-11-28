@@ -26,8 +26,10 @@ export interface CommissionRow {
   order_no: string;
   inventory_date?: string | null;
   outbound_date?: string | null;
-  profit_base: string;
+  profit_base: string | null;
   rate: string;
+  needs_adjustment?: boolean;
+  allocation_unconfigured?: boolean;
 }
 
 export interface CommissionOrderGroup {
@@ -35,8 +37,10 @@ export interface CommissionOrderGroup {
   order_no: string;
   inventory_date?: string | null;
   outbound_date?: string | null;
-  profit_base: string;
-  personnel_profit_base: string;
+  profit_base: string | null;
+  personnel_profit_base: string | null;
+  needs_adjustment?: boolean;
+  allocation_unconfigured?: boolean;
   orders: CommissionRow[];
 }
 
@@ -78,6 +82,7 @@ export interface OrderProfitRow {
   order_no: string;
   order_type: string;
   trade_date: string;
+  sale_date: string;
   status: string;
   income: string;
   cost: string;

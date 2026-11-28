@@ -48,16 +48,16 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
     { value: 0, label: "全部" },
     ...Array.from(employeeOptions, ([id, employee]) => ({ value: id, label: `${employee.name}${employee.isActive ? "" : "（已停用）"}` })),
   ];
-  const personName = (row: CommissionRow) => row.user_id == null ? "公司" : row.user_name || employeeOptions.get(row.user_id)?.name || `人员${row.user_id}`;
+  const personName = (row: CommissionRow) => row.user_id == null ? row.user_name || "公司" : row.user_name || employeeOptions.get(row.user_id)?.name || `人员${row.user_id}`;
   const peopleText = (row: CommissionOrderGroup) => Array.from(new Set(row.orders.map(personName))).join("、");
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission } = useListViewColumns("RPT_COMMISSION");
   const columns: ColumnsType<CommissionOrderGroup> = [
-    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160 },
+    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value },
     { title: "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: "出库日期", key: "outbound_date", dataIndex: "outbound_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: "分润人员", key: "user_name", width: 180, render: (_value, row) => peopleText(row) || "—" },
-    { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
   ];
   return (
     <Card className="glass" title={mine ? "我的收益" : "分润对账"}>
@@ -78,6 +78,7 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
         <ReportExportButton name="commission" params={{ ...commissionParams, sort_desc: sortDesc }} />
       </Space>
       <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
+      <Note>按订单售出日期筛选；待调整订单不计入分润合计，未配置订单也不计入合计。</Note>
       {mine ? <Note>仅展示当前登录用户在分润配置中获得的收益。</Note> : null}
       <StatRow
         items={[

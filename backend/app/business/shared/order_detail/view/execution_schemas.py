@@ -119,6 +119,7 @@ class AccountAuditOut(BaseModel):
 class ExecutionFinanceSummaryOut(BaseModel):
     cashflow_income: Decimal
     rebate_income: Decimal
+    recovery_income: Decimal = Decimal("0")
     total_income: Decimal
     total_expense: Decimal
     net_amount: Decimal

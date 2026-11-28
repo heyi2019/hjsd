@@ -7,7 +7,7 @@ import type { BusinessPnlReport, BusinessPnlRow } from "../../shared/api/types/r
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL, ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
-import { type ReportRange, useReport } from "./shared";
+import { Note, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -43,6 +43,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     <Card className="glass" title="业务级损益">
       <ErrorBanner error={error} onRetry={reload} retrying={loading} />
       <Space wrap className="ui-filter-bar ui-filter-bar--spaced">{showPicker && picker}<ReportExportButton name="business-pnl" params={params} /></Space>
+      <Note>按售出日期统计订单全部收支。</Note>
       <StatRow
         items={[
           { label: "主营收入", amount: data?.total.main_income ?? "-" },

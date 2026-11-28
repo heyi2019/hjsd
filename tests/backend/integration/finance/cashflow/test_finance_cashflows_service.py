@@ -1,6 +1,8 @@
 """CASHFLOW-01 现金流与押金服务拆分后的直接契约测试。"""
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -200,12 +202,12 @@ def test_cashflow_and_deposit_entries_come_from_real_modules():
 
 def test_update_deposit_updates_the_linked_hold_cashflow(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
 
     updated = update_deposit(
         seeded_db,
-        deposit.id,
+        deposit.id, counterparty_id=deposit_counterparty(seeded_db),
         pool_id=1,
         amount=Decimal("25"),
         paid_on=date(2026, 10, 18),
@@ -230,7 +232,7 @@ def test_update_deposit_updates_the_linked_hold_cashflow(seeded_db):
 
 def test_delete_deposit_preserves_voucher_and_hold_cashflow(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
 
     with pytest.raises(Validation, match="押金不能删除，请使用取消"):
@@ -368,7 +370,7 @@ def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
     from app.domain.trade import Cashflow
 
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     flow = seeded_db.scalar(select(Cashflow).where(
         Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
@@ -383,13 +385,13 @@ def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
 def test_create_deposit_rejects_user_not_visible(seeded_db):
     with pytest.raises(NotFound, match="资金账户不存在"):
         create_deposit(
-            seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
             user=_restricted_user(),
         )
 
 def test_return_deposit_rejects_user_not_visible(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound, match="押金 1 不存在"):
         return_deposit(
@@ -399,7 +401,7 @@ def test_return_deposit_rejects_user_not_visible(seeded_db):
 
 def test_return_deposit_marks_lost(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     lose_deposit(
         seeded_db, deposit.id, amount=Decimal("30"), lost_on=TODAY,
@@ -412,7 +414,7 @@ def test_return_deposit_marks_lost(seeded_db):
 
 def test_deposit_actions_persist_action_operators(seeded_db):
     deposit = create_deposit(
-        seeded_db,
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db),
         pool_id=1,
         amount=Decimal("100"),
         paid_on=TODAY,
@@ -441,7 +443,7 @@ def test_deposit_actions_persist_action_operators(seeded_db):
 
 def test_lose_deposit_rejects_user_not_visible(seeded_db):
     deposit = create_deposit(
-        seeded_db, pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
     with pytest.raises(NotFound, match="押金 1 不存在"):
         lose_deposit(

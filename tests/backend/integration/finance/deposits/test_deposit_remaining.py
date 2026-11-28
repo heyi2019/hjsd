@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from _deposit_test_data import deposit_counterparty
+
 from datetime import date
 from decimal import Decimal
 
@@ -22,7 +24,7 @@ TODAY = date(2026, 10, 4)
 
 def _deposit(seeded_db, amount: str = "500.00") -> Deposit:
     return create_deposit(
-        seeded_db, pool_id=1, amount=Decimal(amount), paid_on=TODAY, actor="pytest"
+        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal(amount), paid_on=TODAY, actor="pytest"
     )
 
 

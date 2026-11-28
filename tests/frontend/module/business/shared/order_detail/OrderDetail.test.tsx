@@ -305,9 +305,10 @@ describe("OrderDetail", () => {
     const view = renderLight(<OrderDetail row={account} detail={detail} loading={false} />);
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("0.00");
-    view.rerender(<OrderDetail row={account} detail={{ ...detail, finance_summary: { ...detail.finance_summary, total_income: "32.50", total_expense: "错误" } }} loading={false} />);
+    view.rerender(<OrderDetail row={account} detail={{ ...detail, finance_summary: { ...detail.finance_summary, total_income: "32.50", total_expense: "错误", recovery_income: "20.00" } }} loading={false} />);
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("32.50");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
+    expect(screen.getByText("其中回收估值（非现金）").parentElement).toHaveTextContent("20.00");
   });
 
   it("按动作和资金明细展示操作人、方向与汇总", () => {

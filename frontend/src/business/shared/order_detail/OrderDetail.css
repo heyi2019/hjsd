@@ -6,9 +6,9 @@
 .inventory-row-actions .ant-space-item:first-child .ant-btn-link { font-weight: 650; color: var(--color-primary-text); }
 .inventory-row-actions .ant-btn-link:hover { background: var(--soft); border-radius: var(--radius-compact); }
 .order-detail {
-  width: min(100%, 1000px);
+  width: min(100%, 1200px);
   min-width: min(680px, calc(100% - var(--space-6) * 2));
-  max-width: min(calc(100% - var(--space-6) * 2), 1000px);
+  max-width: min(calc(100% - var(--space-6) * 2), 1200px);
   max-height: 36rem;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -33,8 +33,8 @@
 }
 .inventory-table .ant-table-tbody > tr.ant-table-expanded-row .order-detail {
   /* 展开详情保留独立卡片边界，在展开行内提供更充足的编辑宽度。 */
-  width: min(100%, 1000px);
-  max-width: min(calc(100% - var(--space-6) * 2), 1000px);
+  width: min(100%, 1200px);
+  max-width: min(calc(100% - var(--space-6) * 2), 1200px);
   margin-inline: 0;
 }
 .order-detail__meta {
@@ -214,9 +214,9 @@
 .inventory-execution-table .ant-table-thead > tr > th:nth-child(5),
 .inventory-execution-table .ant-table-tbody > tr > td:nth-child(5) { width: 14%; }
 .inventory-execution-table .ant-table-thead > tr > th:nth-child(6),
-.inventory-execution-table .ant-table-tbody > tr > td:nth-child(6) { width: 9%; }
+.inventory-execution-table .ant-table-tbody > tr > td:nth-child(6) { width: 19%; }
 .inventory-execution-table .ant-table-thead > tr > th:nth-child(7),
-.inventory-execution-table .ant-table-tbody > tr > td:nth-child(7) { width: 24%; }
+.inventory-execution-table .ant-table-tbody > tr > td:nth-child(7) { width: 14%; }
 .order-detail--editing .inventory-execution-table .ant-table-content,
 .order-detail--editing .order-operation-table .ant-table-content { overflow-x: auto !important; }
 .order-detail--editing .inventory-execution-table .ant-table-content > table {
@@ -269,7 +269,7 @@
   .order-finance-table--editing .ant-table-content > table { table-layout: auto !important; }
   .order-finance-table--editing .order-finance-col-type { min-width: 120px; }
   .order-finance-table--editing .order-finance-col-direction { min-width: 72px; }
-  .order-finance-table--editing .order-finance-col-amount { min-width: 180px; }
+  .order-finance-table--editing .order-finance-col-amount { min-width: 220px; }
   .order-finance-table--editing .order-finance-col-occurredAt { min-width: 240px; }
   .order-finance-table--editing .order-finance-col-operator { min-width: 180px; }
   .order-finance-table--editing .order-finance-col-poolName { min-width: 165px; }

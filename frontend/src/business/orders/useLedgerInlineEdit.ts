@@ -126,9 +126,21 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
       orderDetailEditor.cancelPendingOpen();
       let detail = await loadLedgerOrderDetail(order.id, false, !ledgerOrderDetails[order.id] && !detailRequestsRef.current[order.id]);
       if (detail?.image_previews && editIntent.isCurrent(intent) && isCurrentAction()) {
-        detail = await ordersApi.executionDetail(order.id, { fresh: true });
-        if (editIntent.isCurrent(intent) && isCurrentAction()) {
-          setLedgerOrderDetails((current) => ({ ...current, [order.id]: detail! }));
+        while (editIntent.isCurrent(intent) && isCurrentAction()) {
+          invalidateDetailRequest(order.id);
+          const version = detailVersions.current(order.id);
+          try {
+            const fullDetail = await ordersApi.executionDetail(order.id, { fresh: true });
+            if (!editIntent.isCurrent(intent) || !isCurrentAction()) return;
+            if (!detailVersions.isCurrent(order.id, version)) continue;
+            detail = fullDetail;
+            setLedgerOrderDetails((current) => ({ ...current, [order.id]: fullDetail }));
+            break;
+          } catch (error) {
+            if (!editIntent.isCurrent(intent) || !isCurrentAction()) return;
+            if (!detailVersions.isCurrent(order.id, version)) continue;
+            throw error;
+          }
         }
       }
       if (!detail || !editIntent.isCurrent(intent) || !isCurrentAction()) return;

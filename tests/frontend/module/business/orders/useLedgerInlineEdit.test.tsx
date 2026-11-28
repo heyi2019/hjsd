@@ -30,23 +30,38 @@ describe("useLedgerInlineEdit", () => {
     const original = "data:image/png;base64,original";
     const preview = "data:image/jpeg;base64,thumbnail";
     const selected = { ...order1, id: 1, account_id: 1 };
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (_id, options) => ({
-      account: { id: 1, source_order_id: 1, account_images: [options?.imagePreviews ? preview : original] },
-      image_previews: Boolean(options?.imagePreviews),
+    let resolveOld!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
+    const oldRequest = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { resolveOld = resolve; });
+    const detail = (description: string, isPreview: boolean) => ({
+      account: { id: 1, source_order_id: 1, account_description: description, account_images: [isPreview ? preview : original] },
+      image_previews: isPreview,
       orders: [],
-    }) as never);
+    }) as never;
+    vi.mocked(ordersApi.executionDetail)
+      .mockResolvedValueOnce(detail("原预览", true))
+      .mockReturnValueOnce(oldRequest)
+      .mockResolvedValueOnce(detail("最新预览", true))
+      .mockResolvedValueOnce(detail("最新详情", false));
     function Probe() {
       const ledger = useLedgerInlineEdit();
       return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.loadLedgerOrderDetail(1)}>展开</button>
         <button onClick={() => void ledger.openLedgerEditor(selected)}>编辑</button>
+        <button onClick={() => void ledger.loadLedgerOrderDetail(1, true)}>刷新</button>
         <span>{`预览:${ledger.ledgerOrderDetails[1]?.account.account_images?.[0] ?? "无"}`}</span>
-        <span>{`草稿:${ledger.editingAccount?.account_images?.[0] ?? "无"}`}</span></>;
+        <span>{`详情:${ledger.ledgerOrderDetails[1]?.account.account_description ?? "无"}`}</span>
+        <span>{`草稿:${ledger.editingAccount?.account_description ?? "无"},图片:${ledger.editingAccount?.account_images?.[0] ?? "无"}`}</span></>;
     }
     renderLight(<Probe />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "展开" }));
     await screen.findByText(`预览:${preview}`);
     await ui.click(screen.getByRole("button", { name: "编辑" }));
-    await screen.findByText(`草稿:${original}`);
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2));
+    // 原图请求在刷新后返回时，不能把旧详情带入编辑草稿。
+    await ui.click(screen.getByRole("button", { name: "刷新" }));
+    await screen.findByText("详情:最新预览");
+    await act(async () => resolveOld(detail("过期详情", false)));
+    await screen.findByText(`草稿:最新详情,图片:${original}`);
+    expect(screen.getByText("详情:最新详情")).toBeInTheDocument();
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { imagePreviews: true });
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true });
   });

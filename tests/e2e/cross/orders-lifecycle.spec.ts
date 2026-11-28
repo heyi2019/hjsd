@@ -245,45 +245,6 @@ test("分润比例即时换算并按最新利润保存", async ({ page, request 
   expect(Number(final.totals_by_type.BUY.allocation_amount)).toBe(500 * buyRate / 100);
 });
 
-test("订单附件重复时可取消或确认继续上传", async ({ page, request }) => {
-  const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-attachment-${Date.now()}`, game_type: "王者荣耀" },
-    form_extra: { business_responsible_ids: [1] },
-  } });
-  expect(created.status()).toBe(201);
-  const order = await created.json();
-  await page.goto("/#/business/ledger");
-  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
-  const row = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(row).toBeVisible();
-  await row.getByText(order.order_no, { exact: true }).click();
-  await page.getByRole("button", { name: "查看订单附件" }).click();
-  const file = { name: `凭证-${Date.now()}.txt`, mimeType: "text/plain", buffer: Buffer.from(`attachment-${Date.now()}`) };
-  const input = page.getByLabel("上传订单附件");
-  const firstUpload = page.waitForResponse((response) => response.url().endsWith("/attachments") && response.request().method() === "POST");
-  await input.setInputFiles(file);
-  expect((await firstUpload).status()).toBe(201);
-  await expect(page.getByText(file.name, { exact: true })).toBeVisible();
-
-  const duplicate = page.waitForResponse((response) => response.url().endsWith("/attachments") && response.request().method() === "POST");
-  await input.setInputFiles(file);
-  expect((await duplicate).status()).toBe(409);
-  await expect(page.getByText(/已有相同内容的附件/)).toBeVisible();
-  await page.getByRole("alert").getByRole("button", { name: "取消", exact: true }).click();
-  await expect(page.getByText(/已有相同内容的附件/)).not.toBeVisible();
-
-  const duplicateAgain = page.waitForResponse((response) => response.url().endsWith("/attachments") && response.request().method() === "POST");
-  await input.setInputFiles(file);
-  expect((await duplicateAgain).status()).toBe(409);
-  const confirmed = page.waitForResponse((response) => response.url().endsWith("/attachments") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "继续上传" }).click();
-  expect((await confirmed).status()).toBe(201);
-  const listed = await (await request.get(`${base}/attachments`, { headers: ADMIN, params: { entity_type: "order", entity_id: order.order_no } })).json();
-  expect(listed.total).toBe(2);
-});
-
 test("经营中心切换我的收益和全员分润，导出遵循时序", async ({ page }) => {
   const mine = page.waitForResponse((response) => {
     const url = new URL(response.url());

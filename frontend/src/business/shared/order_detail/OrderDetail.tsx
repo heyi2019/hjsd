@@ -17,7 +17,6 @@ import {
   VALUE_ADDED_SERVICE_LABEL,
 } from "../../../shared/lib/labels";
 import { OrderDetailView } from "./OrderDetailView";
-import { OrderAttachments } from "./OrderAttachments";
 import { ImageOriginalContext } from "./imageOriginalContext";
 import { ordersApi } from "../../../shared/api/orders.api";
 import {
@@ -286,7 +285,6 @@ export function OrderDetail({
       onCancel={onCancel}
       saving={saving}
     />
-    {contextOrder?.order_no && !editing ? <OrderAttachments orderNo={contextOrder.order_no} /> : null}
     </ImageOriginalContext.Provider>
   );
 }

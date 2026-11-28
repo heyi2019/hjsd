@@ -228,6 +228,7 @@ describe("OrderDetail", () => {
     const nextDetail = { ...detail, detail_view: { ...detail.detail_view, operation_rows: [{ ...operation, content: "平台乙" }] } };
     await act(async () => { rerender(<OrderDetail row={account} detail={nextDetail} contextOrderId={1} loading={false} />); });
     expect(screen.getByText("平台乙")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /订单附件/ })).not.toBeInTheDocument();
   });
   it("新增下架行选择具体上架事件并保存关联编号", async () => {
     const onOperationEdit = vi.fn();

@@ -20,7 +20,8 @@ def test_rebate_has_only_register_and_edit_lifecycle():
         "reverse_rebate_settlement",
         "settled_net_total",
         "void_rebate",
-        "delete_rebate",
+        # delete_rebate 不是遗留：它是现行「误登记撤销」，保留原凭证 + 生成冲销流水
+        # （rebates.py:339，数据字典 §8.4）。下线的是分次结算，不是撤销。
         "SettlementCreate",
         "SettlementOut",
         "SettlementReverse",
@@ -32,6 +33,8 @@ def test_rebate_has_only_register_and_edit_lifecycle():
             assert not hasattr(module, name), f"{module.__name__}.{name} is obsolete"
     # 2026-11-12 去兼容：finance.service 再导出门面已删除
     assert importlib.util.find_spec("app.finance.service") is None
+    # 误登记撤销 = 冲销而非物理删除，符合数据字典 §8.4（勿再按旧守卫判它 obsolete）
+    assert callable(rebates.delete_rebate)
 
 
 def test_rebate_settlement_model_layer_is_removed():
@@ -45,3 +48,16 @@ def test_rebate_settlement_model_layer_is_removed():
     assert not hasattr(trade, "RebateSettlement")
     assert not hasattr(business_numbering, "rebate_settlement_no")
     assert "rebate_settlement_no" not in business_numbering.__all__
+
+
+def test_business_numbering_never_reuses_gaps():
+    """从属编号取「已用最大序号 +1」，号段有洞也不复用（2026-11-29 口径）。"""
+    next_suffix = business_numbering._next_suffix
+    prefix = "HS0001-RB"
+    # 空号段从 01 起；已用 01、02 则发 03。
+    assert next_suffix(set(), prefix, f"{prefix}01") == f"{prefix}01"
+    assert next_suffix({f"{prefix}01", f"{prefix}02"}, prefix, f"{prefix}01") == f"{prefix}03"
+    # 中间有洞（01、03 已用，02 被清理）仍发 04，不回填 02。
+    assert next_suffix({f"{prefix}01", f"{prefix}03"}, prefix, f"{prefix}01") == f"{prefix}04"
+    # 不同前缀/非数字后缀不干扰取号。
+    assert next_suffix({"HS0002-RB01", f"{prefix}XX"}, prefix, f"{prefix}01") == f"{prefix}01"

@@ -52,10 +52,10 @@ jobs:
         run: pip install import-linter==2.16
 
       - name: Run import contract gate
-        # 域依赖方向门禁（backend/.importlinter）3 条契约：core 不得依赖 domain、
-        # shared 不得依赖任何业务域、business 不得依赖 funds（含 installments /
-        # profit_allocation 子模块）。
-        # 四层模型 0 豁免，新增违规 import 即红。
+        # 域依赖方向门禁（backend/.importlinter）6 条契约、0 豁免：core↛domain、
+        # shared↛任何业务域、business↛finance、settings↛business、settings↛workbench、
+        # customers↛business。条数以 .importlinter 的 [importlinter:contract:*] 段为准。
+        # 四层模型，新增违规 import 即红。
         working-directory: backend
         run: lint-imports
 

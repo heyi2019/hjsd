@@ -220,8 +220,11 @@ def update_option_set(
         row.editable = payload.editable
     if payload.options is not None:
         incoming = [item.model_dump() for item in payload.options]
+        # 赋值前的旧值快照：editable 分支归档用、死枚举分支校验用，
+        # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
+        previous_options = row.options or []
         if code in MANAGED_OPTION_CODES:
-            previous = {item["value"]: item for item in row.options or []}
+            previous = {item["value"]: item for item in previous_options}
             if any(item["value"] not in previous for item in incoming):
                 raise Validation("字典项编码不可修改，新增选项请使用新增接口")
             if any(item.get("behavior") != previous[item["value"]].get("behavior") for item in incoming):
@@ -229,23 +232,24 @@ def update_option_set(
             if len({item["value"] for item in incoming}) != len(incoming) or len({item["label"] for item in incoming}) != len(incoming):
                 raise Validation("字典项编码和名称不能重复")
         if row.editable:
+            # 可编辑字典：允许增删选项，移除项归档留痕。
             kept = {item["value"] for item in incoming}
-            removed = [item for item in row.options or [] if item.get("value") not in kept]
+            removed = [item for item in previous_options if item.get("value") not in kept]
             archive_option_items(db, code, removed, actor=getattr(user, "username", "system"))
-            row.options = incoming
-        # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
-        # 增删或改顺序会让业务语义漂移，故值序列必须逐项全等；
-        # 但**展示文案允许维护**——这正是全站表格展示同步（T25）的意义所在，
-        # 否则 47 项词典里只有 2 项纯字典能改文案，机制形同虚设（2026-10-26 裁决）。
-        current = accounting_attribute_options() if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" else [
-            {"value": opt["value"], "label": opt["label"]} for opt in (row.options or [])
-        ]
-        if [opt["value"] for opt in incoming] != [opt["value"] for opt in current]:
-            raise AppError(
-                "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
-                code=ErrorCode.VALIDATION_ERROR,
-                details={"code": code},
-            )
+        else:
+            # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
+            # 增删或改顺序会让业务语义漂移，故值序列必须逐项全等；
+            # 但**展示文案允许维护**——这正是全站表格展示同步（T25）的意义所在，
+            # 否则 47 项词典里只有 2 项纯字典能改文案，机制形同虚设（2026-10-26 裁决）。
+            current = accounting_attribute_options() if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" else [
+                {"value": opt["value"], "label": opt["label"]} for opt in previous_options
+            ]
+            if [opt["value"] for opt in incoming] != [opt["value"] for opt in current]:
+                raise AppError(
+                    "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
+                    code=ErrorCode.VALIDATION_ERROR,
+                    details={"code": code},
+                )
         blank = [opt["value"] for opt in incoming if not opt["label"].strip()]
         if blank:
             raise AppError(
@@ -253,6 +257,7 @@ def update_option_set(
                 code=ErrorCode.VALIDATION_ERROR,
                 details={"code": code, "values": blank},
             )
+        # 单点赋值：两分支校验全部通过后才覆盖，不依赖赋值顺序。
         row.options = incoming
     if payload.description is not None:
         row.description = payload.description

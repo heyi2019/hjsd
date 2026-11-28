@@ -156,8 +156,17 @@ def peek_number(session: Session, key: str | SequenceKey) -> str:
 
 def allocate_flow_no(session: Session, direction: str) -> str:
     """资金流水编号（2026-10-28 用户口径）：按方向独立递增——
-    支出 ZC+五位流水（ZC00001）、收入 SR+五位流水（SR00001）。"""
-    key = SequenceKey.CASHFLOW_OUT if direction == Direction.OUT.value else SequenceKey.CASHFLOW_IN
+    支出 ZC+五位流水（ZC00001）、收入 SR+五位流水（SR00001）。
+
+    方向必须显式为 IN/OUT：缺省分支曾把空串/非法值静默编成收入号，
+    上游漏校验时会把支出编成 SR 且不报错，故改为 fail-fast。
+    """
+    if direction == Direction.OUT.value:
+        key = SequenceKey.CASHFLOW_OUT
+    elif direction == Direction.IN.value:
+        key = SequenceKey.CASHFLOW_IN
+    else:
+        raise Validation("资金流水方向必须为 IN 或 OUT", details={"direction": direction})
     return allocate_number(session, key)
 
 

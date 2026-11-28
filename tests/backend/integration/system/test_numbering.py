@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.shared import numbering
 from app.core.errors import AppError, ErrorCode, Validation
-from app.shared.numbering import allocate_number, ensure_sequence, peek_number
+from app.shared.numbering import allocate_flow_no, allocate_number, ensure_sequence, peek_number
 from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence
 
@@ -130,6 +130,14 @@ def test_allocate_unknown_sequence_is_rejected(db):
     with pytest.raises(AppError) as exc:
         allocate_number(db, "ORDER_UNKNOWN")
     assert exc.value.code == ErrorCode.VALIDATION_ERROR
+
+
+def test_allocate_flow_no_rejects_invalid_direction(db):
+    """资金流水号方向必须显式 IN/OUT（2026-11-29 收紧）：非法值不得静默编成收入号。"""
+    with pytest.raises(Validation, match="方向必须为 IN 或 OUT"):
+        allocate_flow_no(db, "")
+    with pytest.raises(Validation, match="方向必须为 IN 或 OUT"):
+        allocate_flow_no(db, "SIDEWAYS")
 
 
 def test_concurrent_allocation_is_unique():

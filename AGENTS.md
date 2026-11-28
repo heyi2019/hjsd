@@ -34,7 +34,7 @@
 - 本机共享限流测试使用独立容器 `heijin-test-redis`（仅监听 `127.0.0.1:6389`，无持久化）；测试入口和本机回归默认设置 `TEST_REDIS_URL=redis://127.0.0.1:6389/0`，显式设置时以调用者提供的独立测试 Redis 为准。
 - **金额**：用 `Amount` + `to_money()`，禁 float；写路径走 Service 事务 + `record_audit`；按月聚合走 Python 层 `operations/_shared.py::_month_key()`，禁 `func.strftime` / `func.json_extract`。
 - **迁移/发布**：活动链为 0001 基线（create_all + seed_catalog）、0002 字典编码迁移、0003 分润规则有效期迁移、0004 分润规则编码迁移与 0005 押金部分损失状态迁移；改 ORM 仍需维护基线，落后库绝不 stamp；上线按版本原地升级，0002/0003/0004/0005 回退需恢复迁移前备份。`push origin/main` = 上线，须单独确认；分支只留 main/dev；发布记录统一维护于 `docs/版本管理.md`。
-- **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 3 条契约必须全绿；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
+- **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 6 条契约必须全绿（core↛domain、shared↛业务域、business↛finance、settings↛business、settings↛workbench、customers↛business；以文件内 `[importlinter:contract:*]` 段为准）；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
 - **拆分纪律**：拆测试文件须同步 4 处元数据（`tests/manifest.json`、`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。
 - 提交：先 `git status --short`；只 pathspec 暂存；禁 `git add -A` / `--no-verify`；不 push 除非明确要求。

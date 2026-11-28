@@ -34,7 +34,9 @@ ROLE_VIEWER = "VIEWER"
 ROLE_EMPLOYEE = "EMPLOYEE"
 
 ALL_ROLES: tuple[str, ...] = (ROLE_ADMIN, ROLE_OPERATOR, ROLE_FINANCE, ROLE_AUDITOR, ROLE_VIEWER, ROLE_EMPLOYEE)
-OWNER_SCOPES: frozenset[str] = frozenset({"SELF", "TEAM", "ALL"})
+# 有序版本供 CHECK 约束生成使用：保证生成的 SQL 字符串稳定、与迁移基线逐字一致。
+OWNER_SCOPE_ORDER: tuple[str, ...] = ("SELF", "TEAM", "ALL")
+OWNER_SCOPES: frozenset[str] = frozenset(OWNER_SCOPE_ORDER)
 
 PERM_CUSTOMER_READ = "customer.read"
 PERM_CUSTOMER_EXPORT = "customer.export"

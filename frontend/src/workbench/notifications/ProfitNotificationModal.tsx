@@ -23,26 +23,29 @@ export function ProfitNotificationModal({ selected, summary, onClose, onPartyNav
   const loading = result.id !== selected.id || result.loading;
   const detail = result.id === selected.id ? result.detail : null;
   return (
-    <Modal open title="订单分润通知详情" onCancel={onClose} footer={null} width={720} destroyOnHidden>
-      {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">订单详情暂时无法查看。</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
-        <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
-          <Descriptions bordered size="small" column={2}>
-            <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>
-            <Descriptions.Item label="可分配利润">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(summary?.allocatable_profit)}</Descriptions.Item>
-            <Descriptions.Item label="可见人员分润合计">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(detail.personnel_profit_base)}</Descriptions.Item>
-            <Descriptions.Item label="入库日期">{detail.inventory_date || "-"}</Descriptions.Item>
-            <Descriptions.Item label="出库日期">{detail.outbound_date || "-"}</Descriptions.Item>
-            {summary && <Descriptions.Item label="售出金额">{money(summary.sale_amount)}</Descriptions.Item>}
-            {summary && <Descriptions.Item label="成本">{money(summary.cost_amount)}</Descriptions.Item>}
-            <Descriptions.Item label="分润配置人">{selected.created_by || "-"}</Descriptions.Item>
-            <Descriptions.Item label="通知时间">{formatDateTimeMinute(selected.created_at)}</Descriptions.Item>
-          </Descriptions>
-          <Typography.Title level={5}>分润明细</Typography.Title>
-          <CommissionDetailsTable row={{ ...detail, orders: detail.orders.filter((item) => item.user_id != null) }} />
-          <div className="notifications-detail__actions"><Button type="primary" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button></div>
-          {showOrderDetail && <OrderDetailDialog orderId={detail.order_id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onPartyNavigate} />}
-        </section>
-      )}
-    </Modal>
+    <>
+      <Modal open title="订单分润通知详情" onCancel={onClose} footer={null} width={720} destroyOnHidden>
+        {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">订单详情暂时无法查看。</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
+          <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
+            <Descriptions bordered size="small" column={2}>
+              <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>
+              <Descriptions.Item label="可分配利润">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(summary?.allocatable_profit)}</Descriptions.Item>
+              <Descriptions.Item label="可见人员分润合计">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(detail.personnel_profit_base)}</Descriptions.Item>
+              <Descriptions.Item label="入库日期">{detail.inventory_date || "-"}</Descriptions.Item>
+              <Descriptions.Item label="出库日期">{detail.outbound_date || "-"}</Descriptions.Item>
+              {summary && <Descriptions.Item label="售出金额">{money(summary.sale_amount)}</Descriptions.Item>}
+              {summary && <Descriptions.Item label="成本">{money(summary.cost_amount)}</Descriptions.Item>}
+              <Descriptions.Item label="分润配置人">{selected.created_by || "-"}</Descriptions.Item>
+              <Descriptions.Item label="通知时间">{formatDateTimeMinute(selected.created_at)}</Descriptions.Item>
+            </Descriptions>
+            <Typography.Title level={5}>分润明细</Typography.Title>
+            <CommissionDetailsTable row={{ ...detail, orders: detail.orders.filter((item) => item.user_id != null) }} />
+            <div className="notifications-detail__actions"><Button type="primary" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button></div>
+          </section>
+        )}
+      </Modal>
+      {/* 受控 Modal 必须与外层 Modal 兄弟渲染，不能嵌在 children（否则 ESC/遮罩/z-index/滚动锁互相干扰）。 */}
+      {showOrderDetail && detail && <OrderDetailDialog orderId={detail.order_id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onPartyNavigate} />}
+    </>
   );
 }

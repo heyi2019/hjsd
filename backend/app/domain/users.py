@@ -8,6 +8,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.security import ALL_ROLES, OWNER_SCOPE_ORDER
 from app.domain.base import Base
 from app.domain.base import TimestampMixin
 
@@ -29,14 +30,10 @@ class User(Base, TimestampMixin):
         Index("ix_users_handover_user_id", "handover_user_id"),
         UniqueConstraint("username", name="uq_users_username"),
         UniqueConstraint("phone", name="uq_users_phone"),
-        CheckConstraint(
-            "role IN ('ADMIN', 'OPERATOR', 'FINANCE', 'AUDITOR', 'VIEWER', 'EMPLOYEE')",
-            name="role_valid",
-        ),
-        CheckConstraint(
-            "owner_scope IN ('SELF', 'TEAM', 'ALL')",
-            name="owner_scope_valid",
-        ),
+        # CHECK 从 core 的角色/范围闭集生成，避免与 security.py 形成双份事实源；
+        # tuple 的 repr 天然是 ('A', 'B') 形式，生成的 SQL 字符串与迁移基线逐字一致。
+        CheckConstraint(f"role IN {ALL_ROLES!r}", name="role_valid"),
+        CheckConstraint(f"owner_scope IN {OWNER_SCOPE_ORDER!r}", name="owner_scope_valid"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

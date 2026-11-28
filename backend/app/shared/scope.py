@@ -36,7 +36,14 @@ def owner_scope_ids(session: Any, user: CurrentUser) -> set[int] | None:
 def owner_scope_filter(
     column: ColumnElement, user: CurrentUser, session: Any | None = None
 ) -> ColumnElement | None:
-    """Return a SQL predicate for owner-scoped tables; None means unrestricted."""
+    """返回 owner-scoped 表的 SQL 谓词；None 表示不受限。
+
+    `session` 为 None 时只能安全处理 SELF / ALL / admin：TEAM 用户需要查库解析
+    成员关系，缺 session 时 fail-fast，避免静默收窄为仅本人造成数据凭空消失。
+    全仓调用点均传 session，此分支是防御性守卫。
+    """
+    if session is None and user.owner_scope == "TEAM" and user.team_ids and not user.is_admin:
+        raise ValueError("owner_scope_filter: TEAM 范围必须传 session 以解析成员关系")
     ids = owner_scope_ids(session, user) if session is not None else None
     if ids is None and (user.is_admin or user.owner_scope == "ALL"):
         return None

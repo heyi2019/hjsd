@@ -137,7 +137,7 @@ describe("FinancePage：资金账户卡片", () => {
     vi.mocked(cashflowsApi.list).mockImplementation(async () => changed ? cashflowPage([{ ...studioFlow, flow_no: "UPDATED-FLOW" }]) : cashflowPage(cashflows));
     vi.mocked(poolsApi.balances).mockImplementation(async () => poolBalancesResponse(
       pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code })),
-      { pool_count: 2, cash_balance: changed ? "1500.00" : "1600.00", available: "1400.00", deposit_held: "200.00" },
+      { pool_count: 2, cash_balance: changed ? "1500.00" : "1600.00", available: changed ? "1500.00" : "1600.00", deposit_held: "200.00" },
     ));
     vi.mocked(cashflowsApi.update).mockImplementation(async () => { changed = true; return studioFlow as never; });
     vi.mocked(cashflowsApi.create).mockImplementation(async () => { changed = true; return studioFlow as never; });
@@ -241,7 +241,7 @@ describe("FinancePage：资金账户卡片", () => {
     renderLight(<FinancePage />, { user: "admin" });
 
     try {
-      await waitFor(() => expect(screen.getByText("现金头寸合计").closest(".ui-stat")).toHaveTextContent("1,600.00"));
+      await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00"));
       expect(screen.getByRole("cell", { name: "经营主池" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /资金账户划转/ })).toBeEnabled();
     } finally {
@@ -261,7 +261,7 @@ describe("FinancePage：资金账户卡片", () => {
     await ui.click(screen.getByRole("tab", { name: kind }));
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
     await ui.click(screen.getByRole("tab", { name: "总览" }));
-    expect(screen.getByText("现金头寸合计").closest(".ui-stat")).toHaveTextContent("1,600.00");
+    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
     expect(screen.getByRole("button", { name: /资金账户划转/ })).toBeEnabled();
   });
 
@@ -275,7 +275,7 @@ describe("FinancePage：资金账户卡片", () => {
 
     try {
       await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
-      expect(screen.getByText("现金头寸合计").closest(".ui-stat")).toHaveTextContent("不可用");
+      expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
       expect(screen.getByRole("button", { name: /资金账户划转/ })).toBeDisabled();
     } finally {
       await act(async () => { finishDeposits(deposits); await pendingDeposits; });
@@ -403,7 +403,7 @@ describe("FinancePage：资金账户卡片", () => {
     });
     expect(screen.getByRole("cell", { name: "经营主池" })).toBeInTheDocument();
     expect(screen.queryByText("旧资金账户")).not.toBeInTheDocument();
-    expect(screen.getByText("现金头寸合计").closest(".ui-stat")).toHaveTextContent("1,600.00");
+    expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     expect(screen.getByText("#99")).toBeInTheDocument();
     expect(screen.queryByText("#888")).not.toBeInTheDocument();
@@ -607,7 +607,7 @@ describe("FinancePage：资金账户卡片", () => {
 
     expect(await screen.findByText("资金账户卡片")).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("Network Error");
-    expect(screen.getByText("现金头寸合计").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByRole("button", { name: /资金账户划转/ })).toBeDisabled();
   });

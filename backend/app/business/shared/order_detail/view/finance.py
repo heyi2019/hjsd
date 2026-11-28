@@ -3,11 +3,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domain.trade import Installment, OrderEvent
-from app.shared.order_amounts import order_profit_flow_by_order
+from app.shared.order_amounts import order_profit_flow_by_order, recovery_valuation_income_rows
 
 from .execution_schemas import (
     ExecutionCashflowOut,
@@ -55,10 +53,7 @@ def build_finance_summary(
                     else order_profit_flow_by_order(db, order_ids=order_ids)) if order_ids else {}
     noncash_expense = sum((profit_flows[order_id][1] for order_id in set(order_ids) if order_id in profit_flows), zero)
     noncash_income = sum((profit_flows[order_id][0] for order_id in set(order_ids) if order_id in profit_flows), zero)
-    recovery_income = db.scalar(select(func.coalesce(func.sum(OrderEvent.amount), 0)).join(
-        Installment, Installment.inst_no == OrderEvent.source_id,
-    ).where(Installment.order_id.in_(order_ids), OrderEvent.source_type == "INSTALLMENT_RECOVERY",
-            OrderEvent.event_type == "BUY", OrderEvent.is_posted.is_(True))) if order_ids else zero
+    recovery_income = sum((amount for _, _, amount in recovery_valuation_income_rows(db, order_ids=order_ids)), zero)
     total_expense += noncash_expense
     total_income = cashflow_income + noncash_income
     return ExecutionFinanceSummaryOut(

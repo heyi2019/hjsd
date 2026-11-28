@@ -38,14 +38,14 @@ from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
 from .calculation import distribution_needs_adjustment, effective_distribution
-from .candidates import allocation_candidates
+from .candidates import allocation_candidates, resolve_action_actor_ids
 from app.domain.trade import OrderProfitAllocation
-from .action import _resolve_action_actor_ids, set_action_allocations
+from .action import set_action_allocations
 from .action_rows import expand_action_form_rows
 from .listing import collect_allocations
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .person import set_person_allocations
-from .remainder import complete_allocations, uses_remainder_rule
+from .remainder import complete_allocations
 from .rules import assign_sale_rule, rules_for_orders
 from .terms import (
     allocation_terms,
@@ -103,7 +103,6 @@ def set_allocations(
         rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
     if rule is None:
         raise Validation("售出日期尚未配置分润规则，请先设置有效期")
-    use_remainder = uses_remainder_rule(rule)
     rule_one = rule.rule_type == "profit_allocation_rule_01"
     order_profit = order_profit_of(session, order)
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
@@ -160,17 +159,14 @@ def set_allocations(
                     typed,
                     order_profit=order_profit,
                     company_rate=company_override if company_override is not None else configured_rate,
-                    allow_remainder=use_remainder,
                 )
-            elif use_remainder:
-                candidates = _resolve_action_actor_ids(session, order)
+            else:
+                candidates = resolve_action_actor_ids(session, order)
                 for item in normalized_items:
                     kind = str(item.get("allocation_type") or "").upper()
                     if item.get("user_id") is None and len(candidates.get(kind, [])) == 1:
                         item["user_id"] = candidates[kind][0]
             if remainder_recipient is not None:
-                if not use_remainder:
-                    raise Validation("该订单的分润规则不使用余数接收人")
                 matching = [item for item in normalized_items if (
                     str(item.get("allocation_type") or "").upper() == remainder_recipient.get("allocation_type")
                     and item.get("user_id") == remainder_recipient.get("user_id")
@@ -179,12 +175,11 @@ def set_allocations(
                     raise Validation("余数接收人必须是已选择的分润人员")
                 last = matching[0]
                 normalized_items = [item for item in normalized_items if item is not last] + [last]
-            if use_remainder:
-                assert configured_rate is not None
-                normalized_items = complete_allocations(
-                    normalized_items, profit=order_profit,
-                    company_rate=configured_rate, typed=True,
-                )
+            assert configured_rate is not None
+            normalized_items = complete_allocations(
+                normalized_items, profit=order_profit,
+                company_rate=configured_rate, typed=True,
+            )
             result = set_action_allocations(
                 session, order, items=normalized_items, actor=actor, company_rate_override=company_override if rule_one else configured_rate,
                 allow_unselected_zero=True,
@@ -192,12 +187,11 @@ def set_allocations(
         else:
             if remainder_recipient is not None:
                 raise Validation("按人分润请按人员配置顺序提交")
-            if use_remainder:
-                assert configured_rate is not None
-                normalized_items = complete_allocations(
-                    normalized_items, profit=order_profit,
-                    company_rate=configured_rate, typed=False,
-                )
+            assert configured_rate is not None
+            normalized_items = complete_allocations(
+                normalized_items, profit=order_profit,
+                company_rate=configured_rate, typed=False,
+            )
             result = set_person_allocations(
                 session, order, items=normalized_items, actor=actor, company_rate_override=company_override if rule_one else configured_rate
             )
@@ -257,12 +251,11 @@ def get_allocations_view(
     terms = allocation_terms(session, order)
     sale_date = order_sale_dates(session, [order.id]).get(order.id)
     rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
-    use_remainder = uses_remainder_rule(rule)
+    use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
-    needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"], complete_remainder=use_remainder)
+    needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"])
     rows, amounts, rates = effective_distribution(
         stored, terms["order_profit"], terms["company_rate"],
-        complete_remainder=use_remainder,
     )
     zero_profit = terms["order_profit"] == 0
     items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
@@ -283,7 +276,7 @@ def get_allocations_view(
                 total["allocation_rate"] = (total["allocation_amount"] * Decimal("100") / terms["order_profit"]).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP,
                 )
-    candidates = allocation_candidates(session, order, user)
+    candidates = allocation_candidates(session, order)
     configured_staff = [row for row in stored if row.user_id is not None and row.allocation_type in {"BUY", "SELL", "OPERATION"}]
     last = max(configured_staff, key=lambda row: row.id) if use_remainder and configured_staff else None
     block_reason = order_allocation_block_reason(session, order)

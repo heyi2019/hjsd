@@ -12,7 +12,6 @@ from app.domain.trade import Order, OrderProfitAllocation
 from app.business.profit_allocation.terms import allocatable_profit_for, company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.calculation import distribution_needs_adjustment
-from app.business.profit_allocation.remainder import uses_remainder_rule
 from app.shared.order_sale import order_sale_dates
 from app.shared.scope import owner_scope_filter
 from .schemas import ProfitNotificationDetailOut
@@ -52,7 +51,6 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
             sale_amount=amounts.sale_amount, cost_amount=amounts.cost_amount,
             allocatable_profit=allocatable_profit_for(profit, company_rate) if company_rate is not None else None,
             rule_configured=order.id in rules,
-            needs_adjustment=distribution_needs_adjustment(allocations_by_order[order.id], profit, company_rate,
-                                                           complete_remainder=uses_remainder_rule(rules.get(order.id))),
+            needs_adjustment=distribution_needs_adjustment(allocations_by_order[order.id], profit, company_rate),
         ))
     return results

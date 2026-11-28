@@ -4,8 +4,9 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser
-from app.domain.trade import Order, OrderEvent
+from app.core.errors import Validation
+from app.shared.user_identity import user_id_for_actor
+from app.domain.trade import Installment, Order, OrderEvent
 from app.domain.users import User
 
 
@@ -14,22 +15,93 @@ def _ids(value: object) -> list[int]:
         return []
     return list(dict.fromkeys(item for item in value if isinstance(item, int) and not isinstance(item, bool) and item > 0))
 
+def resolve_action_actor_ids(
+    session: Session, order: Order, *, strict: bool = True
+) -> dict[str, list[int]]:
+    """动作执行人候选：建单/卖出表单中的业务负责人是业务事实来源；
+    没有表单负责人时，再回退到事件 operator_user_ids / created_by。"""
+    action_actor_ids: dict[str, list[int]] = {}
+    for action_type in ("BUY", "SELL"):
+        configured_key = {
+            "BUY": "business_responsible_ids",
+            "SELL": "sell_delivery_responsible_ids",
+        }[action_type]
+        configured = [
+            int(uid)
+            for uid in ((order.form_extra or {}).get(configured_key) or [])
+            if isinstance(uid, int) and not isinstance(uid, bool) and uid > 0
+        ]
+        if configured:
+            active_ids = set(
+                session.scalars(
+                    select(User.id).where(User.id.in_(configured), User.is_active.is_(True))
+                ).all()
+            )
+            if strict and active_ids != set(configured):
+                raise Validation(
+                    f"{action_type} 动作操作人不存在或已停用，无法绑定收益人",
+                    details={"field": configured_key, "user_ids": configured},
+                )
+            action_actor_ids[action_type] = list(dict.fromkeys(uid for uid in configured if uid in active_ids))
+            continue
+        action = session.scalar(
+            select(OrderEvent)
+            .where(
+                OrderEvent.order_id == order.id,
+                OrderEvent.event_type == action_type,
+                OrderEvent.is_posted.is_(True),
+            )
+            .order_by(OrderEvent.id.desc())
+        )
+        if action is not None:
+            candidates = _ids(action.operator_user_ids)
+            if candidates:
+                existing = set(
+                    session.scalars(select(User.id).where(User.id.in_(candidates))).all()
+                )
+                candidates = [uid for uid in candidates if uid in existing]
+            if not candidates:
+                actor_id = user_id_for_actor(session, action.created_by)
+                if actor_id is None and strict:
+                    raise Validation(
+                        f"{action_type} 动作执行人不存在，无法绑定收益人",
+                        details={"event_id": action.id, "actor": action.created_by},
+                    )
+                candidates = [int(actor_id)] if actor_id is not None else []
+            action_actor_ids[action_type] = candidates
+        elif action_type == "SELL":
+            contract = session.scalar(
+                select(Installment).where(
+                    Installment.order_id == order.id,
+                    Installment.contract_type == "STOCK_SALE",
+                    Installment.status != "CANCELLED",
+                )
+            )
+            if contract is not None:
+                actor_id = user_id_for_actor(session, contract.created_by)
+                if actor_id is None and strict:
+                    raise Validation("售出动作执行人不存在，无法绑定收益人")
+                action_actor_ids[action_type] = [int(actor_id)] if actor_id is not None else []
+        elif action_type == "BUY" and order.order_type in {"HS", "TH", "DG"}:
+            # 回收、提号、代挂都属于买号业务动作；DG 沿用标准 SELL
+            # 资金事件，因此其买号收益人取建单操作人员。
+            creator_id = user_id_for_actor(session, order.created_by)
+            if creator_id is not None:
+                action_actor_ids[action_type] = [int(creator_id)]
+    return action_actor_ids
 
-def allocation_candidates(session: Session, order: Order, user: CurrentUser | None) -> dict[str, list[int]]:
+
+def allocation_candidates(session: Session, order: Order) -> dict[str, list[int]]:
     events = session.scalars(select(OrderEvent).where(
         OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
     ).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
     extra = order.form_extra or {}
 
-    def operators(types: set[str], *, exclude: bool = False) -> list[int]:
-        return _ids([uid for event in events if (event.event_type not in types) == exclude
-                     for uid in (event.operator_user_ids or [])])
-
-    current = session.get(User, user.id) if user is not None else None
-    fallback = [current.id] if current is not None and current.is_active else []
-    buy = _ids(extra.get("business_responsible_ids")) or operators({"BUY"})
-    sell = _ids(extra.get("sell_delivery_responsible_ids")) or operators({"SELL"}) or fallback
+    actors = resolve_action_actor_ids(session, order, strict=False)
+    buy = actors.get("BUY", [])
+    sell = actors.get("SELL", [])
     operation = (_ids(extra.get("operation_responsible_ids"))
-                 or operators({"BUY", "SELL", "CANCEL"}, exclude=True)
+                 or _ids([uid for event in events if event.event_type not in {"BUY", "SELL", "CANCEL"}
+                          for uid in (event.operator_user_ids or [])])
                  or _ids(extra.get("business_responsible_ids")))
     return {"BUY": buy, "SELL": sell, "OPERATION": operation, "COMPANY": []}

@@ -26,7 +26,7 @@ from app.shared.order_access import get_order, lock_order_reference
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.business.orders.events import post_event
 from app.shared.form_field_rules import validate_form_extra
-from app.shared.rebate_links import audit_proven_rebate_links
+from app.shared.rebate_links import rebate_audit_evidence
 from ._common import _positive
 
 # --------------------------------------------------------------------- 返点
@@ -221,7 +221,7 @@ def update_rebate(
     visible = get_rebate(session, rebate_id, user=user)
     source_order_id = visible.source_order_id
     lock_order_reference(session, source_order_id)
-    audited = audit_proven_rebate_links(session, {visible.rebate_no: source_order_id}).get(visible.rebate_no)
+    audited = rebate_audit_evidence(session, {visible.rebate_no: source_order_id}).verified.get(visible.rebate_no)
     direct_events = list(session.scalars(select(OrderEvent).where(
         OrderEvent.order_id == source_order_id, OrderEvent.event_type == "REBATE",
         OrderEvent.source_type == CashflowSourceType.REBATE.value, OrderEvent.source_id == visible.rebate_no,

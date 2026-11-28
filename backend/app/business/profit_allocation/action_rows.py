@@ -24,7 +24,6 @@ def _split_even(value: Decimal, count: int, *, scale: Decimal) -> list[Decimal]:
 
 def expand_action_form_rows(
     rows: list[dict[str, Any]], *, order_profit: Decimal, company_rate: Decimal,
-    allow_remainder: bool = False,
 ) -> list[dict[str, Any]]:
     """Validate grouped UI rows and expand them into per-person allocation records."""
     if not any(str(row.get("allocation_type") or "").upper() == "COMPANY" for row in rows):
@@ -37,9 +36,8 @@ def expand_action_form_rows(
                 "allocation_amount": None,
             },
         ]
-    if allow_remainder:
-        rows = [{**row, "allocation_rate": str(company_rate), "allocation_amount": None}
-                if str(row.get("allocation_type") or "").upper() == "COMPANY" else row for row in rows]
+    rows = [{**row, "allocation_rate": str(company_rate), "allocation_amount": None}
+            if str(row.get("allocation_type") or "").upper() == "COMPANY" else row for row in rows]
     # 金额模式下公司仍按规则固定占比，转换为公司金额参与同一金额口径校验；
     # 否则隐藏的公司比例会和动作金额混成两种口径，落库时公司份额被清零。
     has_action_amount = any(
@@ -112,7 +110,7 @@ def expand_action_form_rows(
         raise Validation("同一单的四项要么都按比例、要么都按金额，不能混填")
     use_rate = abs(rate_total - Decimal("100")) <= Decimal("0.001") or amount_total == 0
     if use_rate:
-        if rate_total > Decimal("100.001") or (not allow_remainder and abs(rate_total - Decimal("100")) > Decimal("0.001")):
+        if rate_total > Decimal("100.001"):
             raise Validation(f"四项比例合计必须为 100%，当前 {rate_total}%")
     else:
         if order_profit > 0 and amount_total < 0:

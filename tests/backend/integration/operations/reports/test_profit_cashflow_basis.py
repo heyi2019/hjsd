@@ -284,12 +284,12 @@ def test_future_company_rate_preserves_existing_order_allocations(seeded_client,
     rejected = seeded_client.put(f"{url}/{rule['id']}", json={"rule_type": "profit_allocation_rule_02", "starts_on": "2026-10-01", "ends_on": "2026-12-31", "profit_rate": "30", "loss_rate": "50"}, headers=headers)
     assert rejected.status_code == 422
 
-    # 亏损和固定金额按原金额占比计算，分配尾差到分。
+    # 亏损固定金额保留前序配置，余数分给最后一人。
     from app.business.profit_allocation.calculation import effective_distribution
     fixed = [OrderProfitAllocation(id=10, order_id=999, user_id=1, role="OWNER", allocation_amount=Decimal("-20"), allocation_rate=0),
              OrderProfitAllocation(id=11, order_id=999, user_id=2, role="OWNER", allocation_amount=Decimal("-10"), allocation_rate=0)]
     _, effective, _ = effective_distribution(fixed, Decimal("-100.01"), Decimal("50"))
-    assert effective == {-999: Decimal("-50.00"), 10: Decimal("-10.00"), 11: Decimal("-5.00")}
+    assert effective == {-999: Decimal("-50.00"), 10: Decimal("-20.00"), 11: Decimal("-30.01")}
     # 通用词典接口不能绕过公司分润的校验和权限。
     assert seeded_client.put("/api/option-sets/COMPANY_PROFIT_SHARE", json={"options": [{"value": "profit_rate", "label": "999"}]}, headers=headers).status_code == 422
     assert seeded_client.delete("/api/option-sets/COMPANY_PROFIT_SHARE", headers=headers).status_code == 422
@@ -331,6 +331,24 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
     ))
     seeded_db.flush()
 
+    from app.shared.order_amounts import recovery_valuation_income_rows
+    assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], from_date=date(2026, 11, 1)) == [
+        (original_id, date(2026, 11, 1), Decimal("40.00")),
+    ]
+    assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], to_date=date(2026, 10, 31)) == []
+    from sqlalchemy import event as sql_event
+    recovery_queries = []
+    def capture_recovery(_conn, _cursor, statement, _params, _context, _many):
+        sql = statement.lower()
+        if "from order_events" in sql and "order_events.source_type" in sql:
+            recovery_queries.append(statement)
+    sql_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture_recovery)
+    try:
+        buckets = cashflow_totals_by_order(seeded_db, order_ids=[resale_id])
+    finally:
+        sql_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture_recovery)
+    assert buckets[resale_id] == (Decimal("60"), Decimal("40"), Decimal("40"))
+    assert len(recovery_queries) == 1
     totals = monthly_pnl_report(seeded_db)
     months = {row["month"]: row for row in totals["items"]}
     assert months["2026-10"]["operating_profit"] == Decimal("-10.00")

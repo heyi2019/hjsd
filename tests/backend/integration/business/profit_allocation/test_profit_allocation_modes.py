@@ -130,6 +130,42 @@ def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
     assert rows == {1: Decimal("50.00"), 2: Decimal("250.00"), None: Decimal("200.00")}
 
 
+def test_company_only_allocation_requires_full_company_rate():
+    from app.business.profit_allocation.calculation import distribution_needs_adjustment, effective_distribution
+    company = OrderProfitAllocation(id=1, order_id=1, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=100, allocation_amount=0)
+    rows = [company]
+    assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("100")) is False
+    _, amounts, rates = effective_distribution(rows, Decimal("100"), Decimal("100"))
+    assert amounts == {1: Decimal("100.00")} and rates == {1: Decimal("100.00")}
+    assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("40")) is True
+
+
+def test_displayed_seller_candidate_matches_save_validation_when_operator_missing(seeded_db):
+    from app.business.profit_allocation.candidates import allocation_candidates, resolve_action_actor_ids
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
+    event.operator_user_ids = []
+    event.created_by = "seeduser2"
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"] == [2]
+    event.created_by = "missing-actor"
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["SELL"] == []
+    with pytest.raises(Validation, match="动作执行人不存在"):
+        resolve_action_actor_ids(seeded_db, order)
+
+
+def test_legacy_company_only_partial_rate_is_excluded_from_confirmed_total(seeded_db):
+    order_id = _order_with_profit(seeded_db)
+    seeded_db.add(OrderProfitAllocation(order_id=order_id, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=40))
+    seeded_db.flush()
+    report = commission_reconciliation(seeded_db, order_id=order_id)
+    assert report["order_groups"][0]["needs_adjustment"] is True
+    assert report["order_groups"][0]["profit_base"] is None
+    assert report["total"]["profit_base"] == Decimal("0.00")
+
+
 def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, seeded_client, headers):
     order_id = _order_with_profit(seeded_db, sale_date=date(2026, 9, 30))
     seeded_db.add(OrderProfitAllocation(order_id=order_id, user_id=1, role="OWNER", allocation_rate=Decimal("20")))
@@ -277,7 +313,7 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
     }
     from app.business.profit_allocation.calculation import effective_distribution
     stored = list(seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id)).all())
-    _, _, rates = effective_distribution(stored, Decimal("0.03"), Decimal("40"), complete_remainder=True)
+    _, _, rates = effective_distribution(stored, Decimal("0.03"), Decimal("40"))
     assert sum(rates.values()) == Decimal("100") and min(rates.values()) >= 0
 
 
@@ -674,7 +710,9 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     assert candidates == {"BUY": [2], "SELL": [2], "OPERATION": [], "COMPANY": []}
     sell.operator_user_ids = []
     seeded_db.flush()
-    assert policy_allocations.get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == [1]
+    # 没有操作人时，候选应与保存校验一样回退到事件创建人。
+    from app.business.profit_allocation.candidates import resolve_action_actor_ids
+    assert policy_allocations.get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"]
 
 
 def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):

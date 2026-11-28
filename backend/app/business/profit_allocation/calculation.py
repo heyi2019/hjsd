@@ -88,13 +88,15 @@ def _preserved_remainder(
 
 
 def distribution_needs_adjustment(rows: list[OrderProfitAllocation], profit: Decimal,
-                                  company_rate: Decimal | None, *, complete_remainder: bool = False) -> bool:
-    if not complete_remainder or company_rate is None or not rows:
+                                  company_rate: Decimal | None) -> bool:
+    if company_rate is None or not rows:
         return False
     companies = [row for row in rows if row.allocation_type == 'COMPANY' or (row.allocation_type is None and row.user_id is None)]
     staff = [row for row in rows if row not in companies]
     if not any(row.user_id is not None for row in staff):
-        return False
+        return len(companies) > 1 or company_rate != Decimal("100") or any(
+            to_money_or_zero(row.allocation_rate) or to_money_or_zero(row.allocation_amount) for row in staff
+        )
     if not companies:
         companies = [OrderProfitAllocation(id=-rows[0].order_id, order_id=rows[0].order_id, user_id=None,
                                            role='OWNER', allocation_type='COMPANY', allocation_rate=0, allocation_amount=0)]
@@ -102,7 +104,7 @@ def distribution_needs_adjustment(rows: list[OrderProfitAllocation], profit: Dec
 
 
 def effective_distribution(
-    rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None, *, complete_remainder: bool = False
+    rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None
 ) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal]]:
     """以历史人员配置为权重应用当前公司比例，不改写原始分润记录。"""
     from decimal import ROUND_HALF_UP
@@ -124,52 +126,15 @@ def effective_distribution(
         company = OrderProfitAllocation(id=-rows[0].order_id, order_id=rows[0].order_id, user_id=None, role='OWNER', allocation_type='COMPANY', allocation_rate=0, allocation_amount=0)
         companies = [company]
         rows = [*rows, company]
-    if distribution_needs_adjustment(rows, profit, company_rate, complete_remainder=complete_remainder):
+    if distribution_needs_adjustment(rows, profit, company_rate):
         return rows, allocation_bases(rows, profit), {row.id: to_money_or_zero(row.allocation_rate) for row in rows}
-    if complete_remainder and len(companies) == 1:
-        preserved = _preserved_remainder(rows, staff, companies[0], profit, company_rate)
-        if preserved is not None:
-            return rows, *preserved
-    original = allocation_bases(rows, profit)
-    def weights(group: list[OrderProfitAllocation]) -> dict[int, Decimal]:
-        if complete_remainder and all(to_money_or_zero(row.allocation_amount) == 0 for row in group):
-            configured_rates = {row.id: to_money_or_zero(row.allocation_rate) for row in group}
-            if sum(configured_rates.values(), Decimal(0)):
-                return configured_rates
-        values = {row.id: abs(original[row.id]) for row in group}
-        if not sum(values.values(), Decimal(0)):
-            values = {row.id: abs(to_money_or_zero(row.allocation_amount)) or abs(to_money_or_zero(row.allocation_rate)) for row in group}
-        return values
-    company_weights = weights(companies)
-    if not sum(company_weights.values(), Decimal(0)):
-        company_weights[companies[0].id] = Decimal(1)
-    personnel_pool = (profit * (Decimal(100) - company_rate) / Decimal(100)).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-    staff_weights = weights(staff)
-    selected_staff = [row for row in staff if row.user_id is not None]
-    if complete_remainder and selected_staff:
-        staff_weights = {row.id: staff_weights[row.id] if row.user_id is not None else Decimal(0) for row in staff}
-    # 旧配置允许只分配一部分；保留未分配的份额，不能擅自分给现有人员。
-    old_company = sum((abs(original[row.id]) for row in companies), Decimal(0))
-    old_pool = max(abs(profit) - old_company, Decimal(0))
-    assigned = sum(staff_weights.values(), Decimal(0))
-    fraction = min(assigned / old_pool, Decimal(1)) if old_pool else (Decimal(1) if assigned else Decimal(0))
-    rate_mode = all(to_money_or_zero(row.allocation_amount) == 0 for row in selected_staff)
-    if complete_remainder and selected_staff and rate_mode:
-        original_rates = sum((to_money_or_zero(row.allocation_rate) for row in selected_staff), Decimal(0))
-        company_rates = sum((to_money_or_zero(row.allocation_rate) for row in companies), Decimal(0))
-        if not company_rates and old_company and profit:
-            company_rates = old_company * Decimal(100) / abs(profit)
-        original_pool = max(Decimal(100) - company_rates, Decimal(0))
-        if original_rates:
-            fraction = min(original_rates / original_pool, Decimal(1)) if original_pool else Decimal(1)
-        elif not assigned:
-            fraction = Decimal(0)
-    allocated_pool = (personnel_pool * fraction).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-    allocated_rate = ((Decimal(100) - company_rate) * fraction).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-    amounts = {**_proportional(profit - personnel_pool, company_weights), **_proportional(allocated_pool, staff_weights)}
-    rates = {**_proportional(company_rate, company_weights), **_proportional(allocated_rate, staff_weights)}
-    if complete_remainder and selected_staff:
-        last_id = max(selected_staff, key=lambda row: row.id).id
-        amounts[last_id] += personnel_pool - sum((amounts[row.id] for row in staff), Decimal(0))
-        rates[last_id] += Decimal(100) - company_rate - sum((rates[row.id] for row in staff), Decimal(0))
-    return rows, amounts, rates
+    selected = [row for row in staff if row.user_id is not None]
+    if not selected:
+        amounts = {row.id: Decimal("0.00") for row in rows}
+        rates = {row.id: Decimal("0.00") for row in rows}
+        amounts[companies[0].id] = profit
+        rates[companies[0].id] = company_rate
+        return rows, amounts, rates
+    preserved = _preserved_remainder(rows, staff, companies[0], profit, company_rate)
+    assert preserved is not None  # invalid configurations are returned as pending above
+    return rows, *preserved

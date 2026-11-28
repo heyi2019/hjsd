@@ -5,10 +5,6 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.money import to_money
 
-def uses_remainder_rule(rule: Any | None) -> bool:
-    return rule is not None and rule.rule_type in {"profit_allocation_rule_01", "profit_allocation_rule_02"}
-
-
 def complete_allocations(
     items: list[dict[str, Any]], *, profit: Decimal, company_rate: Decimal, typed: bool
 ) -> list[dict[str, Any]]:

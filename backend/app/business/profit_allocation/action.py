@@ -11,91 +11,13 @@ from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.enums import AllocationRole, AuditAction
-from app.domain.trade import Installment, Order, OrderEvent, OrderProfitAllocation
-from app.shared.user_identity import user_id_for_actor
+from app.domain.trade import Order, OrderProfitAllocation
 from app.domain.users import User
 
+from .candidates import resolve_action_actor_ids
 from .action_rows import ACTION_TYPES
 from .listing import collect_allocations
 from .terms import validate_amount_directions
-
-
-def _resolve_action_actor_ids(
-    session: Session, order: Order
-) -> dict[str, list[int]]:
-    """动作执行人候选：建单/卖出表单中的业务负责人是业务事实来源；
-    没有表单负责人时，再回退到事件 operator_user_ids / created_by。"""
-    action_actor_ids: dict[str, list[int]] = {}
-    for action_type in ("BUY", "SELL"):
-        configured_key = {
-            "BUY": "business_responsible_ids",
-            "SELL": "sell_delivery_responsible_ids",
-        }[action_type]
-        configured = [
-            int(uid)
-            for uid in ((order.form_extra or {}).get(configured_key) or [])
-            if isinstance(uid, int) and not isinstance(uid, bool) and uid > 0
-        ]
-        if configured:
-            active_ids = set(
-                session.scalars(
-                    select(User.id).where(User.id.in_(configured), User.is_active.is_(True))
-                ).all()
-            )
-            if active_ids != set(configured):
-                raise Validation(
-                    f"{action_type} 动作操作人不存在或已停用，无法绑定收益人",
-                    details={"field": configured_key, "user_ids": configured},
-                )
-            action_actor_ids[action_type] = list(dict.fromkeys(configured))
-            continue
-        action = session.scalar(
-            select(OrderEvent)
-            .where(
-                OrderEvent.order_id == order.id,
-                OrderEvent.event_type == action_type,
-                OrderEvent.is_posted.is_(True),
-            )
-            .order_by(OrderEvent.id.desc())
-        )
-        if action is not None:
-            candidates = [
-                int(uid) for uid in (action.operator_user_ids or []) if uid is not None
-            ]
-            if candidates:
-                existing = set(
-                    session.scalars(select(User.id).where(User.id.in_(candidates))).all()
-                )
-                candidates = [uid for uid in candidates if uid in existing]
-            if not candidates:
-                actor_id = user_id_for_actor(session, action.created_by)
-                if actor_id is None:
-                    raise Validation(
-                        f"{action_type} 动作执行人不存在，无法绑定收益人",
-                        details={"event_id": action.id, "actor": action.created_by},
-                    )
-                candidates = [int(actor_id)]
-            action_actor_ids[action_type] = candidates
-        elif action_type == "SELL":
-            contract = session.scalar(
-                select(Installment).where(
-                    Installment.order_id == order.id,
-                    Installment.contract_type == "STOCK_SALE",
-                    Installment.status != "CANCELLED",
-                )
-            )
-            if contract is not None:
-                actor_id = user_id_for_actor(session, contract.created_by)
-                if actor_id is None:
-                    raise Validation("售出动作执行人不存在，无法绑定收益人")
-                action_actor_ids[action_type] = [int(actor_id)]
-        elif action_type == "BUY" and order.order_type in {"HS", "TH", "DG"}:
-            # 回收、提号、代挂都属于买号业务动作；DG 沿用标准 SELL
-            # 资金事件，因此其买号收益人取建单操作人员。
-            creator_id = user_id_for_actor(session, order.created_by)
-            if creator_id is not None:
-                action_actor_ids[action_type] = [int(creator_id)]
-    return action_actor_ids
 
 
 def set_action_allocations(
@@ -130,7 +52,7 @@ def set_action_allocations(
     present_types = {str(item["allocation_type"]).upper() for item in normalized_items}
     if present_types != ACTION_TYPES:
         raise Validation("利润分配必须包含买号、售出、运营和公司归属四项")
-    action_actor_ids = _resolve_action_actor_ids(session, order)
+    action_actor_ids = resolve_action_actor_ids(session, order)
     action_person_keys: set[tuple[str, int | None]] = set()
     for item in normalized_items:
         rate = to_money(item.get("allocation_rate") or 0)

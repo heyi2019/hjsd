@@ -29,17 +29,12 @@ from app.settings.auth.session import (
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance import schemas
-from app.finance.cashflow.queries import (
-    cashflow_totals,
-    list_cashflows as finance_list_cashflows,
-    studio_summary as finance_studio_summary,
-)
-from app.finance.cashflow.cashflows import (
-    create_cashflow as finance_create_cashflow,
-    delete_cashflow as finance_delete_cashflow,
-    reverse_cashflow as finance_reverse_cashflow,
-    update_cashflow as finance_update_cashflow,
-)
+from app.finance.cashflow.reads.totals import cashflow_totals
+from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
+from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
+from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
+from app.finance.cashflow.writes.studio import delete_cashflow as finance_delete_cashflow, update_cashflow as finance_update_cashflow
+from app.finance.cashflow.writes.reverse import reverse_cashflow as finance_reverse_cashflow
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE
 from app.finance.attributes import normalize_cashflow_category

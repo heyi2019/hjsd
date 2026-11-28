@@ -79,7 +79,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         appMessage.success("押金占用已更新");
       } else {
         await depositsApi.create(payload);
-        appMessage.success("押金占用已登记，不影响经营损益");
+        appMessage.success("押金占用已登记");
       }
       closeDeposit();
       await load();

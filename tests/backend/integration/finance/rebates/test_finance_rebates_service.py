@@ -13,7 +13,7 @@ from app.core.security import CurrentUser
 from app.core.tokens import hash_password
 from app.domain.users import User
 from app.finance import rebates
-from app.finance.cashflow import cashflows
+from app.finance.cashflow.writes.create import create_cashflow
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.form_config.form_fields import create_order_form_field
@@ -159,7 +159,7 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
 def test_outflow_cashflow_does_not_create_refund_event(seeded_db):
     """退款已并入普通支出：OUT 资金明细走通用录入，不再产生 REFUND 业务事件。"""
     order_id = _order_with_sell(seeded_db, "DG")
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db,
         pool_id=2,
         occurred_on=TODAY,

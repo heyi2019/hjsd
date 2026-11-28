@@ -103,3 +103,16 @@ def test_is_deposit_loss_flow_mirrors_sql_predicate(
     assert is_deposit_loss_flow(
         accounting_attribute=attribute, direction=direction, category=category
     ) is expected
+
+
+def test_application_factory_registers_cashflow_operations(monkeypatch) -> None:
+    from app.api import create_app
+    from app.business import collaboration
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.cashflow.writes.reverse import reverse_cashflow
+
+    monkeypatch.setattr(collaboration, "_cashflow_creator", None)
+    monkeypatch.setattr(collaboration, "_cashflow_reverser", None)
+    create_app()
+    assert collaboration._cashflow_creator is create_cashflow
+    assert collaboration._cashflow_reverser is reverse_cashflow

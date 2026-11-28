@@ -9,7 +9,7 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
-export function ReconciliationTab({ ctrl }: { ctrl: FinancePageController }) {
+export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "employees" | "reconciliationForm" | "setReconciliationOpen" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, employees, reconciliationForm, setReconciliationOpen, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");

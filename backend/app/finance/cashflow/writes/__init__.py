@@ -1,1 +1,1 @@
-"""finance.cashflow.writes：现金流写路径的内部实现包（入口见 finance.cashflow.cashflows）。"""
+"""资金流水写入实现，调用方直接导入具体操作模块。"""

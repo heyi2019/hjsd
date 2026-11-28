@@ -34,7 +34,9 @@ from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
+from app.operations.finance_overview import finance_overview_summary
 from app.operations.schemas import (
+    FinanceOverviewOut,
     BusinessPnlOut,
     CommissionOut,
     DataCenterOut,
@@ -45,6 +47,12 @@ from app.operations.schemas import (
 router = APIRouter(tags=["reporting"])
 read_access = require_permissions(PERM_REPORT_READ)
 export_access = require_permissions(PERM_REPORT_EXPORT)
+
+
+@router.get("/finance/overview", response_model=FinanceOverviewOut)
+def finance_overview(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_FINANCE_READ)):
+    """按用户可见账户和库存汇总资金总额。"""
+    return finance_overview_summary(db, user=user)
 
 
 @router.get("/reports/monthly-pnl", response_model=MonthlyPnlOut)

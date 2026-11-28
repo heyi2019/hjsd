@@ -25,7 +25,7 @@ const LEDGER_TYPE_LABEL: Record<string, string> = {
   STUDIO: "工作室运营",
 };
 
-export function CashflowTab({ ctrl, periodState }: { ctrl: FinancePageController; periodState: PeriodState }) {
+export function CashflowTab({ ctrl, periodState }: { ctrl: Pick<FinancePageController, "cashflowSortDesc" | "setCashflowSortDesc" | "cashflows" | "cashflowKeyword" | "setCashflowKeyword" | "pools" | "cashflowPoolId" | "setCashflowPoolId" | "cashflowDirection" | "setCashflowDirection" | "cashflowLedgerType" | "setCashflowLedgerType" | "cashflowAttribute" | "setCashflowAttribute" | "cashflowCategory" | "setCashflowCategory" | "flowDirectionOptions" | "flowAttributeOptions" | "fetchCashflows" | "exportCashflows" | "cashflowExporting" | "cashflowTotal" | "cashflowPage" | "cashflowPageSize" | "setCashflowPage" | "totalFlowIncome" | "totalFlowExpense" | "fundsReady" | "cashflowsReady" | "cashflowLoading" | "cashflowError" | "submitCashflowSearch">; periodState: PeriodState }) {
   const {
     cashflowSortDesc, setCashflowSortDesc,
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,

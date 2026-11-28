@@ -1,6 +1,6 @@
-import { TimeOrderControl } from "../shared/ui/TimeOrderControl";
-import { ToolbarSelect } from "../shared/ui/ToolbarSelect";
-import { appMessage } from "../shared/ui/appFeedback";
+import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
+import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
+import { appMessage } from "../../shared/ui/appFeedback";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
  *
  * 设计约束（刻意不新增后端表）：
@@ -12,18 +12,15 @@ import { appMessage } from "../shared/ui/appFeedback";
 import { Card, DatePicker, Form, Input, Segmented, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
-import { CfgItem, CustomFieldSections, FieldConfigScope } from "../shared/forms/ConfigurableField";
-import { formExtraOrUndefined, mergeFormExtra } from "../shared/lib/formExtra";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { cashflowsApi } from "../shared/api/cashflows.api";
-import { studioExpensesApi } from "../shared/api/studioExpenses.api";
-import { optionSetsApi } from "../shared/api/options.api";
-import type { OptionItem } from "../shared/api/types/common";
-import type { Cashflow, Pool } from "../shared/api/types/finance";
-import { normalizeError, type NormalizedError } from "../shared/api/client";
-import { formatDateTimeMinute, today } from "../shared/lib/format";
-import { requiredMoneyRules } from "../shared/lib/validators";
-import { FUND_FLOW_SOURCE_LABEL, STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEMS } from "../shared/lib/labels";
+import { CfgItem, CustomFieldSections, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
+import { useState } from "react";
+import { cashflowsApi } from "../../shared/api/cashflows.api";
+import type { OptionItem } from "../../shared/api/types/common";
+import type { Cashflow, Pool } from "../../shared/api/types/finance";
+import { formatDateTimeMinute, today } from "../../shared/lib/format";
+import { requiredMoneyRules } from "../../shared/lib/validators";
+import { FUND_FLOW_SOURCE_LABEL, STUDIO_INCOME_ITEMS } from "../../shared/lib/labels";
 import { DataTable,
   BusinessActionModal,
   BusinessRegistrationForm,
@@ -34,21 +31,20 @@ import { DataTable,
   PermissionButton,
   Select,
   StatRow,
-} from "../shared/ui";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { useIdempotencyDraft } from "../shared/hooks/useIdempotencyDraft";
-import { useEmployeeOptions } from "../shared/hooks/useEmployeeOptions";
-import { ResponsibleEmployeeSelect } from "../shared/forms/ResponsibleEmployeeSelect";
-import type { FinancePageController } from "./useFinancePageController";
-import { useBusinessPeriod, type PeriodState } from "../shared/state/businessPeriod";
-import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
-import { EmployeeDirectoryError } from "./EmployeeDirectoryError";
+} from "../../shared/ui";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
+import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
+import type { FinancePageController } from "../useFinancePageController";
+import { useBusinessPeriod, type PeriodState } from "../../shared/state/businessPeriod";
+import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
+import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 /** 弹窗视觉稿落地：作用域严格限定 .studio-ledger-modal（单一弹窗），不污染全站 .ant-modal。 */
 import "./StudioExpensePanel.css";
+import { useStudioLedger } from "./useStudioLedger";
 
 /** 费用科目词典与收入科目已抽到 shared/lib/labels.ts（资金明细类别筛选共用同一事实源）。 */
-const ITEM_SET_CODE = STUDIO_EXPENSE_ITEM_SET;
-
 const INCOME_ITEMS: OptionItem[] = [...STUDIO_INCOME_ITEMS];
 
 /** 登记弹窗标题节点：图标砖 + 主副标题。
@@ -89,101 +85,26 @@ function dateText(value: unknown): string {
   return "";
 }
 
-async function readOptionSet(code: string): Promise<OptionItem[]> {
-  const set = await optionSetsApi.get(code);
-  return set.options ?? [];
-}
-
-export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }: { pools: Pool[]; ctrl?: FinancePageController; periodState?: PeriodState }) {
+export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState?: PeriodState }) {
   const fallbackPeriod = useBusinessPeriod();
   const periodState = suppliedPeriod ?? fallbackPeriod;
-  const [sortDesc, setSortDesc] = useState(true);
-  const [flows, setFlows] = useState<Cashflow[]>([]);
-  const [summary, setSummary] = useState<{
-    income: string;
-    expense: string;
-    net: string;
-    count: number;
-  } | null>(null);
-  const [expenseItems, setExpenseItems] = useState<OptionItem[]>([]);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, load, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const { activeEmployees: employees, error: employeeError, reloadFresh: reloadEmployees } = useEmployeeOptions();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<NormalizedError | null>(null);
-
-  const [category, setCategory] = useState<string | undefined>(undefined);
-
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
   const [reverseTarget, setReverseTarget] = useState<Cashflow | null>(null);
   const [registerDirection, setRegisterDirection] = useState<string>("OUT");
-
   const [registerForm] = Form.useForm();
   const [reverseForm] = Form.useForm();
   const write = useAsyncAction();
   const idempotency = useIdempotencyDraft();
 
-  const from = periodState.period?.from ?? "";
-  const to = periodState.period?.to ?? "";
-  const filterKey = JSON.stringify([from, to, category, sortDesc]);
-  const [paging, setPaging] = useState({ filterKey, page: 1, pageSize: 10 });
-  const page = paging.filterKey === filterKey ? paging.page : 1;
-  const pageSize = paging.pageSize;
-
-  useEffect(() => {
-    setPaging((current) => current.filterKey === filterKey ? current : { ...current, filterKey, page: 1 });
-  }, [filterKey]);
-
-  // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
-  // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。
-  const loadSeqRef = useRef(0);
-  const load = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    setLoading(true);
-    try {
-      // 明细与已入账汇总一次取回：什么算工作室收支、收入/支出/净额怎么加，全在
-      // service.studio_summary 里。前端不再拉两次、不再按 source 过滤、不再 reduce。
-      const [, result] = await Promise.all([
-        readOptionSet(ITEM_SET_CODE).then((savedItems) => {
-          if (seq === loadSeqRef.current) setExpenseItems(savedItems);
-        }),
-        studioExpensesApi.summary({
-          occurred_from: from || undefined,
-          occurred_to: to || undefined,
-          category,
-          sort_desc: sortDesc,
-          limit: pageSize,
-          offset: (page - 1) * pageSize,
-        }),
-      ]);
-      if (seq !== loadSeqRef.current) return;
-      if (![result.income, result.expense, result.net].every((value) =>
-        typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value))
-        || !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.items)) {
-        throw new Error("工作室收支汇总数据不完整，请重新加载");
-      }
-      const lastPage = Math.max(1, Math.ceil(result.count / pageSize));
-      if (page > lastPage) {
-        setPaging({ filterKey, page: lastPage, pageSize });
-        return;
-      }
-      setFlows(result.items);
-      setSummary(result);
-      setError(null);
-    } catch (err) {
-      if (seq === loadSeqRef.current) setError(normalizeError(err));
-    } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
-    }
-  }, [category, from, to, filterKey, page, pageSize, sortDesc]);
-  const loadRef = useRef(load);
-  loadRef.current = load;
-
-  useEffect(() => {
-    if (periodState.ready && (ctrl?.active ?? true)) void load();
-    return () => { loadSeqRef.current += 1; };
-  }, [load, periodState.ready, ctrl?.active]);
-
   const submitRegister = async (values: Record<string, unknown>) => {
+    if (ctrl && !ctrl.fundsReady) return;
+    if (!pools.some((pool) => pool.id === Number(values.pool_id) && pool.status === "ACTIVE")) {
+      registerForm.setFields([{ name: "pool_id", errors: ["资金账户已不可用，请重新选择"] }]);
+      return;
+    }
     const direction = (values.direction as string) === "IN" ? "IN" : "OUT";
     const editing = editTarget;
     await write.run(async () => {
@@ -284,7 +205,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }:
     { title: "日期", dataIndex: "occurred_on" },
     {
       title: "资金账户",
-      render: (_v, row) => pools.find((pool) => pool.id === row.pool_id)?.name ?? row.pool_id,
+      render: (_v, row) => ((ctrl?.fundsReady ?? true) ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? row.pool_id,
     },
     {
       title: "收支",
@@ -310,7 +231,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }:
         // 冲销流水及已冲销的原流水均不可编辑或再次冲销。
         row.source_type !== "MANUAL" || row.is_reversed ? null : (
           <Space size={2}>
-            <PermissionButton permission="deposit.post" size="small" onClick={() => openEdit(row)}>
+            <PermissionButton permission="deposit.post" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>
               编辑
             </PermissionButton>
             <PermissionButton permission="deposit.post" size="small" danger onClick={() => {
@@ -333,7 +254,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }:
         <PermissionButton
           permission="deposit.post"
           type="primary"
-          disabled={Boolean(error)}
+          disabled={Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
           onClick={openRegister}
         >
           记一笔
@@ -404,7 +325,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }:
           <FieldConfigScope scope="STUDIOEXP" active={registerOpen}>
           <CfgItem name="pool_id" label="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
             <Select
-              options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
+              options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
               placeholder="选择资金账户"
             />
           </CfgItem>
@@ -436,7 +357,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }:
           </CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix="studio-expense" />
-          <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending}>
+          <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={ctrl ? !ctrl.fundsReady : false}>
             {editTarget ? "保存修改" : "登记入账"}
           </PermissionButton>
           </FieldConfigScope>

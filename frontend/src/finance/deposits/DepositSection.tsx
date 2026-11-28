@@ -9,7 +9,7 @@ import type { Deposit } from "../../shared/api/types/finance";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 
-export function DepositSection({ ctrl }: { ctrl: FinancePageController }) {
+export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "employees" | "openDepositCreate" | "openDepositEdit" | "returnForm" | "setReturnTarget" | "lossForm" | "setLossTarget" | "cancelForm" | "setCancelTarget" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, employees, openDepositCreate, openDepositEdit, returnForm, setReturnTarget, lossForm, setLossTarget, cancelForm, setCancelTarget, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns } = useListViewColumns("DEPOSITS");

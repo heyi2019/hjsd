@@ -8,7 +8,7 @@ from app.business.orders import events
 from app.business.orders.create import create_order
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.business_pnl import business_pnl_report
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
 
 TODAY = date(2026, 10, 17)
 

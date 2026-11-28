@@ -127,7 +127,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(errors).toEqual([]);
   });
 
-  test("押金登记及部分释放逐笔保留流水和操作人", async ({ page }) => {
+  test("押金登记及部分释放逐笔保留流水和操作人", async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/");
@@ -137,6 +137,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const depositDialog = page.getByRole("dialog", { name: "新增押金占用" });
     await depositDialog.getByRole("combobox", { name: /资金(池|账户)/ }).click();
     await page.getByTitle("投资款荷包", { exact: true }).last().click();
+    await depositDialog.getByRole("combobox", { name: "押金性质" }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')]").click();
+    await page.getByTitle("工作室运营押金", { exact: true }).last().click();
     await depositDialog.getByLabel("占用金额").fill("37.00");
     const created = page.waitForResponse((r) => r.url().endsWith("/deposits") && r.request().method() === "POST");
     await depositDialog.getByRole("button", { name: "提交" }).click();
@@ -161,6 +163,30 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const release = updated.action_history.find((action: { action: string }) => action.action === "RETURN");
     expect(release.operator_user_ids.length).toBeGreaterThan(0);
     await expect(row).toContainText(release.flow_no);
+
+    const statusUrl = `${API_BASE}/pools/${deposit.pool_id}/status`;
+    const disabled = await request.patch(statusUrl, { headers: ADMIN, data: { status: "DISABLED" } });
+    expect(disabled.status()).toBe(200);
+    try {
+      await page.reload();
+      await navItem(page, "资金中心").click();
+      await page.getByRole("tab", { name: "押金" }).click();
+      const historicalRow = page.getByRole("row").filter({ hasText: hold.flow_no });
+      await expect(historicalRow).toBeVisible();
+      await historicalRow.getByRole("button", { name: "释放" }).click();
+      const historicalDialog = page.getByRole("dialog", { name: "押金释放" });
+      await historicalDialog.getByLabel("释放金额").fill("5.00");
+      const historicalRelease = page.waitForResponse((r) => r.url().endsWith(`/deposits/${deposit.id}/returns`) && r.request().method() === "POST");
+      await historicalDialog.getByRole("button", { name: "确认释放" }).click();
+      const response = await historicalRelease;
+      expect(response.status()).toBe(200);
+      const afterDisabled = await response.json();
+      expect(afterDisabled.returned_amount).toBe("17.00");
+      expect(afterDisabled.remaining_amount).toBe("20.00");
+      await expect(historicalRow).toContainText("17.00");
+    } finally {
+      await request.patch(statusUrl, { headers: ADMIN, data: { status: "ACTIVE" } });
+    }
     expect(errors).toEqual([]);
   });
 

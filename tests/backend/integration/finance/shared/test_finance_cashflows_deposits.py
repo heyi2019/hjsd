@@ -12,8 +12,9 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.foundation import Pool
 from app.domain.trade import Cashflow
-from app.finance.cashflow import cashflows
-from app.finance.cashflow.queries import list_cashflows
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.cashflow.writes.studio import update_cashflow
+from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
@@ -44,7 +45,7 @@ def _all_scope_user() -> CurrentUser:
 def _make_flow(seeded_db, *, direction,
                accounting_attribute="OPERATING_EXPENSE", category="OTHER", amount="10",
                note="memo", order_id=None):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -102,7 +103,7 @@ def _order_with_buy_event(seeded_db):
     return order, event
 
 def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction=direction,
         category=category, amount=Decimal(amount), actor="pytest",
@@ -115,7 +116,7 @@ def _assert_update_fail(seeded_db, flow, **kwargs):
         amount=Decimal("30"), actor="pytest",
     )
     params.update(kwargs)
-    return cashflows.update_cashflow(seeded_db, flow.id, **params)
+    return update_cashflow(seeded_db, flow.id, **params)
 
 def _pool1_user() -> CurrentUser:
     """只授权池 1 的用户：看得见池 1 流水，改到池 2 时被拒。"""
@@ -154,7 +155,7 @@ def test_list_cashflows_user_filter(seeded_db):
     assert rows == [] and total == 0
 
 def test_cashflow_keyword_matches_exact_amount_and_totals(seeded_db):
-    from app.finance.cashflow.queries import cashflow_totals
+    from app.finance.cashflow.reads.totals import cashflow_totals
     hit = _make_flow(seeded_db, direction="OUT", amount="5432.10")
     _make_flow(seeded_db, direction="OUT", amount="54321.00")
     rows, total = list_cashflows(seeded_db, keyword="5,432.10")
@@ -179,7 +180,7 @@ def test_list_cashflows_filters(seeded_db):
     assert any(r["id"] == flow.id for r in rows)
 
 def test_list_cashflows_transfer_source(seeded_db):
-    cashflows.create_cashflow(
+    create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -309,7 +310,7 @@ def test_list_deposits_user_only_filter(seeded_db):
     assert list_deposits(seeded_db, user=_restricted_user()) == []
 
 def test_list_cashflows_by_pool_id_visible(seeded_db):
-    cashflows.create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="客户收款",
         amount=Decimal("50"), actor="pytest", note="列表可见性测试",
@@ -338,7 +339,7 @@ def test_cashflow_out_marks_order_event_rebate_source(seeded_db):
 
 def test_create_cashflow_rejects_duplicate_operators(seeded_db):
     with pytest.raises(Validation, match="操作人不能重复选择"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest",
@@ -347,7 +348,7 @@ def test_create_cashflow_rejects_duplicate_operators(seeded_db):
 
 def test_create_cashflow_rejects_missing_operator(seeded_db):
     with pytest.raises(Validation, match="所选操作人不存在或已停用"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest",
@@ -356,7 +357,7 @@ def test_create_cashflow_rejects_missing_operator(seeded_db):
 
 def test_create_cashflow_rejects_bad_ledger_type(seeded_db):
     with pytest.raises(Validation, match="ledger_type 必须为"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest", ledger_type="NOPE",
@@ -364,7 +365,7 @@ def test_create_cashflow_rejects_bad_ledger_type(seeded_db):
 
 def test_create_cashflow_rejects_bad_source_type(seeded_db):
     with pytest.raises(Validation, match="source_type 必须为"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest", source_type="NOPE",
@@ -372,7 +373,7 @@ def test_create_cashflow_rejects_bad_source_type(seeded_db):
 
 def test_create_cashflow_order_event_requires_source_id(seeded_db):
     with pytest.raises(Validation, match="订单事件流水必须填写 source_id"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest",

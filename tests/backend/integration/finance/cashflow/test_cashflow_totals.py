@@ -323,7 +323,7 @@ def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client,
 
 @pytest.mark.parametrize("change", ["insert", "move"])
 def test_export_uses_one_snapshot_when_rows_change_between_batches(committed_finance_client, headers, monkeypatch, change):
-    from app.finance.cashflow.cashflows import create_cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.routers import cashflows_router
 
     seeded_client, engine = committed_finance_client

@@ -30,7 +30,8 @@ function poolOptions(pools: Pool[], opts?: { excludeId?: number; withTitle?: boo
     .filter((pool) => pool.id !== opts?.excludeId)
     .map((pool) => {
       const label = pool.name;
-      return opts?.withTitle ? { value: pool.id, title: label, label } : { value: pool.id, label };
+      const disabled = pool.status !== "ACTIVE";
+      return opts?.withTitle ? { value: pool.id, title: label, label, disabled } : { value: pool.id, label, disabled };
     });
 }
 interface FundsActionModalProps {
@@ -58,6 +59,7 @@ interface FundsActionModalProps {
   employeeError?: unknown;
   reloadEmployees?: () => Promise<unknown>;
   showOperator?: boolean;
+  accounts?: { ready: boolean; pools: Pool[]; fields: string[] };
 }
 
 /**
@@ -87,6 +89,7 @@ function FundsActionModal({
   employeeError,
   reloadEmployees,
   showOperator = false,
+  accounts,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
@@ -106,7 +109,15 @@ function FundsActionModal({
           wrapperCol={{ flex: "auto" }}
           scope={scope}
           form={form}
-          onFinish={onFinish}
+          onFinish={(values) => {
+            if (accounts && !accounts.ready) return;
+            const unavailable = accounts?.fields.filter((field) => !accounts.pools.some((pool) => pool.id === Number(values[field]) && pool.status === "ACTIVE")) ?? [];
+            if (unavailable.length) {
+              form.setFields(unavailable.map((name) => ({ name, errors: ["资金账户已不可用，请重新选择"] })));
+              return;
+            }
+            onFinish(values);
+          }}
           initialValues={initialValues}
         >
           {formIntro}
@@ -119,6 +130,7 @@ function FundsActionModal({
             danger={danger}
             htmlType="submit"
             loading={write.pending}
+            disabled={accounts ? !accounts.ready : false}
           >
             {submitLabel}
           </PermissionButton>
@@ -127,13 +139,15 @@ function FundsActionModal({
     </Modal>
   );
 }
-export function DepositModal({ ctrl }: { ctrl: FinancePageController }) {
+export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
+  const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
   return (
     <FundsActionModal
       title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={9} wrapClassName="deposit-modal"
       open={depositOpen} onCancel={closeDeposit}
       scope="FUNDDEPOSIT" form={depositForm} onFinish={submitDeposit}
+      accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
       write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
       employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
@@ -150,7 +164,9 @@ export function DepositModal({ ctrl }: { ctrl: FinancePageController }) {
       <CfgItem name="amount" label="占用金额" rules={requiredMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
-      <CfgItem name="counterparty_id" label="合作方编号" rules={positiveIntegerRules("合作方编号")} extra="可选，填写已建档合作方编号">
+      <CfgItem name="counterparty_id" label="合作方编号" alwaysActive alwaysRequired={businessDeposit}
+        rules={[...(businessDeposit ? [{ required: true, message: "业务押金必须填写合作方" }] : []), ...positiveIntegerRules("合作方编号")]}
+        extra={businessDeposit ? "填写已建档合作方编号" : "可选，填写已建档合作方编号"}>
         <Input inputMode="numeric" />
       </CfgItem>
       <CfgItem name="source_order_id" label="来源订单编号" rules={positiveIntegerRules("来源订单编号")} extra="可选，填写关联订单编号">
@@ -168,13 +184,14 @@ export function DepositModal({ ctrl }: { ctrl: FinancePageController }) {
     </FundsActionModal>
   );
 }
-export function TransferModal({ ctrl }: { ctrl: FinancePageController }) {
+export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "setTransferOpen" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { transferOpen, setTransferOpen, transferForm, submitTransfer, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
       title="资金账户划转" fieldCount={6}
       open={transferOpen} onCancel={() => { setTransferOpen(false); transferForm.resetFields(); }}
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}
+      accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}
       initialValues={{ occurred_on: today() }}
       write={write} permission="finance.transfer" submitLabel="确认划转" employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
@@ -187,13 +204,14 @@ export function TransferModal({ ctrl }: { ctrl: FinancePageController }) {
   );
 }
 
-export function ReconciliationModal({ ctrl }: { ctrl: FinancePageController }) {
+export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
       title="新增资金对账" fieldCount={8}
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={submitReconciliation}
+      accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ reconciled_on: today() }}
       write={write} permission="deposit.post" submitLabel="提交对账" employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
@@ -207,7 +225,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: FinancePageController }) {
   );
 }
 
-export function ResolveModal({ ctrl }: { ctrl: FinancePageController }) {
+export function ResolveModal({ ctrl }: { ctrl: Pick<FinancePageController, "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
   const { resolveTarget, setResolveTarget, resolveForm, resolveReconciliation, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -221,7 +239,7 @@ export function ResolveModal({ ctrl }: { ctrl: FinancePageController }) {
   );
 }
 
-export function ReleaseModal({ ctrl }: { ctrl: FinancePageController }) {
+export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -270,7 +288,7 @@ export function ReleaseModal({ ctrl }: { ctrl: FinancePageController }) {
   );
 }
 
-export function LossModal({ ctrl }: { ctrl: FinancePageController }) {
+export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
   const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -293,7 +311,7 @@ export function LossModal({ ctrl }: { ctrl: FinancePageController }) {
   );
 }
 
-export function CancelModal({ ctrl }: { ctrl: FinancePageController }) {
+export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cancelTarget" | "setCancelTarget" | "cancelForm" | "submitCancelDeposit" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
   const { cancelTarget, setCancelTarget, cancelForm, submitCancelDeposit, write, employees } = ctrl;
   return (
     <FundsActionModal

@@ -1,8 +1,5 @@
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
 import { Card } from "antd";
-import { useEffect, useState } from "react";
-import { reportsApi } from "../../shared/api/reports.api";
-import { sumMoney } from "../../shared/lib/money";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
@@ -10,19 +7,9 @@ import { today } from "../../shared/lib/format";
 import type { FinancePageController } from "../useFinancePageController";
 import type { Pool } from "../../shared/api/types/finance";
 
-export function OverviewTab({ ctrl }: { ctrl: FinancePageController }) {
-  const [transitCost, setTransitCost] = useState<string | null>(null);
-  const [transitError, setTransitError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => reportsApi.dataCenter()).then((summary) => {
-      if (active) setTransitCost(summary.in_transit_cost);
-    }).catch(() => { if (active) setTransitError(true); });
-    return () => { active = false; };
-  }, []);
-  const { pools, balances, totalAvailable, totalDeposit, transferForm, setTransferOpen, fundsLoading, fundsReady, fundsError } = ctrl;
-  const totalFunds = fundsError || transitError ? "不可用" : fundsReady && transitCost !== null
-    ? sumMoney([totalAvailable, totalDeposit, transitCost]) : "—";
+export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "transferForm" | "setTransferOpen" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
+  const { pools, balances, overview, totalAvailable, totalDeposit, transferForm, setTransferOpen, fundsLoading, fundsReady, fundsError } = ctrl;
+  const unavailable = fundsError ? "不可用" : null;
   const { arrange: arrangeFundPoolColumns } = useListViewColumns("FUND_POOLS");
   const poolColumns: ColumnsType<Pool> = [
     {
@@ -51,18 +38,18 @@ export function OverviewTab({ ctrl }: { ctrl: FinancePageController }) {
     >
       <StatRow
         items={[
-          { label: "资金总额", amount: totalFunds },
+          { label: "资金总额", amount: overview?.total_funds ?? unavailable },
           { label: "可用余额合计", amount: totalAvailable },
           { label: "押金占用", amount: totalDeposit },
-          { label: "在途成本", amount: transitError ? "不可用" : transitCost },
+          { label: "在途成本", amount: overview?.in_transit_cost ?? unavailable },
         ]}
       />
       <DataTable<Pool>
         columns={arrangeFundPoolColumns(poolColumns)}
-        rows={pools}
+        rows={fundsReady ? pools : []}
         page={1}
         pageSize={10}
-        total={pools.length}
+        total={fundsReady ? pools.length : 0}
         emptyText={fundsError ? "资金数据不可用，请点击重新加载" : "尚未配置资金账户"}
         loading={fundsLoading}
         onPageChange={() => undefined}

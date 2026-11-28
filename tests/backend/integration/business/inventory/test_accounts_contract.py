@@ -21,7 +21,7 @@ from app.domain.trade import Account, Order
 from app.domain.users import User
 from app.business.inventory.inventory import inventory, inventory_ledger, list_accounts, total_inventory_cost
 from app.business.inventory.profile import create_account, get_account, update_account_profile
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebates import create_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event

@@ -1,5 +1,5 @@
 import { api, type CacheAwareRequestConfig } from "./client";
-import type { Pool, PoolBalance, PoolBalanceTotals } from "./types/finance";
+import type { FinanceOverview, Pool, PoolBalance, PoolBalanceTotals } from "./types/finance";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 
 function poolChanged<T>(value: T): T {
@@ -8,6 +8,7 @@ function poolChanged<T>(value: T): T {
 }
 
 export const poolsApi = {
+  overview: () => api.get<FinanceOverview>("/finance/overview", { refreshCache: true } as CacheAwareRequestConfig).then((response) => response.data),
   update: (id: number, data: Partial<Pool>) => api.patch<Pool>(`/pools/${id}`, data).then(r => poolChanged(r.data)),
   setStatus: (id: number, status: string) => api.patch<Pool>(`/pools/${id}/status`, {status}).then(r => poolChanged(r.data)),
   list: (options?: { fresh?: boolean }) => {

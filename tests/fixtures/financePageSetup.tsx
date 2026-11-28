@@ -64,6 +64,15 @@ beforeEach(() => {
     pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code })),
     { pool_count: 2, cash_balance: "1600.00", available: "1400.00", deposit_held: "200.00" },
   ));
+  vi.mocked(poolsApi.overview).mockImplementation(async () => {
+    const [list, result] = await Promise.all([poolsApi.list(), poolsApi.balances()]);
+    return { items: result.items.map((item) => {
+      const pool = list.find((value) => value.id === item.pool_id)!;
+      return { ...item, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status,
+        is_default: pool.is_default ?? false, note: pool.note ?? null };
+    }), available: result.totals.available, deposit_held: result.totals.deposit_held,
+    in_transit_cost: "0.00", total_funds: result.totals.cash_balance };
+  });
   resolveMock(vi.mocked(depositRows), deposits);
   resolveMock(vi.mocked(cashflowsApi.list), cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }));
   vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([]));

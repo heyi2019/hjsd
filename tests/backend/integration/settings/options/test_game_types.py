@@ -166,7 +166,7 @@ def test_encoding_migration_archives_unconfigured_channel_and_preserves_financia
     from app.business.orders.create import create_order
     from app.domain.foundation import Pool
     from app.domain.users import Team
-    from app.finance.cashflow.cashflows import create_cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
     from app.shared.game_references import game_reference_labels
     migrate_codes = _dictionary_migration().migrate_codes
 

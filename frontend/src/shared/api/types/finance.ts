@@ -25,6 +25,22 @@ export interface PoolBalance {
   available: string;
 }
 
+export interface FinanceOverviewItem extends PoolBalance {
+  pool_name: string;
+  pool_type: string;
+  status: string;
+  is_default: boolean;
+  note: string | null;
+}
+
+export interface FinanceOverview {
+  items: FinanceOverviewItem[];
+  available: string;
+  deposit_held: string;
+  in_transit_cost: string;
+  total_funds: string;
+}
+
 /** 资金账户余额汇总：由服务端聚合，前端只展示，不再本地累加。 */
 export interface PoolBalanceTotals {
   pool_count: number;

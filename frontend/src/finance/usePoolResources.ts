@@ -2,13 +2,13 @@ import { useCallback, useState } from "react";
 import { normalizeError, type NormalizedError } from "../shared/api/client";
 import { useLatestRequest } from "../shared/hooks/useLatestRequest";
 import { poolsApi } from "../shared/api/pools.api";
-import type { Pool, PoolBalance, PoolBalanceTotals } from "../shared/api/types/finance";
+import type { FinanceOverview, Pool, PoolBalance } from "../shared/api/types/finance";
 
 /** 资金账户读取域：资金账户主数据、余额明细与服务端汇总。 */
 export function usePoolResources() {
   const [pools, setPools] = useState<Pool[]>([]);
   const [balances, setBalances] = useState<Record<number, PoolBalance>>({});
-  const [balanceTotals, setBalanceTotals] = useState<PoolBalanceTotals | null>(null);
+  const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [fundsReady, setFundsReady] = useState(false);
   const [fundsLoading, setFundsLoading] = useState(false);
   const [fundsError, setFundsError] = useState<NormalizedError | null>(null);
@@ -20,11 +20,24 @@ export function usePoolResources() {
     setFundsLoading(true);
     setFundsError(null);
     try {
-      const [list, overview] = await Promise.all([poolsApi.list(), poolsApi.balances()]);
+      const result = await poolsApi.overview();
+      const isMoney = (value: unknown) => typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value);
+      if (!result || !Array.isArray(result.items) || ![result.available, result.deposit_held, result.in_transit_cost, result.total_funds].every(isMoney)
+        || new Set(result.items.map((item) => item?.pool_id)).size !== result.items.length
+        || !result.items.every((item) => item && Number.isSafeInteger(item.pool_id) && item.pool_id > 0
+          && typeof item.pool_code === "string" && item.pool_code.trim() !== ""
+          && typeof item.pool_name === "string" && item.pool_name.trim() !== ""
+          && typeof item.pool_type === "string" && item.pool_type.trim() !== ""
+          && (item.status === "ACTIVE" || item.status === "DISABLED") && typeof item.is_default === "boolean"
+          && (item.note === null || typeof item.note === "string")
+          && [item.income, item.expense, item.transfer_in, item.transfer_out, item.cash_balance, item.available, item.deposit_held].every(isMoney))) {
+        throw new Error("资金总览汇总数据不完整");
+      }
       if (!request.isCurrent(id)) return;
-      setPools(list);
-      setBalances(Object.fromEntries(overview.items.map((item) => [item.pool_id, item])));
-      setBalanceTotals(overview.totals);
+      setPools(result.items.map((item) => ({ id: item.pool_id, code: item.pool_code, name: item.pool_name,
+        pool_type: item.pool_type, status: item.status, is_default: item.is_default, note: item.note })));
+      setBalances(Object.fromEntries(result.items.map((item) => [item.pool_id, item])));
+      setOverview(result);
       setFundsReady(true);
     } catch (err) {
       if (request.isCurrent(id)) setFundsError(normalizeError(err));
@@ -33,5 +46,5 @@ export function usePoolResources() {
     }
   }, [request]);
 
-  return { pools, balances, balanceTotals, fundsReady, fundsLoading, fundsError, loadPools };
+  return { pools, balances, overview, fundsReady, fundsLoading, fundsError, loadPools };
 }

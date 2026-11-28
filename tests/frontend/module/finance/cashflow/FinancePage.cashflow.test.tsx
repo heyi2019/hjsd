@@ -251,3 +251,128 @@ describe("FinancePage：资金流水", () => {
     expect((await screen.findByText("总收入")).closest(".ui-stat")).toHaveTextContent("1.01");
   });
 });
+
+describe("FinancePage：资金明细展示与筛选", () => {
+  it("资金明细按账簿列区分业务资金与工作室运营", async () => {
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([
+      cashflows[0],
+      { ...cashflows[1], id: 3, category: "房租", direction: "OUT", amount: "200.00", ledger_type: "STUDIO", source_type: "MANUAL", source_id: null, source: "MANUAL" },
+    ], { total_in: "800.00", total_out: "700.00" }));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    expect(screen.getByText("业务资金")).toBeInTheDocument();
+    expect(screen.getAllByText("工作室运营").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole("combobox", { name: "流水状态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "流水资金性质" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "状态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "资金性质" })).not.toBeInTheDocument();
+  });
+
+  it("资金流水加载期间统计显示占位，失败后显示不可用", async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(cashflowsApi.list).mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const income = screen.getByText("总收入").closest(".ui-stat") as HTMLElement;
+    expect(income).toHaveTextContent("-");
+    expect(income).not.toHaveTextContent("不可用");
+    await act(async () => fail(new Error("流水加载失败")));
+    await waitFor(() => expect(income).toHaveTextContent("不可用"));
+  });
+
+  it("FE-229：资金流水失败时统计不可用且筛选禁用", async () => {
+    vi.mocked(cashflowsApi.list).mockRejectedValueOnce(new Error("cashflows down"));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+
+    expect(await screen.findByText("资金流水数据不可用，请点击“重新加载”。")).toBeInTheDocument();
+    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByRole("combobox", { name: "流水方向" })).toBeDisabled();
+  });
+
+  it.each(["total_in", "total_out"] as const)("资金流水缺少 %s 时显示不可用并可重试", async (missing) => {
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce({
+      ...cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }),
+      [missing]: undefined,
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+
+    expect(await screen.findByText(/资金流水汇总数据不完整/)).toBeInTheDocument();
+    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("不可用");
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("ZC00001")).toBeInTheDocument();
+    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("800.00");
+  });
+
+  it("切换流水日期请求失败时展示原因并按当前日期重试", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await screen.findByText("ZC00001");
+    vi.mocked(cashflowsApi.list).mockRejectedValueOnce(new Error("流水连接超时"));
+    await ui.click(screen.getByRole("button", { name: "上期" }));
+    expect(await screen.findByText(/流水连接超时/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    const previous = previousReportPeriod();
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
+    expect(await screen.findByText("ZC00001")).toBeInTheDocument();
+    expect(screen.queryByText(/流水连接超时/)).toBeNull();
+  });
+
+  it("旧日期请求失败不会覆盖新日期的流水结果", async () => {
+    let rejectOld!: (reason: Error) => void;
+    const oldRequest = new Promise<Awaited<ReturnType<typeof cashflowsApi.list>>>((_resolve, reject) => { rejectOld = reject; });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await screen.findByText("ZC00001");
+    vi.mocked(cashflowsApi.list).mockReturnValueOnce(oldRequest);
+    await ui.click(screen.getByRole("button", { name: "上期" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previousReportPeriod().from })));
+    await ui.click(screen.getByRole("button", { name: "本期" }));
+    expect(await screen.findByText("ZC00001")).toBeInTheDocument();
+    await act(async () => { rejectOld(new Error("旧请求失败")); await oldRequest.catch(() => undefined); });
+    expect(screen.queryByText(/旧请求失败/)).toBeNull();
+    expect(screen.getByText("ZC00001")).toBeInTheDocument();
+  });
+
+  it("修改收支筛选后列表和汇总自动同步", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof cashflowsApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof cashflowsApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(cashflowsApi.list).mockImplementation(async (params) => params?.direction === "IN"
+      ? pending
+      : cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await screen.findByText("ZC00001");
+    expect(screen.queryByRole("button", { name: "查询" })).toBeNull();
+    await ui.click(screen.getByRole("combobox", { name: "流水方向" }));
+    await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN" })));
+    expect(screen.getByRole("button", { name: "导出" })).toBeDisabled();
+    await act(async () => { finish(cashflowPage([cashflows[1]], { total_in: "800.00", total_out: "0.00" })); await pending; });
+    expect(await screen.findByText("SR00001")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "导出" })).toBeEnabled();
+    expect(screen.queryByText("ZC00001")).toBeNull();
+    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("0.00");
+  });
+
+  it("资金明细不显示操作列", async () => {
+    const original = { ...cashflows[0], flow_no: "MANUAL-REV", source_type: "MANUAL", source: "MANUAL", order_id: null, is_reversed: false };
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([original]));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const row = (await screen.findByText("MANUAL-REV")).closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "冲销" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "操作" })).toBeNull();
+  });
+
+});

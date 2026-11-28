@@ -17,7 +17,7 @@ from sqlalchemy import event
 
 from app.domain.trade import Cashflow
 from app.finance.balances import pool_balances
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
 from app.settings.field_definitions.pools import get_pool_by_code
 
 TODAY = date(2026, 10, 4)
@@ -108,3 +108,153 @@ def test_account_without_pool_scope_gets_empty_batch(seeded_client, viewer_heade
     body = response.json()
     assert body["items"] == []
     assert Decimal(body["totals"]["cash_balance"]) == Decimal("0")
+
+
+def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, headers):
+    pool = get_pool_by_code(seeded_db, "pool_02")
+    _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览入账")
+    seeded_db.commit()
+    response = seeded_client.get("/api/finance/overview", headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert Decimal(body["available"]) == Decimal("1200.10")
+    assert Decimal(body["total_funds"]) == sum((Decimal(body[key]) for key in ("available", "deposit_held", "in_transit_cost")), Decimal("0"))
+
+
+def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
+    from app.business.inventory.profile import create_account
+
+    pool = get_pool_by_code(seeded_db, "pool_02")
+    _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="不可见账户")
+    visible = create_account(seeded_db, game_account="visible-overview", actor="viewer", business_mode="SELF", inventory_type="RECOVERY")
+    hidden = create_account(seeded_db, game_account="hidden-overview", actor="admin", business_mode="SELF", inventory_type="RECOVERY")
+    visible.inventory_status = hidden.inventory_status = "IN_STOCK"
+    visible.cost_amount = Decimal("50.25")
+    hidden.cost_amount = Decimal("90.75")
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/finance/overview", headers=viewer_headers)
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()["available"]) == Decimal("0")
+    assert Decimal(response.json()["in_transit_cost"]) == Decimal("50.25")
+    assert Decimal(response.json()["total_funds"]) == Decimal("50.25")
+    admin = seeded_client.get("/api/finance/overview", headers=headers)
+    assert Decimal(admin.json()["in_transit_cost"]) == Decimal("141.00")
+    assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403
+
+
+def test_finance_overview_includes_account_rows_from_same_aggregation(seeded_client, seeded_db, headers):
+    pool = get_pool_by_code(seeded_db, "pool_02")
+    _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览账户")
+    seeded_db.commit()
+    response = seeded_client.get("/api/finance/overview", headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    row = next(item for item in body["items"] if item["pool_id"] == pool.id)
+    assert row["available"] == "1200.10"
+    assert body["available"] == "1200.10"
+    assert body["total_funds"] == "1200.10"
+
+
+def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, seeded_db, headers):
+    from app.business.inventory.profile import create_account
+    from app.finance.deposits.lifecycle import lose_deposit, return_deposit
+    from app.finance.deposits.writes import create_deposit
+
+    pool = get_pool_by_code(seeded_db, "pool_02")
+    _flow(seeded_db, pool.id, direction="IN", amount="1000.00", note="初始资金")
+    deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest")
+    stock = create_account(seeded_db, game_account="overview-stock", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
+    stock.inventory_status = "IN_STOCK"
+    stock.cost_amount = Decimal("300.00")
+    seeded_db.commit()
+
+    def amounts():
+        response = seeded_client.get("/api/finance/overview", headers=headers)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        old = seeded_client.get("/api/pools/balances", headers=headers)
+        assert old.status_code == 200, old.text
+        old_rows = {item["pool_id"]: item for item in old.json()["items"]}
+        for item in data["items"]:
+            for key in ("income", "expense", "transfer_in", "transfer_out", "available", "deposit_held"):
+                assert item[key] == old_rows[item["pool_id"]][key]
+        return tuple(Decimal(data[key]) for key in ("available", "deposit_held", "in_transit_cost", "total_funds"))
+
+    assert amounts() == (Decimal("800.00"), Decimal("200.00"), Decimal("300.00"), Decimal("1300.00"))
+    return_deposit(seeded_db, deposit.id, amount="50.00", released_on=TODAY, actor="pytest")
+    lose_deposit(seeded_db, deposit.id, amount="30.00", lost_on=TODAY, category="OTHER", reason="损失", actor="pytest")
+    stock.inventory_status = "OUT_OF_STOCK"
+    seeded_db.commit()
+    assert amounts() == (Decimal("850.00"), Decimal("120.00"), Decimal("0.00"), Decimal("970.00"))
+
+
+def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db, headers):
+    from app.business.inventory.profile import create_account
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    stock = create_account(seeded_db, game_account="overview-sale", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="pytest")
+    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("70.00"), occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    before = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert (before["available"], before["in_transit_cost"], before["total_funds"]) == ("-70.00", "70.00", "0.00")
+    assert seeded_client.get("/api/reports/data-center", headers=headers).json()["in_transit_cost"] == "70.00"
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("160.00"), occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    after = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert (after["available"], after["in_transit_cost"], after["total_funds"]) == ("90.00", "0.00", "90.00")
+    assert seeded_client.get("/api/reports/data-center", headers=headers).json()["in_transit_cost"] == "0.00"
+
+
+def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, headers):
+    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool.name = "测试账户"
+    pool.status = "DISABLED"
+    pool.note = "停用账户仍需展示历史余额"
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/finance/overview", headers=headers)
+    assert response.status_code == 200, response.text
+    item = next(row for row in response.json()["items"] if row["pool_id"] == pool.id)
+    assert {key: item[key] for key in ("pool_code", "pool_name", "pool_type", "status", "is_default", "note")} == {
+        "pool_code": pool.code,
+        "pool_name": "测试账户",
+        "pool_type": pool.pool_type,
+        "status": "DISABLED",
+        "is_default": pool.is_default,
+        "note": "停用账户仍需展示历史余额",
+    }
+
+
+def test_finance_overview_transfer_matches_balances_and_visible_scope(seeded_client, seeded_db, headers):
+    from app.core.security import CurrentUser, build_access_token
+    from app.finance.transfers import create_transfer
+
+    source = get_pool_by_code(seeded_db, "pool_01")
+    target = get_pool_by_code(seeded_db, "pool_02")
+    _flow(seeded_db, source.id, direction="IN", amount="1000.00", note="划转前余额")
+    create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
+                    amount="125.00", occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/finance/overview", headers=headers)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    rows = {item["pool_id"]: item for item in data["items"]}
+    assert (rows[source.id]["available"], rows[source.id]["transfer_out"]) == ("875.00", "125.00")
+    assert (rows[target.id]["available"], rows[target.id]["transfer_in"]) == ("125.00", "125.00")
+    assert data["available"] == data["total_funds"] == "1000.00"
+    legacy = seeded_client.get("/api/pools/balances", headers=headers).json()
+    legacy_rows = {item["pool_id"]: item for item in legacy["items"]}
+    for pool_id in (source.id, target.id):
+        for key in ("income", "expense", "transfer_in", "transfer_out", "available"):
+            assert rows[pool_id][key] == legacy_rows[pool_id][key]
+
+    limited = CurrentUser.build(id=99999, username="restricted-overview", roles=["VIEWER"], pool_ids=frozenset({source.id}))
+    limited_response = seeded_client.get("/api/finance/overview", headers={"Authorization": f"Bearer {build_access_token(limited)}"})
+    assert limited_response.status_code == 200, limited_response.text
+    visible = limited_response.json()
+    assert [item["pool_id"] for item in visible["items"]] == [source.id]
+    assert visible["available"] == visible["total_funds"] == "875.00"

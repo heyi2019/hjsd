@@ -96,6 +96,31 @@ class BusinessPnlOut(ReportModel):
     total: BusinessPnlTotalOut
 
 
+class FinanceOverviewPoolOut(BaseModel):
+    pool_id: int
+    pool_code: str
+    pool_name: str
+    pool_type: str
+    status: str
+    is_default: bool
+    note: str | None = None
+    income: Decimal
+    expense: Decimal
+    transfer_in: Decimal
+    transfer_out: Decimal
+    cash_balance: Decimal
+    deposit_held: Decimal
+    available: Decimal
+
+
+class FinanceOverviewOut(BaseModel):
+    items: list[FinanceOverviewPoolOut]
+    available: Decimal
+    deposit_held: Decimal
+    in_transit_cost: Decimal
+    total_funds: Decimal
+
+
 class DataCenterOut(ReportModel):
     order_count: int
     active_order_count: int

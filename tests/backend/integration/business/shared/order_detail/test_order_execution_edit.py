@@ -678,7 +678,7 @@ def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, se
 
 @pytest.mark.parametrize("reconciled", [False, True])
 def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_client, seeded_db, headers, reconciled):
-    from app.finance.cashflow.cashflows import create_cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.reconciliation.service import create_reconciliation
 
     day = date(2026, 10, 1)

@@ -191,14 +191,14 @@ def total_inventory_cost(session: Session, *, user: CurrentUser | None = None) -
     return inventory_cost_by_entry_date(session, user=user)
 
 
-def inventory_cost_by_entry_date(
+def inventory_cost_query(
     session: Session,
     *,
     date_from: date | None = None,
     date_to: date | None = None,
     user: CurrentUser | None = None,
-) -> Decimal:
-    """按入库日期汇总仍在库账号成本，不加载库存明细。"""
+):
+    """构造可嵌入其他汇总的在库成本查询，统一日期与权限口径。"""
     stmt = select(func.coalesce(func.sum(Account.cost_amount), 0)).where(
         Account.inventory_status.in_(INVENTORY_STATUSES)
     )
@@ -213,6 +213,18 @@ def inventory_cost_by_entry_date(
     scope = scope_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
+    return stmt
+
+
+def inventory_cost_by_entry_date(
+    session: Session,
+    *,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    user: CurrentUser | None = None,
+) -> Decimal:
+    """按入库日期汇总仍在库账号成本，不加载库存明细。"""
+    stmt = inventory_cost_query(session, date_from=date_from, date_to=date_to, user=user)
     return to_money(session.scalar(stmt) or 0)
 
 
@@ -314,6 +326,7 @@ __all__ = [
     "inventory",
     "inventory_age_days",
     "inventory_cost_by_entry_date",
+    "inventory_cost_query",
     "inventory_ledger",
     "inventory_stats",
     "list_accounts",

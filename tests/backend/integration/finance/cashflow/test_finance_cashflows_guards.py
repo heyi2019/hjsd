@@ -12,7 +12,9 @@ from app.shared.numbering import allocate_flow_no
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.trade import Cashflow, OrderFormField
-from app.finance.cashflow import cashflows
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
+from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
@@ -43,7 +45,7 @@ def _all_scope_user() -> CurrentUser:
 def _make_flow(seeded_db, *, direction,
                accounting_attribute="OPERATING_EXPENSE", category="OTHER", amount="10",
                note="memo", order_id=None):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -101,7 +103,7 @@ def _order_with_buy_event(seeded_db):
     return order, event
 
 def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction=direction,
         category=category, amount=Decimal(amount), actor="pytest",
@@ -114,7 +116,7 @@ def _assert_update_fail(seeded_db, flow, **kwargs):
         amount=Decimal("30"), actor="pytest",
     )
     params.update(kwargs)
-    return cashflows.update_cashflow(seeded_db, flow.id, **params)
+    return update_cashflow(seeded_db, flow.id, **params)
 
 def _pool1_user() -> CurrentUser:
     """只授权池 1 的用户：看得见池 1 流水，改到池 2 时被拒。"""
@@ -129,7 +131,7 @@ def _pool1_user() -> CurrentUser:
 
 def test_create_cashflow_order_event_unknown_source_id(seeded_db):
     with pytest.raises(Validation, match="业务事件不存在或不属于该订单"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest",
@@ -139,7 +141,7 @@ def test_create_cashflow_order_event_unknown_source_id(seeded_db):
 
 def test_create_cashflow_manual_rejects_source_id(seeded_db):
     with pytest.raises(Validation, match="手工流水不能填写 source_id"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest", source_id="SR00001",
@@ -148,7 +150,7 @@ def test_create_cashflow_manual_rejects_source_id(seeded_db):
 def test_create_cashflow_studio_ledger_requires_manual_without_order(seeded_db):
     order, event = _order_with_buy_event(seeded_db)
     with pytest.raises(Validation, match="工作室运营账簿必须是无订单归属的手工流水"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="OTHER",
             amount=Decimal("10"), actor="pytest",
@@ -158,13 +160,13 @@ def test_create_cashflow_studio_ledger_requires_manual_without_order(seeded_db):
         )
 
 def test_update_cashflow_rejects_non_studio_flow(seeded_db):
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="REBATE",
         amount=Decimal("50"), actor="pytest",
     )
     with pytest.raises(Validation, match="仅工作室手工收支可编辑"):
-        cashflows.update_cashflow(
+        update_cashflow(
             seeded_db, flow.id, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="房租", amount=Decimal("30"),
             actor="pytest",
@@ -172,11 +174,11 @@ def test_update_cashflow_rejects_non_studio_flow(seeded_db):
 
 def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
     flow = _studio_flow(seeded_db)
-    cashflows.reverse_cashflow(
+    reverse_cashflow(
         seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录",
     )
     with pytest.raises(Validation, match="已冲销的工作室收支不能编辑"):
-        cashflows.update_cashflow(
+        update_cashflow(
             seeded_db, flow.id, pool_id=1, occurred_on=TODAY,
             direction="OUT", category="房租", amount=Decimal("30"),
             actor="pytest",
@@ -192,26 +194,26 @@ def test_studio_reverse_validates_conditional_fields_against_reason(seeded_db):
     seeded_db.flush()
     flow = _studio_flow(seeded_db)
     with pytest.raises(Validation, match="冲销凭据.*必填"):
-        cashflows.reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
+        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
                                   reason="登记错误", form_extra_scope="FUNDREVERSE")
-    reversal = cashflows.reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
+    reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
                                          reason="登记错误", form_extra_scope="STUDIOREV",
                                          form_extra={"evidence": "凭据编号"})
     assert reversal.form_extra == {"evidence": "凭据编号"}
 
 def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="REBATE",
         amount=Decimal("50"), actor="pytest",
     )
     with pytest.raises(Validation, match="资金流水不能删除，请使用冲销"):
-        cashflows.delete_cashflow(seeded_db, flow.id, actor="pytest")
+        delete_cashflow(seeded_db, flow.id, actor="pytest")
 
 
 @pytest.mark.parametrize(("direction", "attribute"), [("OUT", "OPERATING_EXPENSE"), ("IN", "SELF_REVENUE")])
 def test_studio_actions_reject_business_ledger_cashflows(seeded_client, seeded_db, headers, direction, attribute):
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY, direction=direction,
         ledger_type="BUSINESS", accounting_attribute=attribute, category="房租",
         amount=Decimal("50"), actor="pytest",
@@ -257,7 +259,7 @@ def test_update_cashflow_rejects_excluded_category(seeded_db):
 def test_update_cashflow_rejects_invisible_pool(seeded_db):
     flow = _studio_flow(seeded_db)
     with pytest.raises(NotFound, match="资金账户不存在"):
-        cashflows.update_cashflow(
+        update_cashflow(
             seeded_db, flow.id, pool_id=2, occurred_on=TODAY,
             direction="OUT", category="房租", amount=Decimal("30"),
             actor="pytest", user=_pool1_user(),

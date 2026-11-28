@@ -16,8 +16,8 @@ from app.core.security import CurrentUser, build_access_token
 from app.domain.foundation import Pool
 from app.domain.enums import CashflowSourceType
 from app.domain.trade import Cashflow, OrderFormField
-from app.finance.cashflow.queries import list_cashflows
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.reads.list import list_cashflows
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits

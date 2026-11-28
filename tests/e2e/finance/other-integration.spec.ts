@@ -4,6 +4,10 @@ import { navItem } from "../support/api-stub";
 test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
   await page.goto("/");
   await navItem(page, "资金中心").click();
+  await expect(page.getByRole("button", { name: "资金账户划转" })).toBeEnabled();
+  const total = page.locator(".ui-stat").filter({ hasText: "资金总额" });
+  await expect(total).not.toContainText("—");
+  const before = await total.textContent();
   await page.getByRole("button", { name: "资金账户划转" }).click();
   const dialog = page.getByRole("dialog", { name: "资金账户划转" });
   await dialog.getByRole("combobox", { name: /转出资金池/ }).click();
@@ -12,6 +16,7 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   await dialog.getByLabel("划转金额").fill("1.00");
   const response = page.waitForResponse(r => r.url().endsWith("/transfers") && r.request().method() === "POST");
+  const refreshed = page.waitForResponse(r => r.url().endsWith("/finance/overview") && r.request().method() === "GET");
   await dialog.getByRole("button", { name: "确认划转" }).click();
   const result = await response;
   expect(result.status()).toBe(201);
@@ -19,6 +24,8 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   expect(body.cashflows).toHaveLength(2);
   expect(body.cashflows.map((f: { direction: string; amount: string }) => [f.direction, Number(f.amount)]).sort()).toEqual([["IN", 1], ["OUT", 1]]);
   await expect(dialog).toBeHidden();
+  expect((await refreshed).status()).toBe(200);
+  await expect(total).toHaveText(before!);
 });
 
 test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {

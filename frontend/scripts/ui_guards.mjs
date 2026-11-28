@@ -313,7 +313,7 @@ const INLINE_STYLE_ALLOWLIST = new Map([
     { max: 1, reason: "工具栏多选框宽度按已选人员动态计算。" },
   ],
   [
-    "src/finance/StudioExpensePanel.tsx",
+    "src/finance/studio/StudioExpensePanel.tsx",
     {
       max: 2,
       reason:

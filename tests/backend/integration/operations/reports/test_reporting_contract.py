@@ -21,7 +21,7 @@ from app.domain.enums import (
 from app.domain.foundation import Pool
 from app.domain.trade import Account, RebateRecord
 from app.domain.users import User
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.deposits.lifecycle import lose_deposit
 from app.finance.deposits.writes import create_deposit

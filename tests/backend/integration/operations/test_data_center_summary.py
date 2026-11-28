@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.domain.foundation import Pool
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
 from app.business.orders import events
 from app.business.orders.create import create_order

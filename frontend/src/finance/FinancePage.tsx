@@ -4,7 +4,7 @@ import { Tabs } from "antd";
 import { useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
-import { StudioExpensePanel } from "./StudioExpensePanel";
+import { StudioExpensePanel } from "./studio/StudioExpensePanel";
 import { useFinancePageController } from "./useFinancePageController";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { OverviewTab } from "./overview/OverviewTab";

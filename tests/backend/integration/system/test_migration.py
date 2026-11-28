@@ -415,7 +415,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     from app.domain.options import OptionSet
     from app.domain.trade import OrderEvent
     from app.domain.users import User
-    from app.finance.cashflow.cashflows import create_cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
     from scripts.test_example_seed import seed_example_catalog, seed_example_data
 
     engine, env = migration_0001_db

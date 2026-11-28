@@ -217,7 +217,7 @@ def test_router_get_rebate_endpoint(seeded_db):
 # ----------------------------------------------------- cashflows_router 补口
 from app.core.errors import Validation  # noqa: E402
 from app.domain.enums import CashflowLedgerType  # noqa: E402
-from app.finance.cashflow import cashflows as cashflow_service  # noqa: E402
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.routers.cashflows_router import (  # noqa: E402
     create_order_cashflow,
     delete_cashflow as delete_cashflow_endpoint,
@@ -250,7 +250,7 @@ def test_router_list_cashflow_totals_empty_pool_ids(seeded_db):
 
 
 def test_router_list_cashflow_totals_scoped_pool_ids(seeded_db):
-    cashflow_service.create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="客户收款",
         amount=Decimal("80"), actor="pytest", note="合计可见性",
@@ -265,12 +265,12 @@ def test_router_list_cashflow_totals_scoped_pool_ids(seeded_db):
 
 
 def test_router_list_cashflow_totals_main_path(seeded_db):
-    cashflow_service.create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="IN", category="客户收款",
         amount=Decimal("100"), actor="pytest", note="端点合计",
     )
-    cashflow_service.create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="OUT", category="OTHER",
         amount=Decimal("30"), actor="pytest",
@@ -298,7 +298,7 @@ def test_router_create_order_cashflow_rejects_order_mismatch(seeded_db):
 
 
 def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return cashflow_service.create_cashflow(
+    return create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction=direction,
         category=category, amount=Decimal(amount), actor="pytest",
@@ -330,7 +330,8 @@ def test_router_delete_cashflow_endpoint(seeded_db):
 # ----------------------------------------------------- 查询层与零头端点补口
 from app.domain.trade import Deposit  # noqa: E402
 from app.finance.balances import pool_balances  # noqa: E402
-from app.finance.cashflow.queries import cashflow_totals, studio_summary  # noqa: E402
+from app.finance.cashflow.reads.totals import cashflow_totals
+from app.finance.cashflow.reads.studio import studio_summary
 from app.finance.routers.deposits_router import (  # noqa: E402
     delete_deposit as delete_deposit_endpoint,
     update_deposit as update_deposit_endpoint,
@@ -342,7 +343,7 @@ from app.finance.reconciliation.service import resolve_reconciliation  # noqa: E
 
 
 def test_query_list_cashflows_rejects_bad_ledger_type(seeded_db):
-    from app.finance.cashflow.queries import list_cashflows as query_list
+    from app.finance.cashflow.reads.list import list_cashflows as query_list
 
     with pytest.raises(Validation, match="ledger_type 必须为"):
         query_list(seeded_db, ledger_type="NOPE")
@@ -357,7 +358,7 @@ def test_cashflow_totals_pool_not_visible(seeded_db):
 
 
 def test_studio_summary_filters_pool_scope(seeded_db):
-    cashflow_service.create_cashflow(
+    create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction="OUT", category="房租",
         amount=Decimal("20"), actor="pytest",

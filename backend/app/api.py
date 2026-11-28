@@ -40,6 +40,12 @@ from app.settings.attachments.router import router as attachments_router
 from app.settings.options.router import router as options_router
 from app.workbench.overview.router import router as workbench_router
 from app.settings.lists.router import router as lists_router
+from app.business.collaboration import register_cashflow_operations
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.cashflow.writes.reverse import reverse_cashflow
+
+# 独立服务调用和应用工厂共用同一组资金流水操作。
+register_cashflow_operations(create_cashflow, reverse_cashflow)
 
 
 def install_exception_handlers(app: FastAPI) -> None:
@@ -103,6 +109,7 @@ def install_exception_handlers(app: FastAPI) -> None:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    register_cashflow_operations(create_cashflow, reverse_cashflow)
     settings = settings or get_settings()
     docs_url = "/docs" if settings.is_development else None
     redoc_url = "/redoc" if settings.is_development else None

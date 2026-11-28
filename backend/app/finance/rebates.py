@@ -126,7 +126,7 @@ def create_rebate(
         source_id=record.rebate_no,
         user=user,
     )
-    from app.finance.cashflow.cashflows import create_cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
 
     flow = create_cashflow(
         session,

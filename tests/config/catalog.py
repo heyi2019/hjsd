@@ -321,6 +321,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "CustomersPage.write.test.tsx":        "C01",
     "FinancePage.deep.test.tsx":             "D01",
     "FinancePage.test.tsx":                  "D01",
+    "OverviewTransitCost.test.tsx":           "D01",
     "FinancePage.cashflow.test.tsx":         "D01",
     "FinancePage.deposits.test.tsx":         "D01",
     "FinancePage.reconciliation.test.tsx":   "D01",

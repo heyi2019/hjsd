@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
@@ -15,6 +15,41 @@ from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade import Cashflow, Deposit
 from app.shared.order_amounts import business_cashflow_filter
+
+
+def cashflow_totals_query(pool_ids):
+    """按账户聚合业务流水；余额与总览共用此查询口径。"""
+    def amount(direction: str, source: str | None = None):
+        condition = Cashflow.direction == direction
+        if source is not None:
+            condition = condition & (Cashflow.source_type == source)
+        return func.coalesce(func.sum(case((condition, Cashflow.amount), else_=0)), 0)
+
+    return (
+        select(
+            Cashflow.pool_id.label("pool_id"),
+            amount(Direction.IN.value).label("income"),
+            amount(Direction.OUT.value).label("expense"),
+            amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),
+            amount(Direction.OUT.value, CashflowSourceType.TRANSFER.value).label("transfer_out"),
+        )
+        .where(Cashflow.pool_id.in_(pool_ids), business_cashflow_filter())
+        .group_by(Cashflow.pool_id)
+    )
+
+
+def deposit_totals_query(pool_ids):
+    """按账户汇总未退还、未损失的押金占用。"""
+    return (
+        select(
+            Deposit.pool_id.label("pool_id"),
+            func.coalesce(func.sum(
+                Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount
+            ), 0).label("held"),
+        )
+        .where(Deposit.pool_id.in_(pool_ids))
+        .group_by(Deposit.pool_id)
+    )
 
 
 def pool_balances(
@@ -32,62 +67,14 @@ def pool_balances(
         if pool_id not in pools or (user is not None and not user.can_see_pool(pool_id)):
             raise NotFound(f"资金账户 {pool_id} 不存在", details={"pool_id": pool_id})
 
-    cells: dict[int, dict[tuple[str, str | None], Decimal]] = {}
-    for pool_id, direction, source_type, amount in session.execute(
-        select(
-            Cashflow.pool_id,
-            Cashflow.direction,
-            Cashflow.source_type,
-            func.coalesce(func.sum(Cashflow.amount), 0),
-        )
-        .where(
-            Cashflow.pool_id.in_(ids),
-            business_cashflow_filter(),
-        )
-        .group_by(
-            Cashflow.pool_id,
-            Cashflow.direction,
-            Cashflow.source_type,
-        )
-    ):
-        cells.setdefault(pool_id, {})[(direction, source_type)] = to_money(amount or 0)
-
-    deposits = {
-        pool_id: to_money(amount or 0)
-        for pool_id, amount in session.execute(
-            select(
-                Deposit.pool_id,
-                func.coalesce(
-                    func.sum(
-                        Deposit.paid_amount
-                        - Deposit.returned_amount
-                        - Deposit.lost_amount
-                    ),
-                    0,
-                ),
-            )
-            .where(Deposit.pool_id.in_(ids))
-            .group_by(Deposit.pool_id)
-        )
-    }
+    flows = {row.pool_id: row for row in session.execute(cashflow_totals_query(ids))}
+    deposits = {row.pool_id: to_money(row.held or 0) for row in session.execute(deposit_totals_query(ids))}
 
     result: dict[int, dict[str, Any]] = {}
     for pool_id in ids:
-        bucket = cells.get(pool_id, {})
-
-        def total(direction: str, source_type: str | None = None) -> Decimal:
-            return sum(
-                (
-                    amount
-                    for (item_direction, item_source_type), amount in bucket.items()
-                    if item_direction == direction
-                    and (source_type is None or item_source_type == source_type)
-                ),
-                Decimal("0.00"),
-            )
-
-        income = total(Direction.IN.value)
-        expense = total(Direction.OUT.value)
+        flow = flows.get(pool_id)
+        income = to_money(flow.income if flow else 0)
+        expense = to_money(flow.expense if flow else 0)
         pool = pools[pool_id]
         result[pool_id] = {
             "pool_id": pool.id,
@@ -95,8 +82,8 @@ def pool_balances(
             "pool_name": pool.name,
             "income": income,
             "expense": expense,
-            "transfer_in": total(Direction.IN.value, CashflowSourceType.TRANSFER.value),
-            "transfer_out": total(Direction.OUT.value, CashflowSourceType.TRANSFER.value),
+            "transfer_in": to_money(flow.transfer_in if flow else 0),
+            "transfer_out": to_money(flow.transfer_out if flow else 0),
             "cash_balance": income - expense,
             "deposit_held": deposits.get(pool_id, Decimal("0.00")),
             "available": income - expense,

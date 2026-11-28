@@ -12,9 +12,11 @@ from app.shared.operation_operators import list_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.trade import Cashflow, Deposit
-from app.finance.cashflow import cashflows
-from app.finance.cashflow.queries import list_cashflows
-from app.finance.cashflow.cashflows import create_cashflow
+from app.finance.cashflow.writes._shared import _get_cashflow
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
+from app.finance.cashflow.writes.reverse import reverse_cashflow
+from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 
@@ -43,7 +45,7 @@ def _all_scope_user() -> CurrentUser:
 def _make_flow(seeded_db, *, direction,
                accounting_attribute="OPERATING_EXPENSE", category="OTHER", amount="10",
                note="memo", order_id=None, ledger_type="BUSINESS"):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -102,7 +104,7 @@ def _order_with_buy_event(seeded_db):
     return order, event
 
 def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return cashflows.create_cashflow(
+    return create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY,
         direction=direction,
         category=category, amount=Decimal(amount), actor="pytest",
@@ -115,7 +117,7 @@ def _assert_update_fail(seeded_db, flow, **kwargs):
         amount=Decimal("30"), actor="pytest",
     )
     params.update(kwargs)
-    return cashflows.update_cashflow(seeded_db, flow.id, **params)
+    return update_cashflow(seeded_db, flow.id, **params)
 
 def _pool1_user() -> CurrentUser:
     """只授权池 1 的用户：看得见池 1 流水，改到池 2 时被拒。"""
@@ -129,7 +131,7 @@ def _pool1_user() -> CurrentUser:
     )
 
 def test_cashflows_module_creates_cashflow_without_status(seeded_db):
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -145,7 +147,7 @@ def test_cashflows_module_creates_cashflow_without_status(seeded_db):
     assert flow.category == "客户收款"
 
 def test_cashflow_uses_unified_source_reference(seeded_db):
-    flow = cashflows.create_cashflow(
+    flow = create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -159,7 +161,7 @@ def test_cashflow_uses_unified_source_reference(seeded_db):
     assert flow.source_id is None
 
 def test_cashflow_has_top_level_ledger_and_can_filter_business_or_studio(seeded_db):
-    business = cashflows.create_cashflow(
+    business = create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -169,7 +171,7 @@ def test_cashflow_has_top_level_ledger_and_can_filter_business_or_studio(seeded_
         actor="pytest",
         ledger_type=CashflowLedgerType.BUSINESS.value,
     )
-    studio = cashflows.create_cashflow(
+    studio = create_cashflow(
         seeded_db,
         pool_id=1,
         occurred_on=TODAY,
@@ -192,7 +194,7 @@ def test_cashflow_and_deposit_entries_come_from_real_modules():
     """2026-11-12 去兼容：finance.service 门面已删，符号直接来自真实模块。"""
     import importlib.util
 
-    assert create_cashflow is cashflows.create_cashflow
+    assert create_cashflow.__module__ == "app.finance.cashflow.writes.create"
     assert create_deposit.__module__ == "app.finance.deposits.writes"
     assert importlib.util.find_spec("app.finance.service") is None
 
@@ -251,7 +253,7 @@ def test_update_studio_cashflow_updates_the_manual_entry(seeded_db):
         ledger_type="STUDIO",
     )
 
-    updated = cashflows.update_cashflow(
+    updated = update_cashflow(
         seeded_db,
         flow.id,
         pool_id=1,
@@ -272,7 +274,7 @@ def test_delete_studio_cashflow_preserves_the_manual_entry(seeded_db):
     flow = _make_flow(seeded_db, direction="OUT", category="日用", ledger_type="STUDIO")
 
     with pytest.raises(Validation, match="资金流水不能删除，请使用冲销"):
-        cashflows.delete_cashflow(seeded_db, flow.id, actor="pytest")
+        delete_cashflow(seeded_db, flow.id, actor="pytest")
 
     assert seeded_db.get(Cashflow, flow.id) is not None
 
@@ -282,7 +284,7 @@ def test_create_cashflow_rejects_bad_direction(seeded_db):
 
 def test_create_cashflow_rejects_user_not_visible(seeded_db):
     with pytest.raises(NotFound, match="资金账户不存在"):
-        cashflows.create_cashflow(
+        create_cashflow(
             seeded_db,
             pool_id=1,
             occurred_on=TODAY,
@@ -295,12 +297,12 @@ def test_create_cashflow_rejects_user_not_visible(seeded_db):
 
 def test_get_cashflow_rejects_unknown(seeded_db):
     with pytest.raises(NotFound):
-        cashflows._get_cashflow(seeded_db, 999999)
+        _get_cashflow(seeded_db, 999999)
 
 def test_get_cashflow_rejects_user_not_visible(seeded_db):
     flow = _make_flow(seeded_db, direction="OUT")
     with pytest.raises(NotFound):
-        cashflows._get_cashflow(seeded_db, flow.id, user=_restricted_user())
+        _get_cashflow(seeded_db, flow.id, user=_restricted_user())
 
 def test_get_cashflow_checks_order_visible(seeded_db):
     from app.business.orders.create import create_order
@@ -312,7 +314,7 @@ def test_get_cashflow_checks_order_visible(seeded_db):
         seeded_db, direction="OUT", order_id=order.id
     )
     # owner_scope=ALL 的用户既能通过池可见性，又不触发订单 owner 校验
-    fetched = cashflows._get_cashflow(seeded_db, flow.id, user=_all_scope_user())
+    fetched = _get_cashflow(seeded_db, flow.id, user=_all_scope_user())
     assert fetched.id == flow.id
 
 def test_order_cashflow_rejects_cost_attribute_on_dg(seeded_db):
@@ -373,7 +375,7 @@ def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
         Cashflow.source_id == str(deposit.id),
     ))
     with pytest.raises(Validation, match="押金或划转现金流必须通过原业务流程冲销"):
-        cashflows.reverse_cashflow(
+        reverse_cashflow(
             seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="x"
         )
 

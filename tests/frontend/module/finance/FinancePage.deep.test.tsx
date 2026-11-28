@@ -66,6 +66,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("占用金额"), "100");
+    await ui.type(within(modal).getByLabelText("合作方编号"), "99");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "押金凭据");
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalledWith(

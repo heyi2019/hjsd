@@ -24,11 +24,11 @@
       "kindRule": "文件内 db 用例多于非 db 用例即 integration（多数派）；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
         "files": 138,
-        "cases": 2387,
+        "cases": 2396,
         "kinds": {
           "unit": {
             "files": 30,
-            "cases": 468,
+            "cases": 469,
             "byArea": {
               "business": 7,
               "customers": 1,
@@ -40,7 +40,7 @@
           },
           "integration": {
             "files": 108,
-            "cases": 1919,
+            "cases": 1927,
             "byArea": {
               "business": 45,
               "customers": 8,
@@ -65,17 +65,17 @@
       "runner": "vitest",
       "config": "frontend/vitest.config.ts",
       "expected": {
-        "files": 107,
+        "files": 108,
         "layers": {
           "fast": 32,
           "quick": 9,
-          "react": 53,
+          "react": 54,
           "deep": 13
         },
         "cases": {
           "fast": 245,
           "quick": 150,
-          "react": 979,
+          "react": 1003,
           "deep": 114
         },
         "byArea": {
@@ -90,7 +90,7 @@
           "module": {
             "business": 23,
             "customers": 2,
-            "finance": 8,
+            "finance": 9,
             "operations": 4,
             "settings": 22,
             "shared": 10,

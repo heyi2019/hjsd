@@ -11,16 +11,9 @@ import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 
 type WriteState = { error: NormalizedError | null; pending: boolean; isPending: () => boolean };
 
-
 /** 资金账户下拉选项只展示名称；编号仍由后端按选中 id 绑定。 */
-export function poolOptions(pools: Pool[], opts?: { excludeId?: number; withTitle?: boolean }) {
-  return pools
-    .filter((pool) => pool.id !== opts?.excludeId)
-    .map((pool) => {
-      const label = pool.name;
-      const disabled = pool.status !== "ACTIVE";
-      return opts?.withTitle ? { value: pool.id, title: label, label, disabled } : { value: pool.id, label, disabled };
-    });
+export function poolOptions(pools: Pool[]) {
+  return pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }));
 }
 interface FundsActionModalProps {
   title: string;
@@ -36,12 +29,8 @@ interface FundsActionModalProps {
   permission: Permission;
   submitLabel: string;
   danger?: boolean;
-  /** 错误提示之前的信息（修复单边划转的划转号）。 */
-  beforeError?: ReactNode;
   /** 错误提示之后、表单之前的说明（押金释放/损失/取消的风险提示）。 */
   intro?: ReactNode;
-  /** 表单内部的说明（冲销规则），位于字段之前。 */
-  formIntro?: ReactNode;
   children: ReactNode;
   employees?: EmployeeOption[];
   employeeError?: unknown;
@@ -51,7 +40,7 @@ interface FundsActionModalProps {
 }
 
 /**
- * 资金中心 10 个表单弹窗的共用骨架：BusinessActionModal + InlineError + FieldConfigScope +
+ * 资金中心表单弹窗的共用骨架：BusinessActionModal + InlineError + FieldConfigScope +
  * BusinessRegistrationForm 的布局属性完全一致，差异（标题/字段数/字段/文案/权限/危险态/初始值）
  * 通过 props 与 children 表达，并展示当前作用域配置的自定义字段。
  */
@@ -69,9 +58,7 @@ export function FundsActionModal({
   permission,
   submitLabel,
   danger,
-  beforeError,
   intro,
-  formIntro,
   children,
   employees = [],
   employeeError,
@@ -84,7 +71,6 @@ export function FundsActionModal({
     <Modal title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}>
-      {beforeError}
       <InlineError error={write.error} />
       {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
       {intro}
@@ -108,7 +94,6 @@ export function FundsActionModal({
           }}
           initialValues={initialValues}
         >
-          {formIntro}
           {children}
           <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
           {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} /> : null}

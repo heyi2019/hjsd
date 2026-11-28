@@ -11,7 +11,7 @@ import { useDepositResources } from "@/finance/deposits/useDepositResources";
 import { usePoolResources } from "@/finance/usePoolResources";
 import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
-import { useTransferActions } from "@/finance/useTransferActions";
+import { useTransferActions } from "@/finance/overview/useTransferActions";
 import { mergeFormExtra } from "@/shared/lib/formExtra";
 
 describe("资金中心 API 边界", () => {

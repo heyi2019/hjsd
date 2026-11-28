@@ -3,7 +3,7 @@ import type { Reconciliation } from "../shared/api/types/finance";
 import { useAsyncAction } from "../shared/hooks/useAsyncAction";
 import { useDepositActions } from "./deposits/useDepositActions";
 import { useReconciliationActions } from "./reconciliation/useReconciliationActions";
-import { useTransferActions } from "./useTransferActions";
+import { useTransferActions } from "./overview/useTransferActions";
 
 /** 资金中心写操作层：全部弹窗表单、目标状态与提交处理器。
  *  逐字切片自原 useFinancePageController；load/balances/reconciliations/write 由主 controller 注入，

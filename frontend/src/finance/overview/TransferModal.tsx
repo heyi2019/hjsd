@@ -6,12 +6,12 @@ import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
-export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "setTransferOpen" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
-  const { transferOpen, setTransferOpen, transferForm, submitTransfer, write, pools, employees } = ctrl;
+export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+  const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
       title="资金账户划转" fieldCount={6}
-      open={transferOpen} onCancel={() => { setTransferOpen(false); transferForm.resetFields(); }}
+      open={transferOpen} onCancel={closeTransfer}
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}
       initialValues={{ occurred_on: today() }}

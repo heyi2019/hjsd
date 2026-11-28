@@ -168,8 +168,6 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
     setCashflowPoolId,
     cashflowDirection,
     setCashflowDirection,
-    cashflowFrom,
-    cashflowTo,
     cashflowLedgerType,
     setCashflowLedgerType,
     cashflowAttribute,

@@ -34,7 +34,6 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
   // 四张统计卡全部取服务端汇总（Decimal 聚合）：前端不再对卡片浮点累加，也不再有 N+1。
   const unavailableAmount = poolResources.fundsError ? "不可用" : "—";
   const balanceTotals = poolResources.overview;
-  const totalCash = poolResources.fundsReady && balanceTotals ? balanceTotals.available : unavailableAmount;
   const totalAvailable = poolResources.fundsReady && balanceTotals ? balanceTotals.available : unavailableAmount;
   const totalDeposit = poolResources.fundsReady && balanceTotals ? balanceTotals.deposit_held : unavailableAmount;
 
@@ -65,7 +64,6 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
     fundsError: poolResources.fundsError,
     reloadFunds: poolResources.loadPools,
     load,
-    totalCash,
     totalAvailable,
     totalDeposit,
   };

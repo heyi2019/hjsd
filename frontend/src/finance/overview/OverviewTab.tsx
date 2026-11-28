@@ -3,12 +3,11 @@ import { Card } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { today } from "../../shared/lib/format";
 import type { FinancePageController } from "../useFinancePageController";
 import type { Pool } from "../../shared/api/types/finance";
 
-export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "transferForm" | "setTransferOpen" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
-  const { pools, balances, overview, totalAvailable, totalDeposit, transferForm, setTransferOpen, fundsLoading, fundsReady, fundsError } = ctrl;
+export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
+  const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const unavailable = fundsError ? "不可用" : null;
   const { arrange: arrangeFundPoolColumns } = useListViewColumns("FUND_POOLS");
   const poolColumns: ColumnsType<Pool> = [
@@ -31,7 +30,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       className="glass"
       title="资金账户卡片"
       extra={
-        <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={() => { transferForm.setFieldsValue({ occurred_on: today() }); setTransferOpen(true); }}>
+        <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
           资金账户划转
         </PermissionButton>
       }

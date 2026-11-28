@@ -1,9 +1,10 @@
 import { Form } from "antd";
 import { useState } from "react";
-import { appMessage } from "../shared/ui/appFeedback";
-import { transfersApi } from "../shared/api/transfers.api";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { mergeFormExtra } from "../shared/lib/formExtra";
+import { appMessage } from "../../shared/ui/appFeedback";
+import { transfersApi } from "../../shared/api/transfers.api";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { today } from "../../shared/lib/format";
 
 interface TransferActionsDeps {
   load: () => Promise<void>;
@@ -14,6 +15,16 @@ interface TransferActionsDeps {
 export function useTransferActions({ load, write }: TransferActionsDeps) {
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferForm] = Form.useForm();
+
+  const openTransfer = () => {
+    transferForm.setFieldsValue({ occurred_on: today() });
+    setTransferOpen(true);
+  };
+
+  const closeTransfer = () => {
+    setTransferOpen(false);
+    transferForm.resetFields();
+  };
 
   const submitTransfer = async (values: Record<string, unknown>) => {
     await write.run(async () => {
@@ -28,15 +39,15 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       });
       appMessage.success("资金账户划转已登记");
-      setTransferOpen(false);
-      transferForm.resetFields();
+      closeTransfer();
       await load();
     });
   };
 
   return {
     transferOpen,
-    setTransferOpen,
+    openTransfer,
+    closeTransfer,
     transferForm,
     submitTransfer,
   };

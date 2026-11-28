@@ -12,62 +12,12 @@ import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
 
-type InventoryModalsController = Pick<InventoryController,
-  "cancelInlineEdit"
-  | "cashflowPools"
-  | "cashflowTarget"
-  | "cashflowUsers"
-  | "closeCashflow"
-  | "closeVoid"
-  | "consignmentTarget"
-  | "detailTarget"
-  | "dropExecutionCache"
-  | "editingAccount"
-  | "employees"
-  | "eventDrafts"
-  | "executionDetails"
-  | "executionLoading"
-  | "financeDrafts"
-  | "inlineEditId"
-  | "invEditExtraForm"
-  | "load"
-  | "openPartyCard"
-  | "operatorUsername"
-  | "orderDrafts"
-  | "platformOffsaleTarget"
-  | "pools"
-  | "profileTarget"
-  | "rebateTarget"
-  | "refreshExecution"
-  | "removeFromInventory"
-  | "saleTarget"
-  | "saveInline"
-  | "savingAccount"
-  | "setConsignmentTarget"
-  | "setError"
-  | "setExecutionDetails"
-  | "setPlatformOffsaleTarget"
-  | "setProfileTarget"
-  | "setRebateTarget"
-  | "setRows"
-  | "setSaleTarget"
-  | "submitVoid"
-  | "updateEditingAccount"
-  | "updateEventDraft"
-  | "updateFinanceDraft"
-  | "updateOrderDraft"
-  | "updatePartyDraft"
-  | "voidForm"
-  | "voidPools"
-  | "voidTarget"
-  | "voiding"
->;
-
-export function InventoryModals({ controller }: { controller: InventoryModalsController }) {
+export function InventoryModals({ list, detail, actions }: InventoryController) {
+  const {
+    load,
+  } = list;
   const {
     cancelInlineEdit,
-    consignmentTarget,
-    detailTarget,
     editingAccount,
     employees,
     pools,
@@ -78,7 +28,20 @@ export function InventoryModals({ controller }: { controller: InventoryModalsCon
     executionLoading,
     inlineEditId,
     invEditExtraForm,
-    load,
+    refreshExecution,
+    saveInline,
+    savingAccount,
+    setExecutionDetails,
+    updateEventDraft,
+    updateFinanceDraft,
+    updateEditingAccount,
+    orderDrafts,
+    updateOrderDraft,
+    updatePartyDraft,
+  } = detail;
+  const {
+    consignmentTarget,
+    detailTarget,
     platformOffsaleTarget,
     profileTarget,
     rebateTarget,
@@ -86,30 +49,20 @@ export function InventoryModals({ controller }: { controller: InventoryModalsCon
     cashflowPools,
     cashflowTarget,
     cashflowUsers,
-    refreshExecution,
     saleTarget,
-    saveInline,
-    savingAccount,
     setConsignmentTarget,
-    setExecutionDetails,
     setPlatformOffsaleTarget,
     setProfileTarget,
     setRebateTarget,
     closeCashflow,
     setSaleTarget,
     submitVoid,
-    updateEventDraft,
-    updateFinanceDraft,
-    updateEditingAccount,
-    orderDrafts,
-    updateOrderDraft,
-    updatePartyDraft,
     voidForm,
     voidPools,
     voidTarget,
     voiding,
     closeVoid,
-  } = controller;
+  } = actions;
 
   return (
     <>
@@ -117,7 +70,7 @@ export function InventoryModals({ controller }: { controller: InventoryModalsCon
         const onCreated = async (account: NonNullable<typeof saleTarget>) => {
           removeFromInventory(account.id, account.source_order_id ?? undefined);
           await load();
-          controller.dropExecutionCache(account.id);
+          detail.dropExecutionCache(account.id);
         };
         const common = { account: saleTarget, onClose: () => setSaleTarget(null), onCreated };
         if (saleTarget.inventory_type === "CONSIGNMENT") return <ConsignmentSaleModal {...common} />;
@@ -213,7 +166,7 @@ export function InventoryModals({ controller }: { controller: InventoryModalsCon
           row={detailTarget}
           detail={executionDetails[detailTarget.id]}
           loading={Boolean(executionLoading[detailTarget.id])}
-          onPartyClick={controller.openPartyCard}
+          onPartyClick={actions.openPartyCard}
           editing={inlineEditId === detailTarget.id ? editingAccount : undefined}
           eventDrafts={eventDrafts}
           onEventEdit={updateEventDraft}
@@ -237,14 +190,14 @@ export function InventoryModals({ controller }: { controller: InventoryModalsCon
         target={profileTarget}
         onClose={() => setProfileTarget(null)}
         onSaved={(updated, target) => {
-          controller.setRows((current) => current.map((row) => row.account.id === updated.id ? mergeInventoryAccount(row, updated) : row));
+          list.setRows((current) => current.map((row) => row.account.id === updated.id ? mergeInventoryAccount(row, updated) : row));
           setExecutionDetails((current) => {
             const detail = current[updated.id];
             return detail ? { ...current, [updated.id]: { ...detail, account: { ...detail.account, ...updated } } } : current;
           });
           refreshExecution(updated, target.orderId ?? updated.source_order_id);
         }}
-        onError={(error) => controller.setError(normalizeError(error))}
+        onError={(error) => list.setError(normalizeError(error))}
         operationSource="库存中心"
       />
     </>

@@ -13,97 +13,29 @@ import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../shared/employee-names";
 import "../../shared/BusinessLedger.css";
 
-type InventoryLedgerController = Pick<InventoryController,
-  "addOperationDraft"
-  | "ageGtDays"
-  | "businessMode"
-  | "businessOptions"
-  | "cancelInlineEdit"
-  | "countInventoryRows"
-  | "dateRange"
-  | "displayColumns"
-  | "editingAccount"
-  | "employeeError"
-  | "employees"
-  | "eventDrafts"
-  | "expandedOrderIds"
-  | "exporting"
-  | "financeDrafts"
-  | "gameTypeFilter"
-  | "gameTypeOptions"
-  | "handleExpand"
-  | "handleExport"
-  | "inlineEditId"
-  | "invEditExtraForm"
-  | "inventoryOperatorIds"
-  | "inventoryStats"
-  | "inventoryType"
-  | "inventoryTypeOptions"
-  | "keyword"
-  | "listError"
-  | "listLoading"
-  | "openPartyCard"
-  | "operationDrafts"
-  | "operatorUsername"
-  | "orderDrafts"
-  | "orderExecutionDetails"
-  | "orderExecutionLoading"
-  | "page"
-  | "pageSize"
-  | "poolError"
-  | "pools"
-  | "removeOperationDraft"
-  | "retryEmployees"
-  | "retryPools"
-  | "rows"
-  | "saveInline"
-  | "savingAccount"
-  | "setAgeGtDays"
-  | "setBusinessMode"
-  | "setDateRange"
-  | "setGameTypeFilter"
-  | "setInventoryOperatorIds"
-  | "setInventoryType"
-  | "setKeyword"
-  | "setPage"
-  | "setPageSize"
-  | "setSortDesc"
-  | "sortDesc"
-  | "submitSearch"
-  | "totalCount"
-  | "updateEditingAccount"
-  | "updateEventDraft"
-  | "updateFinanceDraft"
-  | "updateOperationDraft"
-  | "updateOrderDraft"
-  | "updatePartyDraft"
->;
-
-export function InventoryLedger({ controller, createAction }: { controller: InventoryLedgerController; createAction?: ReactNode }) {
+export function InventoryLedger({ list, detail, actions, createAction }: {
+  list: InventoryController["list"];
+  detail: InventoryController["detail"];
+  actions: Pick<InventoryController["actions"], "handleExpand" | "openPartyCard">;
+  createAction?: ReactNode;
+}) {
   const {
     businessMode,
     businessOptions,
     displayColumns,
     countInventoryRows,
     dateRange,
-    orderExecutionDetails,
-    orderExecutionLoading,
-    expandedOrderIds,
     gameTypeFilter,
     gameTypeOptions,
-    handleExpand,
     handleExport,
     inventoryType,
     inventoryTypeOptions,
     inventoryOperatorIds,
     ageGtDays,
-    inlineEditId,
-    invEditExtraForm,
     keyword,
     rows,
     page,
     pageSize,
-    savingAccount,
     setDateRange,
     setBusinessMode,
     setGameTypeFilter,
@@ -115,6 +47,14 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
     setSortDesc,
     sortDesc,
     exporting,
+  } = list;
+  const {
+    orderExecutionDetails,
+    orderExecutionLoading,
+    expandedOrderIds,
+    inlineEditId,
+    invEditExtraForm,
+    savingAccount,
     editingAccount,
     eventDrafts,
     operationDrafts,
@@ -133,8 +73,11 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
     updatePartyDraft,
     saveInline,
     cancelInlineEdit,
+  } = detail;
+  const {
+    handleExpand,
     openPartyCard,
-  } = controller;
+  } = actions;
 
   const employeeNames = indexEmployeeNames(employees);
 
@@ -144,12 +87,12 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
         <SearchInput
           allowClear
           searchButtonLabel="搜索库存账号"
-          onSearch={(_value, _event, info) => { if (info?.source !== "clear") controller.submitSearch(); }}
+          onSearch={(_value, _event, info) => { if (info?.source !== "clear") list.submitSearch(); }}
           value={keyword}
           placeholder="搜索账号 / 产品 / 游戏类型 / 区服 / 成本"
           aria-label="搜索库存账号"
           className="ui-ledger-search ui-filter-search"
-          onChange={(event) => { controller.setKeyword(event.target.value); setPage(1); }}
+          onChange={(event) => { list.setKeyword(event.target.value); setPage(1); }}
         />
         <BusinessDateRangeFilter
           label="库存日期区间"
@@ -186,8 +129,8 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
           aria-label="库存类型筛选"
           value={inventoryType ?? "all"}
           options={[
-            { value: "all", label: `全部 ${controller.listLoading || controller.listError ? "—" : countInventoryRows()}` },
-            ...(inventoryTypeOptions ?? []).map((item) => ({ value: item.value, label: `${item.label} ${controller.listLoading || controller.listError ? "—" : countInventoryRows(item.value)}` })),
+            { value: "all", label: `全部 ${list.listLoading || list.listError ? "—" : countInventoryRows()}` },
+            ...(inventoryTypeOptions ?? []).map((item) => ({ value: item.value, label: `${item.label} ${list.listLoading || list.listError ? "—" : countInventoryRows(item.value)}` })),
           ]}
           onChange={(value) => { setInventoryType(value === "all" ? undefined : String(value)); setPage(1); }}
         />
@@ -213,25 +156,25 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
         </Dropdown>
       </Space>
       <StatRow items={[
-        { label: "在库账号", kind: "count", amount: !controller.listLoading && controller.inventoryStats ? String(controller.inventoryStats.account_count) : "—" },
-        { label: "占用成本合计", amount: controller.listLoading ? "—" : controller.inventoryStats?.occupied_cost ?? "—" },
-        { label: "超7天库存账号", kind: "count", amount: !controller.listLoading && controller.inventoryStats ? String(controller.inventoryStats.over_7d_count) : "—" },
-        { label: "超30天库存账号", kind: "count", amount: !controller.listLoading && controller.inventoryStats ? String(controller.inventoryStats.over_30d_count) : "—" },
+        { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—" },
+        { label: "占用成本合计", amount: list.listLoading ? "—" : list.inventoryStats?.occupied_cost ?? "—" },
+        { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—" },
+        { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—" },
       ]} />
       <DataTable
         className="ui-datatable--expandable inventory-table"
         columns={displayColumns}
         rows={rows}
-        loading={controller.listLoading}
+        loading={list.listLoading}
         rowKey={(row) => `${row.id}:${row.account.id}`}
         page={page}
         pageSize={pageSize}
-        total={controller.totalCount}
+        total={list.totalCount}
         controlledPaging
         expandable={{
           expandedRowKeys: expandedOrderIds,
           expandedRowRender: (row) => (<>
-            {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={controller.employeeError} poolError={controller.poolError} retryEmployees={controller.retryEmployees} retryPools={controller.retryPools} /> : null}
+            {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={detail.employeeError} poolError={detail.poolError} retryEmployees={detail.retryEmployees} retryPools={detail.retryPools} /> : null}
             <OrderDetail
               row={row.account}
               detail={orderExecutionDetails[row.id]}
@@ -264,8 +207,8 @@ export function InventoryLedger({ controller, createAction }: { controller: Inve
           expandRowByClick: true,
           onExpand: (expanded, row) => void handleExpand(expanded, row),
         }}
-        emptyText={controller.listError ? "库存数据不可用，请点击重新加载" : "暂无账号"}
-        pagination={controller.listError ? false : undefined}
+        emptyText={list.listError ? "库存数据不可用，请点击重新加载" : "暂无账号"}
+        pagination={list.listError ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
     </Card>

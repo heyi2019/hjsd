@@ -494,12 +494,25 @@ describe("InventoryPanel：写入与长路径", () => {
       order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
     };
     let serverVisible = true;
-    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async () => inventoryLedgerResponse(serverVisible ? [item] : []) as never);
+    let saved = false;
+    const account = () => saved ? { ...accounts[0], game_account: "acc-updated" } : accounts[0];
+    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async () => inventoryLedgerResponse(serverVisible ? [{ ...item, account: account() }] : []) as never);
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async () => ({
+      account: account(), orders: [{ order_id: 21, events: [] }], detail_view: { finance_rows: [] },
+    }) as never);
+    vi.mocked(ordersApi.updateExecution).mockImplementation(async () => { saved = true; return { ok: true }; });
     function ControllerProbe() {
       const controller = useInventoryController({});
-      return <><button onClick={() => { serverVisible = false; controller.removeFromInventory(1, 21); void controller.load(); }}>售出</button>
-        <button onClick={() => { serverVisible = true; void controller.load(); }}>重新入库</button>
-        <span>{`库存:${controller.rows.map((row) => row.account.game_account).join(",")}`}</span></>;
+      return <><Form form={controller.detail.invEditExtraForm} />
+        <button onClick={() => { serverVisible = false; controller.actions.removeFromInventory(1, 21); void controller.list.load(); }}>售出</button>
+        <button onClick={() => { serverVisible = true; void controller.list.load(); }}>重新入库</button>
+        <button onClick={() => void controller.actions.openEditor(accounts[0] as Account, 21)}>编辑</button>
+        <button onClick={() => controller.detail.updateEditingAccount({ game_account: "acc-updated" })}>修改</button>
+        <button onClick={() => void controller.detail.saveInline()}>保存</button>
+        <span>{`库存:${controller.list.rows.map((row) => row.account.game_account).join(",")}`}</span>
+        <span>{`编辑:${controller.detail.inlineEditId ?? "无"}`}</span>
+        <span>{`账号缓存:${controller.detail.executionDetails[1]?.account.game_account ?? "无"}`}</span>
+        <span>{`订单缓存:${controller.detail.orderExecutionDetails[21]?.account.game_account ?? "无"}`}</span></>;
     }
     renderLight(<ControllerProbe />, { user: "admin" });
     await screen.findByText("库存:acc-1");
@@ -508,6 +521,13 @@ describe("InventoryPanel：写入与长路径", () => {
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(2));
     await ui.click(screen.getByRole("button", { name: "重新入库" }));
     await screen.findByText("库存:acc-1");
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑:1");
+    await ui.click(screen.getByRole("button", { name: "修改" }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("库存:acc-updated");
+    expect(screen.getByText("账号缓存:acc-updated")).toBeInTheDocument();
+    expect(screen.getByText("订单缓存:acc-updated")).toBeInTheDocument();
   });
 
   it("库存写入完成时按当前筛选刷新，不恢复提交前的旧列表", async () => {

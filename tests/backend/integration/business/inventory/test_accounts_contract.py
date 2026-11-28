@@ -19,7 +19,8 @@ from app.domain.enums import AccountStatus, AuditAction
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade import Account, Order
 from app.domain.users import User
-from app.business.inventory.inventory import inventory, inventory_ledger, list_accounts, total_inventory_cost
+from app.business.inventory.inventory import inventory, inventory_ledger, inventory_ledger_query, list_accounts, total_inventory_cost
+from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.profile import create_account, get_account, update_account_profile
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebates import create_rebate
@@ -717,6 +718,24 @@ class TestAccountsApi:
         assert [row["account"]["id"] for row in inventory.json()["items"]] == [mine.id]
         assert all("risk_level" not in row["account"] for row in inventory.json()["items"])
 
+        created = _account(seeded_db, "scoped-created")
+        created.created_by = "operator"
+        seeded_db.flush()
+        visible_ids = set(seeded_db.scalars(select(Account.id).where(account_visibility_filter(seeded_db, user))))
+        assert {mine.id, created.id} <= visible_ids
+        assert other.id not in visible_ids
+        ledger_ids = {account.id for account, _ in seeded_db.execute(inventory_ledger_query(seeded_db, user)).all()}
+        assert mine.id in ledger_ids
+        assert created.id not in ledger_ids
+        assert other.id not in ledger_ids
+        admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+        assert account_visibility_filter(seeded_db, admin) is None
+
+        mine_order.status = "COMPLETED"
+        seeded_db.flush()
+        assert mine.id in set(seeded_db.scalars(select(Account.id).where(account_visibility_filter(seeded_db, user))))
+        assert mine.id not in {account.id for account, _ in seeded_db.execute(inventory_ledger_query(seeded_db, user)).all()}
+
     def test_visible_account_does_not_leak_foreign_source_order(
         self, seeded_client, seeded_db
     ):
@@ -952,4 +971,3 @@ class TestAccountsApi:
         }]
         finance_rows = response.json()["detail_view"]["finance_rows"]
         assert [row["type"] for row in finance_rows] == ["回收成本", "返点收入"]
-

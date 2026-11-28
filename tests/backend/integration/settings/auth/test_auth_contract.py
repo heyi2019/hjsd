@@ -17,7 +17,7 @@ from app.settings.auth.session import get_current_user
 from app.core.settings import Settings
 from app.domain.trade import Account
 from app.domain.users import RevokedToken, User
-from app.business.inventory._common import scope_filter
+from app.business.inventory.visibility import account_visibility_filter
 from app.shared.user_identity import actor_names, user_id_for_actor
 
 def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",
@@ -281,7 +281,7 @@ def test_change_username_preserves_account_identity_and_history(client: TestClie
     seeded_db.add_all([stock, unowned])
     seeded_db.flush()
     renamed = CurrentUser.build(id=account["id"], username="alice-new", roles=["OPERATOR"])
-    visible = set(seeded_db.scalars(select(Account.id).where(scope_filter(seeded_db, renamed))))
+    visible = set(seeded_db.scalars(select(Account.id).where(account_visibility_filter(seeded_db, renamed))))
     assert stock.id in visible and unowned.id not in visible
     assert stock.created_by == "alice"
 

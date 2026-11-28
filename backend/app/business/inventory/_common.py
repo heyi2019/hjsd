@@ -3,12 +3,11 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.shared.scope import owner_scope_ids
 from app.domain.enums import (
     BusinessMode,
     InventoryAgeLevel,
@@ -16,8 +15,8 @@ from app.domain.enums import (
     InventoryType,
     WalletRealName,
 )
-from app.shared.user_identity import actor_names
-from app.domain.trade import Account, Order
+from app.domain.trade import Account
+from .visibility import account_visibility_filter
 
 # 只按独立库存状态统计；分期状态属于 installments，不再占用库存口径。
 INVENTORY_STATUSES = (InventoryStatus.IN_STOCK.value,)
@@ -156,18 +155,8 @@ def inventory_age_level(days: int | None) -> str | None:
     return InventoryAgeLevel.OVERDUE.value
 
 
-def scope_filter(session: Session, user: CurrentUser | None):
-    if user is None or user.is_admin or user.owner_scope == "ALL":
-        return None
-    visible_owner_ids = owner_scope_ids(session, user) or {user.id}
-    linked_to_visible_order = select(Order.account_id).where(
-        Order.account_id.is_not(None), Order.owner_id.in_(visible_owner_ids)
-    )
-    return or_(Account.created_by.in_(actor_names(session, [user.username])), Account.id.in_(linked_to_visible_order))
-
-
 def account_is_visible(session: Session, account: Account, user: CurrentUser | None) -> bool:
-    predicate = scope_filter(session, user)
+    predicate = account_visibility_filter(session, user)
     if predicate is None:
         return True
     return session.scalar(select(Account.id).where(Account.id == account.id, predicate)) is not None
@@ -181,7 +170,6 @@ __all__ = [
     "account_is_visible",
     "inventory_age_days",
     "inventory_age_level",
-    "scope_filter",
     "validate_account_images",
     "validate_account_profile_scope",
     "validate_camp_account",

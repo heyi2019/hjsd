@@ -21,8 +21,8 @@ from ._common import (
     AGE_WARNING_MAX_DAYS,
     INVENTORY_STATUSES,
     inventory_age_days as age_days,
-    scope_filter,
 )
+from .visibility import account_visibility_filter
 
 
 def list_accounts(
@@ -35,7 +35,7 @@ def list_accounts(
         stmt = stmt.where(Account.status == status)
     if inventory_status:
         stmt = stmt.where(Account.inventory_status == inventory_status)
-    scope = scope_filter(session, user)
+    scope = account_visibility_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
     stmt = stmt.order_by(Account.id)
@@ -48,7 +48,7 @@ def count_accounts(session: Session, *, status: str | None = None, user: Current
     stmt = select(Account)
     if status:
         stmt = stmt.where(Account.status == status)
-    scope = scope_filter(session, user)
+    scope = account_visibility_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
     return int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
@@ -79,11 +79,12 @@ def inventory(session: Session, *, user: CurrentUser | None = None) -> list[dict
     ]
 
 
-def _inventory_ledger_scope(session: Session, user: CurrentUser | None):
+def inventory_ledger_query(session: Session, user: CurrentUser | None):
+    """可见在库账号及其进行中订单，供台账与库存提醒共用。"""
     stmt = select(Account, Order).join(Order, Order.account_id == Account.id).where(
         Account.status == "WAITING", Order.status.in_(("ACTIVE", "INSTALLMENT")),
     )
-    scope = scope_filter(session, user)
+    scope = account_visibility_filter(session, user)
     return stmt.where(scope) if scope is not None else stmt
 
 
@@ -112,7 +113,7 @@ def inventory_ledger(
         func.date(func.coalesce(Account.inventory_entry_at, Order.trade_date, Account.created_at)),
         Date,
     )
-    base_scope = _inventory_ledger_scope(session, user)
+    base_scope = inventory_ledger_query(session, user)
     search_keyword = keyword.strip() if keyword else ""
     matching_games, matching_channels = (
         matching_game_references(session, search_keyword) if search_keyword else ([], [])
@@ -210,7 +211,7 @@ def inventory_cost_query(
         stmt = stmt.where(
             Account.inventory_entry_at < datetime.combine(date_to + timedelta(days=1), time.min)
         )
-    scope = scope_filter(session, user)
+    scope = account_visibility_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
     return stmt
@@ -268,7 +269,7 @@ def _inventory_stats_for_filter(
         func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_7, 1), else_=0)), 0),
         func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_30, 1), else_=0)), 0),
     ).where(Account.id.in_(account_filter), Account.inventory_status.in_(INVENTORY_STATUSES))
-    scope = scope_filter(session, user)
+    scope = account_visibility_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
     account_count, occupied_cost, over_7d, over_30d = session.execute(stmt).one()
@@ -295,7 +296,7 @@ def dashboard_inventory_summary(
     overdue_cutoff = datetime.combine(
         reference - timedelta(days=AGE_WARNING_MAX_DAYS), time.min
     )
-    stmt = _inventory_ledger_scope(session, user).with_only_columns(
+    stmt = inventory_ledger_query(session, user).with_only_columns(
         func.count(Account.id),
         func.coalesce(
             func.sum(case((Account.inventory_entry_at < aging_cutoff, 1), else_=0)),

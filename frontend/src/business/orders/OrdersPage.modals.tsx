@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { normalizeError } from "../../shared/api/client";
 import { CashflowModal } from "../../finance/cashflow";
@@ -8,7 +9,32 @@ import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancell
 import { AllocationModal } from "../profit_allocation/OrderAllocationModal";
 import { CreateBusinessModalWrapper, OrderAccountActionModals } from "./OrderActionModals";
 
-export function OrderModals({ controller, onNavigate }: { controller: OrdersPageController; onNavigate?: (key: string) => void }) {
+type OrderModalsController =
+  & ComponentProps<typeof SharedCancellationDialog>["controller"]
+  & ComponentProps<typeof CancelTransactionModal>["controller"]
+  & ComponentProps<typeof AllocationModal>["controller"]
+  & ComponentProps<typeof OrderAccountActionModals>["controller"]
+  & ComponentProps<typeof CreateBusinessModalWrapper>["controller"]
+  & Pick<OrdersPageController,
+    "cashflowPools"
+    | "cashflowTarget"
+    | "cashflowUsers"
+    | "closeCashflow"
+    | "closeOrderOffsale"
+    | "closeOrderProfile"
+    | "closeOrderRebate"
+    | "currentOperator"
+    | "handleOrderOffsaleChanged"
+    | "handleOrderSystemOffsale"
+    | "load"
+    | "loadLedgerDetail"
+    | "orderOffsaleTarget"
+    | "orderRebateTarget"
+    | "profileTarget"
+    | "refreshCachedLedgerDetail"
+  >;
+
+export function OrderModals({ controller, onNavigate }: { controller: OrderModalsController; onNavigate?: (key: string) => void }) {
   return (
     <>
       <SharedCancellationDialog controller={controller} />

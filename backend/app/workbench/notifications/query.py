@@ -30,9 +30,9 @@ def visibility_filter(session: Session, user: CurrentUser):
     ) if user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)) else False
     if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
         return or_(other, profit_visible)
-    from app.business.inventory._common import scope_filter
+    from app.business.inventory.visibility import account_visibility_filter
     visible_accounts = select(cast(Account.id, String))
-    account_scope = scope_filter(session, user)
+    account_scope = account_visibility_filter(session, user)
     if account_scope is not None:
         visible_accounts = visible_accounts.where(account_scope)
     visible_schedules = select(cast(InstallmentSchedule.id, String)).join(

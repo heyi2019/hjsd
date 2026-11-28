@@ -9,12 +9,12 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account
+from app.domain.trade import Account, ProfitAllocationRule
 from app.domain.notifications import Notification
 from app.domain.users import User
 from app.business.shared.cancellation_model import cancel_order
@@ -32,6 +32,24 @@ def _snapshot(game_account: str) -> dict[str, str]:
 
 def _inventory_ids(session) -> set[int]:
     return {row["account_id"] for row in inventory_service.inventory(session)}
+
+
+@pytest.fixture
+def cancellation_profit_rule(seeded_db):
+    """在隔离测试库中固定本组测试所需的售出日期与公司分润规则。"""
+    seeded_db.execute(delete(ProfitAllocationRule))
+    rule = ProfitAllocationRule(
+        rule_type="profit_allocation_rule_02",
+        starts_on=date(2026, 10, 1),
+        ends_on=date(2026, 12, 31),
+        profit_rate=Decimal("40.00"),
+        loss_rate=Decimal("50.00"),
+        created_by="pytest",
+        updated_by="pytest",
+    )
+    seeded_db.add(rule)
+    seeded_db.flush()
+    return rule
 
 
 def test_hs_plain_cancel_voids_inline_account_and_exits_inventory(seeded_db):
@@ -137,7 +155,7 @@ def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH"])
-def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_type):
+def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_type, cancellation_profit_rule):
     from app.business.profit_allocation.service import set_allocations
     from app.operations.reports.commission import commission_reconciliation
 
@@ -177,14 +195,17 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     assert order.form_extra["sell_bound_phone"] == "13900000003"
     with pytest.raises(Validation, match="已经登记过卖号交付"):
         post_event(seeded_db, order.id, event_type="DELIVER", delivery_direction="SELL", occurred_on=D, actor="pytest", note="再次重复交付")
-    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "100"}], actor="pytest")
+    allocations = set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    assert order.profit_rule_id == cancellation_profit_rule.id
+    assert {row["user_id"]: row["allocation_rate"] for row in allocations} == {1: "60.00", None: "40.00"}
     group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order.id)
+    assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == {1: Decimal("72.00"), None: Decimal("48.00")}
     assert group["outbound_date"] == date(2026, 11, 2)
     assert group["orders"][0]["outbound_date"] == date(2026, 11, 2)
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH"])
-def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded_db, headers, order_type):
+def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded_db, headers, order_type, cancellation_profit_rule):
     from app.business.profit_allocation.service import set_allocations
     from app.operations.reports.commission import commission_reconciliation
     from app.shared.order_amounts import order_cashflow_profit_by_order
@@ -233,6 +254,9 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == 120
     current_pending = seeded_db.scalar(select(Notification).where(Notification.recipient_user_id == operator.id, Notification.notification_type == "PROFIT_PENDING", Notification.entity_id == order.order_no))
     assert current_pending.read_at is None
-    set_allocations(seeded_db, order.id, items=[{"user_id": operator.id, "role": "OWNER", "allocation_rate": "100"}], actor="pytest")
+    allocations = set_allocations(seeded_db, order.id, items=[{"user_id": operator.id, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    assert order.profit_rule_id == cancellation_profit_rule.id
+    assert {row["user_id"]: row["allocation_rate"] for row in allocations} == {operator.id: "60.00", None: "40.00"}
     group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order.id)
+    assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == {operator.id: Decimal("72.00"), None: Decimal("48.00")}
     assert group["outbound_date"] == date(2026, 10, 31)

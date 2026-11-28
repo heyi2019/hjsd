@@ -12,7 +12,58 @@ import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
 
-export function InventoryModals({ controller }: { controller: InventoryController }) {
+type InventoryModalsController = Pick<InventoryController,
+  "cancelInlineEdit"
+  | "cashflowPools"
+  | "cashflowTarget"
+  | "cashflowUsers"
+  | "closeCashflow"
+  | "closeVoid"
+  | "consignmentTarget"
+  | "detailTarget"
+  | "dropExecutionCache"
+  | "editingAccount"
+  | "employees"
+  | "eventDrafts"
+  | "executionDetails"
+  | "executionLoading"
+  | "financeDrafts"
+  | "inlineEditId"
+  | "invEditExtraForm"
+  | "load"
+  | "openPartyCard"
+  | "operatorUsername"
+  | "orderDrafts"
+  | "platformOffsaleTarget"
+  | "pools"
+  | "profileTarget"
+  | "rebateTarget"
+  | "refreshExecution"
+  | "removeFromInventory"
+  | "saleTarget"
+  | "saveInline"
+  | "savingAccount"
+  | "setConsignmentTarget"
+  | "setError"
+  | "setExecutionDetails"
+  | "setPlatformOffsaleTarget"
+  | "setProfileTarget"
+  | "setRebateTarget"
+  | "setRows"
+  | "setSaleTarget"
+  | "submitVoid"
+  | "updateEditingAccount"
+  | "updateEventDraft"
+  | "updateFinanceDraft"
+  | "updateOrderDraft"
+  | "updatePartyDraft"
+  | "voidForm"
+  | "voidPools"
+  | "voidTarget"
+  | "voiding"
+>;
+
+export function InventoryModals({ controller }: { controller: InventoryModalsController }) {
   const {
     cancelInlineEdit,
     consignmentTarget,
@@ -28,7 +79,6 @@ export function InventoryModals({ controller }: { controller: InventoryControlle
     inlineEditId,
     invEditExtraForm,
     load,
-    loadExecution,
     platformOffsaleTarget,
     profileTarget,
     rebateTarget,
@@ -41,7 +91,6 @@ export function InventoryModals({ controller }: { controller: InventoryControlle
     saveInline,
     savingAccount,
     setConsignmentTarget,
-    setDetailTarget,
     setExecutionDetails,
     setPlatformOffsaleTarget,
     setProfileTarget,

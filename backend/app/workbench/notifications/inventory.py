@@ -18,7 +18,7 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
     """为当前用户可见的超期库存生成一次提醒，重复刷新不重复生成。"""
     if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
         return 0
-    from app.business.inventory.inventory import _inventory_ledger_scope
+    from app.business.inventory.inventory import inventory_ledger_query
     from app.shared.reminder_config import read_reminder_config
 
     # 与同用户同步/已读操作串行，同时允许通知插入时的外键 KEY SHARE，避免与编号锁死锁。
@@ -31,7 +31,7 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
         Notification.entity_type == "account",
         Notification.entity_id == cast(Account.id, String),
     ))
-    pairs = db.execute(_inventory_ledger_scope(db, user).where(
+    pairs = db.execute(inventory_ledger_query(db, user).where(
         Account.inventory_entry_at < cutoff, ~already_notified,
     ).order_by(Account.id, Order.id)).all()
     # 同一库存可能关联多条在途订单；仍按库存账号只生成一条。

@@ -6,7 +6,15 @@ import { type OrdersPageController } from "./useOrdersPageController";
 const CreateBusinessModal = lazy(() => import("../shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
-export function CreateBusinessModalWrapper({ controller }: { controller: OrdersPageController }) {
+type CreateBusinessModalWrapperController = Pick<OrdersPageController,
+  "activeTab"
+  | "createType"
+  | "load"
+  | "setCreateType"
+  | "setInventoryRefreshKey"
+>;
+
+export function CreateBusinessModalWrapper({ controller }: { controller: CreateBusinessModalWrapperController }) {
   const {
     createType,
     activeTab,
@@ -31,7 +39,16 @@ export function CreateBusinessModalWrapper({ controller }: { controller: OrdersP
   );
 }
 
-export function OrderAccountActionModals({ controller }: { controller: OrdersPageController }) {
+type OrderAccountActionModalsController = Pick<OrdersPageController,
+  "closeOrderConsignment"
+  | "closeOrderSale"
+  | "load"
+  | "orderConsignmentTarget"
+  | "orderSaleTarget"
+  | "refreshCachedLedgerDetail"
+>;
+
+export function OrderAccountActionModals({ controller }: { controller: OrderAccountActionModalsController }) {
   const sale = controller.orderSaleTarget;
   const saleCommon = {
     account: sale,

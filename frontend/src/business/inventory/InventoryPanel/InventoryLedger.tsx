@@ -13,15 +13,79 @@ import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../shared/employee-names";
 import "../../shared/BusinessLedger.css";
 
-export function InventoryLedger({ controller, createAction }: { controller: InventoryController; createAction?: ReactNode }) {
+type InventoryLedgerController = Pick<InventoryController,
+  "addOperationDraft"
+  | "ageGtDays"
+  | "businessMode"
+  | "businessOptions"
+  | "cancelInlineEdit"
+  | "countInventoryRows"
+  | "dateRange"
+  | "displayColumns"
+  | "editingAccount"
+  | "employeeError"
+  | "employees"
+  | "eventDrafts"
+  | "expandedOrderIds"
+  | "exporting"
+  | "financeDrafts"
+  | "gameTypeFilter"
+  | "gameTypeOptions"
+  | "handleExpand"
+  | "handleExport"
+  | "inlineEditId"
+  | "invEditExtraForm"
+  | "inventoryOperatorIds"
+  | "inventoryStats"
+  | "inventoryType"
+  | "inventoryTypeOptions"
+  | "keyword"
+  | "listError"
+  | "listLoading"
+  | "openPartyCard"
+  | "operationDrafts"
+  | "operatorUsername"
+  | "orderDrafts"
+  | "orderExecutionDetails"
+  | "orderExecutionLoading"
+  | "page"
+  | "pageSize"
+  | "poolError"
+  | "pools"
+  | "removeOperationDraft"
+  | "retryEmployees"
+  | "retryPools"
+  | "rows"
+  | "saveInline"
+  | "savingAccount"
+  | "setAgeGtDays"
+  | "setBusinessMode"
+  | "setDateRange"
+  | "setGameTypeFilter"
+  | "setInventoryOperatorIds"
+  | "setInventoryType"
+  | "setKeyword"
+  | "setPage"
+  | "setPageSize"
+  | "setSortDesc"
+  | "sortDesc"
+  | "submitSearch"
+  | "totalCount"
+  | "updateEditingAccount"
+  | "updateEventDraft"
+  | "updateFinanceDraft"
+  | "updateOperationDraft"
+  | "updateOrderDraft"
+  | "updatePartyDraft"
+>;
+
+export function InventoryLedger({ controller, createAction }: { controller: InventoryLedgerController; createAction?: ReactNode }) {
   const {
     businessMode,
     businessOptions,
     displayColumns,
     countInventoryRows,
     dateRange,
-    executionDetails,
-    executionLoading,
     orderExecutionDetails,
     orderExecutionLoading,
     expandedOrderIds,

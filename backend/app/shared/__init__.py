@@ -18,7 +18,7 @@
   放在 customer_center 下导致这六个域全部横向依赖 customer_center。归位后这些边全部指向 shared。
 - `order_access`：带可见性校验的订单读取，以及订单关联客户 ID 查询的注册点。读订单部分原在
   `app/orders/_shared.py`，关联客户查询原在 `app/business/orders/queries.py`；被 business /
-  customers / finance 引用。关联客户查询的实现口径（_order_list_stmt / _mine_order_condition）
+  customers / finance 引用。关联客户查询的实现口径（order_list_statement / mine_order_condition）
   必须留在 orders，故采用注册点转发——orders 加载时注册实现，customers 只读调用共享原语，
   既断 `customers -> business` 反向边，又保持口径单一权威。
 

@@ -50,8 +50,8 @@ def lock_order_reference(session: Session, order_id: int) -> None:
         raise NotFound(f"订单 {order_id} 不存在", details={"order_id": order_id})
 
 
-# 订单关联客户去重查询：实现依赖 orders 的列表过滤口径（_order_list_stmt /
-# _mine_order_condition），口径必须保持单一权威留在 orders，故用注册点转发，
+# 订单关联客户去重查询：实现依赖 orders 的列表过滤口径（order_list_statement /
+# mine_order_condition），口径必须保持单一权威留在 orders，故用注册点转发，
 # 让 customers 只读访问共享原语、不反向依赖 orders。
 _order_customer_ids_loader: Callable[..., Any] | None = None
 

@@ -8,7 +8,19 @@ import { requiredMoneyRules } from "../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../shared/cancellation/InventoryCancellationDialog";
 import { type OrdersPageController } from "./useOrdersPageController";
 
-export function SharedCancellationDialog({ controller }: { controller: OrdersPageController }) {
+type SharedCancellationDialogController = Pick<OrdersPageController,
+  "cancelForm"
+  | "cancelOrderTarget"
+  | "cancelPools"
+  | "cancelScope"
+  | "cancelSubmitting"
+  | "closeCancelTransaction"
+  | "hasSharedCancellation"
+  | "sharedCancellationEvent"
+  | "submitCancelTransaction"
+>;
+
+export function SharedCancellationDialog({ controller }: { controller: SharedCancellationDialogController }) {
   const {
     cancelForm,
     cancelOrderTarget,
@@ -42,7 +54,21 @@ export function SharedCancellationDialog({ controller }: { controller: OrdersPag
   );
 }
 
-export function CancelTransactionModal({ controller }: { controller: OrdersPageController }) {
+type CancelTransactionModalController = Pick<OrdersPageController,
+  "cancelEmployees"
+  | "cancelForm"
+  | "cancelInstallmentTarget"
+  | "cancelOrderTarget"
+  | "cancelPools"
+  | "cancelScope"
+  | "cancelSubmitting"
+  | "cancelableEventsForScope"
+  | "closeCancelTransaction"
+  | "hasSharedCancellation"
+  | "submitCancelTransaction"
+>;
+
+export function CancelTransactionModal({ controller }: { controller: CancelTransactionModalController }) {
   const {
     cancelEmployees,
     cancelForm,

@@ -15,8 +15,8 @@ import {
   STUDIO_EXPENSE_ITEM_SET,
   STUDIO_INCOME_ITEMS,
 } from "../../shared/lib/labels";
-import type { FinancePageController } from "../useFinancePageController";
-import type { Cashflow } from "../../shared/api/types/finance";
+import type { useCashflowResources } from "./useCashflowResources";
+import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
@@ -25,14 +25,46 @@ const LEDGER_TYPE_LABEL: Record<string, string> = {
   STUDIO: "工作室运营",
 };
 
-export function CashflowTab({ ctrl, periodState }: { ctrl: Pick<FinancePageController, "cashflowSortDesc" | "setCashflowSortDesc" | "cashflows" | "cashflowKeyword" | "setCashflowKeyword" | "pools" | "cashflowPoolId" | "setCashflowPoolId" | "cashflowDirection" | "setCashflowDirection" | "cashflowLedgerType" | "setCashflowLedgerType" | "cashflowAttribute" | "setCashflowAttribute" | "cashflowCategory" | "setCashflowCategory" | "flowDirectionOptions" | "flowAttributeOptions" | "fetchCashflows" | "exportCashflows" | "cashflowExporting" | "cashflowTotal" | "cashflowPage" | "cashflowPageSize" | "setCashflowPage" | "totalFlowIncome" | "totalFlowExpense" | "fundsReady" | "cashflowsReady" | "cashflowLoading" | "cashflowError" | "submitCashflowSearch">; periodState: PeriodState }) {
+type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
+  "cashflowSortDesc" |
+  "setCashflowSortDesc" |
+  "cashflows" |
+  "cashflowKeyword" |
+  "setCashflowKeyword" |
+  "cashflowPoolId" |
+  "setCashflowPoolId" |
+  "cashflowDirection" |
+  "setCashflowDirection" |
+  "cashflowLedgerType" |
+  "setCashflowLedgerType" |
+  "cashflowAttribute" |
+  "setCashflowAttribute" |
+  "cashflowCategory" |
+  "setCashflowCategory" |
+  "flowDirectionOptions" |
+  "flowAttributeOptions" |
+  "fetchCashflows" |
+  "exportCashflows" |
+  "cashflowExporting" |
+  "cashflowTotal" |
+  "cashflowPage" |
+  "cashflowPageSize" |
+  "setCashflowPage" |
+  "cashflowTotals" |
+  "cashflowsReady" |
+  "cashflowLoading" |
+  "cashflowError" |
+  "submitCashflowSearch"
+> & { pools: Pool[]; fundsReady: boolean };
+
+export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources; periodState: PeriodState }) {
   const {
     cashflowSortDesc, setCashflowSortDesc,
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,
     cashflowDirection, setCashflowDirection,
     cashflowLedgerType, setCashflowLedgerType,
     cashflowAttribute, setCashflowAttribute, cashflowCategory, setCashflowCategory, flowDirectionOptions, flowAttributeOptions,
-    fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, totalFlowIncome, totalFlowExpense,
+    fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, cashflowTotals,
     fundsReady, cashflowsReady, cashflowLoading, cashflowError,
   } = ctrl;
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
@@ -110,8 +142,8 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: Pick<FinancePageContr
       ) : null}
       <StatRow
         items={[
-          { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : totalFlowIncome },
-          { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : totalFlowExpense, hint: "流水毛额，包含冲销和押金损失重分类，与实际现金支出可能不同" },
+          { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
+          { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense, hint: "流水毛额，包含冲销和押金损失重分类，与实际现金支出可能不同" },
           { label: "当前结果", kind: "count", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal },
         ]}
       />

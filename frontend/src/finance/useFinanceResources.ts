@@ -38,9 +38,6 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
   const totalAvailable = poolResources.fundsReady && balanceTotals ? balanceTotals.available : unavailableAmount;
   const totalDeposit = poolResources.fundsReady && balanceTotals ? balanceTotals.deposit_held : unavailableAmount;
 
-  const totalFlowIncome = cashflow.cashflowTotals.income;
-  const totalFlowExpense = cashflow.cashflowTotals.expense;
-
   return {
     pools: poolResources.pools,
     employees,
@@ -71,7 +68,5 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
     totalCash,
     totalAvailable,
     totalDeposit,
-    totalFlowIncome,
-    totalFlowExpense,
   };
 }

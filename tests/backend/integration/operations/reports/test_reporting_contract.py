@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from app.business.inventory.profile import create_account
-from app.core.errors import Validation
+from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, build_access_token
 from app.domain.enums import (
@@ -43,9 +43,9 @@ def test_report_viewer_can_read_employee_options_for_operations_filter(
     response = seeded_client.get("/api/users/options", headers=viewer_headers)
     assert response.status_code == 200, response.text
     assert all(item["is_active"] for item in response.json())
+    # VIEWER 按自身范围可读分润报表；全员查看（all_people）需全量范围，见门槛测试。
     report = seeded_client.get(
         "/api/reports/commission",
-        params={"all_people": "true"},
         headers=viewer_headers,
     )
     assert report.status_code == 200, report.text
@@ -511,8 +511,10 @@ class TestCommission:
         former_employee.display_name = "离职同事"
         former_employee.is_active = False
         seeded_db.flush()
+        # 全员分润需全量数据范围（2026-11-29 收紧门槛）：本用例验证的是历史离职
+        # 分润可筛选，不是权限拒绝，故用 ALL 范围用户承载业务断言。
         scoped_user = CurrentUser.build(
-            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="SELF"
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="ALL"
         )
 
         all_people = commission_reconciliation(
@@ -539,6 +541,19 @@ class TestCommission:
         options = seeded_client.get("/api/users/options", headers=headers)
         assert options.status_code == 200
         assert 7 not in {person["id"] for person in options.json()}
+
+    def test_all_people_commission_requires_full_data_scope(self, seeded_db):
+        """全员分润门槛（2026-11-29 收紧）：SELF/TEAM 用户不得解除 owner_scope。"""
+        scoped = CurrentUser.build(
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="SELF"
+        )
+        with pytest.raises(PermissionDenied, match="当前数据范围无权查看全员分润"):
+            commission_reconciliation(seeded_db, user=scoped, all_people=True)
+        # 同为 VIEWER 但全量范围：放行，证明门槛按数据范围而非角色收紧。
+        full = CurrentUser.build(
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="ALL"
+        )
+        commission_reconciliation(seeded_db, user=full, all_people=True)
 
     def test_allocations_drill_down_and_date_filters(self, seeded_db):
         order = _order(seeded_db)

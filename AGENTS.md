@@ -21,7 +21,7 @@
 - **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，必挂 counterparty_id，source_order_id 可选）与 `STUDIO`（工作室运营押金，**禁挂 source_order_id**）。四条派生流水 HOLD/RELEASE/LOSS/CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
 - **返点误登记撤销**：登记即确认收入；删除误登记时保留原凭证并生成等额冲销流水和审计，有效返点列表及报表不计入该记录。真实退回仍走实际 OUT（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
 - **售出返点不限订单类型**：DG 代挂同样有售出返点；仅买号返点 BUY 限 HS/TH。
-- **DFQ 已下线**：仅 HS/TH/DG；CapitalType 仅 STOCK/ZERO；编号 HS/TH/DG+4、流水 ZC/SR+5、NTF≤9999。
+- **DFQ 已下线**：仅 HS/TH/DG；零本金以 `OrderTypeDef.is_zero_principal` 布尔字段标记（当前仅 DG=true），不设 CapitalType 枚举；编号 HS/TH/DG+4、流水 ZC/SR+5、NTF≤9999。
 - **核算属性 15 值**：以 `domain/enums.py::AccountingAttribute` 为准；前端文案唯一源 `frontend/src/shared/lib/labels.ts::ACCOUNTING_ATTRIBUTE_LABEL`。「附加收入/支出」「自营」「代挂成本」概念已废弃。改枚举必须四库原地 DROP → 回填 → ADD。工作室收入锚 SELF_REVENUE。
 - **客户角色按单判定**：`order_customer_roles.role` + 白名单 `business/orders/_shared.py::_CUSTOMER_ROLES_BY_ORDER_TYPE`；**禁给 customers 加类型列**。
 - **库存**：`stocks`（`stock_no` = KU_+5）；`game_password` 明文勿加密；售出表单 SALEREC / SALETH / SALEDG（旧 `SALE` 即缺陷）。

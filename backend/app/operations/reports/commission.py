@@ -17,6 +17,7 @@ from app.domain.trade import (
 )
 from app.domain.users import User
 
+from app.core.errors import PermissionDenied
 from app.core.money import to_money_or_zero
 from app.business.profit_allocation.calculation import distribution_needs_adjustment, effective_distribution
 from app.business.profit_allocation.terms import company_rate_for_order
@@ -123,6 +124,11 @@ def commission_reconciliation(
     offset: int = 0, sort_desc: bool = True,
 ) -> dict[str, Any]:
     """分润对账：按订单汇总，展开订单查看人员明细。"""
+    # 全员分润（含薪酬）是敏感数据：解除 owner_scope 的 all_people 开关须有全量数据范围。
+    # 放在 service 入口统一守，覆盖 /reports/commission 列表与 /export.csv 导出两条路径，
+    # 避免只在一个路由加校验而被另一条绕过。判据与 finance_overview/_shared 的「全员可见」一致。
+    if all_people and user is not None and not (user.is_admin or user.owner_scope == "ALL"):
+        raise PermissionDenied("当前数据范围无权查看全员分润")
     rows, base_by_allocation, pending_order_ids, unconfigured_order_ids = _commission_rows_and_bases(
         session, from_date=from_date, to_date=to_date, user=user, mine=mine, all_people=all_people, order_id=order_id,
     )

@@ -80,7 +80,7 @@ def commission(
     offset: int = Query(default=0, ge=0),
     sort_desc: bool = Query(default=True),
 ) -> CommissionOut:
-    """分润对账：默认按权限范围汇总；经营中心可显式查看全员并按人员筛选。"""
+    """分润对账：默认按权限范围汇总；全量数据范围用户可显式查看全员并按人员筛选。"""
     if notification_id is not None:
         if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)):
             raise PermissionDenied("当前角色无权查看分润通知")

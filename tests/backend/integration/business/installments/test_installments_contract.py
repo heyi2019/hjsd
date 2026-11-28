@@ -421,6 +421,15 @@ def test_cancel_endpoint_cancels_installment(seeded_client, seeded_db, headers):
         headers=headers,
     )
     assert response.status_code == 200, response.text
+    # 路由接线与落库双重断言：接口即便返回 200 但 no-op 也必须判红。
+    payload = response.json()
+    assert payload["installment"]["status"] == InstallmentStatus.CANCELLED.value
+    # HS + 已绑账号 + INSTALLMENT 走 CANCEL_SELL：订单回退 ACTIVE 可继续登记事件，
+    # 而非终态 CANCELLED（与同文件 inst_cancel 用例的状态断言一致）。
+    assert payload["order_status"] == "ACTIVE"
+    assert payload["cancel_event_ids"] == []
+    seeded_db.refresh(contract)
+    assert contract.status == InstallmentStatus.CANCELLED.value
 
 def test_list_dispositions_endpoint_returns_records(seeded_client, seeded_db, headers):
     account = _account(seeded_db, "list-dispo-account")

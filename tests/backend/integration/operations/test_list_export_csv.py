@@ -454,6 +454,15 @@ def test_orders_export_keeps_single_row_header(seeded_client, headers, seeded_db
 
     assert first[0] == "行类型"
     assert "订单号" in first
+    row = next(csv.DictReader(io.StringIO(body.lstrip("\ufeff"))))
+    assert row["订单状态"] == "进行中"
+    workbook = openpyxl.load_workbook(io.BytesIO(seeded_client.get("/api/orders/export.xlsx", headers=headers).content), data_only=True)
+    sheet_rows = list(workbook["主订单信息"].values)
+    assert sheet_rows[1][sheet_rows[0].index("订单状态")] == "进行中"
+    for report in ("monthly-pnl", "order-profit"):
+        report_export = seeded_client.get(f"/api/reports/{report}/export.csv", headers=headers)
+        assert report_export.status_code == 200
+        assert "其中：返点" in _headers(report_export.text)
     assert "台账信息" not in first  # 不存在分组行
     assert body.splitlines()[1].startswith("明细")  # 第二行即数据
 
@@ -758,6 +767,8 @@ def test_customers_export_returns_full_contact(seeded_client, headers, seeded_db
 
     admin_body = seeded_client.get("/api/customers/export.csv", headers=headers).text
     assert "13800001111" in admin_body
+    customer_row = next(row for row in csv.DictReader(io.StringIO(admin_body.lstrip("\ufeff"))) if row["名字"] == "导出客户甲")
+    assert customer_row["状态"] != "ACTIVE"
 
 
 
@@ -884,3 +895,18 @@ def test_import_existing_order_rejects_changed_business_date(seeded_client, head
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200
     assert "业务日期与系统当前值不一致" in " ".join(response.json()["rows"][0]["errors"])
+
+
+def test_readable_order_workbook_splits_structured_details(seeded_client, headers, seeded_db):
+    _seed_order(seeded_db, order_no="HS9876", form_extra={"delivery_note": "交付完成"})
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "readable", "keyword": "HS9876"})
+    assert response.status_code == 200
+    workbook = openpyxl.load_workbook(io.BytesIO(response.content), data_only=True)
+    assert "补充明细" in workbook.sheetnames
+    supplement = list(workbook["补充明细"].values)
+    assert any("交付完成" in str(row) for row in supplement)
+    assert "运营详情(JSON)" not in [cell.value for cell in workbook["操作明细"][1]]
+    for sheet in workbook:
+        for row in sheet.values:
+            for value in row:
+                assert not (isinstance(value, str) and (value.startswith('{"') or value in ("{}", "[]", "null")))

@@ -54,7 +54,6 @@ def test_installments_page_limits_results_and_preserves_total(seeded_client, see
 def test_installment_export_reuses_detail_queries_and_preserves_schedule_content(seeded_client, seeded_db, headers):
     import csv
     import io
-    import json
     from sqlalchemy import event
 
     account = _account(seeded_db, "export-installment-account")
@@ -79,10 +78,9 @@ def test_installment_export_reuses_detail_queries_and_preserves_schedule_content
     assert row["业务类型"] == "提号"
     assert "export-installment-account" in row["产品"]
     assert Decimal(row["总应收"]) == Decimal("200.00")
-    schedules = json.loads(row["期次明细"])
-    first = next(item for item in schedules if item["期次"] == 1)
-    assert first["应收金额"] == "200.00"
-    assert first["available_actions"] == []
+    assert "期次：1" in row["期次明细"]
+    assert "应收金额：200.00" in row["期次明细"]
+    assert "available_actions" not in row["期次明细"]
     assert sum("from installment_schedules" in sql for sql in statements) == 1
     assert sum("from installment_dispositions" in sql for sql in statements) == 1
 

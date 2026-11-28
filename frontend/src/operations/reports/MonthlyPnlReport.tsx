@@ -8,7 +8,7 @@ import { reportsApi } from "../../shared/api/reports.api";
 import type { MonthlyPnlReport, MonthlyPnlRow } from "../../shared/api/types/reporting";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
-import { type ReportRange, useReport } from "./shared";
+import { Note, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -26,7 +26,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     { title: "工作室其他收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     { title: "运营费用", dataIndex: "operating_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "返点收益", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
+    { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "经营利润",
       dataIndex: "operating_profit",
@@ -38,6 +38,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     <Card className="glass" title="月度经营损益">
       <ErrorBanner error={error} onRetry={reload} retrying={loading} />
       <Space wrap className="ui-filter-bar ui-filter-bar--spaced">{showPicker && picker}<TimeOrderControl descending={sortDesc} onChange={setSortDesc} /><ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} /></Space>
+      <Note>返点已包含在收入中，不能重复相加。</Note>
       <StatRow
         items={[
           { label: "销售收入", amount: data?.total.sales_income ?? "-" },

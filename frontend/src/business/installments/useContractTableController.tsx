@@ -123,7 +123,7 @@ export function useContractTableController(params: { contractType: string; reloa
   } = useContractActions({
     modal,
     load: reloadAfterAction, setExporting,
-    filters: { contract_type: contractType, status: status || undefined, trade_date_from: dateFrom || undefined, trade_date_to: dateTo || undefined },
+    filters: { contract_type: contractType, status: status || undefined, trade_date_from: dateFrom || undefined, trade_date_to: dateTo || undefined, sort_desc: sortDesc },
   });
 
   // 总应收 / 剩余应收都只采用后端下发值（含「不小于 0」的 clamp），前端不再自行推导。

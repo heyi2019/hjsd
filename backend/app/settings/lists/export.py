@@ -27,11 +27,29 @@ from app.settings.lists.export_labels import (
 )
 
 UI_ONLY_KEYS = frozenset({"actions"})
+
+
+def readable_details(value: Any, path: str = "") -> list[tuple[str, Any]]:
+    """将结构化信息展开为可筛选的字段和值，保留零和布尔值。"""
+    if isinstance(value, dict):
+        return [entry for key, child in value.items() for entry in readable_details(child, f"{path} / {key}" if path else str(key))]
+    if isinstance(value, (list, tuple)):
+        return [entry for index, child in enumerate(value, 1) for entry in readable_details(child, f"{path} / {index}" if path else str(index))]
+    return [] if value is None or value == "" else [(path, value)]
+
+
+def readable_value(value: Any) -> Any:
+    if not isinstance(value, (dict, list, tuple)):
+        return value
+    if isinstance(value, (list, tuple)) and all(not isinstance(item, (dict, list, tuple)) for item in value):
+        return "、".join(str(item) for item in value if item is not None)
+    return "；".join(f"{key}：{item}" if key else str(item) for key, item in readable_details(value))
 # 导出行数上限：主列表导出一次性拉全量，防误操作拖垮库；超过时按列表接口同口径截断。
 
 
 def merge_static_value_labels(
     value_labels: dict[str, dict[str, str]] | None,
+    *, scope_code: str | None = None,
 ) -> dict[str, dict[str, str]]:
     """把闭集系统枚举的静态文案并入动态字典表。
 
@@ -41,6 +59,10 @@ def merge_static_value_labels(
     merged: dict[str, dict[str, str]] = {
         key: dict(mapping) for key, mapping in COLUMN_VALUE_LABELS.items()
     }
+    if scope_code in {"LEDGER", "RPT_ORDER_PROFIT"}:
+        merged["status"] = {"ACTIVE": "进行中", "INSTALLMENT": "分期中", "COMPLETED": "已完成", "CANCELLED": "已取消"}
+    elif scope_code == "CUSTOMER":
+        merged["status"] = {"ACTIVE": "进行中", "DISABLED": "已停用"}
     for key, mapping in (value_labels or {}).items():
         merged.setdefault(key, {}).update(mapping)
     return merged
@@ -136,6 +158,7 @@ def build_list_csv(
     extra_columns: list[tuple[str, str, bool]] | None = None,
     include_header: bool = True,
     include_row_type: bool = True,
+    readable_values: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """按 scope 的列配置把行 dict 列表拼成 CSV 文本。
 
@@ -154,11 +177,13 @@ def build_list_csv(
     if extra_columns:
         columns.extend(extra_columns)
     items = inject_custom_columns(rows, config)
+    if readable_values:
+        items = [{key: readable_value(value) for key, value in item.items()} for item in items]
     report: dict[str, Any] = {"items": items}
     if total is not None:
         report["total"] = total
     dynamic_value_labels = list_columns_service.get_value_labels(db, scope_code)
-    value_labels = merge_static_value_labels(dynamic_value_labels)
+    value_labels = merge_static_value_labels(dynamic_value_labels, scope_code=scope_code)
     # 自定义列已按每行的名称快照翻译；避免名称恰好等于另一选项编码时再次翻译。
     for column in config["columns"]:
         if column.get("custom"):

@@ -22,7 +22,7 @@ export interface OrderListParams {
   offset?: number;
 }
 
-type OrderExportParams = Omit<OrderListParams, "limit" | "offset"> & { mode?: "full" | "visible" };
+type OrderExportParams = Omit<OrderListParams, "limit" | "offset"> & { mode?: "full" | "visible" | "readable" };
 
 export type OrderExecutionEditPayload = {
   profile: object;

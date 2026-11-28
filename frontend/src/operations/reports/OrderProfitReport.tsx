@@ -9,7 +9,7 @@ import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/r
 import { ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
-import { type ReportRange, useReport, useReportPagination } from "./shared";
+import { Note, type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function OrderProfit({ range }: { range: ReportRange }) {
@@ -33,7 +33,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
     { title: "收入", dataIndex: "income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "返点", dataIndex: "rebate", align: "right", render: (v: string) => <MoneyText value={v} />},
+    { title: "其中：返点", dataIndex: "rebate", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "净利",
       dataIndex: "net_profit",
@@ -45,11 +45,12 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     <Card className="glass" title="订单利润明细">
       <ErrorBanner error={error} onRetry={reload} retrying={loading} />
       <Space wrap className="ui-filter-bar ui-filter-bar--spaced">{picker}<TimeOrderControl descending={sortDesc} onChange={setSortDesc} /><ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} /></Space>
+      <Note>返点已包含在收入中，不能重复相加。</Note>
       <StatRow
         items={[
           { label: "收入合计", amount: data?.total.income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
-          { label: "返点合计", amount: data?.total.rebate ?? "-" },
+          { label: "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />

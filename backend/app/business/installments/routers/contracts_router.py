@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
@@ -37,7 +38,7 @@ from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 from app.settings.lists import service as list_columns_service
-from app.settings.lists.export import build_list_csv, detail_json
+from app.settings.lists.export import build_list_csv, detail_json, readable_details, readable_value
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.settings.lists.export import inject_custom_columns
@@ -117,6 +118,7 @@ def export_installments_csv(
     contract_type: str | None = Query(default=None),
     trade_date_from: date | None = Query(default=None),
     trade_date_to: date | None = Query(default=None),
+    sort_desc: bool = Query(default=False),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> Response:
@@ -128,6 +130,7 @@ def export_installments_csv(
         contract_type=contract_type,
         trade_date_from=trade_date_from,
         trade_date_to=trade_date_to,
+        sort_desc=sort_desc,
         user=_user,
     )
     outputs = _installment_outputs(db, items, include_details=True)
@@ -166,7 +169,12 @@ def export_installments_csv(
     if is_workbook:
         config = list_columns_service.get_config(db, "INSTALLMENT")
         main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] != "actions"]
-        main_columns.extend(INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2])
+        main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] not in {"installment_extra_values", "installment_form_extra"})
+        supplement_rows = []
+        for row in rows:
+            for key, category in (("installment_extra_values", "合约扩展字段"), ("installment_form_extra", "操作扩展字段")):
+                value = json.loads(row[key])
+                supplement_rows.extend({"inst_no": row["inst_no"], "category": category, "field": field, "value": item} for field, item in readable_details(value))
         schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python")} for output in outputs for schedule in output.schedules]
         disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
         related_ids = {row["related_order_id"] for row in disposition_rows if row["related_order_id"] is not None}
@@ -178,17 +186,23 @@ def export_installments_csv(
         for row in disposition_rows:
             row["related_order_no"] = related_orders.get(row["related_order_id"], "")
         workbook = new_workbook(write_only=True)
-        write_sheet(workbook, title="分期合约", rows=inject_custom_columns(rows, config), columns=main_columns, value_labels=value_labels)
+        main_rows = [{key: readable_value(value) for key, value in row.items()} for row in inject_custom_columns(rows, config)]
+        write_sheet(workbook, title="分期合约", rows=main_rows, columns=main_columns, value_labels=value_labels)
         schedule_status = {"PENDING": "待收", "PARTIAL": "部分收款", "PAID": "已收", "OVERDUE": "逾期", "WAIVED": "已减免", **status_options.get("SCHEDULE_STATUS", {})}
         write_sheet(workbook, title="期次明细", rows=schedule_rows, value_labels={"status": schedule_status}, columns=[(key, label, True) for key, label in (
             ("inst_no", "合约号"), ("period_no", "期次"), ("due_on", "到期日"), ("due_amount", "应收金额"),
             ("received_amount", "已收金额"), ("waived_amount", "减免金额"), ("status", "状态"))])
         write_sheet(workbook, title="处置记录", rows=disposition_rows, value_labels={"action": {"RECOVER": "回收", "RESELL": "出售"}}, columns=[(key, label, True) for key, label in (
             ("inst_no", "合约号"), ("action", "动作"), ("occurred_on", "日期"), ("related_order_no", "关联订单号"), ("note", "备注"))])
+        write_sheet(workbook, title="补充明细", rows=supplement_rows, columns=[(key, label, True) for key, label in (
+            ("inst_no", "合约号"), ("category", "类别"), ("field", "项目"), ("value", "内容"))])
         content = xlsx_bytes(workbook)
         meta = {"column_count": sum(bool(visible) for _, _, visible in main_columns)}
     else:
-        content, meta = build_list_csv(db, "INSTALLMENT", rows, extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS)
+        for row in rows:
+            for key in ("installment_extra_values", "installment_form_extra", "installment_schedule", "installment_dispositions"):
+                row[key] = readable_value(json.loads(row[key]))
+        content, meta = build_list_csv(db, "INSTALLMENT", rows, extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS, readable_values=True)
     record_audit(
         db,
         action=AuditAction.LIST_EXPORT,

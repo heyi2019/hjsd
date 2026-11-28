@@ -64,10 +64,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     }
   };
   /** 导出 Excel：5 个 sheet（主订单 + 详情 + 操作/资金/返点三类明细），表头为合并单元格。 */
-  const exportLedgerXlsx = async () => {
+  const exportLedgerXlsx = async (mode: "full" | "readable" = "full") => {
     setLedgerExporting(true);
     try {
-      downloadBlob(await ordersApi.exportXlsx({ ...queryFilters, sort_desc: ledgerSortDesc }), `订单台账-${today()}.xlsx`);
+      downloadBlob(await ordersApi.exportXlsx({ ...queryFilters, sort_desc: ledgerSortDesc, mode }), `订单台账-${mode === "readable" ? "日常明细" : "完整回流"}-${today()}.xlsx`);
     } catch (error) {
       appMessage.error(normalizeError(error).message);
     } finally {

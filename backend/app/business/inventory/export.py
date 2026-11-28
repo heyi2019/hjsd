@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -13,6 +12,7 @@ from app.shared.game_references import game_reference_labels
 from app.business.inventory.collaboration import load_order_execution, load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
 from app.settings.lists import service as list_columns_service
+from app.settings.lists.export import readable_value
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 
 
@@ -207,7 +207,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
                 elif isinstance(value, bool):
                     value = "是" if value else "否"
                 elif isinstance(value, dict):
-                    value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                    value = readable_value(value)
                 else:
                     value = mapping.get(str(value), str(value))
             else:

@@ -8,6 +8,10 @@ import { ExportButton } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ReportsActiveContext } from "./shared";
 
+const REPORT_NAMES: Record<string, string> = {
+  "monthly-pnl": "月度经营损益", commission: "分润对账", "business-pnl": "业务级损益", "order-profit": "订单利润明细",
+};
+
 export function ReportExportButton({ name, params }: { name: string; params?: ReportExportParams }) {
   const [exporting, setExporting] = useState(false);
   const pageActive = useContext(ReportsActiveContext);
@@ -31,7 +35,9 @@ export function ReportExportButton({ name, params }: { name: string; params?: Re
     setExporting(true);
     try {
       const blob = await reportsApi.exportCsv(name, exportParams);
-      downloadBlob(blob, `${name}.csv`);
+      const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
+      const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
+      downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
       appMessage.success("报表已导出");
     } catch (err) {
       appMessage.error(normalizeError(err).message);

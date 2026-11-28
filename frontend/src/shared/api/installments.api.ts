@@ -11,6 +11,7 @@ export interface InstallmentListParams {
   contract_type?: string;
   trade_date_from?: string;
   trade_date_to?: string;
+  sort_desc?: boolean;
 }
 
 export const installmentsApi = {

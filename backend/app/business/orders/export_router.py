@@ -1,5 +1,6 @@
 """订单台账 CSV / XLSX 导出接口。"""
 from datetime import date
+import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -24,6 +25,8 @@ from app.settings.lists.export import (
     build_list_csv,
     inject_custom_columns,
     merge_static_value_labels,
+    readable_details,
+    readable_value,
 )
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
@@ -149,6 +152,7 @@ def export_orders_csv(
         rows,
         extra_columns=[*_import_identity_columns(config), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
         include_row_type=mode == "full",
+        readable_values=mode == "visible",
     )
     record_audit(
         db,
@@ -163,6 +167,7 @@ def export_orders_csv(
 
 @export_router.get("/orders/export.xlsx")
 def export_orders_xlsx(
+    mode: Literal["full", "readable"] = Query(default="full"),
     order_type: str | None = Query(default=None),
     status: str | None = Query(default=None),
     trade_date_from: date | None = Query(default=None),
@@ -213,6 +218,7 @@ def export_orders_xlsx(
             **_detail_value_labels(db),
         }
     )
+    main_value_labels = merge_static_value_labels(value_labels, scope_code="LEDGER")
     names = user_name_map(db)
     # 注册表的 `party` 列是前端由 party_name/party_source 合成的派生列，导出前补齐
     for row, order in zip(rows, orders, strict=True):
@@ -252,13 +258,42 @@ def export_orders_xlsx(
     main_rows = inject_custom_columns(rows, config)
     custom_keys = {column["key"] for column in config["columns"] if column.get("custom")}
 
+    structured_keys = {
+        "detail_order_extra", "detail_installment", "detail_installment_schedule",
+        "detail_links", "detail_attachments", "detail_audit",
+        "detail_buy_delivery_responsible", "detail_sell_delivery_responsible",
+    }
+    supplement_rows = []
+    if mode == "readable":
+        main_rows = [{key: readable_value(value) for key, value in row.items()} for row in main_rows]
+        detail_labels = {key: label for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
+        for row in detail_rows:
+            for key in structured_keys:
+                raw = row.pop(key, None)
+                if raw is None:
+                    continue
+                try:
+                    value = json.loads(raw)
+                except (TypeError, ValueError):
+                    value = raw
+                supplement_rows.extend({"order_no": row["order_no"], "category": detail_labels[key], "field": field, "value": item} for field, item in readable_details(value))
+        for row in event_rows:
+            raw = row.pop("import_form_extra", None)
+            if not raw:
+                continue
+            try:
+                value = json.loads(raw)
+            except (TypeError, ValueError):
+                value = raw
+            supplement_rows.extend({"order_no": row["order_no"], "category": f"操作 {row.get('event_no') or ''}", "field": field, "value": item} for field, item in readable_details(value))
+
     workbook = new_workbook(write_only=True)
     write_sheet(
         workbook,
         title="主订单信息",
         rows=main_rows,
         columns=main_columns,
-        value_labels={key: labels for key, labels in value_labels.items() if key not in custom_keys},
+        value_labels={key: labels for key, labels in main_value_labels.items() if key not in custom_keys},
     )
     write_sheet(
         workbook,
@@ -269,7 +304,7 @@ def export_orders_xlsx(
             *(
                 column
                 for column in ORDER_DETAIL_EXPORT_COLUMNS
-                if column[0] not in DETAIL_COLUMNS_MOVED_TO_SHEETS
+                if column[0] not in DETAIL_COLUMNS_MOVED_TO_SHEETS and (mode != "readable" or column[0] not in structured_keys)
             ),
         ],
         value_labels=value_labels,
@@ -295,7 +330,7 @@ def export_orders_xlsx(
         workbook,
         title="操作明细",
         rows=event_rows,
-        columns=ORDER_EVENT_EXPORT_COLUMNS,
+        columns=[column for column in ORDER_EVENT_EXPORT_COLUMNS if mode != "readable" or column[0] != "import_form_extra"],
         value_labels={"event_type": option_labels.get("ORDER_EVENT_TYPE", {})},
     )
     # 资金明细：类别使用资金原因编码（SALE/INSTALLMENT_PAYMENT 等），不复用订单事件编码；
@@ -319,6 +354,11 @@ def export_orders_xlsx(
             "rebate_type": option_labels.get("REBATE_TYPE", {}),
         },
     )
+    if mode == "readable":
+        write_sheet(workbook, title="补充明细", rows=supplement_rows, columns=[
+            ("order_no", "订单号", True), ("category", "类别", True),
+            ("field", "项目", True), ("value", "内容", True),
+        ])
     content = xlsx_bytes(workbook)
     record_audit(
         db,
@@ -330,7 +370,8 @@ def export_orders_xlsx(
             "rows": len(rows),
             "column_count": sum(1 for _key, _label, visible in main_columns if visible),
             "format": "xlsx",
-            "sheets": ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"],
+            "mode": mode,
+            "sheets": ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"] + (["补充明细"] if mode == "readable" else []),
             "detail_rows": {
                 "events": len(event_rows),
                 "cashflows": len(cashflow_rows),

@@ -116,6 +116,7 @@ def test_list_endpoint_ships_remaining_receivable(seeded_client, seeded_db, head
 def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):
     """导出走同一份 schema：剩余字段不能只在页面有、导出没有。"""
     contract = _contract(seeded_db)
+    contract.form_extra = {"备注来源": "人工录入", "核验次数": 0}
     seeded_db.commit()
 
     response = seeded_client.get("/api/installments/export.csv", headers=headers)
@@ -135,10 +136,16 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     assert Decimal(row["总应收"]) == Decimal("1200.00")
     assert Decimal(row["坏账"]) == Decimal("0.00")
     assert row["状态"] == "还款中"
+    assert "人工录入" in row["操作扩展字段"]
+    assert not row["操作扩展字段"].startswith("{")
+    assert not row["期次明细"].startswith("[")
     workbook_response = seeded_client.get("/api/installments/export.xlsx", headers=headers)
     assert workbook_response.status_code == 200
     workbook = load_workbook(BytesIO(workbook_response.content), data_only=True)
-    assert workbook.sheetnames == ["分期合约", "期次明细", "处置记录"]
+    assert workbook.sheetnames == ["分期合约", "期次明细", "处置记录", "补充明细"]
+    supplement = list(workbook["补充明细"].values)
+    assert any(row[0] == contract.inst_no and row[2] == "备注来源" and row[3] == "人工录入" for row in supplement[1:])
+    assert any(row[0] == contract.inst_no and row[2] == "核验次数" and row[3] == 0 for row in supplement[1:])
     rows = list(workbook["期次明细"].values)
     assert "合约号" in rows[0] and "期次" in rows[0] and len(rows) == 4
     assert [row[1] for row in rows[1:]] == [0, 1, 2]
@@ -168,6 +175,21 @@ def test_installment_export_uses_same_status_type_and_date_filters_as_list(seede
     assert [item["id"] for item in listing.json()["items"]] == [matching.id]
     assert matching.inst_no in exported.text
     assert all(item.inst_no not in exported.text for item in (wrong_date, wrong_type, wrong_status))
+    second = _contract(seeded_db)
+    second.contract_type = "STOCK_SALE"
+    second.status = "OVERDUE"
+    seeded_db.get(Order, second.order_id).trade_date = date(2026, 10, 20)
+    seeded_db.flush()
+    for descending, expected in (("true", [second.inst_no, matching.inst_no]), ("false", [matching.inst_no, second.inst_no])):
+        params = {**filters, "sort_desc": descending}
+        csv_response = seeded_client.get("/api/installments/export.csv", params=params, headers=headers)
+        csv_rows = list(csv.DictReader(csv_response.text.lstrip("\ufeff").splitlines()))
+        assert [row["合约号"] for row in csv_rows] == expected
+        workbook_response = seeded_client.get("/api/installments/export.xlsx", params=params, headers=headers)
+        workbook = load_workbook(BytesIO(workbook_response.content), data_only=True)
+        rows = list(workbook["分期合约"].values)
+        index = rows[0].index("合约号")
+        assert [row[index] for row in rows[1:]] == expected
 
 
 def test_workbench_installment_cards_match_visible_contract_type(seeded_client, seeded_db, headers):

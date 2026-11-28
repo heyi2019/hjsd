@@ -291,10 +291,11 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getByRole("button", { name: "导出分期与回款数据" }).closest(".ui-filter-bar")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
-    await waitFor(() => expect(installmentsApi.exportCsv).toHaveBeenCalledWith({ status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" }));
+    await waitFor(() => expect(installmentsApi.exportCsv).toHaveBeenCalledWith({ status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: true }));
+    await user.click(screen.getByRole("button", { name: "最旧在前" }));
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出合约与逐期明细（工作簿）" }));
-    await waitFor(() => expect(installmentsApi.exportXlsx).toHaveBeenCalledWith({ status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" }));
+    await waitFor(() => expect(installmentsApi.exportXlsx).toHaveBeenCalledWith({ status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: false }));
   });
 
   it("只展示分期出售，不展示代分期/提号分期/代挂分期", async () => {

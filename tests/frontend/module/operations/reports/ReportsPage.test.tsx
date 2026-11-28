@@ -20,6 +20,7 @@ import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reportsApi } from "@/shared/api/reports.api";
+import * as downloads from "@/shared/api/download";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { useReport } from "@/operations/reports/shared";
@@ -92,6 +93,10 @@ describe("ReportsPage：经营中心报表", () => {
     ["分润对账", Commission, "commission"],
   ] as const)("%s 导出跟随当前时序", async (_label, Component, name) => {
     renderLight(<Component range={{ params: {}, picker: null }} />, { user: "admin" });
+    if (name !== "commission") {
+      expect(await screen.findByText("其中：返点")).toBeInTheDocument();
+      expect(screen.getByText(/返点已包含在收入中/)).toBeInTheDocument();
+    }
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenLastCalledWith(name, expect.objectContaining({ sort_desc: true })));
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
@@ -442,6 +447,7 @@ describe("ReportsPage：经营中心报表", () => {
   });
 
   it("订单利润页内导出按钮按统计周期导出", async () => {
+    const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
     vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("订单利润");
@@ -450,6 +456,7 @@ describe("ReportsPage：经营中心报表", () => {
     await setAntdDateRange(pane, ui, "2026-01-01", "2026-01-31");
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("order-profit", { from: "2026-01-01", to: "2026-01-31", sort_desc: true }));
+    expect(download).toHaveBeenCalledWith(expect.any(Blob), "订单利润明细-2026-01-01至2026-01-31.csv");
   });
 
   it("报表页内导出按钮无筛选也能导出并给出成功反馈", async () => {

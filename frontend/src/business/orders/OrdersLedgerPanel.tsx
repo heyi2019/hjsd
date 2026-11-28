@@ -168,12 +168,13 @@ export function OrdersLedgerPanel({ controller, onNavigate, createAction }: {
             trigger={["click"]}
             menu={{
               items: [
-                { key: "visible", label: "导出页面可见列（CSV）" },
-                { key: "xlsx", label: "导出工作簿（完整订单及明细）" },
-                { key: "csv", label: "导出表格（完整明细 CSV）" },
+                { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
+                { key: "readable", label: "导出明细工作簿（日常查看）" },
+                { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
+                { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
               ],
               onClick: ({ key }) => {
-                if (key === "xlsx") void onExportLedgerXlsx();
+                if (key === "xlsx" || key === "readable") void onExportLedgerXlsx(key === "readable" ? "readable" : "full");
                 else void onExportLedger(key === "visible" ? "visible" : "full");
               },
             }}

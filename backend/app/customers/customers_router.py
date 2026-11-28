@@ -167,7 +167,7 @@ def export_customers_csv(
         )
         for item in customers
     ]
-    csv_text, meta = build_list_csv(db, "CUSTOMER", rows)
+    csv_text, meta = build_list_csv(db, "CUSTOMER", rows, readable_values=True)
     record_audit(
         db,
         action=AuditAction.LIST_EXPORT,

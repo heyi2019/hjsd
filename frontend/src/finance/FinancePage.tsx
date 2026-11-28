@@ -1,5 +1,5 @@
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 对账 / 押金。
- *  逻辑层见 useFinancePageController；视图层按所属功能分目录，弹窗见 FinancePage.modals。 */
+ *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
 import { Tabs } from "antd";
 import { useState } from "react";
 import { ErrorBanner } from "../shared/ui";
@@ -11,15 +11,9 @@ import { OverviewTab } from "./overview/OverviewTab";
 import { CashflowTab } from "./cashflow/CashflowTab";
 import { DepositSection } from "./deposits/DepositSection";
 import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
-import {
-  CancelModal,
-  DepositModal,
-  LossModal,
-  ReconciliationModal,
-  ReleaseModal,
-  ResolveModal,
-  TransferModal,
-} from "./FinancePage.modals";
+import { CancelModal, DepositModal, LossModal, ReleaseModal } from "./deposits/DepositModals";
+import { TransferModal } from "./overview/TransferModal";
+import { ReconciliationModal, ResolveModal } from "./reconciliation/ReconciliationModals";
 export function FinancePage({ active = true }: { active?: boolean } = {}) {
   const periodState = useBusinessPeriod();
   const [activeTab, setActiveTab] = useState("overview");

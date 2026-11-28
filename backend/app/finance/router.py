@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from .routers.balances_router import router as balances_router
 from .routers.cashflows_router import router as cashflows_router
+from .routers.order_cashflow_details_router import router as order_cashflow_details_router
 from .routers.deposits_router import router as deposits_router
 from .routers.rebates_router import router as rebates_router
 from .routers.reconciliation_router import router as reconciliation_router
@@ -10,6 +11,7 @@ from .routers.reconciliation_router import router as reconciliation_router
 router = APIRouter()
 router.include_router(balances_router)
 router.include_router(cashflows_router)
+router.include_router(order_cashflow_details_router)
 router.include_router(reconciliation_router)
 router.include_router(deposits_router)
 router.include_router(rebates_router)

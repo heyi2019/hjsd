@@ -43,7 +43,7 @@ describe.concurrent("前端变更选测", () => {
 
   it("源码按区域选测时，其他区域的测试变更只增加对应文件", async () => {
     const workbench = "tests/frontend/module/workbench/WorkbenchPage.deep.test.tsx";
-    const output = await selected(`frontend/src/operations/DataCenterPanel.tsx,${workbench}`);
+    const output = await selected(`frontend/src/operations/reports/DataCenterPanel.tsx,${workbench}`);
     expect(output).toContain("tests/frontend/module/operations");
     expect(output).toContain(workbench);
     expect(output).not.toMatch(/tests\/frontend\/(?:unit|module)\/workbench(?:\s|$)/m);
@@ -72,7 +72,7 @@ describe.concurrent("前端变更选测", () => {
   });
 
   it.each([
-    ["frontend/src/operations/DataCenterPanel.tsx", "tests/frontend/module/operations"],
+    ["frontend/src/operations/reports/DataCenterPanel.tsx", "tests/frontend/module/operations"],
     ["frontend/src/settings/field_definitions/OrderFormFieldsPanel.tsx", "tests/frontend/module/settings"],
   ])("%s 选择对应业务区域", async (changed, expected) => {
     expect(await selected(changed)).toContain(expected);

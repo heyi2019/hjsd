@@ -4,7 +4,7 @@
 import { Tabs } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
-import { DataCenterPanel } from "./DataCenterPanel";
+import { DataCenterPanel } from "./reports/DataCenterPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";

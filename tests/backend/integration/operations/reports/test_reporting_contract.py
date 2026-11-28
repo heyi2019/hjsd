@@ -223,6 +223,21 @@ class TestMonthlyPnl:
         assert november["studio_other_income"] == Decimal("-20.00")
         assert november["operating_expense"] == Decimal("-30.00")
         assert november["operating_profit"] == Decimal("10.00")
+
+        for day, income, cost, profit in (
+            (D, "20.00", "30.00", "50.00"),
+            (later, "-20.00", "-30.00", "10.00"),
+        ):
+            summary = seeded_client.get(
+                "/api/reports/data-center",
+                params={"from": day.isoformat(), "to": day.isoformat()},
+                headers=headers,
+            )
+            assert summary.status_code == 200, summary.text
+            assert summary.json()["studio_other_income"] == income
+            assert summary.json()["studio_cost"] == cost
+            assert summary.json()["profit"] == profit
+
         params = {"from": D.isoformat(), "to": D.isoformat()}
         api = seeded_client.get("/api/reports/monthly-pnl", params=params, headers=headers)
         assert api.status_code == 200, api.text
@@ -291,7 +306,7 @@ class TestMonthlyPnl:
         )
         assert early_only["items"] == []
 
-    def test_cancelled_sell_is_reversed_in_reports(self, seeded_db):
+    def test_cancelled_sell_is_reversed_in_reports(self, seeded_db, seeded_client, headers):
         order = _order(seeded_db)
         post_event(
             seeded_db,
@@ -314,7 +329,7 @@ class TestMonthlyPnl:
             order.id,
             event_type="CANCEL",
             amount="800.00",
-            occurred_on=D,
+            occurred_on=date(2026, 11, 2),
             actor="pytest",
             offset_event_id=sell.id,
             reason="售出撤销",
@@ -338,6 +353,15 @@ class TestMonthlyPnl:
 
         summary = data_center_summary(seeded_db, from_date=D, to_date=D)
         assert summary["account_sale_profit"] == detail["net_profit"]
+
+        for day, expected in ((D, "-500.00"), (date(2026, 11, 2), "0.00")):
+            response = seeded_client.get(
+                "/api/reports/data-center",
+                params={"from": day.isoformat(), "to": day.isoformat()},
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["account_sale_profit"] == expected
 
 
 def test_order_profit_scopes_downstream_reads_to_requested_sale_dates(seeded_db, monkeypatch):

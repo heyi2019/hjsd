@@ -76,6 +76,12 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     assert october["total"]["cost"] == Decimal("100.00")
     assert october["total"]["operating_profit"] == Decimal("60.00")
     assert monthly_pnl_report(seeded_db, from_date=payment_date, to_date=payment_date)["items"] == []
+    sale_month = seeded_client.get("/api/reports/data-center", params={"from": "2026-10-01", "to": "2026-10-31"}, headers=headers)
+    payment_month = seeded_client.get("/api/reports/data-center", params={"from": "2026-11-01", "to": "2026-11-30"}, headers=headers)
+    assert sale_month.status_code == 200, sale_month.text
+    assert payment_month.status_code == 200, payment_month.text
+    assert sale_month.json()["account_sale_profit"] == "60.00"
+    assert payment_month.json()["account_sale_profit"] == "0.00"
 
 
 def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client, headers):

@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { ReportsPage } from "@/operations/ReportsPage";
-import { DataCenterPanel } from "@/operations/DataCenterPanel";
+import { DataCenterPanel } from "@/operations/reports/DataCenterPanel";
 import { Commission } from "@/operations/reports/CommissionReport";
 import { MonthlyPnl } from "@/operations/reports/MonthlyPnlReport";
 import { BusinessPnl } from "@/operations/reports/BusinessPnlReport";

@@ -1,16 +1,16 @@
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { Card, Space } from "antd";
 import { useCallback } from "react";
-import { reportsApi } from "../shared/api/reports.api";
-import type { DataCenterSummary } from "../shared/api/types/reporting";
-import type { BusinessCenterEntryTab } from "../business/businessCenter";
-import { type ReportRange, useReport } from "./reports/shared";
+import { reportsApi } from "../../shared/api/reports.api";
+import type { DataCenterSummary } from "../../shared/api/types/reporting";
+import type { BusinessCenterEntryTab } from "../../business/businessCenter";
+import { type ReportRange, useReport } from "./shared";
 import {
   EntryCard,
   EntryRow,
   ErrorBanner,
   StatRow,
-} from "../shared/ui";
+} from "../../shared/ui";
 
 export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
   const from = range?.params.from;

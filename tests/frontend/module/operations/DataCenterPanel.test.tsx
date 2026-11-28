@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { DataCenterPanel } from "@/operations/DataCenterPanel";
+import { DataCenterPanel } from "@/operations/reports/DataCenterPanel";
 import { ReportsActiveContext } from "@/operations/reports/shared";
 import { reportsApi } from "@/shared/api/reports.api";
 import { dataCenterSummary } from "@fixtures/api-responses";

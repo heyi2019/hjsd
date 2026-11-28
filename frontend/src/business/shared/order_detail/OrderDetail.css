@@ -217,6 +217,16 @@
 .inventory-execution-table .ant-table-tbody > tr > td:nth-child(6) { width: 9%; }
 .inventory-execution-table .ant-table-thead > tr > th:nth-child(7),
 .inventory-execution-table .ant-table-tbody > tr > td:nth-child(7) { width: 24%; }
+.order-detail--editing .inventory-execution-table .ant-table-content,
+.order-detail--editing .order-operation-table .ant-table-content { overflow-x: auto !important; }
+.order-detail--editing .inventory-execution-table .ant-table-content > table {
+  min-width: 1250px !important;
+  max-width: none !important;
+}
+.order-detail--editing .order-operation-table .ant-table-content > table {
+  min-width: 850px !important;
+  max-width: none !important;
+}
 .order-finance-list { display: grid; gap: var(--space-3); margin-top: 0; }
 .order-finance-list > .order-detail__meta {
   width: 100%;
@@ -260,7 +270,7 @@
   .order-finance-table--editing .order-finance-col-type { min-width: 120px; }
   .order-finance-table--editing .order-finance-col-direction { min-width: 72px; }
   .order-finance-table--editing .order-finance-col-amount { min-width: 180px; }
-  .order-finance-table--editing .order-finance-col-occurredAt { min-width: 205px; }
+  .order-finance-table--editing .order-finance-col-occurredAt { min-width: 240px; }
   .order-finance-table--editing .order-finance-col-operator { min-width: 180px; }
   .order-finance-table--editing .order-finance-col-poolName { min-width: 165px; }
   .order-finance-table--editing .order-finance-col-note { min-width: 280px; }

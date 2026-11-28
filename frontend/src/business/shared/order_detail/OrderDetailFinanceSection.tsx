@@ -49,7 +49,7 @@ function editableFinanceColumns(
   operatorWidth: number,
 ): ColumnsType<OrderFinanceRow> {
   const options = buildFinanceSelectOptions(employees, pools);
-  const widths: Record<string, number> = { type: 120, direction: 72, amount: 180, occurredAt: 205, operator: operatorWidth, poolName: 165, note: 280 };
+  const widths: Record<string, number> = { type: 120, direction: 72, amount: 180, occurredAt: 240, operator: operatorWidth, poolName: 165, note: 280 };
   return FINANCE_COLUMNS.map((column) => {
     column = { ...column, width: widths[String(column.key)], className: `order-finance-col-${String(column.key)}` };
     if (column.key === "occurredAt") {
@@ -197,7 +197,7 @@ export function OrderDetailFinanceSection({
     const ids = financeDrafts?.[row.flowNo]?.operator_user_ids ?? row.operatorUserIds ?? defaultOperatorIds;
     return Math.min(600, toolbarSelectionWidth(ids.map((id) => names.get(id) ?? String(id))));
   }));
-  const tableWidth = 1022 + operatorWidth;
+  const tableWidth = 1057 + operatorWidth;
   const financeFields = useMemo(
     () => orderExtras.filter((field) => field.section === "FINANCE"),
     [orderExtras],

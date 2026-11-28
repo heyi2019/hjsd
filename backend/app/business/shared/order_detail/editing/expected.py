@@ -1,8 +1,25 @@
 """Compare an editing snapshot with locked database values."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from app.core.errors import Conflict, ErrorCode, Validation
+
+
+def before_date_shift(occurred_at: datetime, days: int, extra: dict[str, object] | None = None, keys: tuple[str, ...] = ()):
+    """还原本次订单日期平移，供与编辑开始时的快照比较。"""
+    if not days:
+        return occurred_at, extra
+    delta = timedelta(days=days)
+    previous_extra = dict(extra) if extra is not None else None
+    if previous_extra is not None:
+        for key in keys:
+            value = previous_extra.get(key)
+            if isinstance(value, str):
+                try:
+                    previous_extra[key] = (datetime.fromisoformat(value) - delta).isoformat()
+                except ValueError:
+                    pass
+    return occurred_at - delta, previous_extra
 
 
 def check_expected(expected: dict[str, object], current: dict[str, object], label: str) -> None:

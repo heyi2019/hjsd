@@ -293,6 +293,31 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
             assert row["occurred_at"].startswith(date_by_flow[row["flow_no"]])
 
 
+@pytest.mark.parametrize("stale", [False, True])
+def test_order_date_shift_checks_event_snapshot_before_shifting(seeded_client, seeded_db, headers, stale):
+    order, _account = _recovery_order(seeded_db, trade_date=D1)
+    event, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1,
+                          actor="pytest", pool_id=1)
+    order_id, event_id = order.id, event.id
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()
+    order_view = next(item for item in detail["orders"] if item["order_id"] == order_id)
+    event_view = next(item for item in order_view["events"] if item["id"] == event_id)
+    expected_time = "2020-01-01T00:00:00" if stale else event_view["occurred_at"]
+    response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
+        "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00",
+                    "expected": {"occurred_at": order_view["occurred_at"]}}],
+        "events": [{"id": event_id, "expected_amount": "100", "amount": "100",
+                    "occurred_at": "2026-10-15T12:00:00",
+                    "expected": {"occurred_at": expected_time}}],
+    })
+    assert response.status_code == (409 if stale else 200), response.text
+    if not stale:
+        seeded_db.expire_all()
+        assert seeded_db.get(Order, order_id).trade_date == D2
+        assert seeded_db.get(OrderEvent, event_id).occurred_on == D2 + timedelta(days=5)
+
+
 def test_order_date_shift_updates_consignment_time_visible_in_detail(seeded_client, seeded_db, headers):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
     event, _ = post_event(
@@ -314,3 +339,25 @@ def test_order_date_shift_updates_consignment_time_visible_in_detail(seeded_clie
     assert detail_event["occurred_at"] == "2026-10-13T13:45:00"
     operation = next(item for item in detail["detail_view"]["operation_rows"] if item["key"] == "consignment")
     assert operation["occurred_at"] == "2026-10-13T13:45:00"
+
+
+def test_order_date_shift_with_linked_cashflow_time_edit(seeded_client, seeded_db, headers):
+    order, _account = _recovery_order(seeded_db, trade_date=D1)
+    event, flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1,
+                             actor="pytest", pool_id=1)
+    order_id, event_id, flow_no = order.id, event.id, flow.flow_no
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()
+    order_view = next(item for item in detail["orders"] if item["order_id"] == order_id)
+    flow_view = next(item for item in detail["detail_view"]["finance_rows"] if item["flow_no"] == flow_no)
+    response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
+        "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00",
+                    "expected": {"occurred_at": order_view["occurred_at"]}}],
+        "events": [],
+        "cashflows": [{"flow_no": flow_no, "occurred_at": "2026-10-15T12:00:00",
+                       "expected": {"occurred_at": flow_view["occurred_at"]}}],
+    })
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event_id).occurred_on == D2 + timedelta(days=5)
+    assert seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == flow_no)).occurred_on == D2 + timedelta(days=5)

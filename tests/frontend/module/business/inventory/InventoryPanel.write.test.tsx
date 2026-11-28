@@ -250,6 +250,38 @@ describe("InventoryPanel：写入与长路径", () => {
     })));
   });
 
+  it.each([["HS", "BUY", "入库"], ["HS", "BUY", "支出"], ["TH", "BUY", "入库"], ["TH", "BUY", "支出"], ["DG", "SELL", "入库"], ["HS", "SELL", "支出"], ["TH", "REBATE", "入库"], ["DG", "REBATE", "支出"]] as const)("%s %s 从%s修改时间时同步关联记录并保留其他草稿", async (orderType, eventType, source) => {
+    const originalTime = "2026-10-01T10:00:00";
+    const nextTime = "2026-10-02T11:30:00";
+    const event = { id: 7, event_type: eventType, amount: "100.00", note: "执行备注", occurred_at: originalTime, form_extra: {} } as never;
+    const detail = { account: accounts[0], orders: [{ order_id: 21, order_type: orderType, events: [event] }], detail_view: { finance_rows: [
+      { flow_no: "CF7", event_id: 7, direction: eventType === "BUY" ? "支出" : "收入", amount: "100.00", occurred_at: originalTime, note: "原备注" },
+      { flow_no: "CF8", event_id: 8, direction: "支出", amount: "20.00", occurred_at: originalTime, note: "其他" },
+    ] } } as never;
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail);
+    function Probe() {
+      const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
+      return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
+        <button onClick={() => editor.updateFinanceDraft("CF7", { note: "新备注" })}>备注</button>
+        <button onClick={() => source === "入库" ? editor.updateEventDraft(event, { occurred_at: nextTime }) : editor.updateFinanceDraft("CF7", { occurred_at: nextTime })}>时间</button>
+        <button onClick={() => void editor.saveInline()}>保存</button>
+        <span>{`入库:${editor.eventDrafts[7]?.occurred_at ?? originalTime},支出:${editor.financeDrafts.CF7?.occurred_at || originalTime},其他:${editor.financeDrafts.CF8?.occurred_at ?? originalTime}`}</span>
+        <span>{editor.inlineEditId ? "编辑中" : "未编辑"}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑中");
+    await ui.click(screen.getByRole("button", { name: "备注" }));
+    await ui.click(screen.getByRole("button", { name: "时间" }));
+    expect(screen.getByText(`入库:${nextTime},支出:${nextTime},其他:${originalTime}`)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
+      events: [expect.objectContaining({ id: 7, occurred_at: nextTime, ...(eventType === "REBATE" ? { note: "新备注" } : {}) })],
+      cashflows: [expect.objectContaining({ flow_no: "CF7", occurred_at: nextTime, note: "新备注" })],
+    })));
+  });
+
   it.each(["保存成功", "保存失败"])("%s前不能切换或取消当前编辑，避免丢失草稿", async (saveResult) => {
     let resolveSave!: (value: { ok: boolean }) => void;
     let rejectSave!: (error: Error) => void;

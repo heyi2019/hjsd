@@ -239,7 +239,7 @@ function editableOperationColumns(
       },
     },
     {
-      title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 142,
+      title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 240,
       render: (_value: string, row: OrderOperationRow) => { const draft = row.event ? drafts?.[row.event.id] : operationDrafts?.[row.key]; const current = draft?.occurred_at ?? row.event?.occurred_at ?? ""; return <DateField showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} aria-label={`编辑${row.action}时间${row.ariaLabelSuffix ?? ""}`} value={current ? dayjs(current) : null} onChange={(next) => updateOperation(row, { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" })} />; },
     },
     {

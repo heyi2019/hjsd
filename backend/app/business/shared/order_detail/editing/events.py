@@ -106,6 +106,7 @@ def validate_event_edits(
     order_id: int,
     payload: ExecutionEditRequest,
     user: CurrentUser,
+    shifted_days: int = 0,
 ) -> tuple[list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], Decimal]:
     changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]] = []
     cost_delta = Decimal("0")
@@ -142,8 +143,10 @@ def validate_event_edits(
             raise NotFound("执行记录不存在")
         if item.expected is not None:
             from ..view.events import _event_occurrence
-            from .expected import check_expected
+            from .expected import before_date_shift, check_expected
             occurred_at, extra = _event_occurrence(event)
+            shifted_keys = ("listed_at", "platform_unlisted_at") if event.event_type == "OPERATE" else (("historical_sale_at",) if event.event_type == "SELL" else ())
+            occurred_at, extra = before_date_shift(occurred_at, shifted_days, extra, shifted_keys)
             check_expected(item.expected, {"note": event.note, "occurred_at": occurred_at,
                            "operator_user_ids": event.operator_user_ids or [], "form_extra": extra}, "执行记录")
         if event.source_type == "INSTALLMENT_RECOVERY":

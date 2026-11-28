@@ -147,7 +147,7 @@ export function useOrderDetailEditor(params: {
 
   function updateEventDraft(event: AccountExecutionEvent, changes: { amount?: string; note?: string | null; occurred_at?: string; form_extra?: Record<string, unknown>; operator_user_ids?: number[] }) {
     if (saveAction.isPending()) return;
-    if (editingAccount) getOriginalDetail(editingAccount.id);
+    const detail = editingAccount ? getOriginalDetail(editingAccount.id) : undefined;
     setEventDrafts((current) => ({
       ...current,
       [event.id]: {
@@ -155,6 +155,17 @@ export function useOrderDetailEditor(params: {
         ...changes,
       },
     }));
+    if (changes.occurred_at !== undefined && ["BUY", "SELL", "REBATE"].includes(event.event_type)) {
+      const direction = event.event_type === "BUY" ? "支出" : "收入";
+      const linked = detail?.detail_view.finance_rows.filter((row) => row.event_id === event.id && row.direction === direction) ?? [];
+      if (linked.length === 1) {
+        const row = linked[0];
+        setFinanceDrafts((current) => ({ ...current, [row.flow_no]: {
+          ...(current[row.flow_no] ?? { flow_no: row.flow_no, occurred_at: row.occurred_at ?? "", note: row.note ?? "" }),
+          occurred_at: changes.occurred_at!,
+        } }));
+      }
+    }
   }
 
   function updateOperationDraft(key: string, changes: Partial<OperationDraft>) {
@@ -195,11 +206,23 @@ export function useOrderDetailEditor(params: {
 
   function updateFinanceDraft(flowNo: string, changes: Partial<Omit<FinanceDraft, "flow_no">>) {
     if (saveAction.isPending()) return;
-    if (editingAccount) getOriginalDetail(editingAccount.id);
+    const detail = editingAccount ? getOriginalDetail(editingAccount.id) : undefined;
+    const row = detail?.detail_view.finance_rows.find((item) => item.flow_no === flowNo);
     setFinanceDrafts((current) => ({
       ...current,
-      [flowNo]: { ...(current[flowNo] ?? { flow_no: flowNo, occurred_at: "", note: "" }), ...changes },
+      [flowNo]: { ...(current[flowNo] ?? { flow_no: flowNo, occurred_at: row?.occurred_at ?? "", note: row?.note ?? "" }), ...changes },
     }));
+    if (changes.occurred_at !== undefined) {
+      const event = detail?.orders.flatMap((order) => order.events).find((item) => item.id === row?.event_id);
+      const direction = event?.event_type === "BUY" ? "支出" : "收入";
+      const linked = detail?.detail_view.finance_rows.filter((item) => item.event_id === event?.id && item.direction === direction) ?? [];
+      if (event && ["BUY", "SELL", "REBATE"].includes(event.event_type) && row?.direction === direction && linked.length === 1) {
+        setEventDrafts((current) => ({ ...current, [event.id]: {
+          ...(current[event.id] ?? { id: event.id, expected_amount: event.amount, amount: event.amount, note: event.note ?? null, occurred_at: event.occurred_at ?? "", form_extra: event.form_extra ?? {} }),
+          occurred_at: changes.occurred_at!,
+        } }));
+      }
+    }
   }
 
   function updateEditingAccount(changes: Partial<Account>) {
@@ -271,7 +294,18 @@ export function useOrderDetailEditor(params: {
         const events = buildEventEdits(originalEvents, eventDrafts);
         if (events.some((item) => editedMoneyError(item.amount))) { appMessage.error("请填写有效的金额"); return; }
         const new_events = buildOperationEventCreates(operationDrafts);
-        const cashflows = buildFinanceEdits(detail?.detail_view.finance_rows ?? [], financeDrafts);
+        const cashflows = buildFinanceEdits(detail?.detail_view.finance_rows ?? [], financeDrafts).map((flow) => {
+          const row = detail?.detail_view.finance_rows.find((item) => item.flow_no === flow.flow_no);
+          const originalEvent = originalEvents.find((item) => item.id === row?.event_id);
+          const eventEdit = events.find((item) => item.id === originalEvent?.id);
+          if (originalEvent?.event_type !== "REBATE" || !eventEdit) return flow;
+          if (flow.note === (row?.note ?? "")) {
+            const { note: _note, ...unchangedNote } = flow;
+            return unchangedNote;
+          }
+          if (eventEdit.note === (originalEvent.note ?? null)) eventEdit.note = flow.note;
+          return flow;
+        });
         if (cashflows.some((item) => item.amount !== undefined && editedMoneyError(item.amount))) { appMessage.error("请填写有效的金额"); return; }
         const orders = buildOrderEdits(detail?.orders ?? [], orderDrafts);
         const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map((item) => ({ order_id: Number(orderId), ...item })));

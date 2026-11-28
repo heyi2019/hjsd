@@ -64,12 +64,14 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
 
     payload = prepare_cashflow_event_edits(db, order_id, payload, user)
     lock_edit_pools(db, order_id, payload, user)
+    shifted_days = next(((item.occurred_at.date() - order.trade_date).days for item in payload.orders
+                         if item.order_id == order_id and item.occurred_at is not None), 0)
     # 先平移订单日期及其关联账期，再应用本次对具体事件、流水的明确修改。
     apply_order_edits(db, account.id, order_id, payload.orders, user)
     if payload.orders:
         db.flush()
-    event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user)
-    cashflow_items = check_linked_cashflow_snapshots(payload.cashflows, event_changes)
+    event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user, shifted_days)
+    cashflow_items = check_linked_cashflow_snapshots(payload.cashflows, event_changes, shifted_days)
     if payload.profile is not None:
         profile = payload.profile.model_dump(exclude_unset=True)
         if payload.expected_profile is not None:
@@ -100,7 +102,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
-    apply_cashflow_edits(db, account.id, order, cashflow_items, user)
+    apply_cashflow_edits(db, account.id, order, cashflow_items, user, shifted_days)
     apply_party_edits(db, account.id, order, payload.parties, user)
 
     account.cost_amount = Decimal(str(account.cost_amount)) + cost_delta

@@ -41,7 +41,7 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 vi.mock("@/shared/api/transfers.api");
 import { renderApp } from "@fixtures/render";
-import { cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
+import { cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
 import { AppShell } from "@/app/AppShell";
 import { navigation } from "@/app/navigation";
 import { MemoryRouter } from "react-router-dom";
@@ -193,15 +193,14 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
   });
 
   it("资金中心账户加载时先显示表头", async () => {
-    let finish!: (value: Awaited<ReturnType<typeof poolsApi.list>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof poolsApi.list>>>((resolve) => { finish = resolve; });
-    vi.mocked(poolsApi.list).mockReturnValueOnce(pending);
-    vi.mocked(poolsApi.balances).mockResolvedValue(poolBalancesResponse([], { pool_count: 0, cash_balance: "0", available: "0", deposit_held: "0" }));
+    let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
+    vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
     await renderShell({ user: "admin", initialPath: "/funds" });
-    await waitFor(() => expect(poolsApi.list).toHaveBeenCalled(), { timeout: 15_000 });
+    await waitFor(() => expect(poolsApi.overview).toHaveBeenCalled(), { timeout: 15_000 });
     expect(await screen.findByRole("columnheader", { name: "资金账户" }, { timeout: 15_000 })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
-    await act(async () => { finish([]); await pending; });
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", in_transit_cost: "0", total_funds: "0" }); await pending; });
   });
 
   it("资金明细等待周期配置时显示表头和加载状态", async () => {

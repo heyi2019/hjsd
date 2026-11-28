@@ -302,10 +302,12 @@ test("经营中心切换我的收益和全员分润，导出遵循时序", async
     const url = new URL(response.url());
     return url.pathname.endsWith("/reports/commission/export.csv") && url.searchParams.get("sort_desc") === "false";
   });
+  const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出", exact: true }).click();
   const result = await exported;
   expect(result.status()).toBe(200);
   expect(new URL(result.url()).searchParams.get("all_people")).toBe("true");
+  expect((await downloaded).suggestedFilename()).toBe("分润对账-全部时间.csv");
 });
 
 

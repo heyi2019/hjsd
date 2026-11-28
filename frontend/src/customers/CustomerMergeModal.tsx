@@ -1,47 +1,100 @@
 import { Form, Input } from "antd";
-import type { FormInstance } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { customersApi } from "../shared/api/customers.api";
+import { normalizeError, type NormalizedError } from "../shared/api/client";
 import type { Customer } from "../shared/api/types/customers";
 import type { CustomerOption } from "../shared/api/customers.api";
+import { useAsyncAction } from "../shared/hooks/useAsyncAction";
+import { useLatestRequest } from "../shared/hooks/useLatestRequest";
 import { BusinessActionModal, BusinessRegistrationForm, CompactActions, InlineError, PermissionButton, Select } from "../shared/ui";
+import { appMessage } from "../shared/ui/appFeedback";
 
 export function CustomerMergeModal({
   mergeTarget,
-  candidates,
-  mergeForm,
-  error,
-  pending,
+  write,
   onCancel,
-  onSubmit,
-  onSearch,
+  onMerged,
 }: {
   mergeTarget: Customer | null;
-  candidates: CustomerOption[] | null;
-  mergeForm: FormInstance;
-  error?: { message: string; code?: string } | null;
-  pending?: boolean;
+  write: ReturnType<typeof useAsyncAction>;
   onCancel: () => void;
-  onSubmit: (values: Record<string, unknown>) => void;
-  onSearch: (keyword: string) => void;
+  onMerged: () => Promise<void>;
 }) {
+  const [mergeForm] = Form.useForm();
+  const [candidates, setCandidates] = useState<CustomerOption[] | null>(null);
+  const [candidateError, setCandidateError] = useState<NormalizedError | null>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const request = useLatestRequest();
+  const searchCandidates = useCallback(async (keyword: string) => {
+    const token = request.start();
+    try {
+      const results = await customersApi.options(keyword);
+      if (request.isCurrent(token)) {
+        setCandidates(results);
+        setCandidateError(null);
+      }
+    } catch (err) {
+      if (request.isCurrent(token)) {
+        setCandidateError(normalizeError(err));
+        setCandidates([]);
+      }
+    }
+  }, [request]);
+
+  useEffect(() => {
+    if (!mergeTarget) return;
+    mergeForm.resetFields();
+    setCandidates(null);
+    setCandidateError(null);
+    void searchCandidates("");
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+      request.invalidate();
+    };
+  }, [mergeTarget, mergeForm, request, searchCandidates]);
+
+  const cancel = () => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    request.invalidate();
+    write.clearError();
+    setCandidates(null);
+    setCandidateError(null);
+    mergeForm.resetFields();
+    onCancel();
+  };
+  const scheduleSearch = (keyword: string) => {
+    request.invalidate();
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => void searchCandidates(keyword), 300);
+  };
+  const submit = async (values: Record<string, unknown>) => {
+    if (!mergeTarget) return;
+    await write.run(async () => {
+      await customersApi.merge(mergeTarget.id, Number(values.target_customer_id), values.reason as string);
+      appMessage.success("合并完成，来源客户已置 MERGED 并迁移关联关系");
+      cancel();
+      await onMerged();
+    });
+  };
   return (
       <BusinessActionModal size="compact"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
-        onCancel={onCancel}
+        onCancel={cancel}
         footer={null}
       >
-        <InlineError error={error} />
+        <InlineError error={write.error ?? candidateError} />
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="CUSTOMER" form={mergeForm} colon={false} className="form-no-colon" onFinish={onSubmit}>
+          wrapperCol={{ flex: "auto" }} scope="CUSTOMER" form={mergeForm} colon={false} className="form-no-colon" onFinish={submit}>
           <Form.Item name="target_customer_id" label="目标客户（需为有效客户）" rules={[{ required: true }]}>
             <Select
               showSearch
               placeholder="输入客户编号、姓名或联系方式搜索"
               filterOption={false}
-              onSearch={onSearch}
+              onSearch={scheduleSearch}
               options={(candidates ?? [])
                 .filter((row) => row.id !== mergeTarget?.id)
                 .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}` }))}
@@ -51,7 +104,7 @@ export function CustomerMergeModal({
             <Input.TextArea rows={2} />
           </Form.Item>
           <CompactActions>
-            <PermissionButton permission="customer.merge" type="primary" danger htmlType="submit" loading={pending}>
+            <PermissionButton permission="customer.merge" type="primary" danger htmlType="submit" loading={write.pending}>
               确认合并
             </PermissionButton>
           </CompactActions>

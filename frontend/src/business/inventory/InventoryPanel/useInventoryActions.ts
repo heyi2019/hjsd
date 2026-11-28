@@ -1,33 +1,26 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Form } from "antd";
-import dayjs from "dayjs";
 import { useRef, useState, type Key, type Dispatch, type SetStateAction } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
-import { ordersApi } from "../../../shared/api/orders.api";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import { normalizeError } from "../../../shared/api/client";
-import { today } from "../../../shared/lib/format";
-import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { consignmentRecords, type ActiveConsignment } from "../../shared/operations";
 import { type OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
 import { type OrderProfileTarget } from "../../shared/operations";
-import { type InventoryCancellationValues } from "../../shared/cancellation/InventoryCancellationDialog";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
-import { findCancelableBuy, type InventoryActionKey } from "./helpers";
+import { type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
 import { buildCashflowDisplayItems, type CashflowTarget } from "../../../finance/cashflow";
 import type { EmployeeOption } from "../../../shared/api/types/org";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { ActionExecution } from "./useExecutionCache";
+import { useInventoryCancellation } from "./useInventoryCancellation";
 
 export function useInventoryActions(params: {
   // list 域注入
   load: () => Promise<void>;
-  setRows: Dispatch<SetStateAction<InventoryOrderRow[]>>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   // cache 域注入
   loadExecution: (row: Account, force?: boolean) => Promise<void>;
@@ -47,7 +40,7 @@ export function useInventoryActions(params: {
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 }) {
   const {
-    load, setRows, setError,
+    load, setError,
     loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, dropExecutionCache,
     expandTo,
     editorOpenEditor, editorCancelInlineEdit, editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId,
@@ -62,12 +55,7 @@ export function useInventoryActions(params: {
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
   const [detailTarget, setDetailTarget] = useState<Account | null>(null);
-  const [voidTarget, setVoidTarget] = useState<{ account: Account; orderId: number; eventId?: number; amount: string; portion: string } | null>(null);
-  const [voidPools, setVoidPools] = useState<Pool[]>([]);
   const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ActiveConsignment[] } | null>(null);
-  const voidWrite = useAsyncAction();
-  const voiding = voidWrite.pending;
-  const [voidForm] = Form.useForm<InventoryCancellationValues>();
   const editIntent = useLatestRequest();
   const editRequestsRef = useRef<Record<string, Promise<AccountExecutionDetail | null>>>({});
   function openProfile(account: Account, mode: OrderProfileTarget["mode"]) {
@@ -147,6 +135,9 @@ export function useInventoryActions(params: {
     while (result && isActive() && !result.isCurrent()) result = await loadActionExecution(account, isActive, options);
     if (result?.isCurrent()) onReady(result.detail, values);
   }
+  const { voidTarget, voidPools, voidForm, voiding, openVoid, closeVoid, submitVoid } = useInventoryCancellation({
+    actionRequest, dropExecutionCache, load, setError, withActionDetail,
+  });
   async function openCashflow(account: Account) {
     const request = actionRequest.start();
     const orderId = account.source_order_id;
@@ -181,31 +172,6 @@ export function useInventoryActions(params: {
     actionRequest.invalidate();
     setCashflowTarget(null);
   }
-  async function openVoid(account: Account) {
-    const request = actionRequest.start();
-    const orderId = account.source_order_id;
-    if (orderId == null) {
-      appMessage.warning("当前账号没有绑定来源订单，无法取消交易");
-      return;
-    }
-    try {
-      await withActionDetail(account, request, poolsApi.list(), (detail, poolList) => {
-        setVoidPools(poolList.filter((pool) => pool.status === "ACTIVE"));
-        const buy = findCancelableBuy(detail);
-        setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
-        voidForm.resetFields();
-        voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: undefined, reason: undefined });
-      });
-    } catch (cause) {
-      if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
-    }
-  }
-  function closeVoid() {
-    if (voidWrite.isPending()) return;
-    actionRequest.invalidate();
-    setVoidTarget(null);
-    voidForm.resetFields();
-  }
   async function openPlatformOffsale(account: Account) {
     const request = actionRequest.start();
     if (account.source_order_id == null) {
@@ -224,40 +190,6 @@ export function useInventoryActions(params: {
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }
-  }
-  async function submitVoid(values: { amount: string; pool_id: number; reason: string; form_extra?: Record<string, unknown> }) {
-    const target = voidTarget;
-    if (!target) return;
-    const session = actionRequest.current();
-    await voidWrite.run(async () => {
-      try {
-        const payload = {
-          amount: values.amount,
-          occurred_on: today(),
-          ...(Number(values.amount) > 0 ? { pool_id: Number(values.pool_id) } : {}),
-          portion: target.portion,
-          ...(target.eventId != null && Number(values.amount) > 0 ? { offset_event_id: target.eventId } : {}),
-          reason: values.reason.trim(),
-          form_extra: formExtraOrUndefined(values.form_extra),
-        };
-        await ordersApi.inventoryOffsale(target.orderId, { ...payload, unlisted_at: dayjs().format("YYYY-MM-DDTHH:mm") });
-        const success = "入库已取消，账号已退出库存";
-        appMessage.success(actionRequest.isCurrent(session) ? success : `${target.account.source_order_no ?? `账号 ${target.account.id}`}：${success}`);
-        dropExecutionCache(target.account.id);
-        if (actionRequest.isCurrent(session)) {
-          actionRequest.invalidate();
-          setVoidTarget(null);
-          voidForm.resetFields();
-        }
-        // 先关闭提交弹窗，再后台刷新库存。
-        void load();
-        // 取消会改订单/流水状态，同步通知上层重拉台账与分期列表。
-      } catch (cause) {
-        const error = normalizeError(cause);
-        if (actionRequest.isCurrent(session)) setError(error);
-        else appMessage.error(`${target.account.source_order_no ?? `账号 ${target.account.id}`}：${error.message}`);
-      }
-    });
   }
   function handleInventoryAction(key: InventoryActionKey, row: Account) {
     if (key === "void") {

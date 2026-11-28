@@ -1,0 +1,869 @@
+"""ORDERIMPORT-04 订单完整导出与回流。"""
+from __future__ import annotations
+
+from io import BytesIO
+import pytest
+from openpyxl import Workbook
+from openpyxl import load_workbook
+from app.business.orders.importing.parser import parse_order_import
+
+def _without_business_operator_from_export(content: bytes, extension: str) -> bytes:
+    if extension == "csv":
+        import csv
+        from io import StringIO
+
+        rows = list(csv.reader(StringIO(content.decode("utf-8-sig"))))
+        columns = {index for index, name in enumerate(rows[0]) if name in {"业务操作人", "业务日期"}}
+        output = StringIO(newline="")
+        csv.writer(output).writerows([[value for index, value in enumerate(row) if index not in columns] for row in rows])
+        return output.getvalue().encode("utf-8-sig")
+    book = load_workbook(BytesIO(content))
+    sheet = book["主订单信息"]
+    for name in ("业务操作人", "业务日期"):
+        sheet.delete_cols([cell.value for cell in sheet[1]].index(name) + 1)
+    output = BytesIO()
+    book.save(output)
+    return output.getvalue()
+
+
+def test_unbound_order_export_keeps_business_operator_when_inventory_operator_is_visible(seeded_client, seeded_db, headers):
+    import csv
+    from io import StringIO
+    from sqlalchemy import select
+    from app.domain.trade import OrderFormField
+    from app.domain.users import User
+    from app.settings.field_definitions.catalog_seed import seed_business_responsible_fields
+
+    seed_business_responsible_fields(seeded_db, actor="pytest")
+    seeded_db.flush()
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "DG",
+                                                          OrderFormField.field_key == "business_responsible_ids"))
+    field.is_active = True
+    field.required = True
+    user = seeded_db.scalar(select(User).where(User.username == "admin"))
+    seeded_db.commit()
+    content = f"订单号,入库时间,业务类型,入库操作人\nDG0951,2026-10-17,代挂,{user.username}\n".encode()
+    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                 files={"file": ("订单.csv", content, "text/csv")})
+    assert created.status_code == 200, created.text
+
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": "DG0951"})
+    assert exported.status_code == 200, exported.text
+    row = next(csv.DictReader(StringIO(exported.content.decode("utf-8-sig"))))
+    assert row["入库操作人"] == ""
+    assert row["业务模式"] == "分销"
+    assert row["业务操作人"] in {user.username, user.display_name}
+    reimport = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
+                                   files={"file": ("订单.csv", exported.content, "text/csv")})
+    assert reimport.status_code == 200, reimport.text
+    xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": "DG0951"})
+    assert xlsx.status_code == 200, xlsx.text
+    workbook = load_workbook(BytesIO(xlsx.content), read_only=True)
+    values = list(workbook["主订单信息"].values)
+    assert values[1][values[0].index("业务模式")] == "分销"
+    assert values[1][values[0].index("业务操作人")] in {user.username, user.display_name}
+
+
+def test_exported_ledger_updates_existing_order_without_rewriting_derived_columns(seeded_client, seeded_db, headers):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from sqlalchemy import func, select
+    from app.business.inventory.profile import update_account_profile
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, OrderEvent
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "台账回流", "game_type": "手游"})
+    update_account_profile(seeded_db, order.account_id, actor="pytest", game_account="已更新账号")
+    seeded_db.commit()
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    content = _without_business_operator_from_export(exported.content, "csv")
+
+    def submit(path, content):
+        return seeded_client.post(f"/api/order-imports/{path}", headers=headers, data={"existing": "update"},
+                                  files={"file": ("订单.csv", content, "text/csv")})
+
+    before_flows = seeded_db.scalar(select(func.count()).select_from(Cashflow))
+    before_events = seeded_db.scalar(select(func.count()).select_from(OrderEvent))
+    preview = submit("preview", content)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["action"] == "update", preview.json()
+    updated = submit("execute", content)
+    assert updated.status_code == 200, updated.text
+    assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == before_flows
+    assert seeded_db.scalar(select(func.count()).select_from(OrderEvent)) == before_events
+    xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    assert xlsx.status_code == 200, xlsx.text
+    xlsx_content = _without_business_operator_from_export(xlsx.content, "xlsx")
+    xlsx_preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
+                                      files={"file": ("订单.xlsx", xlsx_content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert xlsx_preview.status_code == 200, xlsx_preview.text
+    assert xlsx_preview.json()["rows"][0]["action"] == "update", xlsx_preview.json()
+
+    reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
+    row = next(reader)
+    row["成本"] = "999.00"
+    out = StringIO(newline="")
+    writer = csv.DictWriter(out, fieldnames=reader.fieldnames)
+    writer.writeheader()
+    writer.writerow(row)
+    mismatch = submit("preview", out.getvalue().encode())
+    assert mismatch.status_code == 200, mismatch.text
+    assert any("成本" in error for error in mismatch.json()["rows"][0]["errors"])
+
+
+@pytest.mark.parametrize("extension,mode,include_rule", [
+    ("csv", "full", True), ("csv", "visible", False),
+    ("xlsx", "full", True), ("xlsx", "readable", False),
+])
+def test_profit_rule_only_appears_in_full_order_exports(seeded_client, seeded_db, headers, extension, mode, include_rule):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "分润规则导出", "game_type": "手游"})
+    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers,
+                                 params={"keyword": order.order_no, "mode": mode})
+    assert response.status_code == 200, response.text
+    if extension == "csv":
+        row = next(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+    else:
+        sheet = load_workbook(BytesIO(response.content), read_only=True)["主订单信息"]
+        values = list(sheet.values)
+        row = dict(zip(values[0], values[1], strict=True))
+    assert ("分润规则" in row) is include_rule
+    if include_rule:
+        assert row["分润规则"] == "规则二"
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_client, seeded_db, headers, extension):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "规则回流", "game_type": "手游"})
+    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    content = _without_business_operator_from_export(exported.content, extension)
+    if extension == "csv":
+        reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
+        row = next(reader)
+        assert row["分润规则"] == "规则二"
+    else:
+        sheet = load_workbook(BytesIO(content), read_only=True)["主订单信息"]
+        values = list(sheet.values)
+        assert dict(zip(values[0], values[1], strict=True))["分润规则"] == "规则二"
+
+    def preview(value):
+        if extension == "csv":
+            row["分润规则"] = value
+            output = StringIO(newline="")
+            writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+            writer.writeheader()
+            writer.writerow(row)
+            data = output.getvalue().encode()
+            mime = "text/csv"
+        else:
+            workbook = load_workbook(BytesIO(content))
+            sheet = workbook["主订单信息"]
+            column = [cell.value for cell in sheet[1]].index("分润规则") + 1
+            sheet.cell(2, column).value = value
+            output = BytesIO()
+            workbook.save(output)
+            data = output.getvalue()
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        return seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
+                                  files={"file": (f"订单.{extension}", data, mime)})
+
+    same = preview("规则二")
+    assert same.status_code == 200 and same.json()["rows"][0]["action"] == "update", same.text
+    changed = preview("规则一")
+    assert changed.status_code == 200
+    assert any("分润规则" in error for error in changed.json()["rows"][0]["errors"])
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_exported_dictionary_labels_can_round_trip_into_existing_order(seeded_client, seeded_db, headers, extension):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.settings.field_definitions.game_types import create_game_type, update_game_type
+
+    game = create_game_type(seeded_db, name="原游戏", channel_regions=[{"label": "原渠道"}], actor="pytest")
+    channel = game.channel_regions[0]["value"]
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "编码回流", "game_type": game.value, "channel_region": channel})
+    update_game_type(seeded_db, game.id, name="现游戏", channel_regions=[{"value": channel, "label": "现渠道"}], actor="pytest")
+    seeded_db.commit()
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    mime = "text/csv" if extension == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    data = {"existing": "update", "sections": "details"}
+    files = {"file": (f"订单.{extension}", _without_business_operator_from_export(exported.content, extension), mime)}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["detail_errors"] == []
+    assert preview.json()["rows"][0]["action"] == "update"
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    seeded_db.refresh(order)
+    assert order.account_snapshot["game_type"] == game.value
+    assert order.account_snapshot["channel_region"] == channel
+    assert order.account_snapshot["game_type_label"] == "原游戏"
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_order_export_uses_current_linked_account_details(seeded_client, seeded_db, headers, extension):
+    from datetime import date
+    from app.business.inventory.profile import update_account_profile
+    from app.business.orders.create import create_order
+
+    order = create_order(
+        seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+        account_snapshot={"game_account": "导出账号", "channel_region": "旧区", "bound_phone": "旧手机号", "has_secondary": True},
+    )
+    update_account_profile(
+        seeded_db, order.account_id, actor="pytest", channel_region="新区", bound_phone=None,
+        has_secondary=False, account_description="最新账号描述",
+        account_images=["data:image/png;base64,one", "data:image/png;base64,two"],
+    )
+    seeded_db.commit()
+
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert response.status_code == 200, response.text
+    tables = parse_order_import(f"订单.{extension}", response.content)
+    table = tables["details"] if extension == "xlsx" else tables["main"]
+    row = dict(zip(table.headers, table.rows[0].values))
+    assert row["渠道 / 区服"] == "新区"
+    assert row["绑定手机号"] == ""
+    assert row["有无二次"] == "无"
+    assert row["账号描述"] == "最新账号描述"
+    assert row["账号图片"] == "2张"
+    update_account_profile(seeded_db, order.account_id, actor="pytest", account_images=None)
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert response.status_code == 200, response.text
+    tables = parse_order_import(f"订单.{extension}", response.content)
+    table = tables["details"] if extension == "xlsx" else tables["main"]
+    assert dict(zip(table.headers, table.rows[0].values))["账号图片"] == ""
+
+
+def test_selected_order_details_imports_snapshot_and_note_without_binding_stock(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade import Account, Order
+    from app.settings.field_definitions.game_types import create_game_type
+    game = create_game_type(seeded_db, name="手游", channel_regions=[{"label": "一区"}], actor="pytest")
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "游戏/产品类型"])
+    main.append(["DG0960", "2026-10-17", "代挂", "历史账号", "手游"])
+    details = book.create_sheet("详情信息")
+    details.append(["订单标识", "账号详情", None, None, None, "订单信息"])
+    details.append([None, None, None, None, None, None])
+    details.append(["订单号", "渠道 / 区服", "绑定手机号", "有无二次", "账号描述", "订单备注"])
+    details.append(["DG0960", "一区", "12345", "有", "历史账号描述", "历史订单备注"])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip", "sections": "details"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200, response.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0960"))
+    assert order.account_id is None and order.note == "历史订单备注"
+    assert order.account_snapshot["channel_region"] == game.channel_regions[0]["value"]
+    assert order.account_snapshot["bound_phone"] == "12345" and order.account_snapshot["has_secondary"] is True
+    assert order.account_snapshot["account_description"] == "历史账号描述"
+    assert seeded_db.scalar(select(Account.id).where(Account.game_account == "历史账号")) is None
+    fetched = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
+    assert fetched.status_code == 200, fetched.text
+    snapshot = fetched.json()["account_snapshot"]
+    assert snapshot["bound_phone"] == "12345" and snapshot["has_secondary"] is True
+    assert snapshot["account_description"] == "历史账号描述"
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    details_table = parse_order_import("订单.xlsx", exported.content)["details"]
+    detail = dict(zip(details_table.headers, details_table.rows[0].values))
+    assert detail["渠道 / 区服"] == "一区" and detail["绑定手机号"] == "12345"
+    assert detail["账号描述"] == "历史账号描述"
+    repeated = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update", "sections": "details"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert repeated.status_code == 200, repeated.text
+    details.cell(4, 5, "尝试覆盖描述")
+    changed = BytesIO()
+    book.save(changed)
+    changed_preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update", "sections": "details"},
+                                         files={"file": ("订单.xlsx", changed.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert changed_preview.status_code == 200, changed_preview.text
+    assert any("账号描述" in item["message"] for item in changed_preview.json()["detail_errors"])
+    rejected = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update", "sections": "details"},
+                                  files={"file": ("订单.xlsx", changed.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(order)
+    assert order.account_snapshot["account_description"] == "历史账号描述"
+    main.cell(2, 1, "TH0960")
+    main.cell(2, 3, "提号")
+    details.cell(4, 1, "TH0960")
+    invalid = BytesIO()
+    book.save(invalid)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip", "sections": "details"},
+                                 files={"file": ("订单.xlsx", invalid.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert preview.status_code == 200, preview.text
+    assert any("仅适用于回收或代挂" in item["message"] for item in preview.json()["detail_errors"])
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "TH0960")) is None
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_exported_details_can_update_the_same_order_without_rewriting_readonly_fields(seeded_client, seeded_db, headers, extension):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from app.business.inventory.profile import update_account_profile
+    from app.business.orders.create import create_order
+    from app.domain.trade import Account
+
+    order = create_order(
+        seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+        account_snapshot={"game_account": "详情回流", "channel_region": "一区", "account_description": "账号介绍"},
+        form_extra={"business_responsible_ids": [1]},
+    )
+    update_account_profile(seeded_db, order.account_id, actor="pytest", account_images=["data:image/png;base64,one"])
+    seeded_db.commit()
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    content = _without_business_operator_from_export(exported.content, extension)
+    mime = "text/csv" if extension == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    def submit(path):
+        return seeded_client.post(f"/api/order-imports/{path}", headers=headers,
+                                  data={"existing": "update", "sections": "details"},
+                                  files={"file": (f"订单.{extension}", content, mime)})
+    preview = submit("preview")
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["action"] == "update", preview.json()
+    assert any("只读详情" in warning for warning in preview.json()["rows"][0]["warnings"])
+    assert preview.json()["detail_errors"] == [], preview.json()
+    if extension == "csv":
+        reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
+        rows = list(reader)
+        rows[0]["订单扩展字段"] = '{"业务负责人":"错误人员"}'
+        output = StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+        modified = output.getvalue().encode()
+    else:
+        book = load_workbook(BytesIO(content))
+        sheet = book["详情信息"]
+        headers_row = [cell.value for cell in sheet[3]]
+        sheet.cell(4, headers_row.index("订单扩展字段") + 1, '{"业务负责人":"错误人员"}')
+        output = BytesIO()
+        book.save(output)
+        modified = output.getvalue()
+    rejected = seeded_client.post("/api/order-imports/preview", headers=headers,
+                                  data={"existing": "update", "sections": "details"},
+                                  files={"file": (f"订单.{extension}", modified, mime)})
+    assert rejected.status_code == 200, rejected.text
+    assert any("订单扩展字段" in item["message"] for item in rejected.json()["detail_errors"])
+    result = submit("execute")
+    assert result.status_code == 200, result.text
+    assert result.json()["updated"] == 1
+    seeded_db.refresh(order)
+    assert order.form_extra["business_responsible_ids"] == [1]
+    assert seeded_db.get(Account, order.account_id).account_images == ["data:image/png;base64,one"]
+
+
+def test_detail_import_rechecks_readonly_values_after_preview(seeded_client, seeded_db, headers):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.business.orders.mutations import update_order
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "并发详情回流"},
+                         form_extra={"business_responsible_ids": [1]})
+    seeded_db.commit()
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    content = _without_business_operator_from_export(exported.content, "xlsx")
+    def submit(path):
+        return seeded_client.post(f"/api/order-imports/{path}", headers=headers,
+                                  data={"existing": "update", "sections": "details"},
+                                  files={"file": ("订单.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    preview = submit("preview")
+    assert preview.status_code == 200 and not preview.json()["detail_errors"], preview.text
+    update_order(seeded_db, order.id, actor="other", form_extra={"business_responsible_ids": [2]}, form_extra_scope="DG")
+    seeded_db.commit()
+    rejected = submit("execute")
+    assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(order)
+    assert order.form_extra["business_responsible_ids"] == [2]
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_order_export_includes_identity_needed_for_import_even_when_hidden(seeded_client, seeded_db, headers, extension):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.settings.lists.service import save_config
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    save_config(seeded_db, "LEDGER", [
+        {"column_key": "order_no", "is_visible": False, "sort_order": 1},
+        {"column_key": "inventory_type", "is_visible": False, "sort_order": 2},
+    ], actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    assert response.status_code == 200, response.text
+    table = parse_order_import(f"订单.{extension}", response.content)["main"]
+    record = dict(zip(table.headers, table.rows[0].values))
+    assert record["订单号"] == order.order_no
+    assert record["业务日期"].startswith("2026-10-17")
+    assert record["业务类型"] in {"代挂", "CONSIGNMENT", "DG"}
+
+
+def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded_client, seeded_db, headers):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+    from app.finance.rebates import create_rebate
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+                  collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
+    seeded_db.commit()
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    assert response.status_code == 200, response.text
+    source = load_workbook(BytesIO(response.content))
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0985", "2026-10-17", "代挂"])
+    for title in ("操作明细", "资金明细", "返点明细"):
+        sheet = book.create_sheet(title)
+        for cells in source[title].values:
+            row = [cell.replace(original.order_no, "DG0985") if isinstance(cell, str) else cell for cell in cells]
+            if title == "资金明细" and row[0] == "DG0985":
+                row[1] = "SR09850"
+            sheet.append(row)
+    event_headers = [cell.value for cell in book["操作明细"][1]]
+    assert "来源编号" in event_headers
+    output = BytesIO()
+    book.save(output)
+    def submit(choice):
+        return seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": choice, "sections": ["events", "cashflows", "rebates"]},
+            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    first = submit("skip")
+    assert first.status_code == 200, first.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    rebates = seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()
+    assert len(events) == len(flows) == len(rebates) == 1
+    assert events[0].source_id == rebates[0].rebate_no and flows[0].source_id == events[0].event_no
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("12.50")
+    assert submit("update").status_code == 200
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 1
+
+
+def test_readable_order_export_classifies_rebate_as_finance(seeded_client, seeded_db, headers):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.finance.rebates import create_rebate
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50",
+                  collected_on=date(2026, 10, 18), actor="pytest")
+    seeded_db.commit()
+    for mode in ("readable", "full"):
+        response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no, "mode": mode})
+        assert response.status_code == 200, response.text
+        book = load_workbook(BytesIO(response.content), data_only=True)
+        events = list(book["操作明细"].values)
+        flows = list(book["资金明细"].values)
+        event_rows = [dict(zip(events[0], row)) for row in events[1:]]
+        finance_rows = [dict(zip(flows[0], row)) for row in flows[1:]]
+        assert any(row["业务类别编码"] == "REBATE" for row in finance_rows)
+        assert any(row["来源类型"] == "REBATE" for row in event_rows) is (mode == "full")
+
+
+def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, seeded_db, headers):
+    import csv
+    import json
+    from datetime import date
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+    from app.finance.rebates import create_rebate
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+                  collected_on=date(2026, 10, 18), actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": original.order_no})
+    assert response.status_code == 200, response.text
+    record = next(csv.DictReader(StringIO(response.text.lstrip("\ufeff"))))
+    event = json.loads(record["操作明细"])[0]
+    flow = json.loads(record["资金明细"])[0]
+    assert event["来源类型"] == "REBATE"
+    assert event["来源编号"].startswith(original.order_no)
+    assert flow["业务类别编码"] == "REBATE" and flow["来源类型"] == "ORDER_EVENT"
+    columns = ["订单号", "入库时间", "业务类型", "操作明细", "资金明细", "返点明细"]
+    target = {key: record[key].replace(original.order_no, "DG0986") for key in columns}
+    flows = json.loads(target["资金明细"])
+    flows[0]["流水号"] = "SR09860"
+    target["资金明细"] = json.dumps(flows, ensure_ascii=False)
+    text = StringIO(newline="")
+    writer = csv.DictWriter(text, fieldnames=columns)
+    writer.writeheader()
+    writer.writerow(target)
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows", "rebates"]},
+        files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
+    assert imported.status_code == 200, imported.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0986"))
+    assert len(seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()) == 1
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 1
+    assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
+
+
+def test_exported_sale_cancellation_imports_with_original_event_reference(seeded_client, seeded_db, headers):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                            account_snapshot={"game_account": "cancel-source"})
+    sale, _ = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
+                         occurred_on=date(2026, 10, 18), actor="pytest")
+    post_event(seeded_db, original.id, event_type="CANCEL", amount="50", offset_event_id=sale.id,
+               occurred_on=date(2026, 10, 19), actor="pytest", reason="售出取消")
+    seeded_db.commit()
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    assert export.status_code == 200, export.text
+    source = load_workbook(BytesIO(export.content))
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0983", "2026-10-17", "代挂"])
+    for title in ("操作明细", "资金明细"):
+        sheet = book.create_sheet(title)
+        for cells in source[title].values:
+            row = [cell.replace(original.order_no, "DG0983") if isinstance(cell, str) else cell for cell in cells]
+            if title == "资金明细" and row[0] == "DG0983":
+                row[1] = ("SR" if str(row[1]).startswith("SR") else "ZC") + "09830"
+            sheet.append(row)
+    output = BytesIO()
+    book.save(output)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0983"))
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
+    assert len(events) == 2 and events[1].offset_event_id == events[0].id
+    assert order.account_id is None and order.status == "CANCELLED"
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("0.00")
+
+
+def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers):
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+    from app.domain.trade import Order, OrderEvent
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                            account_snapshot={"game_account": "delivery-source"})
+    post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
+               occurred_on=date(2026, 10, 18), actor="pytest")
+    post_event(seeded_db, original.id, event_type="DELIVER", delivery_direction="SELL", note="交接完成",
+               bound_phone="13900000001", bound_phone_owner="张三", occurred_on=date(2026, 10, 19), actor="pytest")
+    seeded_db.commit()
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    assert export.status_code == 200, export.text
+    source = load_workbook(BytesIO(export.content))
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
+    book.active.append(["DG0984", "2026-10-17", "代挂", "delivery-target"])
+    events = book.create_sheet("操作明细")
+    for cells in source["操作明细"].values:
+        events.append([cell.replace(original.order_no, "DG0984") if isinstance(cell, str) else cell for cell in cells])
+    output = BytesIO()
+    book.save(output)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": "events"},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0984"))
+    delivery = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "DELIVER"))
+    assert delivery.form_extra["delivery_direction"] == "SELL"
+    assert order.form_extra["sell_bound_phone"] == "13900000001"
+    assert order.account_snapshot["bound_phone_owner"] == "张三"
+
+
+def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, headers):
+    """完整回流保留误登记和冲销，不能重新产生有效收入。"""
+    from datetime import date, datetime
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, Order, RebateRecord
+    from app.finance.rebates import create_rebate, delete_rebate, list_rebates, update_rebate
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+                           collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
+    update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 18, 14, 32), actor="pytest")
+    from app.domain.trade import OrderEvent
+    source_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+    source_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == source_event.event_no))
+    source_flow.created_at = datetime(2026, 10, 18, 14, 33)
+    seeded_db.flush()
+    delete_rebate(seeded_db, rebate.id, actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    assert response.status_code == 200, response.text
+    source = load_workbook(BytesIO(response.content))
+
+    def submit(target_no, choice):
+        book = Workbook()
+        main = book.active
+        main.title = "主订单信息"
+        main.append(["订单号", "入库时间", "业务类型"])
+        main.append([target_no, "2026-10-17", "代挂"])
+        for title in ("操作明细", "资金明细", "返点明细"):
+            sheet = book.create_sheet(title)
+            for cells in source[title].values:
+                row = [cell.replace(original.order_no, target_no) if isinstance(cell, str) else cell for cell in cells]
+                if target_no != original.order_no and title == "资金明细" and row[0] == target_no:
+                    mapping = {"SR": "SR09851", "ZC": "ZC09851"}
+                    old = row[1]
+                    if isinstance(old, str) and old[:2] in mapping:
+                        row = [value.replace(old, mapping[old[:2]]) if isinstance(value, str) else value for value in row]
+                    # 冲销来源指向文件中的原收入编号。
+                    row = [value if not isinstance(value, str) else __import__("re").sub(r"SR\d{5}", "SR09851", value) for value in row]
+                sheet.append(row)
+        output = BytesIO()
+        book.save(output)
+        return seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": choice, "sections": ["events", "cashflows", "rebates"]},
+            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+
+    same = submit(original.order_no, "update")
+    assert same.status_code == 200, same.text
+    copied = submit("DG0986", "skip")
+    assert copied.status_code == 200, copied.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0986"))
+    assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
+    assert list_rebates(seeded_db, source_order_id=order.id) == []
+    from app.domain.trade import OrderEvent
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "REBATE"))
+    assert event.posted_at == datetime(2026, 10, 18, 14, 32)
+    assert {flow.direction for flow in seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()} == {"IN", "OUT"}
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("0.00")
+    again = submit("DG0986", "update")
+    assert again.status_code == 200, again.text
+
+
+def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, headers):
+    import csv
+    import json
+    from datetime import date
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Order
+    from app.finance.rebates import create_rebate, delete_rebate, list_rebates
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
+                           collected_on=date(2026, 10, 18), actor="pytest")
+    delete_rebate(seeded_db, rebate.id, actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": original.order_no})
+    assert response.status_code == 200, response.text
+    record = next(csv.DictReader(StringIO(response.text.lstrip("\ufeff"))))
+    columns = ["订单号", "入库时间", "业务类型", "操作明细", "资金明细", "返点明细"]
+    target = {key: record[key].replace(original.order_no, "DG0987") for key in columns}
+    flows = json.loads(target["资金明细"])
+    original_flow = next(item for item in flows if item["来源类型"] == "ORDER_EVENT")
+    reversal = next(item for item in flows if item["来源类型"] == "REVERSAL")
+    old_no = original_flow["流水号"]
+    original_flow["流水号"] = "SR09870"
+    reversal["来源编号"] = "SR09870"
+    reversal["流水号"] = "ZC09870"
+    reversal["备注"] = reversal["备注"].replace(old_no, "SR09870")
+    target["资金明细"] = json.dumps(flows, ensure_ascii=False)
+    text = StringIO(newline="")
+    writer = csv.DictWriter(text, fieldnames=columns)
+    writer.writeheader()
+    writer.writerow(target)
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows", "rebates"]},
+        files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
+    assert imported.status_code == 200, imported.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0987"))
+    assert list_rebates(seeded_db, source_order_id=order.id) == []
+    assert order_cashflow_profit(seeded_db, order.id) == 0
+
+
+def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, headers):
+    """误登记的手工收支及撤销凭证完整回流，业务时间不丢失。"""
+    from datetime import date, datetime
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, Order
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=original.id, occurred_on=date(2026, 10, 18),
+                           direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{original.id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    edited = seeded_client.patch(f"/api/orders/{original.id}/cashflow-details/{flow.id}", headers=headers,
+        json={"amount": "12.50", "created_at": "2026-10-18T14:32:00", "operator_user_ids": [], "note": "修图费", "expected": expected})
+    assert edited.status_code == 200, edited.text
+    expected = {key: edited.json()[key] for key in expected}
+    removed = seeded_client.request("DELETE", f"/api/orders/{original.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
+    assert removed.status_code == 204, removed.text
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    assert exported.status_code == 200, exported.text
+    source = load_workbook(BytesIO(exported.content))
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0988", "2026-10-17", "代挂"])
+    sheet = book.create_sheet("资金明细")
+    source_rows = list(source["资金明细"].values)
+    headers_row = list(source_rows[0])
+    assert "创建时间" in headers_row
+    rows = [dict(zip(headers_row, cells)) for cells in source_rows[1:]]
+    assert next(item for item in rows if item["来源类型"] == "MANUAL")["创建时间"] in ("2026-10-18 14:32:00", "2026-10-18T14:32:00", datetime(2026, 10, 18, 14, 32))
+    sheet.append(headers_row)
+    mapping = {flow.flow_no: "ZC09880"}
+    for row in rows:
+        old = row["流水号"]
+        if row["来源类型"] == "REVERSAL":
+            mapping[old] = "SR09880"
+    for row in rows:
+        row["订单号"] = "DG0988"
+        row["来源编号"] = mapping.get(row["来源编号"], row["来源编号"])
+        row["备注"] = (row["备注"] or "").replace(flow.flow_no, mapping[flow.flow_no])
+        row["流水号"] = mapping[row["流水号"]]
+        sheet.append([row[column] for column in headers_row])
+    output = BytesIO()
+    book.save(output)
+    for choice in ("skip", "update"):
+        response = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": choice, "sections": ["cashflows"]},
+            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert response.status_code == 200, f"{choice}: {response.text}"
+    copied = seeded_db.scalar(select(Order).where(Order.order_no == "DG0988"))
+    flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == copied.id)).all())
+    assert len(flows) == 2
+    manual = next(item for item in flows if item.source_type == "MANUAL")
+    assert manual.created_at == datetime(2026, 10, 18, 14, 32)
+    assert order_cashflow_profit(seeded_db, copied.id) == Decimal("0.00")
+
+
+def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_db, headers):
+    import csv
+    import json
+    from datetime import date, datetime
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, Order
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.shared.order_amounts import order_cashflow_profit
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=order.id, occurred_on=date(2026, 10, 18),
+                           direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
+    flow.created_at = datetime(2026, 10, 18, 14, 32)
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{order.id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
+    removed = seeded_client.request("DELETE", f"/api/orders/{order.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
+    assert removed.status_code == 204, removed.text
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    record = next(csv.DictReader(StringIO(exported.text.lstrip("\ufeff"))))
+    columns = ["订单号", "入库时间", "业务类型", "资金明细"]
+    target = {key: record[key].replace(order.order_no, "DG0989") for key in columns}
+    flows = json.loads(target["资金明细"])
+    original = next(item for item in flows if item["来源类型"] == "MANUAL")
+    reversal = next(item for item in flows if item["来源类型"] == "REVERSAL")
+    assert original["创建时间"].startswith("2026-10-18T14:32")
+    previous_no = original["流水号"]
+    original["流水号"] = "ZC09890"
+    reversal["来源编号"] = "ZC09890"
+    reversal["流水号"] = "SR09890"
+    reversal["备注"] = reversal["备注"].replace(previous_no, "ZC09890")
+    target["资金明细"] = json.dumps(flows, ensure_ascii=False)
+    text = StringIO(newline="")
+    writer = csv.DictWriter(text, fieldnames=columns)
+    writer.writeheader()
+    writer.writerow(target)
+    for choice in ("skip", "update"):
+        imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": choice, "sections": ["cashflows"]},
+            files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
+        assert imported.status_code == 200, imported.text
+    copied = seeded_db.scalar(select(Order).where(Order.order_no == "DG0989"))
+    copied_flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == copied.id)).all())
+    assert len(copied_flows) == 2
+    assert next(item for item in copied_flows if item.source_type == "MANUAL").created_at == datetime(2026, 10, 18, 14, 32)
+    assert order_cashflow_profit(seeded_db, copied.id) == 0
+
+
+def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_db, headers):
+    import csv
+    import json
+    from datetime import date, datetime
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow, OrderEvent
+    from app.finance.rebates import create_rebate
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50", collected_on=date(2026, 10, 18), actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
+    event.posted_at = datetime(2026, 10, 18, 14, 32)
+    flow.created_at = datetime(2026, 10, 18, 14, 33)
+    seeded_db.commit()
+    xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    book = load_workbook(BytesIO(xlsx.content), data_only=True)
+    cells = list(book["资金明细"].values)
+    xlsx_row = dict(zip(cells[0], cells[1]))
+    assert str(xlsx_row["创建时间"]).replace(" ", "T").startswith("2026-10-18T14:32")
+    csv_response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    csv_row = next(csv.DictReader(StringIO(csv_response.text.lstrip("\ufeff"))))
+    flow_json = json.loads(csv_row["资金明细"])[0]
+    assert flow_json["创建时间"].startswith("2026-10-18T14:32")

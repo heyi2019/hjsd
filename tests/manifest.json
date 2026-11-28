@@ -21,10 +21,10 @@
         "unit",
         "integration"
       ],
-      "kindRule": "文件内 db 用例多于非 db 用例即 integration（多数派）；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
+      "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
-        "files": 138,
-        "cases": 2487,
+        "files": 143,
+        "cases": 2521,
         "kinds": {
           "unit": {
             "files": 30,
@@ -39,10 +39,10 @@
             }
           },
           "integration": {
-            "files": 108,
-            "cases": 2018,
+            "files": 113,
+            "cases": 2052,
             "byArea": {
-              "business": 45,
+              "business": 50,
               "customers": 8,
               "finance": 20,
               "operations": 7,
@@ -65,17 +65,17 @@
       "runner": "vitest",
       "config": "frontend/vitest.config.ts",
       "expected": {
-        "files": 108,
+        "files": 107,
         "layers": {
           "fast": 32,
           "quick": 9,
-          "react": 54,
+          "react": 53,
           "deep": 13
         },
         "cases": {
           "fast": 245,
           "quick": 155,
-          "react": 1012,
+          "react": 1015,
           "deep": 114
         },
         "byArea": {
@@ -88,7 +88,7 @@
             "workbench": 1
           },
           "module": {
-            "business": 23,
+            "business": 22,
             "customers": 2,
             "finance": 9,
             "operations": 4,

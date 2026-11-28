@@ -1,0 +1,183 @@
+import { Form, Input } from "antd";
+import { useEffect } from "react";
+import { counterpartiesApi } from "../shared/api/customers.api";
+import type { Counterparty } from "../shared/api/types/customers";
+import { CfgItem, CustomFieldSection, FieldConfigScope, useOrderFormConfig } from "../shared/forms/ConfigurableField";
+import { useAsyncAction } from "../shared/hooks/useAsyncAction";
+import { useOptionSet } from "../shared/lib/optionSets";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../shared/ui";
+import { appMessage } from "../shared/ui/appFeedback";
+import { collectExtras } from "./CustomersPage.fragments";
+
+export function CounterpartyFormModals({
+  open, editTarget, fieldConfigResource, counterpartyTypeOptions, listError,
+  onCloseCreate, onCloseEdit, onSaved,
+}: {
+  open: boolean;
+  editTarget: Counterparty | null;
+  fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
+  counterpartyTypeOptions: ReturnType<typeof useOptionSet>;
+  listError: boolean;
+  onCloseCreate: () => void;
+  onCloseEdit: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
+  const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
+  const write = useAsyncAction();
+  const [form] = Form.useForm();
+  const [editForm] = Form.useForm();
+  useEffect(() => {
+    if (open || editTarget) write.clearError();
+  }, [open, editTarget, write.clearError]);
+
+  const collectCounterpartyExtras = (values: Record<string, unknown>, includeEmpty = false) => {
+    const formExtra = values.form_extra;
+    const nestedValues = formExtra && typeof formExtra === "object" && !Array.isArray(formExtra)
+      ? formExtra as Record<string, unknown>
+      : {};
+    return collectExtras(nestedValues, fieldDefs, { includeEmpty });
+  };
+
+  const submit = async (values: Record<string, unknown>) => {
+    if (!fieldConfigReady) return;
+    await write.run(async () => {
+      await counterpartiesApi.create({
+        display_name: values.display_name as string,
+        type: values.type as string,
+        contact_name: values.contact_name as string,
+        phone: values.phone as string,
+        wechat: values.wechat as string,
+        qq: values.qq as string,
+        note: (values.note as string) || null,
+        extra_values: collectCounterpartyExtras(values),
+      });
+      appMessage.success("合作方已建档");
+      onCloseCreate();
+      form.resetFields();
+      await onSaved();
+    });
+  };
+
+  const submitEdit = async (values: Record<string, unknown>) => {
+    if (!editTarget || !fieldConfigReady) return;
+    await write.run(async () => {
+      await counterpartiesApi.patch(editTarget.id, {
+        display_name: values.display_name as string,
+        contact_name: values.contact_name as string,
+        phone: values.phone as string,
+        wechat: values.wechat as string,
+        qq: values.qq as string,
+        note: (values.note as string) || null,
+        extra_values: collectCounterpartyExtras(values, true),
+      });
+      appMessage.success("合作方已更新");
+      onCloseEdit();
+      editForm.resetFields();
+      await onSaved();
+    });
+  };
+
+  return (
+    <>
+      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} onCancel={() => { write.clearError(); onCloseCreate(); }} footer={null}>
+        <InlineError error={write.error} />
+        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
+        <FieldConfigScope scope="COUNTERPARTY" active={open}>
+        <BusinessRegistrationForm
+          layout="horizontal"
+          labelAlign="left"
+          labelCol={{ flex: "108px" }}
+          wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit} initialValues={{ type: "PEER" }}>
+          <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
+            <Input />
+          </CfgItem>
+          <CfgItem name="type" label="类型" rules={[{ required: true }]}>
+            <Select options={counterpartyTypeOptions ?? []} />
+          </CfgItem>
+          <CfgItem name="contact_name" label="联系人">
+            <Input />
+          </CfgItem>
+          <CfgItem name="phone" label="手机号">
+            <Input />
+          </CfgItem>
+          <CfgItem name="wechat" label="微信号">
+            <Input />
+          </CfgItem>
+          <CustomFieldSection testIdSuffix="counterparty-create" />
+          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
+            建档
+          </PermissionButton>
+        </BusinessRegistrationForm>
+        </FieldConfigScope>
+      </BusinessActionModal>
+
+      <BusinessActionModal
+        title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
+        fieldCount={6}
+        open={Boolean(editTarget)}
+        onCancel={() => {
+          write.clearError();
+          onCloseEdit();
+          editForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        <InlineError error={write.error} />
+        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
+        <FieldConfigScope scope="COUNTERPARTY" active={Boolean(editTarget)}>
+        <BusinessRegistrationForm
+          layout="horizontal"
+          labelAlign="left"
+          labelCol={{ flex: "108px" }}
+          wrapperCol={{ flex: "auto" }}
+          scope="COUNTERPARTY"
+          form={editForm}
+          colon={false}
+          className="form-no-colon"
+          onFinish={submitEdit}
+          initialValues={
+            editTarget
+              ? {
+                  display_name: editTarget.display_name,
+                  contact_name: editTarget.contact_name ?? "",
+                  phone: editTarget.phone ?? "",
+                  wechat: editTarget.wechat ?? "",
+                  qq: editTarget.qq ?? "",
+                  note: editTarget.note ?? "",
+                  form_extra: editTarget.extra_values ?? {},
+                }
+              : undefined
+          }
+        >
+          <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <div className="form-cols-2">
+            <Form.Item name="contact_name" label="联系人">
+              <Input />
+            </Form.Item>
+            <Form.Item name="phone" label="手机号">
+              <Input />
+            </Form.Item>
+            <Form.Item name="wechat" label="微信号">
+              <Input />
+            </Form.Item>
+            <Form.Item name="qq" label="QQ">
+              <Input />
+            </Form.Item>
+          </div>
+          <Form.Item name="note" label="备注">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <CustomFieldSection testIdSuffix="counterparty-edit" />
+          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={!fieldConfigReady}>
+            保存
+          </PermissionButton>
+        </BusinessRegistrationForm>
+        </FieldConfigScope>
+      </BusinessActionModal>
+    </>
+  );
+}

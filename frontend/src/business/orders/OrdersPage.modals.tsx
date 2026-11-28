@@ -4,7 +4,7 @@ import { normalizeError } from "../../shared/api/client";
 import { CashflowModal } from "../../finance/cashflow";
 import { InventoryRebateModal } from "../shared/rebate";
 import { OrderProfileModal, OrderPlatformOffsaleModal } from "../shared/operations";
-import { type OrdersPageController } from "./useOrdersPageController";
+import { type OrdersPageModalsController } from "./useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
 import { AllocationModal } from "../profit_allocation/OrderAllocationModal";
 import { CreateBusinessModalWrapper, OrderAccountActionModals } from "./OrderActionModals";
@@ -15,7 +15,7 @@ type OrderModalsController =
   & ComponentProps<typeof AllocationModal>["controller"]
   & ComponentProps<typeof OrderAccountActionModals>["controller"]
   & ComponentProps<typeof CreateBusinessModalWrapper>["controller"]
-  & Pick<OrdersPageController,
+  & Pick<OrdersPageModalsController,
     "cashflowPools"
     | "cashflowTarget"
     | "cashflowUsers"

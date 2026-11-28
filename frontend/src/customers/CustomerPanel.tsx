@@ -11,6 +11,7 @@ import { CustomerDetailDrawer } from "./CustomerDetailDrawer";
 import { CustomerEditModal } from "./CustomerEditModal";
 import { CustomerMergeModal } from "./CustomerMergeModal";
 import { useCustomerController } from "./useCustomerController";
+import { useCustomerList } from "./useCustomerList";
 import { useSession } from "../shared/state/session";
 import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../shared/ui/ToolbarMultiSelect";
@@ -21,64 +22,19 @@ const CUSTOMER_MOBILE_HIDDEN_KEYS = ["phone", "wechat", "qq", "created_at"] as c
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const { username } = useSession();
   const {
-    sortDesc, setSortDesc,
-    activeDefs,
-    actionError,
-    actionPending,
-    arrangeColumns,
-    cancelEdit,
-    cancelMerge,
-    closeDetail,
-    clearActionError,
-    columns,
-    createOpen,
-    customerStatusOptions,
-    creatorFilter,
-    creatorOptions,
-    detailData,
-    detailId,
-    detailError,
-    detailLoading,
-    detailTarget,
-    editForm,
-    editTarget,
-    error,
-    exportCustomers,
-    exporting,
-    fieldDefs,
-    form,
-    keyword,
-    load,
-    loading,
-    mergeForm,
-    mergeCandidates,
-    mergeTarget,
-    newThisMonthCount,
-    newTodayCount,
-    page,
-    pageSize,
-    renderContact,
-    requestEdit,
-    retryDetail,
-    scheduleMergeSearch,
-    rows,
-    summary,
-    summaryLoading,
-    summaryError,
-    searchInput,
-    setCreateOpen,
-    setCreatorFilter,
-    setKeyword,
-    setPage,
-    setPageSize,
-    setSearchInput,
-    setStatusFilter,
-    statusFilter,
-    submitCreate,
-    submitEdit,
-    submitMerge,
-    total,
-  } = useCustomerController({ active, focusId, orderFilter, createdPeriod });
+    rows, total, summary, summaryLoading, summaryError, error, loading,
+    sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
+    searchInput, setSearchInput, setKeyword, statusFilter, setStatusFilter,
+    creatorFilter, setCreatorFilter, exporting, exportCustomers, load,
+  } = useCustomerList({ active, orderFilter, createdPeriod });
+  const {
+    activeDefs, actionError, actionPending, arrangeColumns, cancelEdit, cancelMerge,
+    closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
+    creatorOptions, detailSelection, editForm, editTarget, fieldDefs, form,
+    mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
+  } = useCustomerController({ active, focusId, load });
+  const newThisMonthCount = summary?.month_count;
+  const newTodayCount = summary?.today_count;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
   return (
@@ -194,26 +150,16 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         onSubmit={submitEdit}
       />
       <CustomerDetailDrawer
-        detailTarget={detailTarget}
-        detailId={detailId}
-        detailError={detailError}
-        detailData={detailData}
-        detailLoading={detailLoading}
+        selection={detailSelection}
         fieldDefs={fieldDefs}
-        renderContact={renderContact}
         onClose={closeDetail}
-        onRetry={retryDetail}
         onRequestEdit={requestEdit}
       />
       <CustomerMergeModal
         mergeTarget={mergeTarget}
-        candidates={mergeCandidates}
-        onSearch={scheduleMergeSearch}
-        mergeForm={mergeForm}
-        error={actionError}
-        pending={actionPending}
+        write={write}
         onCancel={cancelMerge}
-        onSubmit={submitMerge}
+        onMerged={load}
       />
     </Card>
   );

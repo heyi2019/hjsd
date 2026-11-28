@@ -186,7 +186,6 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     expandedOrderIds,
     setExpandedOrderIds,
     ledgerDetails,
-    ledgerDetailLoading: {},
     loadLedgerDetail,
     ledgerOrderDetails,
     ledgerOrderDetailLoading,

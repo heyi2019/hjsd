@@ -1,42 +1,64 @@
 import { Descriptions, Drawer, Spin, Typography } from "antd";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/ConfigurableField";
+import { customersApi } from "../shared/api/customers.api";
+import { normalizeError, type NormalizedError } from "../shared/api/client";
 import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../shared/api/types/customers";
 import type { OrderFormField } from "../shared/api/types/forms";
+import { useLatestRequest } from "../shared/hooks/useLatestRequest";
 import { money } from "../shared/lib/format";
 import { orderTypeLabel } from "../shared/lib/labels";
 import { configurableLabel } from "../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../shared/ui";
 
+export type CustomerDetailSelection = { id: number; row?: Customer };
+
 export function CustomerDetailDrawer({
-  detailTarget,
-  detailId,
-  detailError,
-  detailData,
-  detailLoading,
+  selection,
   fieldDefs,
-  renderContact,
   onClose,
-  onRetry,
   onRequestEdit,
 }: {
-  detailTarget: Customer | null;
-  detailId: number | null;
-  detailError: { message: string; code?: string } | null;
-  detailData: CustomerDetail | null;
-  detailLoading: boolean;
+  selection: CustomerDetailSelection | null;
   fieldDefs: OrderFormField[];
-  renderContact: (row: Customer, field: "phone" | "wechat" | "qq") => ReactNode;
   onClose: () => void;
-  onRetry: () => void;
   onRequestEdit: (target: Customer) => void;
 }) {
+  const request = useLatestRequest();
+  const [state, setState] = useState<{
+    selection: CustomerDetailSelection;
+    data: CustomerDetail | null;
+    error: NormalizedError | null;
+    loading: boolean;
+  } | null>(null);
+  const loadDetail = useCallback(async () => {
+    if (!selection) return;
+    const token = request.start();
+    setState({ selection, data: null, error: null, loading: true });
+    try {
+      const data = await customersApi.detail(selection.id);
+      if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
+    } catch (err) {
+      if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
+    }
+  }, [selection, request]);
+  useEffect(() => {
+    if (!selection) return;
+    void loadDetail();
+    return request.invalidate;
+  }, [selection, loadDetail, request]);
+
+  const current = state?.selection === selection ? state : null;
+  const detailData = current?.data ?? null;
+  const detailError = current?.error ?? null;
+  const detailLoading = Boolean(selection) && (!current || current.loading);
+  const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
   return (
       <Drawer
         title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
-        open={detailId !== null}
-        onClose={onClose}
+        open={selection !== null}
+        onClose={() => { request.invalidate(); setState(null); onClose(); }}
         width={720}
         destroyOnHidden
         extra={
@@ -44,14 +66,14 @@ export function CustomerDetailDrawer({
             <PermissionButton
               permission="customer.update"
               size="small"
-              onClick={() => onRequestEdit(customer)}
+              onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}
             >
               编辑
             </PermissionButton>
           ) : null
         }
       >
-        {detailError ? <ErrorBanner error={detailError} onRetry={onRetry} retrying={detailLoading} /> : detailLoading ? (
+        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
           <>
@@ -59,9 +81,9 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
               <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>
               <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
-              <Descriptions.Item label="手机">{renderContact(customer, "phone")}</Descriptions.Item>
-              <Descriptions.Item label="微信">{renderContact(customer, "wechat")}</Descriptions.Item>
-              <Descriptions.Item label="QQ">{renderContact(customer, "qq")}</Descriptions.Item>
+              <Descriptions.Item label="手机">{customer.phone || "-"}</Descriptions.Item>
+              <Descriptions.Item label="微信">{customer.wechat || "-"}</Descriptions.Item>
+              <Descriptions.Item label="QQ">{customer.qq || "-"}</Descriptions.Item>
               <Descriptions.Item label="状态">
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>

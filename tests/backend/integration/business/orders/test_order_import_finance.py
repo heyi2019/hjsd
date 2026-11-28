@@ -1,0 +1,500 @@
+"""ORDERIMPORT-05 订单导入资金与事件。"""
+from __future__ import annotations
+
+from io import BytesIO
+import pytest
+from openpyxl import Workbook
+from openpyxl import load_workbook
+from app.business.orders.importing import parser
+from app.core.errors import Validation
+
+def test_import_update_keeps_existing_order_date_and_cashflow_dates(seeded_client, seeded_db, headers):
+    from datetime import date
+    from sqlalchemy import select
+    from app.domain.trade import Cashflow, Order
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="更新导入日期账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
+               "HS0954,回收,admin,2026-07-30,100\n").encode()
+    created = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                 files={"file": ("订单.csv", content, "text/csv")})
+    assert created.status_code == 200, created.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0954"))
+    update = "订单号,业务类型,入库时间,订单备注\nHS0954,回收,2026-07-30,修改备注\n".encode()
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
+                                files={"file": ("订单.csv", update, "text/csv")})
+    assert result.status_code == 200, result.text
+    seeded_db.refresh(order)
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id))
+    assert (order.trade_date, flow.occurred_on, order.note) == (date(2026, 7, 30), date(2026, 7, 30), "修改备注")
+
+
+@pytest.mark.parametrize("value", ["", "30"])
+def test_new_order_import_rejects_legacy_profit_column(seeded_client, headers, value):
+    content = (
+        "订单号,入库时间,业务类型,入库操作人,利润\n"
+        f"DG0984,2026-10-17,代挂,admin,{value}\n"
+    ).encode()
+    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("订单.csv", content, "text/csv")})
+    assert response.status_code == 200, response.text
+    row = response.json()["rows"][0]
+    assert row["action"] == "error"
+    assert any("利润" in error for error in row["errors"])
+
+
+def test_consignment_profit_column_rejects_non_consignment_rows(seeded_client, seeded_db, headers):
+    from sqlalchemy import func, select
+    from app.domain.trade import Order
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="代挂利润测试账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = (
+        "订单号,业务类型,入库操作人,入库时间,回收价,提号价,代挂利润\n"
+        "HS0985,回收,admin,2026-10-01,100,,30\n"
+        "TH0985,提号,admin,2026-10-01,,100,30\n"
+    ).encode()
+    files = {"file": ("订单.csv", content, "text/csv")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    assert preview.status_code == 200, preview.text
+    assert all(row["action"] == "error" and any("代挂利润" in error for error in row["errors"])
+               for row in preview.json()["rows"])
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    assert result.status_code == 422
+    assert seeded_db.scalar(select(func.count()).select_from(Order)) == 0
+
+
+def test_import_generates_historical_cashflows_with_default_pool(seeded_client, seeded_db, headers):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import func, select
+    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.settings.field_definitions.pools import create_pool
+    from app.shared.order_amounts import order_cashflow_profit_by_order
+
+    pool = create_pool(seeded_db, name="历史导入默认账户", actor="pytest", is_default=True)
+    create_pool(seeded_db, name="其他账户", actor="pytest")
+    seeded_db.commit()
+    content = (
+        "订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,代挂利润\n"
+        "HS0985,回收,admin,2026-10-01,100,,2026-10-03,admin,150,\n"
+        "TH0985,提号,admin,2026-10-02,,200,2026-10-04,admin,280,\n"
+        "DG0985,代挂,admin,2026-10-03,0,0,2026-10-05,admin,1000,30\n"
+    ).encode()
+    data = {"existing": "skip"}
+    files = {"file": ("订单.csv", content, "text/csv")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    assert [row["action"] for row in preview.json()["rows"]] == ["create"] * 3
+    assert all(row["warnings"] for row in preview.json()["rows"])
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert response.status_code == 200, response.text
+    assert response.json()["created"] == 3
+    assert response.json()["events_created"] == 5
+    assert response.json()["cashflows_created"] == 5
+
+    orders = {order.order_no: order for order in seeded_db.scalars(select(Order).where(
+        Order.order_no.in_(["HS0985", "TH0985", "DG0985"]))).all()}
+    assert set(orders) == {"HS0985", "TH0985", "DG0985"}
+    assert all(order.account_id is None and order.status == "COMPLETED" for order in orders.values())
+    profits = order_cashflow_profit_by_order(seeded_db, order_ids=[item.id for item in orders.values()])
+    assert {number: profits[order.id] for number, order in orders.items()} == {
+        "HS0985": Decimal("50"), "TH0985": Decimal("80"), "DG0985": Decimal("30"),
+    }
+    actual = {}
+    attributes = {}
+    for number, order in orders.items():
+        flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+        assert all(flow.pool_id == pool.id for flow in flows)
+        actual[number] = sorted((flow.direction, flow.amount, flow.occurred_on) for flow in flows)
+        attributes[number] = {flow.accounting_attribute for flow in flows}
+    assert actual == {
+        "HS0985": sorted([("OUT", Decimal("100"), date(2026, 10, 1)), ("IN", Decimal("150"), date(2026, 10, 3))]),
+        "TH0985": sorted([("OUT", Decimal("200"), date(2026, 10, 2)), ("IN", Decimal("280"), date(2026, 10, 4))]),
+        "DG0985": [("IN", Decimal("30"), date(2026, 10, 5))],
+    }
+    assert attributes == {
+        "HS0985": {"SELF_DIRECT_COST", "SELF_REVENUE"},
+        "TH0985": {"TH_DIRECT_COST", "TH_REVENUE"},
+        "DG0985": {"DG_REVENUE"},
+    }
+    dg_sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == orders["DG0985"].id,
+                                                       OrderEvent.event_type == "SELL"))
+    assert dg_sale.amount == Decimal("1000")
+    dg_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == orders["DG0985"].id))
+    assert dg_flow.source_type == "ORDER_EVENT" and dg_flow.source_id == dg_sale.event_no
+    assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == 5
+    repeated = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["skipped"] == 3 and repeated.json()["cashflows_created"] == 0
+    assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == 5
+    updated = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                 data={"existing": "update"}, files=files)
+    assert updated.status_code == 422
+    assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == 5
+
+
+def test_historical_main_amounts_cannot_be_imported_with_cashflow_details(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="重复导入防护账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
+               "HS0966,回收,admin,2026-10-01,100\n").encode()
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+                                 data={"existing": "skip", "sections": ["cashflows"]},
+                                 files={"file": ("订单.csv", content, "text/csv")})
+    assert preview.status_code == 200, preview.text
+    assert any("不能与操作、资金或返点明细同时导入" in e for e in preview.json()["rows"][0]["errors"])
+
+
+@pytest.mark.parametrize(("actor", "message"), [
+    ("employee", "无权登记订单资金流水"),
+    ("operator", "无权使用默认资金账户"),
+])
+def test_historical_import_checks_posting_and_pool_permissions(seeded_client, seeded_db, actor, message):
+    from sqlalchemy import select
+    from app.domain.trade import Order
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="权限校验默认账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = ("订单号,业务类型,入库操作人,入库时间,回收价\n"
+               "HS0971,回收,admin,2026-10-01,100\n").encode()
+    files = {"file": ("订单.csv", content, "text/csv")}
+    headers = {"X-Dev-User": actor}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    assert preview.status_code == 200, preview.text
+    assert any(message in error for error in preview.json()["rows"][0]["errors"])
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    assert result.status_code == 422
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "HS0971")) is None
+
+
+def test_rebate_import_is_idempotent_and_updates_the_linked_cashflow(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade import Cashflow, Order, RebateRecord
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    def workbook(amount):
+        book = Workbook()
+        main = book.active
+        main.title = "主订单信息"
+        main.append(["订单号", "入库时间", "业务类型"])
+        main.append(["DG0988", "2026-10-17", "代挂"])
+        detail = book.create_sheet("返点明细")
+        detail.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
+        detail.append(["DG0988", "DG0988-RB01", "卖号返点", amount, "2026-10-18", pool.code])
+        output = BytesIO()
+        book.save(output)
+        return output.getvalue()
+
+    def submit(choice, amount):
+        return seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": choice, "sections": "rebates"},
+                                  files={"file": ("订单.xlsx", workbook(amount), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    first = submit("skip", "12.50")
+    assert first.status_code == 200, first.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0988"))
+    rebate = seeded_db.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order.id))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id))
+    assert order.account_id is None and rebate.rebate_no == "DG0988-RB01"
+    assert str(rebate.amount) == "12.50" and str(flow.amount) == "12.50" and flow.pool_id == pool.id
+    repeated = submit("skip", "12.50")
+    assert repeated.status_code == 200, repeated.text
+    assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
+    updated = submit("update", "15.75")
+    assert updated.status_code == 200, updated.text
+    seeded_db.refresh(rebate)
+    seeded_db.refresh(flow)
+    assert str(rebate.amount) == "15.75" and str(flow.amount) == "15.75"
+
+
+def test_rebate_import_requires_a_real_target_pool_and_rolls_back(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade import Order
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0989", "2026-10-17", "代挂"])
+    rebates = book.create_sheet("返点明细")
+    rebates.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
+    rebates.append(["DG0989", "DG0989-RB01", "卖号返点", "12.50", "2026-10-18", "不存在"])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip", "sections": "rebates"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 422
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0989")) is None
+
+
+@pytest.mark.parametrize("section", ["events", "cashflows", "rebates"])
+def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client, seeded_db, headers, section):
+    from sqlalchemy import select
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import Pool
+    from app.domain.trade import Cashflow, Order
+    from app.shared.audit import record_audit
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    record_audit(seeded_db, action=AuditAction.FIELD_DEFINITION_CHANGE, entity_type="pool_code_migration",
+                 entity_id=pool.id, actor="pytest", before={"code": "OLD_POOL"}, after={"code": pool.code})
+    seeded_db.commit()
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    if section == "events":
+        main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
+        main.append(["HS0970", "2026-10-17", "回收", "历史账号"])
+        detail = book.create_sheet("操作明细")
+        detail.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账"])
+        detail.append(["HS0970", "HS0970-EV-BUY-01", "1", "买入", "2026-10-17", "12.50", "PRINCIPAL", "OLD_POOL", "是"])
+        order_no = "HS0970"
+    elif section == "cashflows":
+        main.append(["订单号", "入库时间", "业务类型"])
+        main.append(["DG0970", "2026-10-17", "代挂"])
+        detail = book.create_sheet("资金明细")
+        detail.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型"])
+        detail.append(["DG0970", "SR09700", "OTHER", "收入", "12.50", "2026-10-18", "OLD_POOL", "OTHER_INCOME", "MANUAL"])
+        order_no = "DG0970"
+    else:
+        main.append(["订单号", "入库时间", "业务类型"])
+        main.append(["DG0970", "2026-10-17", "代挂"])
+        detail = book.create_sheet("返点明细")
+        detail.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
+        detail.append(["DG0970", "DG0970-RB01", "卖号返点", "12.50", "2026-10-18", "OLD_POOL"])
+        order_no = "DG0970"
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                  data={"existing": "skip", "sections": section},
+                                  files={"file": ("旧订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 422, response.text
+    assert seeded_db.scalar(select(Order).where(Order.order_no == order_no)) is None
+    assert seeded_db.scalars(select(Cashflow)).all() == []
+
+
+def test_import_prefers_current_pool_code_over_migration_audit(seeded_db):
+    from sqlalchemy import select
+    from app.business.orders.importing.reference_codes import resolve_pool_code
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import Pool
+    from app.shared.audit import record_audit
+
+    original = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    current = Pool(code="OLD_POOL", name="不同的现有账户")
+    seeded_db.add(current)
+    record_audit(seeded_db, action=AuditAction.FIELD_DEFINITION_CHANGE, entity_type="pool_code_migration",
+                 entity_id=original.id, actor="pytest", before={"code": "OLD_POOL"}, after={"code": original.code})
+    seeded_db.flush()
+    assert resolve_pool_code(seeded_db, "OLD_POOL").id == current.id
+
+
+def test_import_does_not_recover_old_pool_code_from_creation_audit(seeded_db):
+    from sqlalchemy import select
+    from app.business.orders.importing.reference_codes import resolve_pool_code
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import Pool
+    from app.shared.audit import record_audit
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    record_audit(seeded_db, action=AuditAction.POOL_CREATE, entity_type="Pool", entity_id=pool.id,
+                 actor="pytest", after={"code": "OLD_POOL"})
+    assert resolve_pool_code(seeded_db, "OLD_POOL") is None
+    assert resolve_pool_code(seeded_db, pool.code).id == pool.id
+
+
+def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.importing.cashflows import import_cashflows
+    from app.core.security import CurrentUser, ROLE_OPERATOR
+    from app.domain.foundation import Pool
+    from app.domain.trade import Order
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    seeded_db.add(Order(order_no="DG0969", order_type="DG", trade_date=date(2026, 1, 1)))
+    seeded_db.flush()
+    fields = ("订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型")
+    values = ("DG0969", "SR09690", "OTHER", "收入", "12.50", "2026-01-01", pool.code, "OTHER_INCOME", "MANUAL")
+    tables = {"cashflows": parser.ImportTable(fields, (parser.ImportRow("资金明细", 2, values),))}
+    user = CurrentUser.build(id=42, username="limited", roles=[ROLE_OPERATOR], owner_scope="SELF")
+    with pytest.raises(Validation, match="资金账户不存在或无权使用"):
+        import_cashflows(seeded_db, tables, [], {"DG0969": "update"}, user)
+
+
+def test_manual_cashflow_import_preserves_accounting_and_does_not_duplicate(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade import Cashflow, Order
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0975", "2026-10-17", "代挂"])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型"])
+    flows.append(["DG0975", "SR00975", "OTHER", "收入", "25.75", "2026-10-18", pool.code, "OTHER_INCOME", "MANUAL"])
+    output = BytesIO()
+    book.save(output)
+    def submit(choice):
+        return seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": choice, "sections": "cashflows"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    first = submit("skip")
+    assert first.status_code == 200, first.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0975"))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == "SR00975"))
+    assert order.account_id is None and flow.order_id == order.id and flow.pool_id == pool.id
+    assert str(flow.amount) == "25.75" and flow.accounting_attribute == "OTHER_INCOME" and flow.source_type == "MANUAL"
+    repeated = submit("update")
+    assert repeated.status_code == 200, repeated.text
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 1
+
+
+def test_event_derived_cashflow_cannot_be_imported_without_its_business_source(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade import Order
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0976", "2026-10-17", "代挂"])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
+    flows.append(["DG0976", "SR00976", "SELL", "收入", "10", "2026-10-18", pool.code, "DG_REVENUE", "ORDER_EVENT", "DG0976-EV01"])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip", "sections": "cashflows"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 422 and "来源" in response.text
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0976")) is None
+
+
+def test_operational_events_import_with_stable_unlisting_reference(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.business.shared.listing_state import active_listings
+    from app.domain.trade import Order, OrderEvent
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0970", "2026-10-17", "代挂"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "事件顺序", "动作", "运营动作", "动作时间", "运营详情(JSON)", "关联上架事件号", "备注", "原因"])
+    events.append(["DG0970", "DG0970-EV-OPERATE-01", "1", "运营", "CONSIGNMENT", "2026-10-17",
+                   '{"consignment_platforms":["千寻"],"listed_at":"2026-10-17T10:00:00"}', "", "上架"])
+    events.append(["DG0970", "DG0970-EV-OPERATE-02", "2", "运营", "UNLIST", "2026-10-18",
+                   '{"consignment_platforms":["千寻"],"platform_unlist_scope":"PLATFORM"}', "DG0970-EV-OPERATE-01", "下架", "平台停售"])
+    output = BytesIO()
+    book.save(output)
+    def submit(choice):
+        return seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": choice, "sections": "events"},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    first = submit("skip")
+    assert first.status_code == 200, first.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0970"))
+    rows = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
+    assert len(rows) == 2 and rows[1].form_extra["consignment_event_id"] == rows[0].id
+    assert not active_listings(seeded_db, order.id)
+    repeated = submit("update")
+    assert repeated.status_code == 200, repeated.text
+    assert len(seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()) == 2
+
+
+def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client, seeded_db, headers):
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.shared.order_amounts import order_cashflow_profit
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
+    main.append(["HS0980", "2026-10-17", "回收", "历史回收账号"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账"])
+    events.append(["HS0980", "HS0980-EV-BUY-01", "1", "买入", "2026-10-17", "100", "PRINCIPAL", pool.code, "是"])
+    events.append(["HS0980", "HS0980-EV-SELL-01", "2", "售出", "2026-10-18", "150", "GROSS", pool.code, "是"])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
+    flows.append(["HS0980", "ZC07890", "BUY", "支出", "100", "2026-10-17", pool.code, "SELF_DIRECT_COST", "ORDER_EVENT", "HS0980-EV-BUY-01"])
+    flows.append(["HS0980", "SR07890", "SELL", "收入", "150", "2026-10-18", pool.code, "SELF_REVENUE", "ORDER_EVENT", "HS0980-EV-SELL-01"])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200, response.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0980"))
+    event_rows = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    flow_rows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert order.account_id is None and order.status == "COMPLETED"
+    assert len(event_rows) == 2 and len(flow_rows) == 2
+    assert {flow.source_id for flow in flow_rows} == {event.event_no for event in event_rows}
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("50.00")
+
+
+def test_event_split_between_multiple_accounts_imports_without_double_counting(seeded_client, seeded_db, headers):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+    from app.domain.foundation import Pool
+    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.shared.order_amounts import order_cashflow_profit
+    other_pool = Pool(code="split-import", name="分账测试", created_by="pytest", updated_by="pytest")
+    seeded_db.add(other_pool)
+    seeded_db.flush()
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    event, first = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", portion="GROSS",
+                              amount="100", occurred_on=date(2026, 10, 18), actor="pytest")
+    first.amount = Decimal("60.00")
+    first.operator_user_ids = [11]
+    create_cashflow(seeded_db, pool_id=other_pool.id, occurred_on=date(2026, 10, 18), direction="IN",
+                    category="SELL", accounting_attribute=first.accounting_attribute, amount="40", actor="pytest",
+                    order_id=original.id, source_type="ORDER_EVENT", source_id=event.event_no, operator_user_ids=[12])
+    seeded_db.commit()
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    source = load_workbook(BytesIO(export.content))
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0989", "2026-10-17", "代挂"])
+    for title in ("操作明细", "资金明细"):
+        sheet = book.create_sheet(title)
+        for index, cells in enumerate(source[title].values):
+            row = [cell.replace(original.order_no, "DG0989") if isinstance(cell, str) else cell for cell in cells]
+            if title == "资金明细" and index:
+                row[1] = f"SR{9800 + index:05d}"
+            sheet.append(row)
+    output = BytesIO()
+    book.save(output)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0989"))
+    imported_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert sorted(flow.amount for flow in flows) == [Decimal("40.00"), Decimal("60.00")]
+    assert len({flow.pool_id for flow in flows}) == 2
+    assert all(flow.source_id == imported_event.event_no for flow in flows)
+    assert {flow.amount: flow.operator_user_ids for flow in flows} == {Decimal("60.00"): [11], Decimal("40.00"): [12]}
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("100.00")
+    repeated = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "update", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert repeated.status_code == 200, repeated.text
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2

@@ -96,4 +96,9 @@ PROMISE,,,,,,,,INVENTORY-04,L1,后端,库存下架及关联平台事件原子提
 PROMISE,,,,,,,,PROFIT-02,L0,后端,分润基数为单订单全部收入减全部支出；收入含返点，支出含分期坏账与回收非现金成本；返点派生流水不得重复计入,利润虚高/虚低，分润与报表同源代码不同数，经营数据失真,test_profit_cashflow_basis.py,已覆盖,,唯一权威 app/shared/order_amounts.py::order_cashflow_profit
 PROMISE,,,,,,,,NOTIFY-01,L2,后端,分润两段式通知闭环：售出完成通知本次SELL执行人去录分润；分润保存完成通知利润接收人，两次均须幂等去重,分润无人认领或重复提醒导致执行链断裂,test_profit_notifications.py,已覆盖,,2026-11-12 用户裁决
 PROMISE,,,,,,,,NOTIFY-02,L2,后端,逾期合约提醒遵守开关和数据权限并按期去重,产生不应查看或重复的消息,test_overdue_notifications.py;test_contract_message_visibility.py,已覆盖,,2026-11-22 工作台通知整理
-PROMISE,,,,,,,,ORDERIMPORT-01,L1,后端,订单导入文件应识别导出表头并拒绝含公式、重复列名或超限文件,错误读取或不安全文件导致订单及资金明细失真,test_order_import.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-01,L1,后端,订单导入文件应识别导出表头并拒绝含公式、重复列名或超限文件,错误读取或不安全文件导致订单及资金明细失真,test_order_import_template.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-02,L1,后端,订单导入预检应只读并检查权限、字段、库存和明细关系,错误或无权数据进入写入流程,test_order_import_preview.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-03,L1,后端,撤回导入批次前应核对后续业务与对账并整体还原本批次,撤回破坏后续业务或留下不完整数据,test_order_import_history.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-04,L1,后端,完整订单导出与回流应保留事件、资金、返点和来源关联,往返导入遗漏或重复登记业务事实,test_order_import_roundtrip.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-05,L1,后端,历史资金与事件导入应遵守凭证来源及资金账户权限,导入重复流水或绕过资金账户权限,test_order_import_finance.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-06,L1,后端,订单导入应按业务类型创建或更新订单与库存并保留正确日期,订单、库存及业务时间不一致,test_order_import.py,已覆盖,,

@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { customersApi } from "../shared/api/customers.api";
+import { normalizeError } from "../shared/api/client";
+import { downloadBlob } from "../shared/api/download";
+import type { Customer } from "../shared/api/types/customers";
+import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { today } from "../shared/lib/format";
+import { appMessage } from "../shared/ui/appFeedback";
+
+export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
+  active?: boolean;
+  orderFilter?: { from?: string; to?: string };
+  createdPeriod?: { from: string; to: string } | null;
+}) {
+  const [rows, setRows] = useState<Customer[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState<{ month_count: number; today_count: number } | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [sortDesc, setSortDesc] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [searchInput, setSearchInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [creatorFilter, setCreatorFilter] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const listRequest = useLatestRequest();
+  const summaryRequest = useLatestRequest();
+
+  const filters = useMemo(() => ({
+    ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(creatorFilter.length > 0 ? { created_by: creatorFilter } : {}),
+    ...(orderFilter ? { mine_orders: true, trade_date_from: orderFilter.from, trade_date_to: orderFilter.to } : {}),
+    ...(createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {}),
+  }), [creatorFilter, keyword, statusFilter, Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
+
+  const exportCustomers = async () => {
+    setExporting(true);
+    try {
+      downloadBlob(
+        await customersApi.exportCsv({ ...filters, sort_desc: sortDesc }),
+        `客户-${today()}.csv`,
+      );
+      appMessage.success("客户数据已导出");
+    } catch (err) {
+      appMessage.error(normalizeError(err).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const loadList = useCallback(async () => {
+    const request = listRequest.start();
+    setLoading(true);
+    const params = {
+      ...filters,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+      ...(sortDesc ? {} : { sort_desc: false }),
+    };
+    await customersApi.page(params).then((customerPage) => {
+      if (!listRequest.isCurrent(request)) return;
+      setRows(customerPage.items);
+      setTotal(customerPage.total);
+      setError(null);
+    }).catch((err) => {
+      if (listRequest.isCurrent(request)) setError(normalizeError(err));
+    }).finally(() => {
+      if (listRequest.isCurrent(request)) setLoading(false);
+    });
+  }, [filters, page, pageSize, sortDesc, listRequest]);
+
+  const loadSummary = useCallback(async () => {
+    const request = summaryRequest.start();
+    setSummaryLoading(true);
+    setSummaryError(null);
+    const params = { today_date: today(), ...filters };
+    await customersApi.summary(params).then((customerSummary) => {
+      if (summaryRequest.isCurrent(request)) setSummary(customerSummary);
+    }).catch((err) => {
+      if (summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
+    }).finally(() => {
+      if (summaryRequest.isCurrent(request)) setSummaryLoading(false);
+    });
+  }, [filters, summaryRequest]);
+
+  const latestLoad = useRef<() => Promise<void>>(async () => {});
+  latestLoad.current = async () => {
+    if (active) await Promise.all([loadList(), loadSummary()]);
+  };
+  // 写操作完成时刷新当前筛选，而不是操作开始时的旧闭包。
+  const load = useCallback(() => latestLoad.current(), []);
+
+  const resetKey = JSON.stringify([Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
+  const previousResetKey = useRef(resetKey);
+  useEffect(() => {
+    if (!active) return;
+    if (previousResetKey.current !== resetKey) {
+      previousResetKey.current = resetKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
+    void loadList();
+    return listRequest.invalidate;
+  }, [active, loadList, page, resetKey, listRequest]);
+  useEffect(() => {
+    if (!active) return;
+    void loadSummary();
+    return summaryRequest.invalidate;
+  }, [active, loadSummary, summaryRequest]);
+
+  return {
+    rows, total, summary, summaryLoading, summaryError, error, loading,
+    sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
+    searchInput, setSearchInput, setKeyword, statusFilter, setStatusFilter,
+    creatorFilter, setCreatorFilter, exporting, exportCustomers, load,
+  };
+}

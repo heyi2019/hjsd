@@ -821,6 +821,19 @@ describe("CustomersPage：行内动作", () => {
       await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
+    it("合并候选搜索恢复后清除上一次的错误提示", async () => {
+      vi.mocked(customersApi.options)
+        .mockRejectedValueOnce(new Error("候选加载失败"))
+        .mockResolvedValueOnce([customers[1]]);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      expect(await within(modal).findByText(/候选加载失败/)).toBeVisible();
+      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+      await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
+    });
     it("客户建档请求未完成时不能重复提交", async () => {
       let finish!: (value: Awaited<ReturnType<typeof customersApi.create>>) => void;
       const pending = new Promise<Awaited<ReturnType<typeof customersApi.create>>>((resolve) => { finish = resolve; });
@@ -983,7 +996,7 @@ describe("CustomersPage：行内动作", () => {
     });
   });
 
-  it("FE-194：客户 CSV 导出完成后给出成功反馈", async () => {
+  it("客户 CSV 导出遵循当前筛选和排序，并给出成功反馈", async () => {
     vi.mocked(customerRows).mockResolvedValueOnce([
       { id: 1, customer_no: "CUS-0001", display_name: "测试客户", status: "ACTIVE" },
     ] as never);
@@ -997,10 +1010,13 @@ describe("CustomersPage：行内动作", () => {
 
     await screen.findByText("CUS-0001");
     expect(screen.getByRole("button", { name: "导出客户数据" }).closest(".customer-list-filters")).not.toBeNull();
+    await keeper.type(screen.getByRole("searchbox", { name: "搜索客户" }), "测试{enter}");
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
+    await waitFor(() => expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
     await keeper.click(screen.getByRole("button", { name: "最旧在前" }));
     await keeper.click(screen.getByRole("button", { name: "导出客户数据" }));
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("客户数据已导出"));
-    expect(customersApi.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ sort_desc: false }));
+    expect(customersApi.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ keyword: "测试", sort_desc: false }));
     createObjectURLSpy.mockRestore();
     revokeObjectURLSpy.mockRestore();
     clickSpy.mockRestore();

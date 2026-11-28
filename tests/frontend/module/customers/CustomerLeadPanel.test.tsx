@@ -7,7 +7,7 @@ import { CustomerLeadPanel } from "@/customers/CustomerLeadPanel";
 import { CounterpartyPanel } from "@/customers/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/useCounterpartyList";
 import { useCustomerLeadList } from "@/customers/useCustomerLeadList";
-import { useCustomerController } from "@/customers/useCustomerController";
+import { useCustomerList } from "@/customers/useCustomerList";
 import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders.api";
@@ -61,7 +61,7 @@ describe("客户中心工具栏搜索", () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
-    const customer = renderHook(() => useCustomerController({ active: true }));
+    const customer = renderHook(() => useCustomerList({ active: true }));
     const counterparty = renderHook(() => useCounterpartyList(true));
     const lead = renderHook(() => useCustomerLeadList(true));
     const oldRefresh = [customer.result.current.load, counterparty.result.current.load, lead.result.current.load];

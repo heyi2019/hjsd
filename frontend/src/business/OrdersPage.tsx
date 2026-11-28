@@ -31,18 +31,18 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   active?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 } = {}) {
-  const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active, onNavigate });
+  const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
   const {
     activeTab,
     installmentRefreshKey,
     inventoryRefreshKey,
-    load,
-    loadError,
-    loading,
+    ledger,
+    modals,
     setActiveTab,
     setCreateType,
     setInstallmentRefreshKey,
   } = controller;
+  const { load, loadError, loading } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [markingOverdue, setMarkingOverdue] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
@@ -104,7 +104,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "订单台账",
             children: (
               <Suspense fallback={loadingTab}>
-                <OrdersLedgerPanel controller={controller} onNavigate={onNavigate} createAction={createOrderAction} />
+                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} />
               </Suspense>
             ),
           },
@@ -119,7 +119,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
           },
         ]}
       />
-      <OrderModals controller={controller} onNavigate={onNavigate} />
+      <OrderModals controller={modals} onNavigate={onNavigate} />
     </section>
   );
 }

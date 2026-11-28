@@ -6,9 +6,9 @@ import { executionActionLabel, money, today } from "../../shared/lib/format";
 import { cancelRefundIntro } from "../../shared/lib/cancellationCopy";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../shared/cancellation/InventoryCancellationDialog";
-import { type OrdersPageController } from "./useOrdersPageController";
+import { type OrdersPageModalsController } from "./useOrdersPageController";
 
-type SharedCancellationDialogController = Pick<OrdersPageController,
+type SharedCancellationDialogController = Pick<OrdersPageModalsController,
   "cancelForm"
   | "cancelOrderTarget"
   | "cancelPools"
@@ -54,7 +54,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
   );
 }
 
-type CancelTransactionModalController = Pick<OrdersPageController,
+type CancelTransactionModalController = Pick<OrdersPageModalsController,
   "cancelEmployees"
   | "cancelForm"
   | "cancelInstallmentTarget"

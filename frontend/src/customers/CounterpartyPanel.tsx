@@ -1,26 +1,22 @@
 import { SearchInput } from "../shared/ui/SearchInput";
 import { TimeOrderControl } from "../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../shared/ui/ToolbarSelect";
-import { Card, Descriptions, Drawer, Form, Input, Space, Spin, Typography } from "antd";
+import { Card, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { buildFormExtraDisplay, CfgItem, CustomFieldSection, FieldConfigScope, formatExtraDisplayValue, useOrderFormConfig } from "../shared/forms/ConfigurableField";
+import { useOrderFormConfig } from "../shared/forms/ConfigurableField";
 import { counterpartiesApi } from "../shared/api/customers.api";
 import type { Counterparty } from "../shared/api/types/customers";
-import { normalizeError } from "../shared/api/client";
 import { configurableLabel, useOptionSet } from "../shared/lib/optionSets";
-import { money } from "../shared/lib/format";
-import { orderTypeLabel } from "../shared/lib/labels";
 import { useListViewColumns } from "../shared/lib/listColumns";
-import { DataTable, BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, ConfirmButton, PermissionButton, Select, StatRow, StatusTag } from "../shared/ui";
+import { DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatusTag } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import { ToolbarMultiSelect } from "../shared/ui/ToolbarMultiSelect";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../shared/hooks/useEmployeeOptions";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
-import { collectExtras } from "./CustomersPage.fragments";
 import { useCounterpartyList } from "./useCounterpartyList";
+import { CounterpartyDetailDrawer, type CounterpartyDetailSelection } from "./CounterpartyDetailDrawer";
+import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
 export function CounterpartyPanel({ active = true, focusId, createdPeriod, createdPicker }: { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
@@ -29,46 +25,13 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
     rows, total, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { activeEmployees, settled: employeesSettled } = useEmployeeOptions();
   const creatorOptions = employeesSettled ? activeEmployees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
-  const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = useOrderFormConfig("COUNTERPARTY");
-  const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
+  const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
+  const fieldDefs = Object.values(fieldConfigResource.config).filter((field) => field.is_custom);
   const [open, setOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Counterparty | null>(null);
-  const [detailTarget, setDetailTarget] = useState<Counterparty | null>(null);
-  const [detailId, setDetailId] = useState<number | null>(null);
-  const [detailError, setDetailError] = useState<{ message: string; code?: string } | null>(null);
-  const [detailData, setDetailData] = useState<Counterparty | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const detailRequest = useLatestRequest();
-  const write = useAsyncAction();
-  const [form] = Form.useForm();
-  const [editForm] = Form.useForm();
+  const [detailSelection, setDetailSelection] = useState<CounterpartyDetailSelection | null>(null);
 
-  const collectCounterpartyExtras = (values: Record<string, unknown>, includeEmpty = false) => {
-    const formExtra = values.form_extra;
-    const nestedValues = formExtra && typeof formExtra === "object" && !Array.isArray(formExtra)
-      ? formExtra as Record<string, unknown>
-      : {};
-    return collectExtras(nestedValues, fieldDefs, { includeEmpty });
-  };
-
-  const openDetail = async (id: number, row?: Counterparty) => {
-    const request = detailRequest.start();
-    setDetailId(id);
-    setDetailError(null);
-    setDetailTarget(row ?? null);
-    setDetailData(null);
-    setDetailLoading(true);
-    try {
-      const detail = await counterpartiesApi.get(id);
-      if (!detailRequest.isCurrent(request)) return;
-      if (!row) setDetailTarget(detail);
-      setDetailData(detail);
-    } catch (err) {
-      if (detailRequest.isCurrent(request)) setDetailError(normalizeError(err));
-    } finally {
-      if (detailRequest.isCurrent(request)) setDetailLoading(false);
-    }
-  };
+  const openDetail = (id: number, row?: Counterparty) => setDetailSelection({ id, row });
 
   const handledFocusRef = useRef<number | null>(null);
   useEffect(() => {
@@ -77,45 +40,6 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
     handledFocusRef.current = focusId;
     void openDetail(focusId, row);
   }, [focusId, rows]);
-
-  const submit = async (values: Record<string, unknown>) => {
-    if (!fieldConfigReady) return;
-    await write.run(async () => {
-      await counterpartiesApi.create({
-        display_name: values.display_name as string,
-        type: values.type as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
-        note: (values.note as string) || null,
-        extra_values: collectCounterpartyExtras(values),
-      });
-      appMessage.success("合作方已建档");
-      setOpen(false);
-      form.resetFields();
-      await load();
-    });
-  };
-
-  const submitEdit = async (values: Record<string, unknown>) => {
-    if (!editTarget || !fieldConfigReady) return;
-    await write.run(async () => {
-      await counterpartiesApi.patch(editTarget.id, {
-        display_name: values.display_name as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
-        note: (values.note as string) || null,
-        extra_values: collectCounterpartyExtras(values, true),
-      });
-      appMessage.success("合作方已更新");
-      setEditTarget(null);
-      editForm.resetFields();
-      await load();
-    });
-  };
 
   const { arrange: arrangeColumns } = useListViewColumns("COUNTERPARTY");
   const columns: ColumnsType<Counterparty> = [
@@ -146,7 +70,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
           <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
             详情
           </PermissionButton>
-          <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { write.clearError(); setEditTarget(row); }}>
+          <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
             编辑
           </PermissionButton>
           <ConfirmButton
@@ -174,7 +98,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
       className="glass"
       title="合作方"
       extra={
-        <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { write.clearError(); setOpen(true); }}>
+        <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
           新建合作方
         </PermissionButton>
       }
@@ -201,204 +125,25 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
         emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
      />
-      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} onCancel={() => { write.clearError(); setOpen(false); }} footer={null}>
-        <InlineError error={write.error} />
-        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigScope scope="COUNTERPARTY" active={open}>
-        <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit} initialValues={{ type: "PEER" }}>
-          <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
-            <Input />
-          </CfgItem>
-          <CfgItem name="type" label="类型" rules={[{ required: true }]}>
-            <Select options={counterpartyTypeOptions ?? []} />
-          </CfgItem>
-          <CfgItem name="contact_name" label="联系人">
-            <Input />
-          </CfgItem>
-          <CfgItem name="phone" label="手机号">
-            <Input />
-          </CfgItem>
-          <CfgItem name="wechat" label="微信号">
-            <Input />
-          </CfgItem>
-          <CustomFieldSection testIdSuffix="counterparty-create" />
-          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={Boolean(error) || !counterpartyTypeOptions || !fieldConfigReady}>
-            建档
-          </PermissionButton>
-        </BusinessRegistrationForm>
-        </FieldConfigScope>
-      </BusinessActionModal>
+      <CounterpartyFormModals
+        open={open}
+        editTarget={editTarget}
+        fieldConfigResource={fieldConfigResource}
+        counterpartyTypeOptions={counterpartyTypeOptions}
+        listError={Boolean(error)}
+        onCloseCreate={() => setOpen(false)}
+        onCloseEdit={() => setEditTarget(null)}
+        onSaved={load}
+      />
 
-      <BusinessActionModal
-        title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
-        fieldCount={6}
-        open={Boolean(editTarget)}
-        onCancel={() => {
-          write.clearError();
-          setEditTarget(null);
-          editForm.resetFields();
-        }}
-        footer={null}
-        destroyOnHidden
-      >
-        <InlineError error={write.error} />
-        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigScope scope="COUNTERPARTY" active={Boolean(editTarget)}>
-        <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-          scope="COUNTERPARTY"
-          form={editForm}
-          colon={false}
-          className="form-no-colon"
-          onFinish={submitEdit}
-          initialValues={
-            editTarget
-              ? {
-                  display_name: editTarget.display_name,
-                  contact_name: editTarget.contact_name ?? "",
-                  phone: editTarget.phone ?? "",
-                  wechat: editTarget.wechat ?? "",
-                  qq: editTarget.qq ?? "",
-                  note: editTarget.note ?? "",
-                  form_extra: editTarget.extra_values ?? {},
-                }
-              : undefined
-          }
-        >
-          <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <div className="form-cols-2">
-            <Form.Item name="contact_name" label="联系人">
-              <Input />
-            </Form.Item>
-            <Form.Item name="phone" label="手机号">
-              <Input />
-            </Form.Item>
-            <Form.Item name="wechat" label="微信号">
-              <Input />
-            </Form.Item>
-            <Form.Item name="qq" label="QQ">
-              <Input />
-            </Form.Item>
-          </div>
-          <Form.Item name="note" label="备注">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-          <CustomFieldSection testIdSuffix="counterparty-edit" />
-          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={!fieldConfigReady}>
-            保存
-          </PermissionButton>
-        </BusinessRegistrationForm>
-        </FieldConfigScope>
-      </BusinessActionModal>
 
-      <Drawer
-        title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
-        open={detailId !== null}
-        onClose={() => {
-          detailRequest.invalidate();
-          setDetailId(null);
-          setDetailTarget(null);
-          setDetailData(null);
-          setDetailError(null);
-          setDetailLoading(false);
-        }}
-        width={640}
-        destroyOnHidden
-        extra={
-          detailData && detailTarget && detailTarget.status === "ACTIVE" ? (
-            <PermissionButton
-              permission="counterparty.manage"
-              size="small"
-              onClick={() => {
-                detailRequest.invalidate();
-                write.clearError();
-                setEditTarget(detailTarget);
-                setDetailId(null);
-                setDetailTarget(null);
-                setDetailData(null);
-                setDetailLoading(false);
-              }}
-            >
-              编辑
-            </PermissionButton>
-          ) : null
-        }
-      >
-        {detailError ? <ErrorBanner error={detailError} onRetry={() => { if (detailId !== null) void openDetail(detailId, detailTarget ?? undefined); }} retrying={detailLoading} /> : detailLoading ? (
-          <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
-        ) : detailData ? (
-          <>
-          <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
-            <Descriptions.Item label="名称">{detailData.display_name}</Descriptions.Item>
-            <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
-            <Descriptions.Item label="联系人">{detailData.contact_name || "-"}</Descriptions.Item>
-            <Descriptions.Item label="手机">{detailData.phone || "-"}</Descriptions.Item>
-            <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
-            <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
-            <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
-            <Descriptions.Item label="创建操作人">{detailData.created_by || "-"}</Descriptions.Item>
-            <Descriptions.Item label="备注">{detailData.note || "-"}</Descriptions.Item>
-          </Descriptions>
-          {detailData.overview ? (
-            <StatRow
-              className="counterparty-detail-stats"
-              items={[
-                { label: "订单数", kind: "count", amount: detailData.overview.order_count, testId: "counterparty-detail-order-count" },
-                { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", testId: "counterparty-detail-profit" },
-              ]}
-            />
-          ) : null}
-          <Typography.Title level={5} className="ui-title-spaced">成单明细</Typography.Title>
-          <DataTable
-            columns={[
-              { title: "订单", dataIndex: "order_no" },
-              { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
-              { title: "角色", render: (_value, row) => row.roles.map((role) => configurableLabel("COUNTERPARTY_TYPE", role)).join("、") || "-" },
-              { title: "状态", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
-              { title: "日期", dataIndex: "trade_date" },
-              { title: "利润", render: (_value, row) => money(row.profit) },
-            ]}
-            rows={detailData.orders ?? []}
-            page={1}
-            pageSize={detailData.orders?.length || 1}
-            total={detailData.orders?.length ?? 0}
-            onPageChange={() => undefined}
-            pagination={false}
-            emptyText="暂无成单明细"
-          />
-          <Typography.Title level={5} className="ui-title-spaced">扩展字段</Typography.Title>
-          {(() => {
-            const items = buildFormExtraDisplay(detailData.extra_values, fieldDefs);
-            if (items.length === 0) {
-              return (
-                <Typography.Paragraph type="secondary">
-                  {fieldDefs.length === 0 ? "未配置扩展字段；在「设置 › 表单字段 › 合作方建档」新增自定义字段后，建档与详情会自动带出。" : "无扩展字段值"}
-                </Typography.Paragraph>
-              );
-            }
-            return (
-              <Descriptions column={1} bordered size="small">
-                {items.map((item) => (
-                  <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
-                    {formatExtraDisplayValue(item.value) || "未填写"}
-                  </Descriptions.Item>
-                ))}
-              </Descriptions>
-            );
-          })()}
-          </>
-        ) : null}
-      </Drawer>
+
+      <CounterpartyDetailDrawer
+        selection={detailSelection}
+        fieldDefs={fieldDefs}
+        onClose={() => setDetailSelection(null)}
+        onRequestEdit={(target) => { setDetailSelection(null); setEditTarget(target); }}
+      />
     </Card>
   );
 }

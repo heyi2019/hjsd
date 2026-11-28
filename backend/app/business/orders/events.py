@@ -27,6 +27,7 @@ from app.domain.trade import Account, Cashflow, Order, OrderEvent
 from ..shared.validation import _non_negative_money, _positive_money
 from ..shared.listing_state import active_listings, validate_unique_platforms
 from ..shared.cancellation_model import opposite_cancellation_direction as _opposite_direction
+from .delivery import post_delivery
 from .events_helpers import (
     _assert_event_context,
     _auto_link_recovered_installment_sale,
@@ -38,7 +39,6 @@ from .events_rules import (
     _apply_account_effect,
     _assert_event_allowed,
     _assert_sellable_order,
-    _post_deliver,
 )
 
 # 事件 → 现金流方向 / 分类
@@ -146,7 +146,7 @@ def post_event(
     )
 
     if event_type == EventType.DELIVER.value:
-        return _post_deliver(
+        return post_delivery(
             session,
             order,
             occurred_on=occurred_on,

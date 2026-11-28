@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from functools import lru_cache
 import json
 import re
@@ -274,6 +275,27 @@ def preview_order_import(
             "warnings": warnings,
         })
 
+    available, detail_errors, detail_values, actions = _preview_details(
+        session, tables, records, results, sections, frequency, user,
+    )
+    _validate_new_references(results, records, detail_values, reference_error)
+    if inventory_mode:
+        _validate_inventory_duplicates(session, results, records, resolve_reference)
+    _validate_financial_details(tables, records, sections, actions, detail_errors)
+    return {"rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}
+
+
+def _preview_details(
+    session: Session,
+    tables: dict[str, ImportTable],
+    records: list[dict],
+    results: list[dict],
+    sections: set[str],
+    frequency: Counter,
+    user: CurrentUser,
+) -> tuple[dict, list[dict], dict, dict]:
+    """检查明细表与主表的关联，读取可导入的只读详情。"""
+    main = tables["main"]
     available = {name: len(table.rows) for name, table in tables.items() if name != "main"}
     detail_errors = []
     for name in sorted(sections):
@@ -316,6 +338,16 @@ def preview_order_import(
             detail_errors.append({"sheet": exc.details.get("sheet", _SECTION_LABELS["details"]),
                                   "row": exc.details.get("row"),
                                   "message": exc.message + (f"：{'、'.join(columns)}" if columns else "")})
+    return available, detail_errors, detail_values, actions
+
+
+def _validate_new_references(
+    results: list[dict],
+    records: list[dict],
+    detail_values: dict,
+    reference_error: Callable[[str, str | None], str | None],
+) -> None:
+    """按请求内缓存校验新订单的游戏和渠道引用。"""
     for result, record in zip(results, records, strict=True):
         if result["action"] != "create":
             continue
@@ -326,36 +358,54 @@ def preview_order_import(
             if error is not None:
                 result["errors"].append(error)
                 result["action"] = "error"
-    if inventory_mode:
-        unsold: dict[str, list[tuple[dict, str | None]]] = {}
-        for result, record in zip(results, records, strict=True):
-            identifier = record.get("游戏账号/产品", "").strip()
-            if result["action"] not in {"create", "inventory"} or not identifier:
-                continue
-            finance = historical_finance(record, result["order_no"][:2])
-            if finance is not None and finance.sale_amount is not None:
-                continue
-            game_name = record.get("游戏/产品类型", "").strip()
-            try:
-                game_value = resolve_reference(game_name, None)[0] if game_name else None
-            except Validation:
-                continue
-            unsold.setdefault(identifier, []).append((result, game_value or None))
-        waiting_by_identifier: dict[str, list[Account]] = {}
-        if unsold:
-            for account in session.scalars(select(Account).where(
-                Account.game_account.in_(unsold), Account.status == "WAITING",
-            )).all():
-                waiting_by_identifier.setdefault(account.game_account, []).append(account)
-        for identifier, candidates in unsold.items():
-            by_game = Counter(game for _result, game in candidates)
-            missing_game = by_game.get(None, 0)
-            for result, game in candidates:
-                duplicated_file = (len(candidates) > 1 if game is None else by_game[game] > 1 or missing_game > 0)
-                duplicated_stock = any(game is None or account.game_type == game for account in waiting_by_identifier.get(identifier, []))
-                if duplicated_file or duplicated_stock:
-                    result["errors"].append("游戏账号已在库或在文件中重复在库")
-                    result["action"] = "error"
+
+
+def _validate_inventory_duplicates(
+    session: Session,
+    results: list[dict],
+    records: list[dict],
+    resolve_reference: Callable[[str, str | None], tuple[str, str | None]],
+) -> None:
+    """检查本批次及已有库存中的重复在库账号。"""
+    unsold: dict[str, list[tuple[dict, str | None]]] = {}
+    for result, record in zip(results, records, strict=True):
+        identifier = record.get("游戏账号/产品", "").strip()
+        if result["action"] not in {"create", "inventory"} or not identifier:
+            continue
+        finance = historical_finance(record, result["order_no"][:2])
+        if finance is not None and finance.sale_amount is not None:
+            continue
+        game_name = record.get("游戏/产品类型", "").strip()
+        try:
+            game_value = resolve_reference(game_name, None)[0] if game_name else None
+        except Validation:
+            continue
+        unsold.setdefault(identifier, []).append((result, game_value or None))
+    waiting_by_identifier: dict[str, list[Account]] = {}
+    if unsold:
+        for account in session.scalars(select(Account).where(
+            Account.game_account.in_(unsold), Account.status == "WAITING",
+        )).all():
+            waiting_by_identifier.setdefault(account.game_account, []).append(account)
+    for identifier, candidates in unsold.items():
+        by_game = Counter(game for _result, game in candidates)
+        missing_game = by_game.get(None, 0)
+        for result, game in candidates:
+            duplicated_file = (len(candidates) > 1 if game is None else by_game[game] > 1 or missing_game > 0)
+            duplicated_stock = any(game is None or account.game_type == game for account in waiting_by_identifier.get(identifier, []))
+            if duplicated_file or duplicated_stock:
+                result["errors"].append("游戏账号已在库或在文件中重复在库")
+                result["action"] = "error"
+
+
+def _validate_financial_details(
+    tables: dict[str, ImportTable],
+    records: list[dict],
+    sections: set[str],
+    actions: dict,
+    detail_errors: list[dict],
+) -> None:
+    """校验操作和资金明细是否保留可追溯的来源凭证。"""
     for name in ("events", "cashflows", "rebates"):
         if name not in sections or any(error["sheet"] == _SECTION_LABELS[name] for error in detail_errors):
             continue
@@ -372,4 +422,3 @@ def preview_order_import(
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "关联业务的资金流水须连同来源凭证处理"})
-    return {"rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}

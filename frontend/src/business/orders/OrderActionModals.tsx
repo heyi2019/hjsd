@@ -1,12 +1,12 @@
 import { lazy, Suspense } from "react";
 import { OrderConsignmentModal } from "../shared/operations";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../shared/sale";
-import { type OrdersPageController } from "./useOrdersPageController";
+import { type OrdersPageModalsController } from "./useOrdersPageController";
 
 const CreateBusinessModal = lazy(() => import("../shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
-type CreateBusinessModalWrapperController = Pick<OrdersPageController,
+type CreateBusinessModalWrapperController = Pick<OrdersPageModalsController,
   "activeTab"
   | "createType"
   | "load"
@@ -39,7 +39,7 @@ export function CreateBusinessModalWrapper({ controller }: { controller: CreateB
   );
 }
 
-type OrderAccountActionModalsController = Pick<OrdersPageController,
+type OrderAccountActionModalsController = Pick<OrdersPageModalsController,
   "closeOrderConsignment"
   | "closeOrderSale"
   | "load"

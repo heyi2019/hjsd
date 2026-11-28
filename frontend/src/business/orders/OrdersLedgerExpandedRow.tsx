@@ -1,0 +1,58 @@
+import { Spin } from "antd";
+import type { Order } from "../../shared/api/types/orders";
+import type { BusinessCenterEntryTab } from "../businessCenter";
+import { OrderDetail } from "../shared/order_detail/OrderDetail";
+import type { OrderPartyLink } from "../shared/order_detail/OrderDetail.shared";
+import { ReferenceDataErrors } from "../shared/order_detail/editing/ReferenceDataErrors";
+import { UnboundOrderDetail } from "./UnboundOrderDetail";
+import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
+
+type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
+  | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
+  | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails"
+  | "operationDrafts" | "orderDrafts" | "poolError" | "refreshCachedLedgerDetail"
+  | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount"
+  | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
+>;
+
+export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate }: {
+  order: Order;
+  editor: LedgerDetailEditor;
+  load: () => Promise<void>;
+  operatorUsername: string;
+  onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
+}) {
+  if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} />;
+  const detail = editor.ledgerOrderDetails[order.id];
+  if (!detail) return <Spin size="small" />;
+
+  return (<>
+    {editor.inlineEditId === detail.account.id ? <ReferenceDataErrors employeeError={editor.employeeError} poolError={editor.poolError} retryEmployees={editor.retryEmployees} retryPools={editor.retryPools} /> : null}
+    <OrderDetail
+      row={detail.account}
+      detail={detail}
+      contextOrderId={order.id}
+      loading={Boolean(editor.ledgerOrderDetailLoading[order.id])}
+      onCashflowChanged={async () => { await Promise.all([load(), editor.refreshCachedLedgerDetail(order.id, detail.account.id)]); }}
+      onPartyClick={(party: OrderPartyLink) => onNavigate?.(party.entityType === "customer" ? `customers?customer_id=${party.id}` : `customers?counterparty_id=${party.id}`)}
+      editing={editor.inlineEditId === detail.account.id ? editor.editingAccount : undefined}
+      eventDrafts={editor.eventDrafts}
+      operationDrafts={editor.operationDrafts}
+      onEventEdit={editor.updateEventDraft}
+      onOperationEdit={editor.updateOperationDraft}
+      onAddOperationRow={editor.addOperationDraft}
+      onRemoveOperationRow={editor.removeOperationDraft}
+      onProfileChange={editor.updateEditingAccount}
+      orderDrafts={editor.orderDrafts}
+      onOrderEdit={editor.updateOrderDraft}
+      onOrderExtraChange={(orderId, key, value) => editor.updateOrderDraft(orderId, { form_extra: { [key]: value } })}
+      onPartyEdit={editor.updatePartyDraft}
+      employees={editor.employees}
+      operatorUsername={operatorUsername}
+      extraForm={editor.invEditExtraForm}
+      onSave={editor.saveInline}
+      onCancel={editor.cancelInlineEdit}
+      saving={editor.savingAccount}
+    />
+  </>);
+}

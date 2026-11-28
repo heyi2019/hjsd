@@ -1,0 +1,145 @@
+import { Dropdown, Segmented, Space, Tag } from "antd";
+import { SearchInput } from "../../shared/ui/SearchInput";
+import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
+import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
+import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
+import { ExportButton, StatRow } from "../../shared/ui";
+import { ORDER_STATUS_LABEL } from "../../shared/lib/format";
+import type { EmployeeOption } from "../../shared/api/types/org";
+import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
+import { indexEmployeeNames } from "../shared/employee-names";
+import type { BusinessFilterKey, BusinessModeFilterKey } from "./helpers";
+import type { useLedgerList } from "./useLedgerList";
+
+type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
+  | "businessModeFilter" | "dateRange" | "exportLedger" | "exportLedgerXlsx"
+  | "gameTypeFilter" | "gameTypeOptions" | "inventoryOperatorIds" | "inventoryStatusFilter"
+  | "inventoryStatusOptions" | "keyword" | "ledgerExporting" | "ledgerSortDesc"
+  | "ledgerSummary" | "myOperator" | "orderBusinessModeOptions" | "orderBusinessOptions"
+  | "orderStatusFilter" | "orderTypeFilter" | "saleOperatorIds" | "setBusinessModeFilter"
+  | "setDateRange" | "setGameTypeFilter" | "setInventoryOperatorIds" | "setInventoryStatusFilter"
+  | "setKeyword" | "setLedgerSortDesc" | "setMineOrders" | "setOrderStatusFilter"
+  | "setOrderTypeFilter" | "setPage" | "setSaleOperatorIds" | "submitSearch"
+  | "summaryError" | "summaryLoading"
+>;
+
+export function OrdersLedgerFilters({ list, employees }: {
+  list: LedgerFilters;
+  employees: EmployeeOption[];
+}) {
+  const {
+    businessModeFilter, dateRange, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
+    inventoryOperatorIds, inventoryStatusFilter, inventoryStatusOptions, keyword, ledgerExporting,
+    ledgerSortDesc, ledgerSummary, myOperator, orderBusinessModeOptions, orderBusinessOptions,
+    orderStatusFilter, orderTypeFilter, saleOperatorIds, setBusinessModeFilter, setDateRange,
+    setGameTypeFilter, setInventoryOperatorIds, setInventoryStatusFilter, setKeyword,
+    setLedgerSortDesc, setMineOrders, setOrderStatusFilter, setOrderTypeFilter, setPage,
+    setSaleOperatorIds, submitSearch, summaryError, summaryLoading,
+  } = list;
+
+  const statValue = (value: number | undefined) => (summaryLoading ? "—" : summaryError || typeof value !== "number" || !Number.isFinite(value) ? "不可用" : String(value));
+  const typeCount = (key: BusinessFilterKey) => summaryLoading || summaryError || !ledgerSummary ? "—" : key === "all"
+    ? ledgerSummary.type_total ?? "—"
+    : ledgerSummary.type_counts[key] ?? 0;
+  const operatorOptions = [
+    ...employees.filter((employee) => employee.is_active).map((employee) => ({ value: employee.id, label: employee.display_name })),
+    ...(myOperator && !employees.some((employee) => employee.id === myOperator.id)
+      ? [{ value: myOperator.id, label: myOperator.display_name }]
+      : []),
+  ];
+  const operatorNames = indexEmployeeNames(operatorOptions.map((option) => ({ id: option.value, display_name: option.label })));
+
+
+  return (
+    <>
+      <Space wrap className="ui-filter-bar ui-filter-bar--spaced business-ledger-filters">
+        <SearchInput
+          allowClear
+          searchButtonLabel="执行订单搜索"
+          onSearch={(_value, _event, info) => { if (info?.source !== "clear") submitSearch(); }}
+          value={keyword}
+          placeholder="搜索订单号 / 账号 / 对方 / 备注 / 买入价 / 售出价"
+          aria-label="搜索订单"
+          className="ui-ledger-search ui-filter-search"
+          onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+        />
+        <BusinessDateRangeFilter
+          label="订单日期区间"
+          value={dateRange}
+          onChange={(value) => { setDateRange(value); setPage(1); }}
+        />
+        {orderStatusFilter !== "all" ? (
+          <Tag
+            closable
+            closeIcon={<span aria-label="清除订单状态筛选">×</span>}
+            onClose={() => { setOrderStatusFilter("all"); setPage(1); }}
+          >
+            订单状态：{orderStatusFilter === "IN_PROGRESS" ? "进行中" : ORDER_STATUS_LABEL[orderStatusFilter] ?? orderStatusFilter}
+          </Tag>
+        ) : null}
+        <ToolbarSelect aria-label="游戏类型筛选" value={gameTypeFilter} options={gameTypeOptions} onChange={(value) => { setGameTypeFilter(value); setPage(1); }} />
+        <ToolbarSelect aria-label="库存状态筛选" value={inventoryStatusFilter} options={inventoryStatusOptions} onChange={(value) => { setInventoryStatusFilter(value); setPage(1); }} />
+        <ToolbarMultiSelect
+          allowClear
+          aria-label="入库负责人筛选"
+          selectedLabels={inventoryOperatorIds.map((id) => operatorNames.get(id) ?? String(id))}
+          placeholder="入库负责人"
+          value={inventoryOperatorIds}
+          options={operatorOptions}
+          onChange={(values) => { setMineOrders(false); setInventoryOperatorIds((values as number[]).map(Number)); setPage(1); }}
+        />
+        <ToolbarMultiSelect
+          allowClear
+          aria-label="售出操作人筛选"
+          selectedLabels={saleOperatorIds.map((id) => operatorNames.get(id) ?? String(id))}
+          placeholder="售出操作人"
+          value={saleOperatorIds}
+          options={operatorOptions}
+          onChange={(values) => { setMineOrders(false); setSaleOperatorIds((values as number[]).map(Number)); setPage(1); }}
+        />
+        <Segmented
+          aria-label="业务类型筛选"
+          value={orderTypeFilter}
+          options={[
+            { value: "all", label: `全部 ${typeCount("all")}` },
+            ...orderBusinessOptions.map((item) => ({ value: item.value, label: `${item.label} ${typeCount(item.value as BusinessFilterKey)}` })),
+          ]}
+          onChange={(value) => { setOrderTypeFilter(value as BusinessFilterKey); setPage(1); }}
+        />
+        <Segmented
+          aria-label="业务模式筛选"
+          value={businessModeFilter}
+          options={[{ value: "all", label: "全部模式" }, ...orderBusinessModeOptions.map((item) => ({ value: item.value, label: item.label }))]}
+          onChange={(value) => { setBusinessModeFilter(value as BusinessModeFilterKey); setPage(1); }}
+        />
+        <TimeOrderControl descending={ledgerSortDesc} onChange={(value) => { setLedgerSortDesc(value); setPage(1); }} />
+        {/* 导出格式靠下拉选择，触发按钮保持「导出」两字：UI 规范要求筛选栏文案简短 */}
+        <Dropdown
+          disabled={ledgerExporting}
+          trigger={["click"]}
+          menu={{
+            items: [
+              { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
+              { key: "readable", label: "导出明细工作簿（日常查看）" },
+              { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
+              { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
+            ],
+            onClick: ({ key }) => {
+              if (key === "xlsx" || key === "readable") void exportLedgerXlsx(key === "readable" ? "readable" : "full");
+              else void exportLedger(key === "visible" ? "visible" : "full");
+            },
+          }}
+        >
+          <ExportButton permission="report.export" loading={ledgerExporting} />
+        </Dropdown>
+
+      </Space>
+      <StatRow items={[
+        { label: "订单总量", kind: "count", amount: statValue(ledgerSummary?.total_count) },
+        { label: "进行中订单", kind: "count", amount: statValue(ledgerSummary?.in_progress_count) },
+        { label: "完成订单量", kind: "count", amount: statValue(ledgerSummary?.completed_count) },
+        { label: "已取消订单", kind: "count", amount: statValue(ledgerSummary?.cancelled_count) },
+      ]} />
+    </>
+  );
+}

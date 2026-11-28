@@ -89,10 +89,9 @@ describe("InventoryPanel：写入与长路径", () => {
     function Probe() {
       const [expanded, setExpanded] = useState<Key[]>([]);
       const [editing, setEditing] = useState<number | null>(null);
-      const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const actions = useInventoryActions({
-        load: async () => undefined, setRows, setError,
+        load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
         loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution,
         dropExecutionCache: () => undefined, expandTo: setExpanded,
@@ -122,10 +121,9 @@ describe("InventoryPanel：写入与长路径", () => {
     function Probe() {
       const [expanded, setExpanded] = useState<Key[]>([]);
       const [editing, setEditing] = useState<number | null>(null);
-      const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const actions = useInventoryActions({
-        load: async () => undefined, setRows, setError,
+        load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
         loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution,
         dropExecutionCache: () => undefined, expandTo: setExpanded,
@@ -709,10 +707,9 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(ordersApi.executionDetail).mockImplementation((id) => id === 21 ? first : Promise.resolve(detail(accounts[1], 22, "TH0002")));
     function Probe() {
       const [expanded, setExpanded] = useState<Key[]>([]);
-      const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const actions = useInventoryActions({
-        load: async () => undefined, setRows, setError,
+        load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
         loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution: async () => null,
         dropExecutionCache: () => undefined, expandTo: setExpanded,
@@ -834,7 +831,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
       const actions = useInventoryActions({
-        ...cache, load: async () => undefined, setRows, setError,
+        ...cache, load: async () => undefined, setError,
         editorOpenEditor: async () => true, editorCancelInlineEdit: () => undefined,
         editorCancelPendingOpen: () => undefined, editorIsSaving: () => false,
         editorSaveInline: async () => undefined, inlineEditId: null,
@@ -965,9 +962,8 @@ describe("InventoryPanel：写入与长路径", () => {
     const notifyError = vi.spyOn(appMessage, "error");
     function Probe() {
       const [expanded, setExpanded] = useState<Key[]>([]);
-      const [, setRows] = useState<InventoryOrderRow[]>([]);
       const actions = useInventoryActions({
-        load: async () => undefined, setRows, setError,
+        load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,
         loadExecution: async () => undefined, loadOrderExecution: async () => null, loadEditorExecution: async () => null,
         dropExecutionCache: () => undefined, expandTo: setExpanded,

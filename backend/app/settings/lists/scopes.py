@@ -38,7 +38,6 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("stock_no", "库存编号"),
             ListColumn("order_no", "订单号"),
-            ListColumn("profit_rule", "分润规则"),
             ListColumn("inventory_entry_at", "入库时间"),
             ListColumn("inventory_operator", "入库操作人"),
             ListColumn("cost_amount", "成本"),

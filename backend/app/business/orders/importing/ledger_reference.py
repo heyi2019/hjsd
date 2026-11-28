@@ -17,9 +17,9 @@ from app.settings.lists.service import get_value_labels
 
 _KEYS = frozenset({
     "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "sale_at",
-    "sale_operator", "sale_amount", "status", "account_status", "profit_base", "profit_rule",
+    "sale_operator", "sale_amount", "status", "account_status", "profit_base",
 })
-_COLUMNS = [("trade_date", "业务日期", True), ("business_operator", "业务操作人", True)] + [
+_COLUMNS = [("trade_date", "业务日期", True), ("business_operator", "业务操作人", True), ("profit_rule", "分润规则", True)] + [
     (column.key, column.label, True) for column in SCOPE_MAP["LEDGER"].columns if column.key in _KEYS
 ]
 _LABELS = {label: key for key, label, _visible in _COLUMNS}

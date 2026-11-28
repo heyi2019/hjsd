@@ -1775,7 +1775,36 @@ def test_exported_ledger_updates_existing_order_without_rewriting_derived_column
     assert any("成本" in error for error in mismatch.json()["rows"][0]["errors"])
 
 
-def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("extension,mode,include_rule", [
+    ("csv", "full", True), ("csv", "visible", False),
+    ("xlsx", "full", True), ("xlsx", "readable", False),
+])
+def test_profit_rule_only_appears_in_full_order_exports(seeded_client, seeded_db, headers, extension, mode, include_rule):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "分润规则导出", "game_type": "手游"})
+    post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers,
+                                 params={"keyword": order.order_no, "mode": mode})
+    assert response.status_code == 200, response.text
+    if extension == "csv":
+        row = next(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+    else:
+        sheet = load_workbook(BytesIO(response.content), read_only=True)["主订单信息"]
+        values = list(sheet.values)
+        row = dict(zip(values[0], values[1], strict=True))
+    assert ("分润规则" in row) is include_rule
+    if include_rule:
+        assert row["分润规则"] == "规则二"
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_client, seeded_db, headers, extension):
     import csv
     from datetime import date
     from io import StringIO
@@ -1785,21 +1814,38 @@ def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_c
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "规则回流", "game_type": "手游"})
     post_event(seeded_db, order.id, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
     assert exported.status_code == 200, exported.text
-    content = _without_business_operator_from_export(exported.content, "csv")
-    reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
-    row = next(reader)
-    assert row["分润规则"] == "规则二"
+    content = _without_business_operator_from_export(exported.content, extension)
+    if extension == "csv":
+        reader = csv.DictReader(StringIO(content.decode("utf-8-sig")))
+        row = next(reader)
+        assert row["分润规则"] == "规则二"
+    else:
+        sheet = load_workbook(BytesIO(content), read_only=True)["主订单信息"]
+        values = list(sheet.values)
+        assert dict(zip(values[0], values[1], strict=True))["分润规则"] == "规则二"
 
     def preview(value):
-        row["分润规则"] = value
-        output = StringIO(newline="")
-        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
-        writer.writeheader()
-        writer.writerow(row)
+        if extension == "csv":
+            row["分润规则"] = value
+            output = StringIO(newline="")
+            writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+            writer.writeheader()
+            writer.writerow(row)
+            data = output.getvalue().encode()
+            mime = "text/csv"
+        else:
+            workbook = load_workbook(BytesIO(content))
+            sheet = workbook["主订单信息"]
+            column = [cell.value for cell in sheet[1]].index("分润规则") + 1
+            sheet.cell(2, column).value = value
+            output = BytesIO()
+            workbook.save(output)
+            data = output.getvalue()
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
-                                  files={"file": ("订单.csv", output.getvalue().encode(), "text/csv")})
+                                  files={"file": (f"订单.{extension}", data, mime)})
 
     same = preview("规则二")
     assert same.status_code == 200 and same.json()["rows"][0]["action"] == "update", same.text

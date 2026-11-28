@@ -62,13 +62,16 @@ read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_
 export_access = require_permissions(PERM_REPORT_EXPORT)
 
 
-def _import_identity_columns(config: dict) -> list[tuple[str, str, bool]]:
-    """回流导入所需的身份字段；其余台账列仍遵循可见列配置。"""
+def _import_identity_columns(config: dict, *, include_profit_rule: bool = False) -> list[tuple[str, str, bool]]:
+    """回流导入所需的身份及规则核对字段；其余台账列遵循可见列配置。"""
     visible = [column for column in config["columns"] if column.get("is_visible")]
     keys = {column["key"] for column in visible}
     labels = {column["label"] for column in visible}
     result = []
-    for key, label in (("order_no", "订单号"), ("trade_date", "业务日期"), ("inventory_type", "业务类型")):
+    required = [("order_no", "订单号"), ("trade_date", "业务日期"), ("inventory_type", "业务类型")]
+    if include_profit_rule:
+        required.append(("profit_rule", "分润规则"))
+    for key, label in required:
         if key in keys:
             continue
         if label in labels:
@@ -152,7 +155,7 @@ def export_orders_csv(
         db,
         "LEDGER",
         rows,
-        extra_columns=[*_import_identity_columns(config), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
+        extra_columns=[*_import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
         include_row_type=mode == "full",
         readable_values=mode == "visible",
     )
@@ -258,7 +261,7 @@ def export_orders_xlsx(
         for column in config["columns"]
         if column["key"] not in UI_ONLY_KEYS
     ]
-    main_columns.extend(_import_identity_columns(config))
+    main_columns.extend(_import_identity_columns(config, include_profit_rule=mode == "full"))
     main_rows = inject_custom_columns(rows, config)
     custom_keys = {column["key"] for column in config["columns"] if column.get("custom")}
 

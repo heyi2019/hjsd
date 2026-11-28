@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
-import type { Pool } from "../../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { currentDevUser } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
@@ -24,11 +23,9 @@ import {
   type OrderOperationDraft,
   type OrderDetailMeta,
   type OrderPartyLink,
-  type OrderFinanceRow,
   PARTY_ROLE_LABEL,
   OPERATION_TYPE_BY_KEY,
 } from "./OrderDetail.shared";
-import type { FinanceDraft } from "./editing/editor-types";
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 
@@ -80,16 +77,14 @@ export function OrderDetail({
   onOperationEdit,
   onAddOperationRow,
   onRemoveOperationRow,
-  financeDrafts,
-  onFinanceEdit,
   onProfileChange,
   orderDrafts,
   onOrderEdit,
   onOrderExtraChange,
   onPartyEdit,
   onPartyClick,
+  onCashflowChanged,
   employees = [],
-  pools = [],
   operatorUsername = currentDevUser(),
   extraForm,
   onSave,
@@ -108,17 +103,15 @@ export function OrderDetail({
   onOperationEdit?: (key: string, changes: Partial<OrderOperationDraft>) => void;
   onAddOperationRow?: (operationType: NonNullable<OrderOperationDraft["operation_type"]>) => void;
   onRemoveOperationRow?: (key: string) => void;
-  financeDrafts?: Record<string, FinanceDraft>;
-  onFinanceEdit?: (flowNo: string, changes: Partial<Omit<FinanceDraft, "flow_no">>) => void;
   onProfileChange?: (changes: Partial<Account>) => void;
   orderDrafts?: Record<number, OrderDraft>;
   onOrderEdit?: (orderId: number, changes: Partial<Omit<OrderDraft, "order_id">>) => void;
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
   employees?: EmployeeOption[];
-  pools?: Pool[];
   operatorUsername?: string;
   onPartyClick?: (party: OrderPartyLink) => void;
+  onCashflowChanged?: () => void | Promise<void>;
   extraForm?: FormInstance;
   onSave?: () => void;
   onCancel?: () => void;
@@ -146,35 +139,6 @@ export function OrderDetail({
     () => new Map((scopedDetail?.orders ?? []).flatMap((order) => order.events).map((event) => [event.id, event] as const)),
     [scopedDetail],
   );
-  const expenseFlows = useMemo(
-    () => detailView?.finance_rows.filter((row) => row.direction === "支出") ?? [],
-    [detailView],
-  );
-  const incomeFlows = useMemo(
-    () => detailView?.finance_rows.filter((row) => row.direction === "收入") ?? [],
-    [detailView],
-  );
-  // 合计一律取后端 finance_summary（与上面明细同源），前端只数条数、不再累加金额。
-  const summary = scopedDetail?.finance_summary;
-  const validTotal = (value: unknown) => typeof value === "string" && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim()) ? value : null;
-  const totalExpense = validTotal(summary?.total_expense);
-  const totalIncome = validTotal(summary?.total_income);
-
-  const financeRows = useMemo<OrderFinanceRow[]>(() => (detailView?.finance_rows ?? []).map((row) => ({
-    key: row.key,
-    flowNo: row.flow_no,
-    type: row.type,
-    direction: row.direction === "支出" ? "支出" : "收入",
-    amount: row.amount,
-    occurredAt: formatDateTimeMinute(row.occurred_at),
-    poolId: row.pool_id,
-    poolName: row.pool_name,
-    note: row.note,
-    operator: row.operator,
-    operatorUserIds: row.operator_user_ids,
-    event: row.event_id == null ? undefined : eventById.get(row.event_id),
-  })), [detailView, eventById]);
-
   const executionRows = useMemo(() => (detailView?.execution_rows ?? []).map((row) => ({
     key: row.key,
     orderId: row.order_id,
@@ -262,24 +226,17 @@ export function OrderDetail({
       onOperationEdit={onOperationEdit}
       onAddOperationRow={onAddOperationRow}
       onRemoveOperationRow={onRemoveOperationRow}
-      financeDrafts={financeDrafts}
-      onFinanceEdit={onFinanceEdit}
       onProfileChange={onProfileChange}
       orderDrafts={orderDrafts}
       onOrderEdit={onOrderEdit}
       onOrderExtraChange={onOrderExtraChange}
       onPartyEdit={onPartyEdit}
       employees={employees}
-      pools={pools}
       operatorUsername={operatorUsername}
       executionRows={executionRows}
       operationEvents={operationEvents}
-      financeRows={financeRows}
-      expenseCount={expenseFlows.length}
-      incomeCount={incomeFlows.length}
-      totalExpense={totalExpense}
-      totalIncome={totalIncome}
-      recoveryIncome={validTotal(summary?.recovery_income)}
+      cashflowOrderId={contextOrderId ?? row.source_order_id ?? scopedDetail?.orders[0]?.order_id}
+      onCashflowChanged={onCashflowChanged}
       extraForm={extraForm}
       onSave={onSave}
       onCancel={onCancel}

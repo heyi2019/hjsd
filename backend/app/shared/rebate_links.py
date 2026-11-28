@@ -2,12 +2,56 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime
 from typing import NamedTuple
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.domain.foundation import AuditLog
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade import Cashflow, OrderEvent, RebateRecord
+
+REBATE_CORRECTION_REASON = "返点误登记撤销"
+
+
+def active_rebate_filter():
+    """有效返点：误登记撤销由对应原收入的冲销流水标识。"""
+    event = aliased(OrderEvent)
+    original = aliased(Cashflow)
+    reversal = aliased(Cashflow)
+    return ~select(reversal.id).select_from(event).join(original, (
+        (original.source_type == "ORDER_EVENT") & (original.source_id == event.event_no)
+    )).join(reversal, (
+        (reversal.source_type == "REVERSAL") & (reversal.source_id == original.flow_no)
+    )).where(
+        reversal.reversal_reason == REBATE_CORRECTION_REASON,
+        event.order_id == RebateRecord.source_order_id,
+        event.event_type == "REBATE", event.source_type == "REBATE",
+        event.source_id == RebateRecord.rebate_no,
+    ).correlate(RebateRecord).exists()
+
+
+def rebate_timestamps(session: Session, records: list[RebateRecord]) -> dict[str, datetime]:
+    """批量读取业务时间；历史无关联事件时保留原有日期与创建时间口径。"""
+    if not records:
+        return {}
+    numbers = {record.rebate_no for record in records}
+    events: dict[str, list[OrderEvent]] = defaultdict(list)
+    for event in session.scalars(select(OrderEvent).where(
+        OrderEvent.source_type == "REBATE", OrderEvent.source_id.in_(numbers),
+        OrderEvent.event_type == "REBATE", OrderEvent.is_posted.is_(True),
+    )):
+        events[event.source_id].append(event)
+    # 历史记录的来源回指可能缺失，但创建审计能唯一确认事件与流水。
+    missing = {record.rebate_no: record.source_order_id for record in records
+               if not any(event.order_id == record.source_order_id for event in events[record.rebate_no])}
+    audited = rebate_audit_evidence(session, missing).verified
+    result = {}
+    for record in records:
+        linked = [event for event in events[record.rebate_no] if event.order_id == record.source_order_id]
+        event = linked[0] if len(linked) == 1 else audited.get(record.rebate_no, (None, None))[0]
+        timestamp = (event.posted_at or event.created_at) if event is not None else record.created_at
+        result[record.rebate_no] = timestamp.replace(year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
+    return result
 
 
 class RebateAuditEvidence(NamedTuple):

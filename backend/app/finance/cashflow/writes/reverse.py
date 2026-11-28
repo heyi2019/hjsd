@@ -40,6 +40,7 @@ def reverse_cashflow(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
     allow_installment_payment: bool = False,
+    allow_rebate_correction: bool = False,
 ) -> Cashflow:
     text_reason = _text(
         reason,
@@ -52,9 +53,10 @@ def reverse_cashflow(
         raise Validation("冲销流水不能再次冲销", details={"cashflow_id": cashflow_id})
     if flow.source_type == CashflowSourceType.ORDER_EVENT.value:
         event = session.scalar(select(OrderEvent).where(OrderEvent.event_no == flow.source_id))
-        if event is not None and event.event_type == "REBATE":
+        if event is not None and event.event_type == "REBATE" and not allow_rebate_correction:
             raise Validation("返点不可冲销；退回请登记实际支出")
-        raise Validation("业务事件现金流必须通过业务事件冲销")
+        if event is None or event.event_type != "REBATE" or not allow_rebate_correction:
+            raise Validation("业务事件现金流必须通过业务事件冲销")
     if flow.source_type in {
         CashflowSourceType.DEPOSIT.value,
         CashflowSourceType.TRANSFER.value,

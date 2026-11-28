@@ -272,6 +272,7 @@ def export_orders_xlsx(
     }
     supplement_rows = []
     if mode == "readable":
+        event_rows = [row for row in event_rows if row.get("event_type") != "REBATE"]
         main_rows = [{key: readable_value(value) for key, value in row.items()} for row in main_rows]
         detail_labels = {key: label for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
         for row in detail_rows:

@@ -23,6 +23,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 
 import type { Account } from "@/shared/api/types/accounts";
 import { customersApi } from "@/shared/api/customers.api";
+import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi, ordersApi } from "@/shared/api/orders.api";
 import { employeesApi } from "@/shared/api/org.api";
@@ -34,6 +35,7 @@ import { resolveMock } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { inventoryLedgerResponse } from "@fixtures/api-responses";
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/orderCashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
@@ -54,7 +56,10 @@ async function loadStandaloneActionExecution(account: Account, isActive: () => b
 
 let ui: ReturnType<typeof userEvent.setup>;
 
-beforeEach(() => { ui = setupInventoryWrite(); });
+beforeEach(() => {
+  ui = setupInventoryWrite();
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+});
 
 describe("InventoryPanel：写入与长路径", () => {
   it.each([["employee", false], ["operator", true], ["viewer", false]] as const)("%s 库存动作入口与事件及导出权限一致", async (role, allowed) => {
@@ -182,8 +187,7 @@ describe("InventoryPanel：写入与长路径", () => {
   });
 
   it.each([
-    ["执行金额", ""], ["资金明细金额", ""],
-    ["执行金额", "10000000000000000.00"], ["资金明细金额", "10000000000000000.00"],
+    ["执行金额", ""], ["执行金额", "10000000000000000.00"],
   ])("%s输入 %s 时保存前拦截", async (kind, amount) => {
     const event = { id: 7, event_type: "BUY", amount: "100.00", note: null, occurred_at: "2026-10-01T10:00:00" } as never;
     const detail = { account: accounts[0], orders: [{ events: [event] }], detail_view: { finance_rows: [{ flow_no: "CF7", amount: "100.00", occurred_at: "", note: "" }] } } as never;
@@ -191,7 +195,7 @@ describe("InventoryPanel：写入与长路径", () => {
     function Probe() {
       const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
       return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
-        <button onClick={() => kind === "执行金额" ? editor.updateEventDraft(event, { amount }) : editor.updateFinanceDraft("CF7", { amount })}>修改金额</button>
+        <button onClick={() => editor.updateEventDraft(event, { amount })}>修改金额</button>
         <button onClick={() => void editor.saveInline()}>保存</button><span>{editor.editingAccount ? "编辑中" : "未编辑"}</span></>;
     }
     renderLight(<Probe />, { user: "admin" });
@@ -201,6 +205,29 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith("请填写有效的金额"));
     expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+  });
+
+  it("修改入库执行时间只提交事件，由后端同步关联流水", async () => {
+    const event = { id: 7, event_type: "BUY", amount: "100.00", note: null, occurred_at: "2026-10-01T10:00:00", form_extra: {} } as never;
+    const detail = { account: accounts[0], orders: [{ order_id: 21, events: [event] }], detail_view: { finance_rows: [
+      { flow_no: "CF7", event_id: 7, direction: "支出", amount: "100.00", occurred_at: "2026-10-01T10:00:00", note: "原备注" },
+    ] } } as never;
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail);
+    function Probe() {
+      const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
+      return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
+        <button onClick={() => editor.updateEventDraft(event, { occurred_at: "2026-10-02T11:30:00" })}>修改时间</button>
+        <button onClick={() => void editor.saveInline()}>保存</button><span>{editor.inlineEditId ? "编辑中" : "未编辑"}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑中");
+    await ui.click(screen.getByRole("button", { name: "修改时间" }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
+      events: [expect.objectContaining({ id: 7, occurred_at: "2026-10-02T11:30:00" })], cashflows: [],
+    })));
   });
 
   it("详情只提交实际修改的账号字段，并携带这些字段的原值用于并发检查", async () => {
@@ -223,62 +250,6 @@ describe("InventoryPanel：写入与长路径", () => {
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
       profile: { note: "新备注", form_extra: {} },
       expected_profile: { note: "旧备注", form_extra: {} },
-    })));
-  });
-
-  it("保存详情时仅提交修改过的资金明细及其实际字段", async () => {
-    const detail = { account: accounts[0], orders: [], detail_view: { finance_rows: [
-      { flow_no: "CF1", amount: "100.00", pool_id: 1, occurred_at: "", note: "原备注", operator_user_ids: [1] },
-      { flow_no: "CF2", amount: "50.00", pool_id: 1, occurred_at: "", note: "", operator_user_ids: [1] },
-    ] } } as never;
-    vi.mocked(ordersApi.updateExecution).mockResolvedValueOnce({ ok: true });
-    function Probe() {
-      const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
-      return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
-        <button onClick={() => editor.updateFinanceDraft("CF1", { amount: "120.00", pool_id: 3, note: "新备注", operator_user_ids: [2] })}>修改</button>
-        <button onClick={() => editor.updateFinanceDraft("CF2", { amount: "50.00" })}>保留</button>
-        <button onClick={() => void editor.saveInline()}>保存</button><span>{editor.inlineEditId ? "编辑中" : "未编辑"}</span></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "编辑" }));
-    await screen.findByText("编辑中");
-    await ui.click(screen.getByRole("button", { name: "修改" }));
-    await ui.click(screen.getByRole("button", { name: "保留" }));
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
-      cashflows: [{ flow_no: "CF1", expected: { amount: "100.00", pool_id: 1, note: "原备注", operator_user_ids: [1] }, amount: "120.00", pool_id: 3, note: "新备注", operator_user_ids: [2] }],
-    })));
-  });
-
-  it.each([["HS", "BUY", "入库"], ["HS", "BUY", "支出"], ["TH", "BUY", "入库"], ["TH", "BUY", "支出"], ["DG", "SELL", "入库"], ["HS", "SELL", "支出"], ["TH", "REBATE", "入库"], ["DG", "REBATE", "支出"]] as const)("%s %s 从%s修改时间时同步关联记录并保留其他草稿", async (orderType, eventType, source) => {
-    const originalTime = "2026-10-01T10:00:00";
-    const nextTime = "2026-10-02T11:30:00";
-    const event = { id: 7, event_type: eventType, amount: "100.00", note: "执行备注", occurred_at: originalTime, form_extra: {} } as never;
-    const detail = { account: accounts[0], orders: [{ order_id: 21, order_type: orderType, events: [event] }], detail_view: { finance_rows: [
-      { flow_no: "CF7", event_id: 7, direction: eventType === "BUY" ? "支出" : "收入", amount: "100.00", occurred_at: originalTime, note: "原备注" },
-      { flow_no: "CF8", event_id: 8, direction: "支出", amount: "20.00", occurred_at: originalTime, note: "其他" },
-    ] } } as never;
-    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail);
-    function Probe() {
-      const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
-      return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
-        <button onClick={() => editor.updateFinanceDraft("CF7", { note: "新备注" })}>备注</button>
-        <button onClick={() => source === "入库" ? editor.updateEventDraft(event, { occurred_at: nextTime }) : editor.updateFinanceDraft("CF7", { occurred_at: nextTime })}>时间</button>
-        <button onClick={() => void editor.saveInline()}>保存</button>
-        <span>{`入库:${editor.eventDrafts[7]?.occurred_at ?? originalTime},支出:${editor.financeDrafts.CF7?.occurred_at || originalTime},其他:${editor.financeDrafts.CF8?.occurred_at ?? originalTime}`}</span>
-        <span>{editor.inlineEditId ? "编辑中" : "未编辑"}</span></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "编辑" }));
-    await screen.findByText("编辑中");
-    await ui.click(screen.getByRole("button", { name: "备注" }));
-    await ui.click(screen.getByRole("button", { name: "时间" }));
-    expect(screen.getByText(`入库:${nextTime},支出:${nextTime},其他:${originalTime}`)).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
-      events: [expect.objectContaining({ id: 7, occurred_at: nextTime, ...(eventType === "REBATE" ? { note: "新备注" } : {}) })],
-      cashflows: [expect.objectContaining({ flow_no: "CF7", occurred_at: nextTime, note: "新备注" })],
     })));
   });
 
@@ -771,6 +742,7 @@ describe("InventoryPanel：写入与长路径", () => {
 
     const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
     expect(within(modal).getByText("资金明细")).toBeInTheDocument();
+    expect(await within(modal).findByText("手续费")).toBeInTheDocument();
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("支出");
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("100.00");
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("admin");
@@ -796,6 +768,7 @@ describe("InventoryPanel：写入与长路径", () => {
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await screen.findByText("千寻");
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail("250.00", "盼之"));
+    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "250.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
 
     if (action === "下架") {
       await ui.click(within(row).getByRole("button", { name: "运营" }));
@@ -807,7 +780,7 @@ describe("InventoryPanel：写入与长路径", () => {
       await ui.click(within(row).getByRole("button", { name: action }));
       const modal = await screen.findByRole("dialog", { name: action === "取消" ? /取消入库登记/ : /资金收支/ });
       if (action === "取消") expect(within(modal).getByLabelText("退回金额")).toHaveValue("250.00");
-      else expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("250.00");
+      else await waitFor(() => expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("250.00"));
     }
   });
 
@@ -1027,7 +1000,7 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
   });
 
-  it("库存编辑可分别重试员工和资金账户，并在资金明细中选择加载的账户", async () => {
+  it("库存编辑可分别重试员工和资金账户", async () => {
     vi.mocked(employeesApi.list).mockRejectedValue(new Error("员工加载失败"));
     vi.mocked(poolsApi.list).mockRejectedValue(new Error("账户加载失败"));
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
@@ -1047,8 +1020,8 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "重试资金账户" }));
     await waitFor(() => expect(screen.queryByText(/资金账户加载失败/)).not.toBeInTheDocument());
     expect(screen.queryByText(/员工目录加载失败/)).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("combobox", { name: "编辑资金明细资金账户 CF1" }));
-    expect(await screen.findByText("新账户", { selector: ".ant-select-item-option-content" })).toBeVisible();
+    expect(employeesApi.list).toHaveBeenCalled();
+    expect(poolsApi.list).toHaveBeenCalled();
   });
 
   it("库存编辑加载并保存自定义字段，不把它当作建单账号字段", async () => {
@@ -1272,5 +1245,25 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(vi.mocked(rebatesApi.create).mock.calls[0][0].form_extra).toEqual({ receipt: "返点凭据A" });
   });
 
+
+  it("订单资料有未保存草稿时，单独保存资金明细不会清空草稿", async () => {
+    vi.mocked(orderCashflowsApi.updateDetail).mockResolvedValue({ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "125.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "管理员" });
+    renderLight(<InventoryPanel />, { user: "admin" });
+    await screen.findByText("acc-1");
+    await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "编辑" }));
+    await screen.findByRole("button", { name: "保存修改" });
+    const note = screen.getByLabelText("编辑账号备注");
+    await ui.type(note, "保留的草稿");
+    const table = await screen.findByRole("table", { name: "资金明细表" });
+    await within(table).findByText("手续费");
+    await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    const amount = within(table).getByLabelText("编辑金额");
+    await ui.clear(amount);
+    await ui.type(amount, "125.00");
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByLabelText("编辑账号备注")).toHaveValue("保留的草稿"));
+    expect(screen.getByRole("button", { name: "保存修改" })).toBeInTheDocument();
+  });
 
 });

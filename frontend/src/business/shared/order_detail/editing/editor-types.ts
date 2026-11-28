@@ -8,14 +8,6 @@ import type { Pool } from "../../../../shared/api/types/finance";
 
 export type EventDraft = ExecutionEventDraft;
 export type OperationDraft = OrderOperationDraft;
-export type FinanceDraft = {
-  flow_no: string;
-  amount?: string;
-  pool_id?: number;
-  occurred_at: string;
-  note: string;
-  operator_user_ids?: number[];
-};
 export type OrderDraft = {
   order_id: number;
   occurred_at: string;
@@ -39,8 +31,6 @@ export interface OrderDetailEditor {
   updateOperationDraft: (key: string, changes: Partial<OperationDraft>) => void;
   addOperationDraft: (operationType: NonNullable<OperationDraft["operation_type"]>) => void;
   removeOperationDraft: (key: string) => void;
-  financeDrafts: Record<string, FinanceDraft>;
-  updateFinanceDraft: (flowNo: string, changes: Partial<Omit<FinanceDraft, "flow_no">>) => void;
   updateEditingAccount: (changes: Partial<Account>) => void;
   orderDrafts: Record<number, OrderDraft>;
   updateOrderDraft: (orderId: number, changes: Partial<Omit<OrderDraft, "order_id">>) => void;

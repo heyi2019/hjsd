@@ -118,6 +118,27 @@ def test_export_recovers_when_batch_loader_is_unavailable(seeded_client, headers
     assert Decimal(str(record["金额"])) == Decimal("100.00")
 
 
+def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, seeded_db):
+    from app.finance.rebates import create_rebate
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="rebate-finance-export", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="30", collected_on=day, actor="pytest")
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    assert response.status_code == 200, response.text
+    workbook = load_workbook(io.BytesIO(response.content), data_only=True)
+    execution = list(workbook["执行明细"].values)
+    finance = list(workbook["资金明细"].values)
+    execution_rows = [dict(zip(execution[0], row)) for row in execution[1:]]
+    finance_rows = [dict(zip(finance[0], row)) for row in finance[1:]]
+    assert not any(row["动作"] == "返点" for row in execution_rows)
+    assert any(row["类型"] == "返点收入" and Decimal(str(row["金额"])) == Decimal("30.00") for row in finance_rows)
+
+
 def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
                               camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
@@ -253,7 +274,8 @@ def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(se
     expected = [execution.load_order_execution_detail(seeded_db, order.id, admin).model_dump(mode="json") for order in orders]
     actual = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], admin)
     assert [item.model_dump(mode="json") for item in actual] == expected
-    assert actual[0].finance_summary.total_expense == Decimal("130")
+    # 坏账只是未收应收，不额外构造支出；当前仅有 100 的买入流水。
+    assert actual[0].finance_summary.total_expense == Decimal("100")
     assert actual[1].finance_summary.total_expense == Decimal("150")
     restricted = CurrentUser.build(id=1, username="restricted", roles=["EMPLOYEE"], owner_scope="SELF")
     restricted_results = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], restricted)

@@ -87,8 +87,8 @@ def build_order_import_template(columns: Sequence[Mapping[str, Any]], sections: 
                      "资金账户编码": pool_codes, "操作人": operators},
         "资金明细": {"方向": ["收入", "支出"], "资金账户编码": pool_codes,
                      "核算属性": list(AccountingAttribute.values()),
-                     "来源类型": ["MANUAL", "ORDER_EVENT"], "操作人": operators},
-        "返点明细": {"返点类型": ["买号返点", "卖号返点"], "资金账户编码": pool_codes,
+                     "来源类型": ["MANUAL", "ORDER_EVENT", "REVERSAL"], "操作人": operators},
+        "返点明细": {"返点类型": ["买号返点", "卖号返点"], "返点状态": ["ACTIVE", "REVERSED"], "资金账户编码": pool_codes,
                      "操作人": operators},
     }
     choices["主订单信息"].update(custom_choices or {})

@@ -58,15 +58,12 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
     editingAccount,
     eventDrafts,
     operationDrafts,
-    financeDrafts,
     employees,
-    pools,
     operatorUsername,
     updateEventDraft,
     updateOperationDraft,
     addOperationDraft,
     removeOperationDraft,
-    updateFinanceDraft,
     updateEditingAccount,
     orderDrafts,
     updateOrderDraft,
@@ -180,6 +177,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
               detail={orderExecutionDetails[row.id]}
               contextOrderId={row.id}
               loading={Boolean(orderExecutionLoading[row.id])}
+              onCashflowChanged={async () => { detail.refreshExecution(row.account, row.id); await list.load(); }}
               onPartyClick={openPartyCard}
               editing={inlineEditId === row.account.id ? editingAccount : undefined}
               eventDrafts={eventDrafts}
@@ -188,15 +186,12 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
               onOperationEdit={updateOperationDraft}
               onAddOperationRow={addOperationDraft}
               onRemoveOperationRow={removeOperationDraft}
-              financeDrafts={financeDrafts}
-              onFinanceEdit={updateFinanceDraft}
               onProfileChange={updateEditingAccount}
               orderDrafts={orderDrafts}
               onOrderEdit={updateOrderDraft}
               onOrderExtraChange={updateOrderDraft && ((orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } }))}
               onPartyEdit={updatePartyDraft}
               employees={employees}
-              pools={pools}
               operatorUsername={operatorUsername}
               extraForm={invEditExtraForm}
               onSave={saveInline}

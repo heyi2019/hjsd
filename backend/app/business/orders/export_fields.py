@@ -143,6 +143,8 @@ CASHFLOW_EXPORT_COLUMNS = [
     ("direction", "方向", True),
     ("amount", "金额", True),
     ("occurred_on", "时间", True),
+    ("created_at", "创建时间", True),
+    ("reversal_reason", "冲销原因", True),
     ("operator", "操作人", True),
     ("pool_name", "资金账户", True),
     ("pool_code", "资金账户编码", True),
@@ -159,6 +161,8 @@ REBATE_EXPORT_COLUMNS = [
     ("channel", "渠道", True),
     ("amount", "返点金额", True),
     ("collected_on", "收到日期", True),
+    ("collected_at", "返点时间", True),
+    ("rebate_status", "返点状态", True),
     ("pool_code", "资金账户编码", True),
     ("operator", "操作人", True),
     ("note", "备注", True),
@@ -310,6 +314,8 @@ def _cashflow_export_rows(
             "direction": flow.get("direction"),
             "amount": _money_or_none(flow.get("amount")),
             "occurred_on": flow.get("occurred_on"),
+            "created_at": flow.get("created_at") if flow.get("import_source_type") in {"MANUAL", "REVERSAL"} or flow.get("import_category") == "REBATE" else None,
+            "reversal_reason": flow.get("reversal_reason"),
             "operator": flow.get("operator"),
             "pool_name": pool_names.get(flow.get("pool_id")),
             "pool_code": flow.get("pool_code"),
@@ -333,6 +339,8 @@ def _rebate_export_rows(order_no: str, detail: dict) -> list[dict[str, object]]:
                 "channel": rebate.get("channel"),
                 "amount": _money_or_none(rebate.get("amount")),
                 "collected_on": rebate.get("collected_on"),
+                "collected_at": rebate.get("collected_at"),
+                "rebate_status": rebate.get("rebate_status"),
                 "pool_code": rebate.get("pool_code"),
                 "operator": rebate.get("operator"),
                 "note": rebate.get("note"),
@@ -406,7 +414,11 @@ def _order_detail_export_fields(
         **_delivery_export_fields(detail, value_labels, form_extra),
         **({
             "detail_events": detail_json(detail.get("events") or [], value_labels),
-            "detail_cashflows": detail_json(detail.get("cashflows") or [], value_labels),
+            "detail_cashflows": detail_json([
+                {**{key: value for key, value in flow.items() if key != "created_at"},
+                 "cashflow_created_at": flow.get("created_at")}
+                for flow in detail.get("cashflows") or []
+            ], value_labels),
             "detail_rebates": detail_json(detail.get("rebates") or [], value_labels),
         } if include_separate_details else {}),
         "detail_installment": detail_json(detail.get("installment"), value_labels),

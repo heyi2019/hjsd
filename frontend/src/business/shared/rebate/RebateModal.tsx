@@ -1,8 +1,9 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
-import { Form, Input, Radio, Space, Spin, Typography } from "antd";
+import { Form, Popconfirm, Radio, Space, Spin, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useMemo, useState } from "react";
+import dayjs from "dayjs";
+import { useEffect, useId, useMemo, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { ordersApi } from "../../../shared/api/orders.api";
 import { rebatesApi } from "../../../shared/api/rebates.api";
@@ -14,9 +15,9 @@ import { normalizeError } from "../../../shared/api/client";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { moneyRules } from "../../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { CfgItem, CustomFieldSections, FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/ConfigurableField";
-import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { EmployeeSelectControl, ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
@@ -48,6 +49,7 @@ export function InventoryRebateModal(props: {
   const [loading, setLoading] = useState(false);
   const createWrite = useAsyncAction();
   const editWrite = useAsyncAction();
+  const deleteWrite = useAsyncAction();
   const submitting = createWrite.pending;
   const editSubmitting = editWrite.pending;
   const [editError, setEditError] = useState<{ message: string; code?: string } | null>(null);
@@ -58,6 +60,7 @@ export function InventoryRebateModal(props: {
   const [editTarget, setEditTarget] = useState<Rebate | null>(null);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
+  const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const detailsRequest = useLatestRequest();
   const employeesRequest = useLatestRequest();
   const session = useRequestSession(props.account);
@@ -167,30 +170,57 @@ export function InventoryRebateModal(props: {
     });
   };
 
-  const submitEdit = async (values: { amount?: string; collected_on?: string; note?: string; operator_user_ids?: number[] }) => {
+  const submitEdit = async () => {
     const account = props.account;
     const target = editTarget;
-    if (!target || !account || !configReady) return;
+    if (!target || !account || !configReady || editSubmitting) return;
+    let values: { amount?: string; collected_at?: string; operator_user_ids?: number[] };
+    try {
+      values = await editForm.validateFields();
+    } catch {
+      return;
+    }
     const submittedSession = session.current();
     await editWrite.run(async () => {
       setEditError(null);
       try {
         const updated = await rebatesApi.update(target.id, {
           amount: values.amount,
-          collected_on: values.collected_on,
-          note: values.note || null,
+          collected_at: values.collected_at,
           operator_user_ids: values.operator_user_ids,
         });
         if (session.isCurrent(submittedSession)) {
           setRebates((current) => current.map((item) => item.id === updated.id ? updated : item));
           setEditTarget(null);
           editForm.resetFields();
-          close();
         }
         appMessage.success("返点明细已更新");
         // 返点是收入"其中项"，编辑会改变订单利润/分润：必须通知上层刷新订单详情与统计（与登记/删除同口径）。
         void Promise.resolve().then(() => props.onCreated(account))
           .catch(() => appMessage.warning("返点已更新，但刷新失败，请手动刷新"));
+      } catch (cause) {
+        const error = normalizeError(cause);
+        if (session.isCurrent(submittedSession)) setEditError(error);
+        else appMessage.error(`${account.source_order_no ?? `账号 ${account.id}`}：${error.message}`);
+      }
+    });
+  };
+
+  const removeRebate = async (target: Rebate) => {
+    const account = props.account;
+    if (!account) return;
+    const submittedSession = session.current();
+    await deleteWrite.run(async () => {
+      setEditError(null);
+      try {
+        await rebatesApi.remove(target.id);
+        if (session.isCurrent(submittedSession)) {
+          setRebates((current) => current.filter((item) => item.id !== target.id));
+          if (editTarget?.id === target.id) setEditTarget(null);
+        }
+        appMessage.success("误登记返点已撤销");
+        void Promise.resolve().then(() => props.onCreated(account))
+          .catch(() => appMessage.warning("返点已撤销，但刷新失败，请手动刷新"));
       } catch (cause) {
         const error = normalizeError(cause);
         if (session.isCurrent(submittedSession)) setEditError(error);
@@ -209,25 +239,41 @@ export function InventoryRebateModal(props: {
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
-    { title: "金额", dataIndex: "amount", width: 120, render: (value: string) => <MoneyText value={value} /> },
-    { title: "返点日期", dataIndex: "collected_on", width: 130 },
-    { title: "操作人", key: "operator", width: 130, render: (_value, row) => row.operator_user_ids?.map((id) => employeeNames.get(id)).filter(Boolean).join("、") || row.operator || "-" },
+    { title: "金额", dataIndex: "amount", width: 150, render: (value: string, row) => editTarget?.id === row.id
+      ? <Form.Item name="amount" rules={[{ required: true, message: "请输入返点金额" }, ...moneyRules("返点金额")]}><MoneyInput aria-label="编辑返点金额" /></Form.Item>
+      : <MoneyText value={value} /> },
+    { title: "返点时间", dataIndex: "collected_on", width: 200, render: (_value, row) => editTarget?.id === row.id
+      ? <Form.Item name="collected_at" rules={[{ required: true, message: "请选择返点时间" }]} getValueProps={dateValueProps} getValueFromEvent={(value) => value?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}>
+        <DateField aria-label="编辑返点时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" />
+      </Form.Item>
+      : dayjs(row.collected_at || (row.created_at ? `${row.collected_on}T${row.created_at.split("T")[1]}` : row.collected_on)).format("YYYY-MM-DD HH:mm") },
+    { title: "操作人", key: "operator", width: 190, render: (_value, row) => editTarget?.id === row.id
+      ? <Form.Item name="operator_user_ids" rules={row.operator_user_ids?.length ? [{ required: true, message: "请选择操作人" }] : []}><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={employees} /></Form.Item>
+      : row.operator_user_ids?.map((id) => employeeNames.get(id)).filter(Boolean).join("、") || row.operator || "-" },
     {
-      title: "操作", key: "actions", width: 100, render: (_value, row) => (
-        <PermissionButton
+      title: "操作", key: "actions", width: 150, render: (_value, row) => editTarget?.id === row.id ? (
+        <Space>
+          <PermissionButton permission="order.event.post" size="small" type="primary" loading={editSubmitting} disabled={!configReady} onClick={() => void submitEdit()}>保存</PermissionButton>
+          <PermissionButton permission="order.event.post" size="small" disabled={editSubmitting} onClick={() => { setEditTarget(null); setEditError(null); }}>取消</PermissionButton>
+        </Space>
+      ) : (
+        <Space><PermissionButton
           permission="order.event.post"
           size="small"
+          disabled={editSubmitting || deleteWrite.pending}
           onClick={() => {
             setEditError(null);
             editForm.setFieldsValue({
               amount: row.amount,
-              collected_on: row.collected_on,
-              note: row.note ?? "",
+              collected_at: row.collected_at || (row.created_at ? `${row.collected_on}T${row.created_at.split("T")[1]}` : `${row.collected_on}T00:00:00`),
               operator_user_ids: row.operator_user_ids ?? undefined,
             });
             setEditTarget(row);
           }}
         >编辑</PermissionButton>
+        <Popconfirm title="确认删除误登记的返点？" description="删除后将同步撤销对应收入。" okText="确认删除" cancelText="取消" onConfirm={() => removeRebate(row)}>
+          <PermissionButton permission="order.event.post" size="small" danger loading={deleteWrite.pending} disabled={editSubmitting || deleteWrite.pending}>删除</PermissionButton>
+        </Popconfirm></Space>
       ),
     },
   ];
@@ -258,6 +304,7 @@ export function InventoryRebateModal(props: {
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }}
             scope="INVREBATE"
+            name={`rebate-create-${formId}`}
             form={form}
             className="inventory-rebate-form ui-form-spaced"
             onFinish={submit}
@@ -294,6 +341,8 @@ export function InventoryRebateModal(props: {
       {!loading ? (
         <section className="inventory-rebate-details ui-stack" aria-label="返点明细">
           <Typography.Text strong>返点明细</Typography.Text>
+          <ErrorBanner error={editError} />
+          <Form form={editForm} name={`rebate-edit-${formId}`} component={false}>
           <DataTable<Rebate>
             ariaLabel="返点明细表"
             className="inventory-rebate-table"
@@ -309,37 +358,9 @@ export function InventoryRebateModal(props: {
             total={rebates.length}
             onPageChange={() => undefined}
           />
+          </Form>
         </section>
       ) : null}
-    </BusinessActionModal>
-    {/* 内层「编辑返点」与外层「登记返点」必须是兄弟节点，不能作为其 children。
-        嵌在 children 里时，React 合成事件的捕获阶段会沿 fiber 树回溯到外层内容根，
-        外层挂在内容根上的 Esc 捕获处理器同样会触发 → 在编辑弹窗按 Esc 会把「登记返点」
-        一起关掉，外层已填的返点金额直接丢失。E2E：inventory-rebate-nest.spec.ts。 */}
-    <BusinessActionModal
-      title={editTarget ? `编辑返点 · ${editTarget.rebate_no}` : "编辑返点"}
-      fieldCount={4 + Object.keys(config).length}
-      open={Boolean(editTarget)}
-      onCancel={() => setEditTarget(null)}
-      footer={null}
-    >
-      <ErrorBanner error={editError} />
-      <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm
-        layout="horizontal"
-        labelAlign="left"
-        labelCol={{ flex: "108px" }}
-        wrapperCol={{ flex: "auto" }} scope="INVREBATE" form={editForm} onFinish={submitEdit}>
-          <FieldConfigStatus scope="INVREBATE_EDIT" ready={configReady} error={configError} retry={retryConfig} />
-          <div className="rebate-core-fields">
-            <CfgItem name="amount" label="返点金额" rules={[{ required: true, message: "请输入返点金额" }, ...moneyRules("返点金额")]}> <MoneyInput /></CfgItem>
-            <CfgItem name="collected_on" label="返点日期" rules={[{ required: true, message: "请输入返点日期" }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-            <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-          </div>
-          <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
-          <PermissionButton permission="order.event.post" type="primary" htmlType="submit" loading={editSubmitting} disabled={!configReady}>保存</PermissionButton>
-        </BusinessRegistrationForm>
-      </FieldConfigContext.Provider>
     </BusinessActionModal>
     </>
   );

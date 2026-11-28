@@ -1,4 +1,4 @@
-import { Input } from "antd";
+import { Input, Typography } from "antd";
 import dayjs from "dayjs";
 import { useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";

@@ -1,9 +1,11 @@
 """返点登记与查询 API。"""
 from typing import Annotated
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import NotFound
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -14,14 +16,17 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.finance import schemas
+from app.domain.trade import RebateRecord
 from app.finance.rebates import (
     create_rebate as finance_create_rebate,
     get_rebate as finance_get_rebate,
     list_rebates as finance_list_rebates,
     update_rebate as finance_update_rebate,
+    delete_rebate as finance_delete_rebate,
 )
 from app.shared.order_access import get_order
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
+from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
 
 from ..router_output import _actor, _rebate_out
 
@@ -36,7 +41,8 @@ def list_rebates(
     _user: CurrentUser = read_access,
 ) -> list[schemas.RebateOut]:
     items = finance_list_rebates(db, source_order_id=source_order_id, user=_user)
-    return [_rebate_out(item) for item in items]
+    timestamps = rebate_timestamps(db, items)
+    return [_rebate_out(item, timestamps.get(item.rebate_no)) for item in items]
 
 
 @router.get("/rebates/{rebate_id}", response_model=schemas.RebateOut)
@@ -46,7 +52,9 @@ def get_rebate(
     user: CurrentUser = read_access,
 ) -> schemas.RebateOut:
     item = finance_get_rebate(db, rebate_id, user=user)
-    return _rebate_out(item)
+    if db.scalar(select(RebateRecord.id).where(RebateRecord.id == item.id, active_rebate_filter())) is None:
+        raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
+    return _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
 
 
 @router.post("/rebates", response_model=schemas.RebateOut, status_code=201)
@@ -73,7 +81,7 @@ def create_rebate(
         form_extra=payload.form_extra,
         user=user,
     )
-    result = _rebate_out(item)
+    result = _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
     complete_idempotency(record, result)
     return result
 
@@ -86,7 +94,17 @@ def update_rebate(
     user: CurrentUser = post_rebate,
 ) -> schemas.RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
-    return _rebate_out(item)
+    return _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
+
+
+@router.delete("/rebates/{rebate_id}", status_code=204)
+def delete_rebate(
+    rebate_id: int,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_rebate,
+) -> Response:
+    finance_delete_rebate(db, rebate_id, actor=_actor(user), user=user)
+    return Response(status_code=204)
 
 
 __all__ = ["router"]

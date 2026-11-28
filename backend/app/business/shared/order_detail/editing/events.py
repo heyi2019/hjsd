@@ -196,16 +196,21 @@ def validate_event_edits(
                 raise Validation("操作人不能重复选择")
             if not set(ids).issubset(active_operator_ids):
                 raise Validation("所选操作人不存在或已停用")
-        flow = db.scalar(select(Cashflow).where(
+        flows = db.scalars(select(Cashflow).where(
             Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
             Cashflow.source_id == event.event_no,
-        ).with_for_update().execution_options(populate_existing=True))
+        ).order_by(Cashflow.id).with_for_update().execution_options(populate_existing=True)).all()
+        flow = flows[0] if flows else None
         if flow is not None and not user.can_see_pool(flow.pool_id):
             raise NotFound("关联资金流水不存在")
         rebate = rebates.get(event.source_id) if event.source_type == CashflowSourceType.REBATE.value else None
         if event.event_type == "REBATE":
-            if rebate is None or flow is None or flow.order_id != order_id or flow.direction != "IN" or flow.category != "REBATE":
+            if rebate is None or len(flows) != 1 or flow is None or flow.order_id != order_id or flow.direction != "IN" or flow.category != "REBATE":
                 raise Validation("返点关联异常，请先通过返点记录核对修复")
+            duplicate = db.scalar(select(OrderEvent.id).where(OrderEvent.id != event.id, OrderEvent.order_id == order_id,
+                OrderEvent.event_type == "REBATE", OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+            if duplicate is not None or rebate.amount != event.amount or flow.amount != event.amount:
+                raise Validation("返点关联或金额不一致，请先通过返点记录核对修复")
             if item.form_extra is not None and item.form_extra.get("rebate_type") != rebate.rebate_type:
                 raise Validation("返点类型不能通过执行记录修改")
             if db.scalar(select(Cashflow.id).where(Cashflow.source_type == CashflowSourceType.REVERSAL.value,
@@ -216,7 +221,7 @@ def validate_event_edits(
         if not amount_changed and not date_changed:
             changes.append((event, flow, item, rebate))
             continue
-        if amount_changed and (event.event_type not in {"BUY", "SELL"} or item.amount <= 0):
+        if amount_changed and (event.event_type not in {"BUY", "SELL", "REBATE"} or item.amount <= 0):
             raise Validation("该类型执行记录暂不支持修改金额")
         if flow is None:
             raise NotFound("关联资金流水不存在")
@@ -233,9 +238,9 @@ def validate_event_edits(
         )).one()
         if event_reversed or flow_reversed:
             raise Validation("已冲销或被冲销的记录不能直接修改")
-        if amount_changed and has_installment:
+        if amount_changed and has_installment and event.event_type != "REBATE":
             raise Validation("关联分期的记录不能直接修改，请先处理分期")
-        if amount_changed and has_rebate:
+        if amount_changed and has_rebate and event.event_type != "REBATE":
             raise Validation("关联返点的记录不能直接修改，请先核对返点")
         if amount_changed and event.event_type == "BUY":
             cost_delta += item.amount - Decimal(str(event.amount))
@@ -247,7 +252,7 @@ def validate_event_edits(
 
 def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], actor: str) -> None:
     for event, flow, item, rebate in changes:
-        rebate_before = ({"collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
+        rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                           "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
         occurred_at = event.posted_at or event.created_at
         before = {
@@ -315,6 +320,8 @@ def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | No
                 flow.operator_user_ids = item.operator_user_ids
                 flow.updated_by = actor
         if rebate is not None:
+            if amount_changed:
+                rebate.amount = item.amount
             if "note" in item.model_fields_set:
                 rebate.note = item.note
                 flow.note = item.note or f"{rebate.rebate_type} 返点"
@@ -325,7 +332,7 @@ def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | No
                 rebate.form_extra = {key: value for key, value in item.form_extra.items() if key != "rebate_type"} or None
                 flow.form_extra = rebate.form_extra
                 flow.updated_by = actor
-            rebate_after = {"collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
+            rebate_after = {"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                             "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra}
             if rebate_before != rebate_after:
                 rebate.updated_by = actor

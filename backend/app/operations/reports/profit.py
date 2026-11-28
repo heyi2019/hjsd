@@ -6,7 +6,7 @@
 收入 = 资金流水 IN + 未入流水的返点 + 原订单回收估值；支出 = 资金流水 OUT + 分期回收的非现金库存成本。
 收入大类 = 售出价 + 返点 + 其他收入子类型；支出大类 = 所有支出子类型。
 返点列是「其中返点收入」展示项、已含在收入大类，不重复计入净利。
-返点无作废状态；退回走真实 OUT 支出流水，不由本报表改写收入。
+误登记撤销的返点不计入返点其中项；真实退回仍走 OUT 支出流水。
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.form_values import get_extra_values_bulk
+from app.shared.rebate_links import active_rebate_filter
 from app.shared.order_sale import order_sale_date_expression
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -78,7 +79,7 @@ def order_profit_detail(
                 RebateRecord.source_order_id,
                 func.coalesce(func.sum(RebateRecord.amount), 0),
             )
-            .where(RebateRecord.source_order_id.in_(order_ids))
+            .where(RebateRecord.source_order_id.in_(order_ids), active_rebate_filter())
             .group_by(RebateRecord.source_order_id)
         )
         for source_order_id, amount in rebate_rows:

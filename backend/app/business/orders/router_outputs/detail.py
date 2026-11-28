@@ -10,6 +10,7 @@ from sqlalchemy import or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
+from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade import (
@@ -72,6 +73,14 @@ def _order_detail_output(
             pool_ids = {flow.pool_id for flow in cashflows}
             pool_codes = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
             operator_names = {**operator_names, **_operator_names(db, cashflows)}
+        rebate_event_times = {event.event_no: event.posted_at or event.created_at
+                              for event in events if event.event_type == "REBATE"}
+
+        def cashflow_business_time(flow: Cashflow):
+            timestamp = (rebate_event_times.get(flow.source_id) if flow.source_type == "ORDER_EVENT"
+                         and flow.category == "REBATE" else None) or flow.created_at
+            return timestamp.replace(year=flow.occurred_on.year, month=flow.occurred_on.month, day=flow.occurred_on.day)
+
         output.events = [event.model_copy(update={"import_pool_code": pool_codes.get(event.pool_id) if event.pool_id is not None else None}) for event in output.events]
         output.cashflows = [
             schemas.OrderCashflowOut.model_validate(
@@ -79,6 +88,8 @@ def _order_detail_output(
                     "flow_no": item.flow_no,
                     "pool_id": item.pool_id,
                     "occurred_on": item.occurred_on,
+                    "created_at": cashflow_business_time(item),
+                    "reversal_reason": item.reversal_reason,
                     "category": item.category,
                     "import_category": item.category,
                     "direction": item.direction,
@@ -105,10 +116,16 @@ def _order_detail_output(
             if flow.source_type == "ORDER_EVENT" and flow.source_id:
                 flows_by_event[flow.source_id].append(flow)
         rebate_pools = {}
+        rebate_flow_numbers = {}
+        rebate_events = {}
         for event in events:
             linked = flows_by_event.get(event.event_no, [])
             if event.source_type == "REBATE" and event.source_id and len(linked) == 1:
                 rebate_pools[event.source_id] = pool_codes.get(linked[0].pool_id)
+                rebate_flow_numbers[event.source_id] = linked[0].flow_no
+                rebate_events[event.source_id] = event
+        reversed_flow_numbers = {flow.source_id for flow in cashflows if flow.source_type == "REVERSAL"
+                                 and flow.reversal_reason == REBATE_CORRECTION_REASON}
         visible_event_numbers = {flow.source_id for flow in cashflows if user.can_see_pool(flow.pool_id)}
         visible_rebate_numbers = {
             event.source_id for event in events
@@ -124,6 +141,11 @@ def _order_detail_output(
                     "channel": item.channel,
                     "amount": item.amount,
                     "collected_on": item.collected_on,
+                    "collected_at": (rebate_events[item.rebate_no].posted_at or rebate_events[item.rebate_no].created_at).replace(
+                        year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day
+                    ) if item.rebate_no in rebate_events else item.created_at.replace(
+                        year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day),
+                    "rebate_status": "REVERSED" if rebate_flow_numbers.get(item.rebate_no) in reversed_flow_numbers else "ACTIVE",
                     "pool_code": rebate_pools.get(item.rebate_no),
                     "note": item.note,
                     "created_at": item.created_at,

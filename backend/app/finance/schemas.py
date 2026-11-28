@@ -304,6 +304,7 @@ class RebateCreate(RequestModel):
 class RebateUpdate(RequestModel):
     amount: Decimal | None = None
     collected_on: date | None = None
+    collected_at: datetime | None = None
     note: str | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, Any] | None = None
@@ -319,6 +320,7 @@ class RebateOut(BaseModel):
     channel: str | None = None
     amount: Decimal
     collected_on: date
+    collected_at: datetime | None = None
     note: str | None = None
     created_at: datetime
     operator: str
@@ -378,3 +380,38 @@ __all__ = [
     "PoolBalanceTotalsOut",
     "PoolBalanceListOut",
 ]
+
+
+class OrderCashflowDetailSnapshot(RequestModel):
+    pool_id: int | None = None
+    direction: str | None = None
+    amount: Decimal
+    created_at: datetime
+    operator_user_ids: list[int]
+    note: str
+
+
+class OrderCashflowDetailUpdate(RequestModel):
+    amount: Decimal
+    created_at: datetime
+    operator_user_ids: list[int] = Field(max_length=30)
+    note: str | None = None
+    expected: OrderCashflowDetailSnapshot
+
+
+class OrderCashflowDetailDelete(RequestModel):
+    expected: OrderCashflowDetailSnapshot
+
+
+class OrderCashflowDetailOut(BaseModel):
+    id: int
+    pool_id: int
+    flow_no: str
+    kind: Literal["MANUAL", "REBATE"]
+    rebate_id: int | None
+    note: str
+    direction: str
+    amount: Decimal
+    created_at: datetime
+    operator_user_ids: list[int]
+    operator: str

@@ -26,6 +26,7 @@ _cashflow_creator: Callable[..., Any] | None = None
 _cashflow_reverser: Callable[..., Any] | None = None
 _rebate_creator: Callable[..., Any] | None = None
 _rebate_updater: Callable[..., Any] | None = None
+_rebate_deleter: Callable[..., Any] | None = None
 
 
 def register_post_sell_hook(hook: Callable[..., Any]) -> None:
@@ -40,9 +41,9 @@ def register_cashflow_operations(creator: Callable[..., Any], reverser: Callable
     _cashflow_reverser = reverser
 
 
-def register_rebate_operations(creator: Callable[..., Any], updater: Callable[..., Any]) -> None:
-    global _rebate_creator, _rebate_updater
-    _rebate_creator, _rebate_updater = creator, updater
+def register_rebate_operations(creator: Callable[..., Any], updater: Callable[..., Any], deleter: Callable[..., Any]) -> None:
+    global _rebate_creator, _rebate_updater, _rebate_deleter
+    _rebate_creator, _rebate_updater, _rebate_deleter = creator, updater, deleter
 
 
 def create_rebate(*args: Any, **kwargs: Any) -> Any:
@@ -55,6 +56,12 @@ def update_rebate(*args: Any, **kwargs: Any) -> Any:
     if _rebate_updater is None:
         raise RuntimeError("返点服务未注册")
     return _rebate_updater(*args, **kwargs)
+
+
+def delete_rebate(*args: Any, **kwargs: Any) -> Any:
+    if _rebate_deleter is None:
+        raise RuntimeError("返点服务未注册")
+    return _rebate_deleter(*args, **kwargs)
 
 
 def run_post_sell_hooks(
@@ -95,6 +102,7 @@ __all__ = [
     "register_cashflow_operations",
     "create_rebate",
     "update_rebate",
+    "delete_rebate",
     "register_rebate_operations",
     "register_post_sell_hook",
     "run_post_sell_hooks",

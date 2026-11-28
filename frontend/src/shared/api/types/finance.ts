@@ -133,6 +133,7 @@ export interface Rebate {
   amount: string;
   status: string;
   collected_on: string;
+  collected_at?: string | null;
   note?: string | null;
   created_at?: string;
   operator?: string;

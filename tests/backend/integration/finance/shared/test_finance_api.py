@@ -1156,3 +1156,214 @@ class TestFinanceApi:
         assert response.json()["channel"] == "WECHAT"
 
 
+
+
+def test_order_cashflow_details_only_include_manual_and_rebates_with_business_time(seeded_client, seeded_db, headers):
+    from datetime import datetime
+    from app.domain.trade import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                             direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest", operator_user_ids=[1])
+    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50",
+                           collected_on=TODAY, actor="pytest", operator_user_ids=[1])
+    post_event(seeded_db, order_id, event_type="SELL", amount="700", occurred_on=TODAY, actor="pytest", pool_id=1)
+    for source in ("INSTALLMENT", "DEPOSIT", "TRANSFER"):
+        create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                        direction="IN", category="OTHER", amount="1", source_type=source, source_id="test-source", actor="pytest")
+    # 历史流水可能有不同的发生日期与登记时刻，显示业务日期及记录时分。
+    manual.created_at = datetime(2026, 1, 2, 8, 9)
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert len(rows) == 2
+    by_kind = {row["kind"]: row for row in rows}
+    assert by_kind["MANUAL"]["note"] == "修图费"
+    assert by_kind["MANUAL"]["created_at"] == "2026-10-04T08:09:00"
+    assert by_kind["REBATE"]["note"] == "买号返点"
+    assert by_kind["REBATE"]["rebate_id"] == rebate.id
+    assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.source_id == rebate.rebate_no)) is not None
+
+
+@pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
+def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, seeded_db, headers, kind):
+    from datetime import datetime
+    from app.domain.foundation import AuditLog
+    from app.domain.trade import OrderEvent, RebateRecord
+    from app.shared.order_amounts import order_cashflow_profit
+
+    order_id = _active_order(seeded_db)
+    if kind == "MANUAL":
+        flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                               direction="OUT", category="OTHER", amount="25", note="旧备注", actor="pytest", operator_user_ids=[1])
+        rebate = None
+    else:
+        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25",
+                               collected_on=TODAY, actor="pytest", operator_user_ids=[1])
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    flow_id, flow_no = flow.id, flow.flow_no
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    changed = {"amount": "35.50", "created_at": "2026-10-05T12:34:00", "operator_user_ids": [2], "expected": expected}
+    if kind == "MANUAL":
+        changed["note"] = "新备注"
+    else:
+        denied = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers,
+                                     json={**changed, "note": "试图修改返点类型"})
+        assert denied.status_code == 422, denied.text
+    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json=changed)
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["amount"] == "35.50" and updated["created_at"] == "2026-10-05T12:34:00"
+    assert updated["note"] == ("新备注" if kind == "MANUAL" else "买号返点")
+    assert updated["operator_user_ids"] == [2]
+    seeded_db.expire_all()
+    flow = seeded_db.get(Cashflow, flow_id)
+    assert flow.created_at == datetime(2026, 10, 5, 12, 34)
+    assert flow.occurred_on == datetime(2026, 10, 5).date()
+    if rebate is not None:
+        assert seeded_db.get(RebateRecord, rebate.id).amount == Decimal("35.50")
+        assert seeded_db.get(OrderEvent, event.id).amount == Decimal("35.50")
+        assert seeded_db.get(RebateRecord, rebate.id).collected_on == datetime(2026, 10, 5).date()
+        assert seeded_db.get(OrderEvent, event.id).posted_at == datetime(2026, 10, 5, 12, 34)
+    stale = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json=changed)
+    assert stale.status_code == 409, stale.text
+    before_delete = order_cashflow_profit(seeded_db, order_id)
+    expected = {key: updated[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    removed = seeded_client.request("DELETE", f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json={"expected": expected})
+    assert removed.status_code == 204, removed.text
+    seeded_db.expire_all()
+    reversal = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no))
+    assert reversal is not None and reversal.amount == Decimal("35.50")
+    delta = Decimal("35.50") if kind == "MANUAL" else Decimal("-35.50")
+    assert order_cashflow_profit(seeded_db, order_id) == before_delete + delta
+    assert seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json() == []
+    assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
+
+
+def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_client, seeded_db, headers):
+    from datetime import datetime
+    from app.domain.trade import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
+    event.source_id = None
+    flow.source_id = None
+    event.posted_at = datetime(2026, 10, 4, 9, 45)
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
+    assert response.status_code == 200 and len(response.json()) == 1
+    row = response.json()[0]
+    assert row["created_at"] == "2026-10-04T09:45:00"
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow.id}", headers=headers,
+        json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "expected": expected})
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event.id).source_id == rebate.rebate_no
+    assert seeded_db.get(Cashflow, flow.id).source_id == event.event_no
+
+
+def test_order_cashflow_details_requires_finance_permission(seeded_client, seeded_db, headers):
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    order_id = _active_order(seeded_db)
+    user = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
+        assert response.status_code == 403
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
+def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_client, seeded_db, headers, kind):
+    from app.domain.users import User
+    from app.domain.trade import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    if kind == "MANUAL":
+        flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY, direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest", operator_user_ids=[2])
+    else:
+        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest", operator_user_ids=[2])
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
+    seeded_db.get(User, 2).is_active = False
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    body = {"amount": "30", "created_at": row["created_at"], "operator_user_ids": [2], "expected": expected}
+    if kind == "MANUAL":
+        body["note"] = row["note"]
+    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow.id}", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["operator_user_ids"] == [2]
+
+
+def test_order_cashflow_details_detects_changed_pool_before_edit_or_delete(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                           direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
+    flow.pool_id = _pool(seeded_db, "pool_02").id
+    seeded_db.commit()
+    url = f"/api/orders/{order_id}/cashflow-details/{flow.id}"
+    updated = seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected})
+    removed = seeded_client.request("DELETE", url, headers=headers, json={"expected": expected})
+    assert updated.status_code == 409 and removed.status_code == 409
+
+
+def test_order_cashflow_details_cannot_change_another_orders_record(seeded_client, seeded_db, headers):
+    own_id = _active_order(seeded_db)
+    other_id = _active_order(seeded_db)
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=own_id, occurred_on=TODAY,
+                           direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{own_id}/cashflow-details", headers=headers).json()[0]
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
+    url = f"/api/orders/{other_id}/cashflow-details/{flow.id}"
+    assert seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected}).status_code == 404
+    assert seeded_client.request("DELETE", url, headers=headers, json={"expected": expected}).status_code == 404
+    seeded_db.expire_all()
+    assert seeded_db.get(Cashflow, flow.id).amount == Decimal("25")
+
+
+@pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
+def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(seeded_client, seeded_db, headers, kind):
+    from datetime import datetime
+    from app.domain.trade import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    if kind == "MANUAL":
+        flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                               direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
+        event = None
+    else:
+        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
+        event.posted_at = datetime(2026, 10, 4, 9, 15)
+    flow.created_at = datetime(2026, 10, 5, 13, 20)
+    seeded_db.commit()
+    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    assert row["created_at"] == ("2026-10-04T09:15:00" if kind == "REBATE" else "2026-10-04T13:20:00")
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
+    body = {"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "expected": expected}
+    if kind == "MANUAL":
+        body["note"] = row["note"]
+    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow.id}", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Cashflow, flow.id).created_at == datetime(2026, 10, 5, 13, 20)
+    assert seeded_db.get(Cashflow, flow.id).occurred_on == TODAY
+    if event is not None:
+        assert seeded_db.get(OrderEvent, event.id).posted_at == datetime(2026, 10, 4, 9, 15)

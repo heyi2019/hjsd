@@ -602,7 +602,7 @@ def test_order_detail_edit_updates_cashflow_amount_and_pool(seeded_client, seede
     assert shown["pool_id"] == target_pool.id
 
 
-@pytest.mark.parametrize("target", ["original", "reversal", "rebate"])
+@pytest.mark.parametrize("target", ["original", "reversal"])
 def test_order_detail_rejects_editing_protected_rebate_amount(seeded_client, seeded_db, headers, target):
     from app.finance.rebates import create_rebate
 
@@ -633,6 +633,62 @@ def test_order_detail_rejects_editing_protected_rebate_amount(seeded_client, see
     assert seeded_db.get(Cashflow, flow_id).amount == Decimal("100")
     if reversal_id is not None:
         assert seeded_db.get(Cashflow, reversal_id).amount == Decimal("100")
+
+
+@pytest.mark.parametrize("entry", ["event", "cashflow", "both"])
+def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client, seeded_db, headers, entry):
+    from app.domain.foundation import AuditLog
+    from app.domain.trade import RebateRecord
+    from app.finance.rebates import create_rebate
+    from app.shared.order_amounts import order_cashflow_profit
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account=f"edit-rebate-amount-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    rebate_id, event_id, flow_id, flow_no, note = rebate.id, event.id, flow.id, flow.flow_no, flow.note
+    seeded_db.commit()
+    payload = {"events": [], "cashflows": []}
+    if entry in {"event", "both"}:
+        payload["events"].append({"id": event_id, "expected_amount": "100", "amount": "125.50", "note": None,
+                                  "occurred_at": "2026-10-02T12:34:00", "operator_user_ids": [1]})
+    if entry in {"cashflow", "both"}:
+        payload["cashflows"].append({"flow_no": flow_no, "amount": "125.50", "note": note,
+                                     "occurred_at": "2026-10-02T12:34:00", "operator_user_ids": [1]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert [seeded_db.get(model, identifier).amount for model, identifier in ((RebateRecord, rebate_id), (OrderEvent, event_id), (Cashflow, flow_id))] == [Decimal("125.50")] * 3
+    assert [seeded_db.get(model, identifier).operator_user_ids for model, identifier in ((RebateRecord, rebate_id), (OrderEvent, event_id), (Cashflow, flow_id))] == [[1]] * 3
+    assert seeded_db.get(RebateRecord, rebate_id).collected_on == date(2026, 10, 2)
+    assert seeded_db.get(OrderEvent, event_id).posted_at.isoformat() == "2026-10-02T12:34:00"
+    assert order_cashflow_profit(seeded_db, order.id) == Decimal("125.50")
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "REBATE_UPDATE", AuditLog.entity_id == rebate.rebate_no))
+    assert audit is not None and audit.before_json["amount"] == "100.00" and audit.after_json["amount"] == "125.50"
+
+
+@pytest.mark.parametrize("scenario", ["zero", "conflicting", "stale"])
+def test_order_detail_rebate_amount_edit_rejects_invalid_or_conflicting_changes(seeded_client, seeded_db, headers, scenario):
+    from app.finance.rebates import create_rebate
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account=f"edit-rebate-guard-{scenario}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    payload = {"events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": "0" if scenario == "zero" else "125"}]}
+    if scenario == "conflicting":
+        payload["events"].append({"id": event.id, "expected_amount": "100", "amount": "150"})
+    if scenario == "stale":
+        payload["cashflows"][0]["expected"] = {"amount": "90"}
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
+    assert response.status_code == (409 if scenario == "stale" else 422), response.text
+    seeded_db.expire_all()
+    assert [rebate.amount, event.amount, flow.amount] == [Decimal("100.00")] * 3
 
 
 def test_order_detail_cashflow_amount_can_change_without_rewriting_reconciliation(seeded_client, seeded_db, headers):

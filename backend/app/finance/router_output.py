@@ -1,6 +1,7 @@
 """finance.router_output：流水、押金、返点、对账与划转的输出装配。"""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -137,10 +138,11 @@ def _deposit_out(
     )
 
 
-def _rebate_out(item: RebateRecord) -> schemas.RebateOut:
+def _rebate_out(item: RebateRecord, collected_at: datetime | None = None) -> schemas.RebateOut:
     payload = {
         **vars(item),
         "created_at": item.created_at,
+        "collected_at": collected_at or item.created_at.replace(year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day),
         "operator": item.created_by,
         "operator_user_ids": item.operator_user_ids,
     }

@@ -249,7 +249,7 @@ def _execute_order_import(
     rebate_created = rebate_updated = 0
     if "rebates" in sections:
         rebate_created, rebate_updated = import_rebates(session, tables, records, actions, user,
-                                                        include_events="events" in sections)
+                                                        include_events="events" in sections, include_cashflows="cashflows" in sections)
     events_created, events_matched = auto_events, 0
     deferred_events: set[str] = set()
     if "events" in sections:
@@ -260,7 +260,7 @@ def _execute_order_import(
     flow_renumbered = []
     if "cashflows" in sections:
         detail_flows, flow_matched, flow_renumbered = import_cashflows(session, tables, records, actions, user,
-                                                                     deferred_events=deferred_events)
+                                                                     deferred_events=deferred_events, include_rebates="rebates" in sections)
         flow_created += detail_flows
     session.flush()
     return {"created": created, "updated": updated, "skipped": skipped, "inventories_created": inventories_created,

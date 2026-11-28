@@ -44,6 +44,8 @@ DETAIL_KEY_LABELS: dict[str, str] = {
     "delivery_direction": "交付方向",
     # 资金（资金明细）
     "flow_no": "流水号",
+    "cashflow_created_at": "创建时间",
+    "reversal_reason": "冲销原因",
     "pool_code": "资金账户编码",
     "import_category": "业务类别编码",
     "import_source_type": "来源类型",
@@ -55,6 +57,8 @@ DETAIL_KEY_LABELS: dict[str, str] = {
     "rebate_no": "返点单号",
     "channel": "渠道",
     "collected_on": "收到日期",
+    "collected_at": "返点时间",
+    "rebate_status": "返点状态",
     # 通用
     "amount": "金额",
     "occurred_on": "发生日期",
@@ -185,6 +189,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # RebateType（后端 orders/order_detail/view/derived.py 的 _rebate_type 同文案）
     "rebate_type": {"BUY": "买号返点", "SELL": "卖号返点"},
+    "rebate_status": {"ACTIVE": "有效", "REVERSED": "已撤销"},
     # 合约 / 期次 / 返点状态混排：取值域无冲突，合并一张表
     "status": {
         "OPEN": "未结算",

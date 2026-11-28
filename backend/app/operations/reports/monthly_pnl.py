@@ -33,6 +33,7 @@ from app.domain.trade import (
     RebateRecord,
 )
 from app.shared.order_sale import order_sale_date_expression
+from app.shared.rebate_links import active_rebate_filter
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
@@ -76,7 +77,7 @@ def monthly_pnl_report(
     if sale_dates:
         rebate_stmt = (
             select(RebateRecord.source_order_id, func.sum(RebateRecord.amount))
-            .where(RebateRecord.source_order_id.in_(sale_dates))
+            .where(RebateRecord.source_order_id.in_(sale_dates), active_rebate_filter())
             .group_by(RebateRecord.source_order_id)
         )
         for order_id, amount in session.execute(rebate_stmt):

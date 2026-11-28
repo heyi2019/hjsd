@@ -29,7 +29,6 @@ type OrdersLedgerPanelController = Pick<OrdersPageController,
   | "eventDrafts"
   | "expandedOrderIds"
   | "filteredOrders"
-  | "financeDrafts"
   | "gameTypeFilter"
   | "gameTypeOptions"
   | "handleLedgerExpand"
@@ -46,6 +45,8 @@ type OrdersLedgerPanelController = Pick<OrdersPageController,
   | "ledgerSortDesc"
   | "ledgerSummary"
   | "loading"
+  | "load"
+  | "refreshCachedLedgerDetail"
   | "myOperator"
   | "onExportLedger"
   | "onExportLedgerXlsx"
@@ -61,7 +62,6 @@ type OrdersLedgerPanelController = Pick<OrdersPageController,
   | "pageSize"
   | "pageTotal"
   | "poolError"
-  | "pools"
   | "removeOperationDraft"
   | "retryEmployees"
   | "retryPools"
@@ -86,7 +86,6 @@ type OrdersLedgerPanelController = Pick<OrdersPageController,
   | "summaryLoading"
   | "updateEditingAccount"
   | "updateEventDraft"
-  | "updateFinanceDraft"
   | "updateOperationDraft"
   | "updateOrderDraft"
   | "updatePartyDraft"
@@ -151,7 +150,6 @@ export function OrdersLedgerPanel({ controller, onNavigate, createAction }: {
     addOperationDraft,
     removeOperationDraft,
     employees,
-    pools,
     operatorUsername,
     invEditExtraForm,
     savingAccount,
@@ -289,6 +287,7 @@ export function OrdersLedgerPanel({ controller, onNavigate, createAction }: {
                   detail={detail}
                   contextOrderId={order.id}
                   loading={Boolean(ledgerOrderDetailLoading[order.id])}
+                  onCashflowChanged={async () => { await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(order.id, detail.account.id)]); }}
                   onPartyClick={(party: OrderPartyLink) => onNavigate?.(party.entityType === "customer" ? `customers?customer_id=${party.id}` : `customers?counterparty_id=${party.id}`)}
                   editing={inlineEditId === detail.account.id ? editingAccount : undefined}
                   eventDrafts={eventDrafts}
@@ -297,15 +296,12 @@ export function OrdersLedgerPanel({ controller, onNavigate, createAction }: {
                   onOperationEdit={updateOperationDraft}
                   onAddOperationRow={addOperationDraft}
                   onRemoveOperationRow={removeOperationDraft}
-                  financeDrafts={controller.financeDrafts}
-                  onFinanceEdit={controller.updateFinanceDraft}
                   onProfileChange={controller.updateEditingAccount}
                   orderDrafts={controller.orderDrafts}
                   onOrderEdit={controller.updateOrderDraft}
                   onOrderExtraChange={(orderId, key, value) => controller.updateOrderDraft(orderId, { form_extra: { [key]: value } })}
                   onPartyEdit={controller.updatePartyDraft}
                   employees={employees}
-                  pools={pools}
                   operatorUsername={operatorUsername}
                   extraForm={invEditExtraForm}
                   onSave={saveInline}

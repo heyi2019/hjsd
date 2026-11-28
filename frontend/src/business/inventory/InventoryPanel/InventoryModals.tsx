@@ -20,10 +20,8 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
     cancelInlineEdit,
     editingAccount,
     employees,
-    pools,
     operatorUsername,
     eventDrafts,
-    financeDrafts,
     executionDetails,
     executionLoading,
     inlineEditId,
@@ -33,7 +31,6 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
     savingAccount,
     setExecutionDetails,
     updateEventDraft,
-    updateFinanceDraft,
     updateEditingAccount,
     orderDrafts,
     updateOrderDraft,
@@ -166,19 +163,17 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
           row={detailTarget}
           detail={executionDetails[detailTarget.id]}
           loading={Boolean(executionLoading[detailTarget.id])}
+          onCashflowChanged={async () => { refreshExecution(detailTarget); await load(); }}
           onPartyClick={actions.openPartyCard}
           editing={inlineEditId === detailTarget.id ? editingAccount : undefined}
           eventDrafts={eventDrafts}
           onEventEdit={updateEventDraft}
-          financeDrafts={financeDrafts}
-          onFinanceEdit={updateFinanceDraft}
           onProfileChange={updateEditingAccount}
           orderDrafts={orderDrafts}
           onOrderEdit={updateOrderDraft}
           onOrderExtraChange={(orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } })}
           onPartyEdit={updatePartyDraft}
           employees={employees}
-          pools={pools}
           operatorUsername={operatorUsername}
           extraForm={invEditExtraForm}
           onSave={saveInline}

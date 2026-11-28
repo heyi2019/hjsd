@@ -1,7 +1,7 @@
 """finance 返点服务（REB-01）。"""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from app.shared.audit import record_audit
 from app.shared.business_numbering import rebate_no as order_rebate_no
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
+from app.core.time import now_second
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import (
     AuditAction,
@@ -26,7 +27,7 @@ from app.shared.order_access import get_order, lock_order_reference
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.business.orders.events import post_event
 from app.shared.form_field_rules import validate_form_extra
-from app.shared.rebate_links import rebate_audit_evidence
+from app.shared.rebate_links import REBATE_CORRECTION_REASON, active_rebate_filter, rebate_audit_evidence
 from ._common import _positive
 
 # --------------------------------------------------------------------- 返点
@@ -171,7 +172,7 @@ def list_rebates(
 ) -> list[RebateRecord]:
     from app.domain.trade import Order
 
-    stmt = select(RebateRecord)
+    stmt = select(RebateRecord).where(active_rebate_filter())
     if source_order_id is not None:
         stmt = stmt.where(RebateRecord.source_order_id == source_order_id)
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
@@ -205,18 +206,12 @@ def get_rebate(
     return record
 
 
-def update_rebate(
+def _locked_rebate_links(
     session: Session,
     rebate_id: int,
     *,
-    actor: str,
-    amount: Any = None,
-    collected_on: date | None = None,
-    note: str | None = None,
-    operator_user_ids: list[int] | None = None,
-    form_extra: dict[str, Any] | None = None,
     user: CurrentUser | None = None,
-) -> RebateRecord:
+) -> tuple[RebateRecord, OrderEvent, Cashflow]:
     # 与订单日期平移和详情编辑统一锁顺序：订单 → 账户 → 返点 → 事件 → 流水。
     visible = get_rebate(session, rebate_id, user=user)
     source_order_id = visible.source_order_id
@@ -245,6 +240,8 @@ def update_rebate(
     record = get_rebate(session, rebate_id, user=user, for_update=True)
     if record.source_order_id != source_order_id:
         raise Conflict("返点来源订单已变化，请刷新后重试")
+    if user is not None and not user.can_see_pool(pool_id):
+        raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
     action_event = session.scalar(select(OrderEvent).where(OrderEvent.id == event_id).with_for_update().execution_options(populate_existing=True))
     flow = session.scalar(select(Cashflow).where(Cashflow.id == flow_id).with_for_update().execution_options(populate_existing=True))
     if (action_event is None or flow is None or action_event.order_id != source_order_id
@@ -260,9 +257,37 @@ def update_rebate(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.source_id == flow.flow_no,
     )) is not None:
-        raise Validation("已冲销的返点不能编辑", details={"rebate_record_id": rebate_id})
+        raise Validation("已冲销的返点不能编辑或删除", details={"rebate_record_id": rebate_id})
+    if action_event.amount != record.amount or flow.amount != record.amount:
+        raise Validation("返点金额与关联事件或流水不一致，请先核对", details={"rebate_record_id": rebate_id})
+    return record, action_event, flow
+
+
+def update_rebate(
+    session: Session,
+    rebate_id: int,
+    *,
+    actor: str,
+    amount: Any = None,
+    collected_on: date | None = None,
+    collected_at: datetime | None = None,
+    note: str | None = None,
+    operator_user_ids: list[int] | None = None,
+    form_extra: dict[str, Any] | None = None,
+    user: CurrentUser | None = None,
+) -> RebateRecord:
+    record, action_event, flow = _locked_rebate_links(session, rebate_id, user=user)
+    if collected_at is not None:
+        if collected_at.tzinfo is not None:
+            raise Validation("返点时间不能包含时区")
+        if collected_on is not None and collected_on != collected_at.date():
+            raise Validation("返点日期与返点时间不一致")
+        collected_on = collected_at.date()
     new_amount = _positive(amount, field="amount") if amount is not None else record.amount
+    previous_at = (action_event.posted_at or action_event.created_at).replace(
+        year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
     before = {"amount": str(record.amount), "collected_on": str(record.collected_on), "note": record.note,
+              "collected_at": previous_at.isoformat(),
               "operator_user_ids": record.operator_user_ids, "form_extra": record.form_extra,
               "event_source_type": action_event.source_type, "event_source_id": action_event.source_id,
               "flow_source_id": flow.source_id}
@@ -283,6 +308,9 @@ def update_rebate(
     flow.source_id = action_event.event_no
     action_event.amount = record.amount
     action_event.occurred_on = record.collected_on
+    if collected_at is not None:
+        action_event.posted_at = collected_at.replace(microsecond=0)
+        flow.created_at = collected_at.replace(microsecond=0)
     action_event.note = record.note
     action_event.updated_by = actor
     flow.amount = record.amount
@@ -302,18 +330,41 @@ def update_rebate(
         flow.form_extra = record.form_extra
     record.updated_by = actor
     session.flush()
-    record_audit(session, action=AuditAction.REBATE_UPDATE, entity_type="rebate_record", entity_id=record.rebate_no, actor=actor, before=before, after={"amount": str(record.amount), "collected_on": str(record.collected_on), "note": record.note, "operator_user_ids": record.operator_user_ids, "form_extra": record.form_extra, "event_no": action_event.event_no, "flow_no": flow.flow_no, "repaired_link": repaired_link})
+    current_at = (action_event.posted_at or action_event.created_at).replace(
+        year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
+    record_audit(session, action=AuditAction.REBATE_UPDATE, entity_type="rebate_record", entity_id=record.rebate_no, actor=actor, before=before, after={"amount": str(record.amount), "collected_on": str(record.collected_on), "collected_at": current_at.isoformat(), "note": record.note, "operator_user_ids": record.operator_user_ids, "form_extra": record.form_extra, "event_no": action_event.event_no, "flow_no": flow.flow_no, "repaired_link": repaired_link})
     return record
+
+
+def delete_rebate(session: Session, rebate_id: int, *, actor: str, user: CurrentUser | None = None,
+                  reversed_on: date | None = None, operator_user_ids: list[int] | None = None) -> Cashflow:
+    """撤销误登记，保留原凭证并冲销唯一关联的收入流水。"""
+    from app.finance.cashflow.writes.reverse import reverse_cashflow
+
+    record, event, flow = _locked_rebate_links(session, rebate_id, user=user)
+    # 经创建审计验证的历史缺失关联，在同一事务内修复后再撤销。
+    event.source_type = CashflowSourceType.REBATE.value
+    event.source_id = record.rebate_no
+    flow.source_id = event.event_no
+    session.flush()
+    reversal = reverse_cashflow(session, flow.id, reversed_on=reversed_on or now_second().date(), actor=actor,
+                                reason=REBATE_CORRECTION_REASON, form_extra_scope=None, user=user,
+                                allow_rebate_correction=True, operator_user_ids=operator_user_ids)
+    record_audit(session, action=AuditAction.REBATE_DELETE, entity_type="rebate_record", entity_id=record.rebate_no,
+                 actor=actor, before={"amount": str(record.amount), "event_no": event.event_no, "flow_no": flow.flow_no},
+                 after={"reversal_flow_no": reversal.flow_no}, reason=REBATE_CORRECTION_REASON)
+    return reversal
 
 
 from app.business.collaboration import register_rebate_operations  # noqa: E402
 
-register_rebate_operations(create_rebate, update_rebate)
+register_rebate_operations(create_rebate, update_rebate, delete_rebate)
 
 __all__ = [
     "create_rebate",
     "get_rebate",
     "list_rebates",
     "update_rebate",
+    "delete_rebate",
 ]
 

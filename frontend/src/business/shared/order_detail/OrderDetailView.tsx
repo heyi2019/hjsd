@@ -1,8 +1,8 @@
 import { ConfigProvider, Space } from "antd";
+import { useState } from "react";
 import type { FormInstance } from "antd";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { Pool } from "../../../shared/api/types/finance";
 import { BusinessRegistrationForm, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections, FieldConfigScope, FieldConfigStatus, useOrderFormConfig } from "../../../shared/forms/ConfigurableField";
 import { OrderDetailDeliverySection } from "./OrderDetailDeliverySection";
@@ -18,9 +18,7 @@ import type {
   OrderEventDraft,
   OrderOperationDraft,
   OrderExecutionRow,
-  OrderFinanceRow,
 } from "./OrderDetail.shared";
-import type { FinanceDraft } from "./editing/editor-types";
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import "./OrderDetail.css";
@@ -31,12 +29,8 @@ type OrderDetailViewProps = {
   account?: Account | null;
   executionRows: OrderExecutionRow[];
   operationEvents?: Record<string, AccountExecutionEvent[]>;
-  financeRows: OrderFinanceRow[];
-  expenseCount: number;
-  incomeCount: number;
-  totalExpense: string | null;
-  totalIncome: string | null;
-  recoveryIncome: string | null;
+  cashflowOrderId?: number | null;
+  onCashflowChanged?: () => void | Promise<void>;
   editing?: Account | null;
   eventDrafts?: Record<number, OrderEventDraft>;
   operationDrafts?: Partial<Record<string, OrderOperationDraft>>;
@@ -44,15 +38,12 @@ type OrderDetailViewProps = {
   onOperationEdit?: (key: string, changes: Partial<OrderOperationDraft>) => void;
   onAddOperationRow?: (operationType: NonNullable<OrderOperationDraft["operation_type"]>) => void;
   onRemoveOperationRow?: (key: string) => void;
-  financeDrafts?: Record<string, FinanceDraft>;
-  onFinanceEdit?: (flowNo: string, changes: Partial<Omit<FinanceDraft, "flow_no">>) => void;
   onProfileChange?: (changes: Partial<Account>) => void;
   orderDrafts?: Record<number, OrderDraft>;
   onOrderEdit?: (orderId: number, changes: Partial<Omit<OrderDraft, "order_id">>) => void;
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
   employees: OrderEmployeeOption[];
-  pools?: Pool[];
   operatorUsername?: string;
   extraForm?: FormInstance;
   /** 编辑态底部操作：保存 / 取消。不传则编辑态不渲染底部按钮（纯展示用）。 */
@@ -75,36 +66,30 @@ export function OrderDetailView({
   onOperationEdit,
   onAddOperationRow,
   onRemoveOperationRow,
-  financeDrafts,
-  onFinanceEdit,
   onProfileChange,
   orderDrafts,
   onOrderEdit,
   onOrderExtraChange,
   onPartyEdit,
   employees,
-  pools = [],
   operatorUsername,
   executionRows,
   operationEvents,
-  financeRows,
-  expenseCount,
-  incomeCount,
-  totalExpense,
-  totalIncome,
-  recoveryIncome,
+  cashflowOrderId,
+  onCashflowChanged,
   extraForm,
   onSave,
   onCancel,
   saving,
 }: OrderDetailViewProps) {
+  const [cashflowBusy, setCashflowBusy] = useState(false);
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
   if (editing) {
     return (
-      <ConfigProvider componentDisabled={saving}>
+      <ConfigProvider componentDisabled={saving || cashflowBusy}>
         <div className="order-detail order-detail--editing">
-          <fieldset className="order-detail__editable" disabled={saving}>
+          <fieldset className="order-detail__editable" disabled={saving || cashflowBusy}>
             <OrderDetailProfileSection meta={meta} detail={detail} account={editing ?? account} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
             <BusinessRegistrationForm
               layout="horizontal"
@@ -119,20 +104,14 @@ export function OrderDetailView({
               </FieldConfigScope>
             </BusinessRegistrationForm>
             <OrderDetailFinanceSection
-              rows={financeRows}
+              orderId={cashflowOrderId}
+              onCashflowChanged={onCashflowChanged}
+              refreshKey={detail}
+              onCashflowBusyChange={setCashflowBusy}
               orderExtras={meta.orderExtras}
-              expenseCount={expenseCount}
-              incomeCount={incomeCount}
-              totalExpense={totalExpense}
-              totalIncome={totalIncome}
-              recoveryIncome={recoveryIncome}
-              financeDrafts={financeDrafts}
-              onFinanceEdit={onFinanceEdit}
               orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
               onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
               employees={employees}
-              operatorUsername={operatorUsername}
-              pools={pools}
               editing
             />
             <OrderDetailPartySection
@@ -157,8 +136,8 @@ export function OrderDetailView({
           </fieldset>
           <div className="order-detail__footer">
             <Space>
-              <PermissionButton permission="order.update" type="primary" loading={saving} onClick={() => onSave?.()}>保存修改</PermissionButton>
-              <PermissionButton permission="order.update" onClick={() => onCancel?.()}>取消</PermissionButton>
+              <PermissionButton permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>
+              <PermissionButton permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>
             </Space>
           </div>
         </div>
@@ -172,14 +151,11 @@ export function OrderDetailView({
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
         <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
       <OrderDetailFinanceSection
-        rows={financeRows}
+        orderId={cashflowOrderId}
+        onCashflowChanged={onCashflowChanged}
+        refreshKey={detail}
         orderExtras={meta.orderExtras}
-        expenseCount={expenseCount}
-        incomeCount={incomeCount}
-        totalExpense={totalExpense}
-        totalIncome={totalIncome}
-        recoveryIncome={recoveryIncome}
-        pools={pools}
+        employees={employees}
       />
       <OrderDetailPartySection meta={meta} />
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />

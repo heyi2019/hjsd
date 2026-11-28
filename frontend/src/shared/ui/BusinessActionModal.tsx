@@ -1,6 +1,7 @@
 import { Modal, type ModalProps } from "antd";
 import {
   createContext,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -98,16 +99,10 @@ export function BusinessActionModal({
     </ResizableModal>
   ));
 
-  // 每个弹窗从「关闭」切到「打开」时重置布局与滚动位置（P2-194）。
-  // 放在 useEffect(open) 而非 afterOpenChange：本仓库用 motion-stub 替掉 rc-motion，
-  // rc-motion 的「动画结束」回调不触发，afterOpenChange 在测试里不会回调，
-  // 改用 open 副作用可稳定触发且无需等待动画。
   const open = props.open;
-  useEffect(() => {
-    if (!open) return;
-    const modal = Array.from(document.querySelectorAll<HTMLElement>(".adaptive-business-modal .ant-modal"))
-      .find((node) => node.offsetParent !== null)
-      ?? document.querySelector<HTMLElement>(".adaptive-business-modal .ant-modal");
+  const contentRoot = useRef<HTMLDivElement | null>(null);
+  const resetLayout = useCallback((content: HTMLDivElement | null) => {
+    const modal = content?.closest<HTMLElement>(".ant-modal");
     if (!modal) return;
     modal.style.removeProperty("position");
     modal.style.removeProperty("left");
@@ -123,8 +118,15 @@ export function BusinessActionModal({
     // 上一弹窗滚动过的 .ant-modal-body 会被复用，导致新弹窗承接旧滚动位置（P2-194）。
     const modalBody = modal.querySelector<HTMLElement>(".ant-modal-body");
     if (modalBody) modalBody.scrollTop = 0;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, resolvedWidth]);
+  }, [resolvedWidth]);
+  const setContentRoot = useCallback((node: HTMLDivElement | null) => {
+    contentRoot.current = node;
+    // Portal 可能在打开后的后续渲染才挂载，挂载时也要初始化本弹窗。
+    if (node && open) resetLayout(node);
+  }, [open, resetLayout]);
+  useEffect(() => {
+    if (open) resetLayout(contentRoot.current);
+  }, [open, resetLayout]);
 
   // L262：内嵌浮层（下拉/日期选择器等）打开时，Esc 应先关浮层，而非直接触发弹窗
   // onCancel（否则会误弹「放弃确认」并可能关闭整个表单弹窗）。
@@ -173,7 +175,7 @@ export function BusinessActionModal({
       modalRender={renderModal}
     >
       <ModalCancelContext.Provider value={onCancel as (() => void) | undefined}>
-        <div className="business-action-modal__content">
+        <div ref={setContentRoot} className="business-action-modal__content">
           {children}
         </div>
       </ModalCancelContext.Provider>

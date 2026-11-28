@@ -1,17 +1,18 @@
-import { Form, Input, Typography } from "antd";
+import { Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { CfgItem, CustomFieldSection, FieldConfigScope } from "../../shared/forms/ConfigurableField";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { currentDevUser, normalizeError } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, MoneyText, Select as UiSelect } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import dayjs from "dayjs";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { createOrderCashflow } from "./cashflow-service";
+import { CashflowDetails } from "./CashflowDetails";
 import type { CashflowFormValues, CashflowModalProps } from "./types";
 
 export function CashflowModal({
@@ -20,7 +21,6 @@ export function CashflowModal({
   users = [],
   showOperator = false,
   showDetails = false,
-  currentOperator,
   onClose,
   onCreated,
 }: CashflowModalProps) {
@@ -90,6 +90,8 @@ export function CashflowModal({
   return (
     <BusinessActionModal
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
+      wrapClassName="cashflow-modal"
+      width={760}
       fieldCount={showDetails ? 5 : showOperator ? 5 : 4}
       open={open}
       confirmLoading={submitting}
@@ -101,13 +103,14 @@ export function CashflowModal({
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
-        labelCol={{ flex: "108px" }}
+        labelCol={{ flex: "84px" }}
         wrapperCol={{ flex: "auto" }}
         scope={scope}
         form={form}
         onFinish={submit}
       >
         <FieldConfigScope scope={scope} active={open}>
+          <div className="cashflow-form-grid">
           <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
             <UiSelect
               aria-label="资金流向"
@@ -126,35 +129,14 @@ export function CashflowModal({
               notFoundContent="暂无可用资金账户"
             />
           </CfgItem>
-          <CfgItem name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
-            <Input.TextArea rows={3} placeholder="请输入收支备注" />
+          <CfgItem className="cashflow-form-note" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
+            <Input.TextArea rows={2} placeholder="请输入收支备注" />
           </CfgItem>
+          </div>
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
         </FieldConfigScope>
       </BusinessRegistrationForm>
-      {showDetails ? (
-        <div className="ui-form-spaced orders-event-list">
-          <Typography.Text strong>资金明细</Typography.Text>
-          {target?.cashflows?.length ? (
-            <div className="orders-event-table" role="table" aria-label="资金明细表">
-              <div className="orders-event-row orders-event-row--header" role="row">
-                <span role="columnheader">发生日期</span>
-                <span role="columnheader">收支</span>
-                <span role="columnheader">金额</span>
-                <span role="columnheader">操作人</span>
-              </div>
-              {target.cashflows.map((flow) => (
-                <div key={flow.flow_no} className="orders-event-row" role="row">
-                  <span role="cell">{flow.occurred_on}</span>
-                  <span role="cell">{flow.direction === "IN" ? "收入" : "支出"}</span>
-                  <span role="cell"><MoneyText value={flow.amount} /></span>
-                  <span role="cell">{flow.operator || currentOperator}</span>
-                </div>
-              ))}
-            </div>
-          ) : <Typography.Text type="secondary">暂无资金明细</Typography.Text>}
-        </div>
-      ) : null}
+      {showDetails && target ? <CashflowDetails orderId={target.orderId} users={users} onChanged={() => onCreated(target)} /> : null}
     </BusinessActionModal>
   );
 }

@@ -161,7 +161,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("rebate_type", "类型"),
             ListColumn("amount", "金额"),
-            ListColumn("collected_on", "返点日期"),
+            ListColumn("collected_on", "返点时间"),
             ListColumn("operator", "操作人"),
             ListColumn("actions", "操作"),
         ),

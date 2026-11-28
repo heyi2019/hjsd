@@ -27,7 +27,7 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.settings.field_definitions.seeds import seed_foundation
 from app.business.orders.create import create_order
 from app.business.inventory.profile import create_account
-from app.finance.rebates import create_rebate, update_rebate
+from app.finance.rebates import create_rebate, delete_rebate, update_rebate
 
 pytestmark = pytest.mark.db
 
@@ -440,6 +440,54 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
             assert [rebate.amount, action.amount, flow.amount] == [200, 200, 200]
             assert [rebate.collected_on, action.occurred_on, flow.occurred_on] == [date(2026, 11, 2)] * 3
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()
+
+
+def test_concurrent_rebate_corrections_create_only_one_reversal(v1_engine, concurrency_schema_template):
+    database = f"heijin_rebate_correction_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest")
+            rebate = create_rebate(session, source_order_id=order.id, rebate_type="SELL", amount="100",
+                                   collected_on=date(2026, 11, 1), actor="pytest")
+            rebate_id = rebate.id
+            session.commit()
+        reached = Event()
+        def correct_again():
+            with factory() as session:
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    sql = statement.lower()
+                    if "from pools" in sql and "for no key update" in sql:
+                        reached.set()
+                event.listen(session.connection(), "before_cursor_execute", before)
+                try:
+                    delete_rebate(session, rebate_id, actor="second")
+                    session.commit()
+                    return "accepted"
+                except Validation:
+                    session.rollback()
+                    return "rejected"
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            delete_rebate(first, rebate_id, actor="first")
+            future = executor.submit(correct_again)
+            try:
+                assert reached.wait(10), "第二次撤销未到达账户锁"
+            finally:
+                first.commit()
+            assert future.result(timeout=10) == "rejected"
+        with factory() as session:
+            reversals = session.scalars(select(Cashflow).where(Cashflow.source_type == "REVERSAL")).all()
+            assert len(reversals) == 1 and reversals[0].amount == 100
     finally:
         engine.dispose()
         with admin.connect() as connection:

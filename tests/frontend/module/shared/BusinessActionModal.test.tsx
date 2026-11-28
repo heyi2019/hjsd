@@ -164,6 +164,25 @@ describe("BusinessActionModal", () => {
     await waitFor(() => expect(body()!.scrollTop).toBe(0));
   });
 
+  it("打开第二个弹窗只重置自己的宽度和滚动位置", async () => {
+    const { rerender } = renderLight(<>
+      <BusinessActionModal open width={900} title="登记返点"><div>登记内容</div></BusinessActionModal>
+      <BusinessActionModal open={false} width={520} title="编辑返点"><div>编辑内容</div></BusinessActionModal>
+    </>);
+    const outer = screen.getByRole("dialog", { name: "登记返点" });
+    const outerModal = outer.closest<HTMLElement>(".ant-modal")!;
+    const outerBody = outer.querySelector<HTMLElement>(".ant-modal-body")!;
+    outerBody.scrollTop = 150;
+    rerender(<>
+      <BusinessActionModal open width={900} title="登记返点"><div>登记内容</div></BusinessActionModal>
+      <BusinessActionModal open width={520} title="编辑返点"><div>编辑内容</div></BusinessActionModal>
+    </>);
+    const innerModal = screen.getByText("编辑内容").closest<HTMLElement>(".ant-modal")!;
+    await waitFor(() => expect(innerModal.style.getPropertyValue("--resizable-modal-width")).toBe("520px"));
+    expect(outerModal.style.getPropertyValue("--resizable-modal-width")).toBe("900px");
+    expect(outerBody.scrollTop).toBe(150);
+  });
+
   it("P2-262：内嵌下拉打开时按 Esc 先关下拉、不触发 onCancel（不误弹放弃确认）", async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();

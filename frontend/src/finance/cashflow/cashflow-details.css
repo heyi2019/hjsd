@@ -1,0 +1,35 @@
+.cashflow-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+
+.cashflow-form-grid > .ant-form-item {
+  min-width: 0;
+}
+
+.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-row {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+
+.cashflow-form-note {
+  grid-column: 1 / -1;
+}
+
+.cashflow-details-table .ant-form-item {
+  margin-bottom: 0;
+}
+
+.cashflow-details-table .ant-table-cell {
+  padding-inline: 8px !important;
+}
+
+@media (max-width: 520px) {
+  .cashflow-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cashflow-form-note {
+    grid-column: auto;
+  }
+}

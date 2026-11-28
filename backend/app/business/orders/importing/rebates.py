@@ -13,17 +13,19 @@ from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+from app.shared.rebate_links import active_rebate_filter
 
 from .parser import ImportTable, detail_records
 from .events import _operators
 from .reference_codes import resolve_pool_code
 
 _TYPE = {"BUY": "BUY", "SELL": "SELL", "买号返点": "BUY", "卖号返点": "SELL"}
+_STATUS = {"": "ACTIVE", "ACTIVE": "ACTIVE", "有效": "ACTIVE", "REVERSED": "REVERSED", "已撤销": "REVERSED"}
 
 
 def import_rebates(
     session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
-    actions: dict[str, str], user: CurrentUser, *, include_events: bool = False,
+    actions: dict[str, str], user: CurrentUser, *, include_events: bool = False, include_cashflows: bool = False,
 ) -> tuple[int, int]:
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记或更新返点")
@@ -38,6 +40,7 @@ def import_rebates(
             if not source_id or source_id in source_events:
                 raise Validation("返点事件的来源编号缺失或重复", details={"sheet": sheet, "row": row_number})
             source_events[source_id] = (sheet, row_number, event)
+    source_cashflows = [item[2] for item in detail_records(tables, records, section="cashflows", label="资金明细")] if include_cashflows else []
     seen: set[str] = set()
     created = updated = 0
     for sheet, row_number, row in rows:
@@ -56,10 +59,30 @@ def import_rebates(
         rebate_type = _TYPE.get(row.get("返点类型", "").strip().upper())
         if rebate_type is None:
             raise Validation("返点类型须为买号返点或卖号返点", details={"sheet": sheet, "row": row_number})
+        status = _STATUS.get(row.get("返点状态", "").strip().upper())
+        if status is None:
+            raise Validation("返点状态无效", details={"sheet": sheet, "row": row_number})
+        if status == "REVERSED":
+            event_info = source_events.get(number)
+            if not include_events or not include_cashflows or event_info is None:
+                raise Validation("已撤销返点必须连同操作和资金明细一起导入", details={"sheet": sheet, "row": row_number})
+            event_no = event_info[2].get("事件号", "").strip().upper()
+            flows = [flow for flow in source_cashflows if flow.get("订单号", "").strip().upper() == order_no
+                     and flow.get("来源类型", "").strip().upper() == "ORDER_EVENT"
+                     and flow.get("来源编号", "").strip().upper() == event_no]
+            reversals = [flow for flow in source_cashflows if flow.get("订单号", "").strip().upper() == order_no
+                         and flow.get("来源类型", "").strip().upper() == "REVERSAL"
+                         and len(flows) == 1 and flow.get("来源编号", "").strip().upper() == flows[0].get("流水号", "").strip().upper()]
+            if len(flows) != 1 or len(reversals) != 1:
+                raise Validation("已撤销返点缺少唯一的原收入及冲销流水", details={"sheet": sheet, "row": row_number})
         try:
             amount = to_money(row.get("返点金额") or row.get("金额", ""))
             raw_date = row.get("收到日期", "").strip()
             collected = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
+            raw_time = row.get("返点时间", "").strip()
+            collected_at = datetime.fromisoformat(raw_time) if raw_time else None
+            if collected_at is not None and (collected_at.tzinfo is not None or collected_at.date() != collected):
+                raise ValueError("返点日期和时间不一致")
         except ValueError as exc:
             raise Validation("返点金额或收到日期无效", details={"sheet": sheet, "row": row_number}) from exc
         code = row.get("资金账户编码", "").strip()
@@ -78,7 +101,21 @@ def import_rebates(
             )).all()
             if len(flows) != 1 or not user.can_see_pool(flows[0].pool_id) or (pool is not None and pool.id != flows[0].pool_id):
                 raise Validation("返点关联资金账户不明确或无权修改", details={"sheet": sheet, "row": row_number})
+            active = session.scalar(select(RebateRecord.id).where(RebateRecord.id == existing.id, active_rebate_filter())) is not None
+            if not active:
+                if status != "REVERSED" or existing.amount != amount or existing.collected_on != collected or (note is not None and note != existing.note):
+                    raise Validation("已撤销返点与文件内容不一致，不能恢复或修改", details={"sheet": sheet, "row": row_number})
+                if collected_at is not None:
+                    event = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                        OrderEvent.source_type == "REBATE", OrderEvent.source_id == existing.rebate_no))
+                    event_at = (event.posted_at or event.created_at).replace(year=collected.year, month=collected.month, day=collected.day) if event else None
+                    if event_at != collected_at:
+                        raise Validation("已撤销返点时间与文件内容不一致", details={"sheet": sheet, "row": row_number})
+                updated += 1
+                continue
             changes = {"amount": amount, "collected_on": collected}
+            if collected_at is not None:
+                changes["collected_at"] = collected_at
             if note is not None:
                 changes["note"] = note
             update_rebate(session, existing.id, actor=user.username, user=user, **changes)
@@ -106,5 +143,7 @@ def import_rebates(
                                   actor=user.username, user=user, operator_user_ids=operators, form_extra=extra)
             if added.rebate_no != number:
                 raise Validation("返点单号与当前订单编号顺序不一致", details={"sheet": sheet, "row": row_number})
+            if collected_at is not None:
+                update_rebate(session, added.id, actor=user.username, user=user, collected_at=collected_at)
             created += 1
     return created, updated

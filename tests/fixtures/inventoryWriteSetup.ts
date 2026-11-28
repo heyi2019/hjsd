@@ -55,7 +55,9 @@ export function setupInventoryWrite() {
     amount: "1000.00",
     status: "OPEN",
     collected_on: "2026-10-17",
+    collected_at: "2026-10-17T14:30:00",
     operator: "何一",
+    operator_user_ids: [1],
   }] as never);
   resolveMock(vi.mocked(installmentsApi.pay), { id: 51 });
   resolveMock(vi.mocked(installmentsApi.previewSalePlan), { per_period_service_fee: "0", per_period: "600" });

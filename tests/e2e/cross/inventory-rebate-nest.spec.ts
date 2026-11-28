@@ -1,77 +1,97 @@
 import { expect, test } from "@playwright/test";
 
-/**
- * E2E-B01-014：返点弹窗的「编辑返点」内层弹窗关闭路径。
- *
- * 背景：内层编辑弹窗原先渲染在外层「登记返点」的 children 里（Modal 套 Modal）。
- * 后果是 React 合成事件的捕获阶段会沿 fiber 树回溯到外层内容根，
- * 外层挂在内容根上的 Esc 捕获处理器同样收到内层的按键 —— 在编辑弹窗按 Esc，
- * 「登记返点」一起被关掉，外层已填的返点金额直接丢失。
- * 修复方式：让内层与外层成为兄弟节点（不再作为 children）。
- *
- * 自给自足：先用 API 建 HS 单 + BUY 返点，保证明细表里有可点的「编辑」行。
- */
+// 使用隔离测试库，验证库存和台账共用的返点行内编辑及误登记撤销。
 const API_BASE = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
 const ADMIN = { "X-Dev-User": "admin" };
+test.use({ actionTimeout: 8_000 });
 
-test("返点弹窗的内层编辑弹窗可关闭，且不连带关闭外层", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const gameAccount = `e2e-rebate-modal-${Date.now()}`;
-
+test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const gameAccount = `e2e-rebate-inline-${Date.now()}`;
   const orderRes = await request.post(`${API_BASE}/orders`, {
     headers: ADMIN,
     data: { order_type: "HS", account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] }, trade_date: "2026-11-01" },
   });
   expect(orderRes.status(), await orderRes.text()).toBe(201);
-  const order = (await orderRes.json()) as { id: number };
-
+  const order = (await orderRes.json()) as { id: number; order_no: string };
   const created = await request.post(`${API_BASE}/rebates`, {
     headers: ADMIN,
-    data: {
-      source_order_id: order.id,
-      rebate_type: "BUY",
-      amount: "100.00",
-      collected_on: "2026-11-01",
-      channel: "买号返点",
-    },
+    data: { source_order_id: order.id, rebate_type: "BUY", amount: "100.00",
+      collected_on: "2026-11-01", channel: "买号返点", operator_user_ids: [1] },
   });
-  expect(created.status(), await created.text()).toBeLessThan(300);
-
+  expect(created.status(), await created.text()).toBe(201);
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
-  const row = page.getByRole("row").filter({
-    has: page.getByRole("cell", { name: gameAccount, exact: true }),
-  }).first();
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: gameAccount, exact: true }) }).first();
   await expect(row).toBeVisible();
   await row.getByLabel("返点").click();
-
-  const outer = page.getByRole("dialog", { name: /登记返点/ });
-  await expect(outer).toBeVisible();
-  await expect(outer.getByRole("row").filter({ hasText: "买号返点" }).first()).toBeVisible({ timeout: 15000 });
-
-  // 打开内层「编辑返点」
-  const edit = page.getByRole("dialog", { name: /编辑返点/ });
-  await outer.getByRole("button", { name: "编辑" }).first().click();
-  await expect(edit).toBeVisible();
-
-  // 1) 内层 X：只关内层，外层必须留在原地（否则外层已填内容被连带丢弃）
-  await edit.locator(".ant-modal-close").first().click();
-  await expect(edit).toBeHidden({ timeout: 5000 });
-  await expect(outer).toBeVisible();
-
-  // 2) 再开一次后按 Esc：焦点仍在底层触发按钮上，关闭的必须是上层的内层弹窗，
-  //    外层「登记返点」保留（否则已填的返点金额被连带丢弃）。
-  await outer.getByRole("button", { name: "编辑" }).first().click();
-  await expect(edit).toBeVisible();
+  const modal = page.getByRole("dialog", { name: /登记返点/ });
+  const table = modal.getByRole("table", { name: "返点明细表" });
+  await expect(table.getByText("100.00")).toBeVisible();
+  const draft = modal.getByLabel("返点金额");
+  await draft.fill("77.00");
+  await table.getByRole("button", { name: "编辑" }).click();
+  await expect(page.getByRole("dialog", { name: /编辑返点/ })).toHaveCount(0);
+  await expect(table.getByLabel("编辑返点时间")).toBeVisible();
+  await table.getByLabel("编辑返点金额").fill("125.50");
+  await table.getByRole("button", { name: "取消" }).click();
+  await expect(table.getByText("100.00")).toBeVisible();
+  await expect(draft).toHaveValue("77.00");
+  await table.getByRole("button", { name: "编辑" }).click();
+  await table.getByLabel("编辑返点金额").fill("125.50");
+  await table.getByLabel("编辑返点时间").fill("2026-11-02 14:32");
+  await table.getByLabel("编辑返点时间").press("Enter");
+  await table.getByRole("button", { name: "保存" }).click();
+  await expect(table.getByText("125.50")).toBeVisible();
+  await expect(table.getByText("2026-11-02 14:32")).toBeVisible();
+  await expect(draft).toHaveValue("77.00");
+  await table.getByRole("button", { name: "删除" }).click();
+  await expect(page.getByRole("button", { name: "确认删除" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(edit).toBeHidden({ timeout: 5000 });
-  await expect(outer).toBeVisible();
-
-  // 3) 原「明细行删除确认气泡」步骤已随「返点无作废/删除」口径下线（明细行不再有删除按钮），
-  //    内嵌浮层 Esc 不连带关弹窗的行为由第 2 步（内层编辑弹窗 Esc）继续覆盖。
-
-  // 4) 焦点停在弹窗容器（未点任何字段）时，Esc 也要能关掉这一层
-  await page.keyboard.press("Escape");
-  await expect(outer).toBeHidden({ timeout: 5000 });
+  await expect(page.getByRole("button", { name: "确认删除" })).toBeHidden();
+  await expect(modal).toBeVisible();
+  await expect(draft).toHaveValue("77.00");
+  const detail = await (await request.get(`${API_BASE}/orders/${order.id}/execution-detail`, { headers: ADMIN })).json();
+  const event = detail.orders[0].events.find((item: { event_type: string }) => item.event_type === "REBATE");
+  expect(event.amount).toBe("125.50");
+  expect(event.cashflow.amount).toBe("125.50");
+  expect(event.occurred_at).toBe("2026-11-02T14:32:00");
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  const ledgerRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await ledgerRow.getByRole("button", { name: "返点", exact: true }).click();
+  await table.getByRole("button", { name: "编辑" }).click();
+  await table.getByLabel("编辑返点金额").fill("130.00");
+  await table.getByRole("button", { name: "保存" }).click();
+  await expect(table.getByText("130.00")).toBeVisible();
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(modal).toBeHidden();
+  await ledgerRow.getByRole("button", { name: "编辑", exact: true }).click();
+  const financeAmount = page.getByLabel(/编辑资金明细金额/).first();
+  await expect(page.locator(".inventory-execution-table").getByRole("row").filter({ hasText: "返点" })).toHaveCount(0);
+  await expect(financeAmount).toHaveValue("130.00");
+  await financeAmount.fill("132.00");
+  const save = page.waitForResponse((response) => response.url().includes(`/orders/${order.id}/execution-edit`) && response.request().method() === "PATCH");
+  await page.getByRole("button", { name: "保存修改" }).click();
+  expect((await save).status()).toBe(200);
+  const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
+  expect(updatedRebates[0].amount).toBe("132.00");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await row.getByLabel("返点").click();
+  await table.getByRole("button", { name: "编辑" }).click();
+  await table.getByLabel("编辑返点金额").fill("135.00");
+  await table.getByRole("button", { name: "保存" }).click();
+  await expect(table.getByText("135.00")).toBeVisible();
+  await table.getByRole("button", { name: "删除" }).click();
+  await expect(page.getByText("删除后将同步撤销对应收入。")).toBeVisible();
+  await page.getByRole("button", { name: "确认删除" }).click();
+  await expect(table.getByText("135.00")).toHaveCount(0);
+  const remaining = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
+  expect(remaining).toEqual([]);
+  const final = await (await request.get(`${API_BASE}/orders/${order.id}/execution-detail`, { headers: ADMIN })).json();
+  expect(final.orders[0].rebates).toEqual([]);
+  expect(final.orders[0].cashflows.some((flow: { amount: string; direction: string }) => flow.direction === "OUT" && flow.amount === "135.00")).toBe(true);
 });

@@ -1,70 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { buildEventEdits, buildFinanceEdits, buildOrderEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
+import { buildEventEdits, buildOrderEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "@/business/shared/order_detail/editing/editor-utils";
 import { resolveExecutionPlatform } from "@/business/shared/order_detail/OrderDetail.shared";
 import { mergeLedgerOrderWithDetail } from "@/business/orders/useLedgerInlineEdit";
-import { buildFinanceSelectOptions } from "@/business/shared/order_detail/finance-options";
 
 describe("详情编辑保存载荷", () => {
-  it("资金明细选项保持停用当前账户的位置并复用相同账户候选", () => {
-    let reads = 0;
-    const pools = [
-      { id: 1, name: "经营", get status() { reads += 1; return "ACTIVE"; } },
-      { id: 2, name: "停用账户", get status() { reads += 1; return "INACTIVE"; } },
-      { id: 3, name: "备用", get status() { reads += 1; return "ACTIVE"; } },
-    ];
-    const employees = [{ id: 7, display_name: "员工甲", is_active: true }, { id: 8, display_name: "离职员工", is_active: false }];
-    const options = buildFinanceSelectOptions(employees, pools);
-    expect(options.employees).toEqual([{ value: 7, label: "员工甲", disabled: false }, { value: 8, label: "离职员工", disabled: true }]);
-    expect(options.poolsFor(2)).toEqual([{ value: 1, label: "经营", disabled: false }, { value: 2, label: "停用账户", disabled: true }, { value: 3, label: "备用", disabled: false }]);
-    expect(options.poolsFor(99)).toEqual([{ value: 1, label: "经营", disabled: false }, { value: 3, label: "备用", disabled: false }]);
-    for (let i = 0; i < 50; i += 1) options.poolsFor(2);
-    expect(reads).toBeLessThanOrEqual(6);
-    const duplicates = buildFinanceSelectOptions([], [
-      { id: 2, name: "停用一", status: "INACTIVE" },
-      { id: 3, name: "经营", status: "ACTIVE" },
-      { id: 2, name: "停用二", status: "INACTIVE" },
-    ]);
-    expect(duplicates.poolsFor(2).map((item) => item.label)).toEqual(["停用一", "经营", "停用二"]);
-  });
-  it("批量资金明细按草稿顺序匹配，保持首条同号记录和修改字段", () => {
-    let reads = 0;
-    const rows = Array.from({ length: 200 }, (_, index) => ({
-      get flow_no() { reads += 1; return `CF${index + 1}`; },
-      amount: "100", pool_id: 1, occurred_at: "", note: "原备注", operator_user_ids: [1],
-    }));
-    const drafts = Object.fromEntries(rows.map((_, index) => [`draft${index}`, {
-      flow_no: `CF${200 - index}`, amount: "120", pool_id: 2, occurred_at: "2026-11-01T10:00", note: "新备注", operator_user_ids: [2],
-    }]));
-    const result = buildFinanceEdits(rows, drafts);
-    expect(result).toHaveLength(200);
-    expect(result?.[0]).toEqual({ flow_no: "CF200", expected: { amount: "100", pool_id: 1, occurred_at: "", note: "原备注", operator_user_ids: [1] }, amount: "120", pool_id: 2, occurred_at: "2026-11-01T10:00", note: "新备注", operator_user_ids: [2] });
-    expect(result?.[199].flow_no).toBe("CF1");
-    expect(reads).toBeLessThanOrEqual(400);
-  });
-
-  it("资金明细未修改或无原记录时不提交，同号记录以首条为准", () => {
-    const rows = [
-      { flow_no: "CF1", amount: "100", pool_id: 1, occurred_at: null, note: "", operator_user_ids: [1] },
-      { flow_no: "CF1", amount: "200", pool_id: 2, occurred_at: null, note: "", operator_user_ids: [2] },
-    ];
-    expect(buildFinanceEdits(rows, {
-      first: { flow_no: "CF1", amount: "100", pool_id: 1, occurred_at: "", note: "", operator_user_ids: [1] },
-      missing: { flow_no: "missing", amount: "50", occurred_at: "", note: "" },
-    })).toEqual([]);
-  });
-
-  it.each([
-    [{ amount: "120" }, { flow_no: "CF1", expected: { note: "原备注", amount: "100" }, amount: "120", note: "原备注" }],
-    [{ pool_id: 2 }, { flow_no: "CF1", expected: { note: "原备注", pool_id: 1 }, pool_id: 2, note: "原备注" }],
-    [{ occurred_at: "2026-11-01T10:00" }, { flow_no: "CF1", expected: { note: "原备注", occurred_at: null }, occurred_at: "2026-11-01T10:00", note: "原备注" }],
-    [{ note: "新备注" }, { flow_no: "CF1", expected: { note: "原备注" }, note: "新备注" }],
-    [{ operator_user_ids: [2] }, { flow_no: "CF1", expected: { note: "原备注", operator_user_ids: [1] }, note: "原备注", operator_user_ids: [2] }],
-  ])("资金明细单项修改时正确生成载荷 %#", (change, expected) => {
-    const rows = [{ flow_no: "CF1", amount: "100", pool_id: 1, occurred_at: null, note: "原备注", operator_user_ids: [1] }];
-    expect(buildFinanceEdits(rows, { CF1: { flow_no: "CF1", occurred_at: "", note: "原备注", ...change } })).toEqual([expected]);
-  });
   it("大量事件编辑只需线性匹配原记录，并保持草稿顺序", () => {
     let reads = 0;
     const events = Array.from({ length: 200 }, (_, index) => ({

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.parties import Customer, Counterparty, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade import Order, OrderFormField, RebateRecord
+from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
 
 from ..timestamps import business_timestamp
 from .execution_schemas import ExecutionCounterpartyOut, ExecutionCustomerOut, ExecutionRebateOut
@@ -60,11 +61,13 @@ def load_relations(db: Session, orders: list[Order]) -> DetailRelations:
         counterparties_by_order.setdefault(role.order_id, []).append(
             ExecutionCounterpartyOut(id=counterparty.id, display_name=counterparty.display_name, role=role.role)
         )
-    for rebate in db.scalars(
+    rebates = list(db.scalars(
         select(RebateRecord)
-        .where(RebateRecord.source_order_id.in_(order_ids))
+        .where(RebateRecord.source_order_id.in_(order_ids), active_rebate_filter())
         .order_by(RebateRecord.id)
-    ).all():
+    ).all())
+    timestamps = rebate_timestamps(db, rebates)
+    for rebate in rebates:
         rebates_by_order.setdefault(rebate.source_order_id, []).append(
             ExecutionRebateOut(
                 id=rebate.id,
@@ -73,7 +76,7 @@ def load_relations(db: Session, orders: list[Order]) -> DetailRelations:
                 channel=rebate.channel,
                 amount=rebate.amount,
                 collected_on=rebate.collected_on,
-                collected_at=business_timestamp(rebate.collected_on, rebate.created_at),
+                collected_at=timestamps.get(rebate.rebate_no) or business_timestamp(rebate.collected_on, rebate.created_at),
             )
         )
     return DetailRelations(order_extra_values, field_defs_by_type, customers_by_order, counterparties_by_order, rebates_by_order)

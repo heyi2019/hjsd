@@ -40,12 +40,12 @@ describe("InventoryRebateModal", () => {
       code: "REBATE_DETAIL", label: "返点明细", columns: [
         { key: "operator", label: "操作人", locked: false, is_visible: true, sort_order: 0 },
         { key: "rebate_type", label: "类型", locked: false, is_visible: true, sort_order: 10 },
-        { key: "collected_on", label: "返点日期", locked: false, is_visible: true, sort_order: 20 },
+        { key: "collected_on", label: "返点时间", locked: false, is_visible: true, sort_order: 20 },
         { key: "amount", label: "金额", locked: false, is_visible: false, sort_order: 30 },
         { key: "actions", label: "操作", locked: false, is_visible: true, sort_order: 40 },
       ],
     }));
-    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["操作人", "类型", "返点日期", "操作"]);
+    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["操作人", "类型", "返点时间", "操作"]);
     expect(within(table).queryByText("1,000.00")).not.toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "编辑" })).toBeInTheDocument();
   });
@@ -106,57 +106,86 @@ describe("InventoryRebateModal", () => {
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }));
   });
 
-  it("编辑返点保存中防止重复请求，失败后在弹窗内提示并可重试", async () => {
+  it("在明细行内编辑并保持登记草稿，保存后刷新上层", async () => {
+    const onCreated = vi.fn();
+    const onClose = vi.fn();
+    resolveMock(vi.mocked(rebatesApi.update), {
+      id: 41, rebate_no: "HS0001-RB01", source_order_id: 21, rebate_type: "BUY",
+      amount: "1200.00", status: "OPEN", collected_on: "2026-10-17", collected_at: "2026-10-17T14:30:00", operator: "何一", operator_user_ids: [1],
+    });
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={onClose} onCreated={onCreated} />, { user: "admin" });
+    const amount = await screen.findByLabelText("返点金额");
+    fireEvent.change(amount, { target: { value: "88" } });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    expect(screen.queryByText(/编辑返点 ·/)).not.toBeInTheDocument();
+    expect(within(table).getByLabelText("编辑返点金额")).toBeInTheDocument();
+    expect(within(table).getByLabelText("编辑返点时间")).toBeInTheDocument();
+    const operator = within(table).getByRole("combobox", { name: "编辑操作人" });
+    await ui.click(operator);
+    await ui.click(await screen.findByText("小红"));
+    fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "1200" } });
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(1));
+    expect(rebatesApi.update).toHaveBeenCalledWith(41, expect.objectContaining({ amount: "1200", operator_user_ids: [1, 2] }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(amount).toHaveValue("88");
+  });
+
+  it("编辑保存失败后可重试，提交中防止重复请求", async () => {
     let rejectUpdate!: (error: Error) => void;
     vi.mocked(rebatesApi.update).mockReturnValueOnce(new Promise((_resolve, reject) => { rejectUpdate = reject; }));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    await screen.findByText("返点明细");
-    await ui.click(screen.getByRole("button", { name: "编辑" }));
-    const modal = (await screen.findByText(/编辑返点 · HS0001-RB01/)).closest(".ant-modal-content") as HTMLElement;
-    const form = within(modal).getByRole("button", { name: "保存" }).closest("form")!;
-    fireEvent.submit(form);
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(1));
-    fireEvent.submit(form);
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(rebatesApi.update).toHaveBeenCalledTimes(1);
-    expect(within(modal).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
+    expect(within(table).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
     await act(async () => rejectUpdate(new Error("保存失败，请重试")));
-    expect(await within(modal).findByText(/保存失败，请重试/)).toBeInTheDocument();
-    expect(within(modal).getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
+    expect(await screen.findByText(/保存失败，请重试/)).toBeInTheDocument();
     resolveMock(vi.mocked(rebatesApi.update), { id: 41, rebate_no: "HS0001-RB01", amount: "1200.00" });
-    await ui.click(within(modal).getByRole("button", { name: /保存/ }));
+    await ui.click(within(table).getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(2));
   });
 
-  it("编辑返点明细后通知上层刷新订单详情与统计（#9）", async () => {
+  it("删除误登记须确认，成功后移除该行并刷新上层", async () => {
     const onCreated = vi.fn();
-    resolveMock(vi.mocked(rebatesApi.update), {
-      id: 41, rebate_no: "HS0001-RB01", source_order_id: 21, rebate_type: "BUY",
-      amount: "1200.00", status: "OPEN", collected_on: "2026-10-17", operator: "何一",
-    });
+    resolveMock(vi.mocked(rebatesApi.remove), undefined);
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
-    expect(await screen.findByText("返点明细")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "编辑" }));
-    const title = await screen.findByText(/编辑返点 · HS0001-RB01/);
-    const editModal = title.closest(".ant-modal-content") as HTMLElement;
-    expect(editModal).toBeTruthy();
-    // editForm 打开时已用该行返点值预填（金额/日期均合法），直接保存即走 submitEdit 刷新路径。
-    // 不依赖 MoneyInput 内部 id：自定义控件可能不转发 id，按 id 定位会拿到 null。
-    await userEvent.click(within(editModal).getByRole("button", { name: "保存" }));
-
-    await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(1));
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(within(table).getByRole("button", { name: "删除" }));
+    expect(rebatesApi.remove).not.toHaveBeenCalled();
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(rebatesApi.remove).toHaveBeenCalledWith(41));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(within(table).queryByText("1,000.00")).not.toBeInTheDocument();
   });
 
-  it("返点不可删除/作废：无删除入口，退回走资金中心录入支出（2026-11-12 裁决）", async () => {
-    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    expect(await screen.findByText("返点明细")).toBeInTheDocument();
+  it("撤销失败时保留明细并显示错误", async () => {
+    vi.mocked(rebatesApi.remove).mockRejectedValueOnce(new Error("撤销失败"));
+    const onCreated = vi.fn();
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(within(table).getByRole("button", { name: "删除" }));
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    expect(await screen.findByText(/撤销失败/)).toBeInTheDocument();
+    expect(within(table).getByText("1,000.00")).toBeInTheDocument();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
 
-    // 返点明细行只保留「编辑」，不再有「删除」按钮。
-    expect(screen.queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
-    // 注册接口不再暴露 remove（DELETE /rebates/{id} 已撤销）。
-    expect(rebatesApi).not.toHaveProperty("remove");
+  it("历史返点没有操作人 ID 时，修改金额不会强制覆盖原登记人", async () => {
+    vi.mocked(rebatesApi.list).mockResolvedValueOnce([{
+      id: 41, rebate_no: "HS0001-RB01", rebate_type: "BUY", amount: "1000.00",
+      collected_on: "2026-10-17", collected_at: "2026-10-17T14:30:00", operator: "历史登记人",
+    }] as never);
+    resolveMock(vi.mocked(rebatesApi.update), { id: 41, rebate_no: "HS0001-RB01", amount: "1001.00" });
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "1001" } });
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledWith(41, expect.objectContaining({ amount: "1001", operator_user_ids: undefined })));
   });
 
   it("操作人接口失败时显示错误，不伪造空操作人列表", async () => {

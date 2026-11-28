@@ -370,6 +370,6 @@ def preview_order_import(
                 continue
             if name == "events" and item.get("动作", "").strip().upper() not in _EVENT:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
-            if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT"}:
+            if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "关联业务的资金流水须连同来源凭证处理"})
     return {"rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}

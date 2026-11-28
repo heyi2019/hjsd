@@ -960,6 +960,7 @@ class TestAccountsApi:
         )
 
         assert response.status_code == 200, response.text
+        rebate_event = next(event for event in response.json()["orders"][0]["events"] if event["event_type"] == "REBATE")
         assert response.json()["orders"][0]["rebates"] == [{
             "id": rebate.id,
             "rebate_no": rebate.rebate_no,
@@ -967,7 +968,11 @@ class TestAccountsApi:
             "channel": "买号返点",
             "amount": "300.00",
             "collected_on": TODAY.isoformat(),
-            "collected_at": datetime.combine(TODAY, rebate.created_at.time()).isoformat(),
+            "collected_at": rebate_event["occurred_at"],
         }]
         finance_rows = response.json()["detail_view"]["finance_rows"]
         assert [row["type"] for row in finance_rows] == ["回收成本", "返点收入"]
+        assert finance_rows[1]["event_id"] == rebate_event["id"]
+        assert finance_rows[1]["amount"] == "300.00"
+        execution_rows = response.json()["detail_view"]["execution_rows"]
+        assert [row["action"] for row in execution_rows] == ["回收入库"]

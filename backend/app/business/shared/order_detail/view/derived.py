@@ -41,7 +41,6 @@ EVENT_ACTION = {
     "SELL": "账号售出",
     "CANCEL": "取消",
     "OPERATE": "运营",
-    "REBATE": "返点",
 }
 def _platforms(value: Any) -> list[str]:
     return [item.strip() for item in value if isinstance(item, str) and item.strip()] if isinstance(value, list) else []
@@ -181,6 +180,7 @@ def _execution_rows(orders: list[AccountExecutionOrderOut]) -> list[DetailExecut
                 event_id=event.id,
             )
             for event in order.events
+            if event.event_type != "REBATE"
         )
     return rows
 

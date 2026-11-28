@@ -13,21 +13,6 @@ export const PARTY_ROLE_LABEL: Record<string, string> = {
   INSTALLMENT_CUSTOMER: "分期客户",
 };
 
-export type OrderFinanceRow = {
-  key: string;
-  flowNo: string;
-  type: string;
-  direction: "支出" | "收入";
-  amount: string;
-  occurredAt: string;
-  poolId?: number | null;
-  poolName: string;
-  note: string;
-  operator: string;
-  operatorUserIds?: number[] | null;
-  event?: AccountExecutionEvent | null;
-};
-
 export type OrderOperationRow = {
   key: string;
   operationKey?: OrderOperationKey;
@@ -167,7 +152,7 @@ export const OPERATION_KEY_BY_TYPE: Record<OrderOperationType, OrderOperationKey
 };
 export type OrderEmployeeOption = EmployeeOption;
 
-const EDITABLE_CASHFLOW_EVENTS = new Set(["BUY", "SELL"]);
+const EDITABLE_CASHFLOW_EVENTS = new Set(["BUY", "SELL", "REBATE"]);
 
 export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
   return Boolean(event.cashflow && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));

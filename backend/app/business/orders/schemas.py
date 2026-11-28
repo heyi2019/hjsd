@@ -344,6 +344,8 @@ class OrderDetailOut(OrderOut):
 class OrderCashflowOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    created_at: datetime | None = None
+    reversal_reason: str | None = None
     flow_no: str
     pool_id: int
     occurred_on: date
@@ -370,6 +372,8 @@ class OrderRebateOut(BaseModel):
     channel: str | None = None
     amount: Decimal
     collected_on: date
+    collected_at: datetime | None = None
+    rebate_status: str = "ACTIVE"
     pool_code: str | None = None
     note: str | None = None
     created_at: datetime

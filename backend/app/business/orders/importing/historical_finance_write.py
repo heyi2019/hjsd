@@ -1,0 +1,57 @@
+"""历史订单主表对应的买卖事件和资金流水生成。"""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.business.collaboration import create_cashflow
+from app.business.orders.events import post_event
+from app.core.security import CurrentUser
+from app.domain.enums import AccountingAttribute, CashflowSourceType, CONSIGNMENT_ORDER_TYPE, Direction
+from app.domain.trade_models.order import Order
+
+from .events import _operators
+from .ledger_finance import HistoricalFinance
+
+
+def create_historical_finance(
+    session: Session, order: Order, record: dict[str, str], finance: HistoricalFinance,
+    *, user: CurrentUser, inventory_operators: list[int] | None, pool_id: int,
+) -> tuple[int, int]:
+    event_count = flow_count = 0
+    if finance.buy_amount is not None:
+        assert finance.buy_on is not None
+        _, flow = post_event(
+            session, order.id, event_type="BUY", amount=finance.buy_amount,
+            occurred_on=finance.buy_on, pool_id=pool_id, portion="PRINCIPAL",
+            operator_user_ids=inventory_operators, actor=user.username, user=user,
+            note=f"历史导入：入库时间 {record['入库时间']}", historical_import=True,
+        )
+        event_count += 1
+        flow_count += int(flow is not None)
+    if finance.sale_amount is not None:
+        assert finance.sale_on is not None
+        sale_operators = _operators(session, record.get("售卖操作人", ""), {})
+        sale_event, flow = post_event(
+            session, order.id, event_type="SELL", amount=finance.sale_amount,
+            occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",
+            operator_user_ids=sale_operators, actor=user.username, user=user,
+            note=f"历史导入：售卖时间 {record['售卖时间']}", historical_import=True,
+            historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
+            historical_sale_at=finance.sale_at,
+        )
+        event_count += 1
+        flow_count += int(flow is not None)
+        if order.order_type == CONSIGNMENT_ORDER_TYPE and finance.profit:
+            create_cashflow(
+                session, pool_id=pool_id, occurred_on=finance.sale_on,
+                direction=Direction.IN.value, category="SELL", amount=finance.profit,
+                accounting_attribute=AccountingAttribute.DG_REVENUE.value,
+                order_id=order.id, source_type=CashflowSourceType.ORDER_EVENT.value,
+                source_id=sale_event.event_no, operator_user_ids=sale_operators,
+                note="历史导入：代挂按代挂利润登记收入", actor=user.username, user=user,
+                form_extra_scope=None,
+            )
+            flow_count += 1
+    return event_count, flow_count
+
+

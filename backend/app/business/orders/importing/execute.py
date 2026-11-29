@@ -6,14 +6,10 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.collaboration import create_cashflow
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
 from app.business.orders.mutations import update_order
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
-from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.domain.foundation import DocumentSequence
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -26,55 +22,14 @@ from .preview import preview_order_import
 from .custom_columns import configured_order_columns, read_custom_order_values
 from .cashflows import import_cashflows
 from .events import _operators, import_events
-from .ledger_finance import PRICE_COLUMNS, HistoricalFinance, historical_finance
+from .ledger_finance import PRICE_COLUMNS, historical_finance
+from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, reserve_stock_numbers, stock_number
 from .history import capture_before, record_import
 from app.shared.form_field_rules import validate_business_responsible
 from .details import read_details
 from .rebates import import_rebates
 from .reference_codes import resolve_new_account_references
-
-
-def _create_historical_finance(
-    session: Session, order: Order, record: dict[str, str], finance: HistoricalFinance,
-    *, user: CurrentUser, inventory_operators: list[int] | None, pool_id: int,
-) -> tuple[int, int]:
-    event_count = flow_count = 0
-    if finance.buy_amount is not None:
-        assert finance.buy_on is not None
-        _, flow = post_event(
-            session, order.id, event_type="BUY", amount=finance.buy_amount,
-            occurred_on=finance.buy_on, pool_id=pool_id, portion="PRINCIPAL",
-            operator_user_ids=inventory_operators, actor=user.username, user=user,
-            note=f"历史导入：入库时间 {record['入库时间']}", historical_import=True,
-        )
-        event_count += 1
-        flow_count += int(flow is not None)
-    if finance.sale_amount is not None:
-        assert finance.sale_on is not None
-        sale_operators = _operators(session, record.get("售卖操作人", ""), {})
-        sale_event, flow = post_event(
-            session, order.id, event_type="SELL", amount=finance.sale_amount,
-            occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",
-            operator_user_ids=sale_operators, actor=user.username, user=user,
-            note=f"历史导入：售卖时间 {record['售卖时间']}", historical_import=True,
-            historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
-            historical_sale_at=finance.sale_at,
-        )
-        event_count += 1
-        flow_count += int(flow is not None)
-        if order.order_type == CONSIGNMENT_ORDER_TYPE and finance.profit:
-            create_cashflow(
-                session, pool_id=pool_id, occurred_on=finance.sale_on,
-                direction=Direction.IN.value, category="SELL", amount=finance.profit,
-                accounting_attribute=AccountingAttribute.DG_REVENUE.value,
-                order_id=order.id, source_type=CashflowSourceType.ORDER_EVENT.value,
-                source_id=sale_event.event_no, operator_user_ids=sale_operators,
-                note="历史导入：代挂按代挂利润登记收入", actor=user.username, user=user,
-                form_extra_scope=None,
-            )
-            flow_count += 1
-    return event_count, flow_count
 
 
 def _reserve_numbers(session: Session, numbers: list[str]) -> None:
@@ -239,7 +194,7 @@ def _execute_order_import(
         if finance is not None and (finance.buy_amount is not None or finance.sale_amount is not None):
             if finance_pool_id is None:
                 finance_pool_id = require_default_pool(session).id
-            event_count, flow_count = _create_historical_finance(
+            event_count, flow_count = create_historical_finance(
                 session, order, record, finance, user=user, inventory_operators=operators, pool_id=finance_pool_id,
             )
             auto_events += event_count

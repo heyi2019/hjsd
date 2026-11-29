@@ -20,7 +20,6 @@ from app.core.errors import NotFound, Validation
 from app.domain.enums import OrderType
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.domain.trade import Account, OrderFormField
-from app.shared.form_field_value import _option_values as _shared_option_values
 from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value
 
 # 客户字段定义来自 CUSTOMER 作用域；建单账号字段由订单字段配置筛选后写入账号扩展 JSON。
@@ -62,16 +61,6 @@ def _extra_definitions(
     return list(
         session.scalars(stmt.order_by(OrderFormField.sort_order, OrderFormField.id))
     )
-
-
-def _option_values(definition: OrderFormField) -> list[str]:
-    """读取规范化后的字段选项对象（严格域口径，委托共享原语）。"""
-    return _shared_option_values(definition, strict=True)
-
-
-def _validate_extra_value(definition: OrderFormField, value: Any) -> Any:
-    """按字段类型严格校验扩展值（BAS-04），委托跨域唯一原语。"""
-    return validate_field_value(definition, value, strict=True)
 
 
 def _validate_required_extras(
@@ -124,7 +113,7 @@ def _validate_extra_values(
                 f"字段 {field_key} 未启用或不存在",
                 details={"entity_type": entity_type, "entity_id": entity_id, "field_key": field_key},
             )
-        validated[field_key] = _validate_extra_value(definition, value)
+        validated[field_key] = validate_field_value(definition, value, strict=True)
     return validated
 
 

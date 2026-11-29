@@ -5,14 +5,18 @@
 """
 from __future__ import annotations
 
+from functools import partial
 import pytest
 
 from app.core.errors import NotFound, Validation
 from app.domain.trade import OrderFormField
 from app.shared import form_values as fields_module
+from app.shared.form_field_value import validate_field_value
 from app.customers.customers import create_customer, update_customer
 from app.customers.counterparties import create_counterparty, update_counterparty
 from app.shared.form_values import get_extra_values, get_extra_values_bulk, set_extra_values
+
+validate_strict = partial(validate_field_value, strict=True)
 
 
 def _add_field(seeded_db, field_key: str, *, field_type: str = "TEXT", options=None,
@@ -167,11 +171,11 @@ def test_option_values_requires_canonical_objects(seeded_db):
         seeded_db, "opt", field_type="SELECT",
         options=[{"value": "A", "label": "甲"}, {"value": "B", "label": "乙"}],
     )
-    assert fields_module._option_values(field) == ["A", "B"]
+    assert validate_strict(field, "A") == "A"
 
     legacy = _add_field(seeded_db, "legacy_opt", field_type="SELECT", options=["A"])
     with pytest.raises(Validation, match="字段选项须为对象"):
-        fields_module._option_values(legacy)
+        validate_strict(legacy, "A")
 
 
 # --------------------------------------------------------------- 类型校验
@@ -180,34 +184,34 @@ def _field(seeded_db, field_type: str, options=None):
 
 
 def test_validate_value_none_passthrough(seeded_db):
-    assert fields_module._validate_extra_value(_field(seeded_db, "TEXT"), None) is None
+    assert validate_strict(_field(seeded_db, "TEXT"), None) is None
 
 
 def test_validate_number_rejects_bool_and_text(seeded_db):
     field = _field(seeded_db, "NUMBER")
     with pytest.raises(Validation, match="必须为数字"):
-        fields_module._validate_extra_value(field, True)
+        validate_strict(field, True)
     with pytest.raises(Validation, match="必须为数字"):
-        fields_module._validate_extra_value(field, "12")
-    assert fields_module._validate_extra_value(field, 12) == 12
+        validate_strict(field, "12")
+    assert validate_strict(field, 12) == 12
 
 
 def test_validate_boolean(seeded_db):
     field = _field(seeded_db, "BOOLEAN")
     with pytest.raises(Validation, match="必须为布尔值"):
-        fields_module._validate_extra_value(field, "true")
-    assert fields_module._validate_extra_value(field, False) is False
+        validate_strict(field, "true")
+    assert validate_strict(field, False) is False
 
 
 def test_validate_date(seeded_db):
     field = _field(seeded_db, "DATE")
     with pytest.raises(Validation, match="YYYY-MM-DD"):
-        fields_module._validate_extra_value(field, "2026/10/01")
-    assert fields_module._validate_extra_value(field, " 2026-10-01 ") == "2026-10-01"
+        validate_strict(field, "2026/10/01")
+    assert validate_strict(field, " 2026-10-01 ") == "2026-10-01"
     # DATE 口径统一（FORM-01）：两域共用 normalize_date_value，带时间后缀的
     # 历史脏数据归一化为 YYYY-MM-DD，不再出现「客户域拒绝/订单域截前 10 位」漂移。
-    assert fields_module._validate_extra_value(field, "2026-10-01T12:30:00") == "2026-10-01"
-    assert fields_module._validate_extra_value(field, "2026-10-01 12:30:00") == "2026-10-01"
+    assert validate_strict(field, "2026-10-01T12:30:00") == "2026-10-01"
+    assert validate_strict(field, "2026-10-01 12:30:00") == "2026-10-01"
 
 
 def test_validate_select(seeded_db):
@@ -217,14 +221,14 @@ def test_validate_select(seeded_db):
         [{"value": "优质", "label": "优质"}, {"value": "观察", "label": "观察"}],
     )
     with pytest.raises(Validation, match="必须为字符串"):
-        fields_module._validate_extra_value(field, 1)
+        validate_strict(field, 1)
     with pytest.raises(Validation, match="取值必须在选项内"):
-        fields_module._validate_extra_value(field, "不存在")
-    assert fields_module._validate_extra_value(field, "优质") == "优质"
+        validate_strict(field, "不存在")
+    assert validate_strict(field, "优质") == "优质"
 
     empty = _add_field(seeded_db, "select_empty", field_type="SELECT", options=[])
     with pytest.raises(Validation, match="未配置有效选项"):
-        fields_module._validate_extra_value(empty, "优质")
+        validate_strict(empty, "优质")
 
 
 def test_validate_multi_select(seeded_db):
@@ -234,25 +238,25 @@ def test_validate_multi_select(seeded_db):
         [{"value": "A", "label": "A"}, {"value": "B", "label": "B"}],
     )
     with pytest.raises(Validation, match="必须为数组"):
-        fields_module._validate_extra_value(field, "A")
+        validate_strict(field, "A")
     with pytest.raises(Validation, match="选项必须为字符串"):
-        fields_module._validate_extra_value(field, [1])
+        validate_strict(field, [1])
     with pytest.raises(Validation, match="取值必须在选项内"):
-        fields_module._validate_extra_value(field, ["A", "A"])
+        validate_strict(field, ["A", "A"])
     with pytest.raises(Validation, match="取值必须在选项内"):
-        fields_module._validate_extra_value(field, ["C"])
-    assert fields_module._validate_extra_value(field, ["A", "B"]) == ["A", "B"]
+        validate_strict(field, ["C"])
+    assert validate_strict(field, ["A", "B"]) == ["A", "B"]
 
     empty = _add_field(seeded_db, "multi_empty", field_type="MULTI_SELECT", options=[])
     with pytest.raises(Validation, match="未配置有效选项"):
-        fields_module._validate_extra_value(empty, ["A"])
+        validate_strict(empty, ["A"])
 
 
 def test_validate_text_and_rejects_unknown_type(seeded_db):
     field = _field(seeded_db, "TEXT")
     with pytest.raises(Validation, match="必须为字符串"):
-        fields_module._validate_extra_value(field, 1)
-    assert fields_module._validate_extra_value(field, "说明") == "说明"
+        validate_strict(field, 1)
+    assert validate_strict(field, "说明") == "说明"
 
     # 未知类型受 DB CHECK 约束无法入库，服务层也不再保留兜底转换。
     unknown = OrderFormField(
@@ -260,7 +264,7 @@ def test_validate_text_and_rejects_unknown_type(seeded_db):
         field_type="LEGACY", is_custom=True,
     )
     with pytest.raises(Validation, match="字段类型不支持"):
-        fields_module._validate_extra_value(unknown, 7)
+        validate_strict(unknown, 7)
 
 
 # --------------------------------------------------------------- 写入

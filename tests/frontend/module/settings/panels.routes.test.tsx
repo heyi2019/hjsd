@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { poolsApi } from "@/shared/api/pools.api";
 import { PoolsAndRoutesPanel } from "@/settings/panels/PoolsAndRoutesPanel";
-import { CONFIG_CENTER_GROUP_ORDER, SETTINGS_TAB_ORDER } from "@/settings/configCatalog";
+import { CONFIG_CENTER_GROUP_ORDER, SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "@/settings/configCatalog";
+import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
 
 vi.mock("@/shared/api/pools.api");
 
@@ -22,6 +23,15 @@ describe("设置导航注册表", () => {
     ]);
     expect(CONFIG_CENTER_GROUP_ORDER).toEqual(["FIELD", "MASTER", "BUSINESS", "SEQUENCE"]);
     expect(new Set(SETTINGS_TAB_ORDER).size).toBe(SETTINGS_TAB_ORDER.length);
+  });
+
+  it("每个配置项都有对应面板渲染器，且注册表无孤儿项", () => {
+    const catalogKeys = new Set(SETTINGS_ITEMS.map((item) => item.key));
+    const registryKeys = new Set(Object.keys(PANEL_REGISTRY));
+    // 漏注册会导致页签点了空白（renderTab 返回 null），且无其它测试会红。
+    expect([...catalogKeys].filter((key) => !registryKeys.has(key))).toEqual([]);
+    // 孤儿注册（catalog 没列）永远访问不到，属死代码。
+    expect([...registryKeys].filter((key) => !catalogKeys.has(key))).toEqual([]);
   });
 });
 

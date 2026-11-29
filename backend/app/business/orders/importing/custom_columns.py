@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.business.orders.export_fields import ORDER_DETAIL_EXPORT_COLUMNS
+from app.domain.enums import OrderType
 from app.domain.lists import ListCustomColumn
 from app.domain.trade import Order, OrderFormField
 from app.settings.lists.scopes import SCOPE_MAP
@@ -24,13 +25,13 @@ def configured_order_columns(session: Session) -> dict[tuple[str, str], tuple[Li
     """只有字段来源和当前订单表单均明确时才允许导入。"""
     columns = session.scalars(select(ListCustomColumn).where(ListCustomColumn.scope == "LEDGER")).all()
     definitions = session.scalars(select(OrderFormField).where(
-        OrderFormField.order_type_code.in_(("HS", "TH", "DG")),
+        OrderFormField.order_type_code.in_(OrderType.values()),
         OrderFormField.is_custom.is_(True), OrderFormField.is_active.is_(True),
     )).all()
     by_field = {(item.order_type_code, item.field_key): item for item in definitions}
     result = {}
     for column in columns:
-        for code in ("HS", "TH", "DG"):
+        for code in OrderType.values():
             definition = by_field.get((code, column.source_key))
             if definition is not None and definition.field_type == column.field_type:
                 key = (code, column.label)

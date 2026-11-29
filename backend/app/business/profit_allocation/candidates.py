@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
+from app.domain.enums import OrderType
 from app.shared.user_identity import user_id_for_actor
 from app.domain.trade import Installment, Order, OrderEvent
 from app.domain.users import User
@@ -82,7 +83,7 @@ def resolve_action_actor_ids(
                 if actor_id is None and strict:
                     raise Validation("售出动作执行人不存在，无法绑定收益人")
                 action_actor_ids[action_type] = [int(actor_id)] if actor_id is not None else []
-        elif action_type == "BUY" and order.order_type in {"HS", "TH", "DG"}:
+        elif action_type == "BUY" and order.order_type in OrderType.values():
             # 回收、提号、代挂都属于买号业务动作；DG 沿用标准 SELL
             # 资金事件，因此其买号收益人取建单操作人员。
             creator_id = user_id_for_actor(session, order.created_by)

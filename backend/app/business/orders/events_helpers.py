@@ -22,6 +22,7 @@ from app.domain.enums import (
     EventType,
     OperationType,
     OrderStatus,
+    OrderType,
     Portion,
     RebateType,
     SaleMode,
@@ -311,7 +312,9 @@ def _build_event_form_extra(
     """
     normalized_bound_phone = bound_phone.strip() if isinstance(bound_phone, str) and bound_phone.strip() else None
     normalized_bound_phone_owner = bound_phone_owner.strip() if isinstance(bound_phone_owner, str) and bound_phone_owner.strip() else None
-    sale_scope = {"HS": "SALEREC", "TH": "SALETH", "DG": "SALEDG"}.get(order.order_type)
+    sale_scope = {
+        OrderType.HS.value: "SALEREC", OrderType.TH.value: "SALETH", OrderType.DG.value: "SALEDG",
+    }.get(order.order_type)
     scope = sale_scope if event_type == EventType.SELL.value and sale_scope else form_extra_scope
     event_form_extra = (
         validate_form_extra(

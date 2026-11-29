@@ -7,17 +7,17 @@ orders 落账（orders/events.py）、installments 分期收款（installments/r
 """
 from __future__ import annotations
 
-from app.domain.enums import AccountingAttribute
+from app.domain.enums import AccountingAttribute, EventType, OrderType
 
 _ORDER_EVENT_ATTRIBUTES: dict[tuple[str, str], str] = {
-    ("HS", "BUY"): AccountingAttribute.SELF_DIRECT_COST.value,
-    ("HS", "SELL"): AccountingAttribute.SELF_REVENUE.value,
-    ("HS", "CANCEL"): AccountingAttribute.REVERSAL.value,
-    ("TH", "BUY"): AccountingAttribute.TH_DIRECT_COST.value,
-    ("TH", "SELL"): AccountingAttribute.TH_REVENUE.value,
-    ("TH", "CANCEL"): AccountingAttribute.REVERSAL.value,
-    ("DG", "SELL"): AccountingAttribute.DG_REVENUE.value,
-    ("DG", "CANCEL"): AccountingAttribute.REVERSAL.value,
+    (OrderType.HS.value, EventType.BUY.value): AccountingAttribute.SELF_DIRECT_COST.value,
+    (OrderType.HS.value, EventType.SELL.value): AccountingAttribute.SELF_REVENUE.value,
+    (OrderType.HS.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
+    (OrderType.TH.value, EventType.BUY.value): AccountingAttribute.TH_DIRECT_COST.value,
+    (OrderType.TH.value, EventType.SELL.value): AccountingAttribute.TH_REVENUE.value,
+    (OrderType.TH.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
+    (OrderType.DG.value, EventType.SELL.value): AccountingAttribute.DG_REVENUE.value,
+    (OrderType.DG.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
 }
 
 

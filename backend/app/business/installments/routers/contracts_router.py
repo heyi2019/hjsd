@@ -28,7 +28,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.enums import AuditAction
+from app.domain.enums import AuditAction, OrderType
 from app.domain.trade import Order
 from app.business.installments import schemas
 from app.business.installments import create as inst_create
@@ -143,7 +143,9 @@ def export_installments_csv(
         order = output.order
         row["order"] = order.order_no
         row["business"] = {"SELF": "自营", "DISTRIBUTION": "分销"}.get(order.account_business_mode, order.account_business_mode or "-")
-        row["order_type"] = {"HS": "回收", "TH": "提号", "DG": "代挂"}.get(order.order_type, order.order_type)
+        row["order_type"] = {
+            OrderType.HS.value: "回收", OrderType.TH.value: "提号", OrderType.DG.value: "代挂",
+        }.get(order.order_type, order.order_type)
         row["product"] = " / ".join(filter(None, (games.get(order.account_game_type, order.account_game_type), order.account_game_account))) or "-"
         row["party"] = order.party_name or "-"
         row["receivable"] = output.total_receivable

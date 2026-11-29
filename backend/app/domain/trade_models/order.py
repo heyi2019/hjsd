@@ -10,6 +10,7 @@ from app.domain.base import (
 from app.domain.enums import (
     EventType,
     OrderStatus,
+    OrderType,
     Portion,
 )
 from datetime import (
@@ -54,7 +55,7 @@ class Order(Base, AuditMixin):
         Index("ix_orders_profit_rule_id", "profit_rule_id"),
         CheckConstraint(
             "account_snapshot IS NULL OR CAST(account_snapshot AS TEXT) = 'null' "
-            "OR order_type IN ('HS', 'TH', 'DG')",
+            f"OR order_type IN {OrderType.values()!r}",
             name="order_account_snapshot_type_valid",
         ),
     )

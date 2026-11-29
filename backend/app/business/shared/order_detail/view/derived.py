@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core.money import to_money
+from app.domain.enums import OrderType
 from app.business.shared.delivery_fields import SELL_DELIVERY_FIELDS
 
 from .schemas import (
@@ -25,7 +26,7 @@ from .schemas import (
 if TYPE_CHECKING:
     from .execution_schemas import AccountExecutionOrderOut
 
-INVENTORY_ORDER_TYPES = frozenset({"HS", "TH", "DG"})
+INVENTORY_ORDER_TYPES = frozenset(OrderType.values())
 INTERNAL_EXTRA_KEYS = frozenset({
     "consignment_platforms",
     "consignment_platform_labels",
@@ -35,7 +36,11 @@ INTERNAL_EXTRA_KEYS = frozenset({
     "historical_sale_at",
 })
 
-ENTRY_ACTION = {"HS": "回收入库", "TH": "提号入库", "DG": "代挂入库"}
+ENTRY_ACTION = {
+    OrderType.HS.value: "回收入库",
+    OrderType.TH.value: "提号入库",
+    OrderType.DG.value: "代挂入库",
+}
 EVENT_ACTION = {
     "DELIVER": "买号交付",
     "SELL": "账号售出",

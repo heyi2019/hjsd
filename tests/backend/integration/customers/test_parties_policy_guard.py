@@ -5,7 +5,7 @@
 已在前置提交中移除；本文件只覆盖可达分支。
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -72,8 +72,47 @@ def _order(session):
 def _sold_order(session):
     order = _order(session)
     order.status = "COMPLETED"
+    # 分润规则按售出日期匹配（2026-11-18 口径）：补一条已过账 SELL 事件提供售出日期，
+    # 否则 set_allocations 会先被「尚未配置分润规则」拦住，测不到各用例真正的校验分支。
+    session.add_all([
+        OrderEvent(
+            event_no=f"EV-BUY-{order.id}",
+            order_id=order.id,
+            event_type="BUY",
+            amount=Decimal("100"),
+            occurred_on=date.today(),
+            is_posted=True,
+            created_at=datetime.now(),
+            created_by="seeduser1",
+            updated_by="seeduser1",
+        ),
+        OrderEvent(
+            event_no=f"EV-SOLD-{order.id}",
+            order_id=order.id,
+            event_type="SELL",
+            amount=Decimal("200"),
+            occurred_on=date.today(),
+            is_posted=True,
+            created_at=datetime.now(),
+            created_by="seeduser1",
+            updated_by="seeduser1",
+        ),
+    ])
     session.flush()
     return order
+
+
+def _compliant_items(*, buy_user=1, sell_user=1, operation_user=1, company_user=None):
+    """合规分润基线：公司 40%（规则2）+ 运营 60%，其余 0%；比例合计 100%。
+
+    各用例在此基线上只改动一处，确保精确触发目标校验、不被前置的比例/人员校验抢先拦截。
+    """
+    return [
+        {"allocation_type": "BUY", "user_id": buy_user, "role": "OWNER", "allocation_rate": "0"},
+        {"allocation_type": "SELL", "user_id": sell_user, "role": "OWNER", "allocation_rate": "0"},
+        {"allocation_type": "OPERATION", "user_id": operation_user, "role": "OWNER", "allocation_rate": "60"},
+        {"allocation_type": "COMPANY", "user_id": company_user, "role": "OWNER", "allocation_rate": "40"},
+    ]
 
 
 def _add_buy_event(session, order, *, created_by="seeduser1"):
@@ -430,116 +469,75 @@ class TestPolicyAllocationGuards:
     def test_buy_actor_not_found(self, seeded_db):
         # 543: BUY 动作执行人不是用户 -> 无法绑定收益人
         order = _sold_order(seeded_db)
-        _add_buy_event(seeded_db, order, created_by="ghostuser")
+        _add_buy_event(seeded_db, order, created_by="ghostuser")  # 最新 BUY 事件执行人不是用户
         seeded_db.commit()
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-        ]
-        with pytest.raises(Validation, match="动作执行人不存在"):
+        items = _compliant_items()
+        with pytest.raises(Validation, match="BUY 动作执行人不存在"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_sell_actor_not_found(self, seeded_db):
-        # 553: 售出动作执行人不是用户 -> 无法绑定收益人
-        from app.domain.trade import Installment
-
+        # 553: 售出动作执行人不是用户 -> 无法绑定收益人。
+        # 现行 resolve_action_actor_ids 优先取 SELL 事件的执行人；事件存在时合同分支
+        # （原「售出动作执行人不存在」）不再进入，故改用事件分支的同义校验。
         order = _sold_order(seeded_db)
-        seeded_db.add(
-            Installment(
-                inst_no="INST-GUARD1", order_id=order.id, contract_type="STOCK_SALE",
-                principal=Decimal("100"), down_payment=Decimal("0"),
-                service_fee=Decimal("0"), periods=1, per_period_service_fee=Decimal("0"),
-                per_period=Decimal("100"), final_period_adjustment=Decimal("0"),
-                paid_amount=Decimal("0"), waived_amount=Decimal("0"),
-                bad_debt_amount=Decimal("0"), status="PENDING",
-                first_due_on=date.today(), created_by="ghostuser", updated_by="ghostuser",
-            )
-        )
+        seeded_db.add(OrderEvent(
+            event_no=f"EV-SOLD-GHOST-{order.id}",
+            order_id=order.id, event_type="SELL", amount=Decimal("200"),
+            occurred_on=date.today() + timedelta(days=1), is_posted=True,
+            created_at=datetime.now(), created_by="ghostuser", updated_by="ghostuser",
+        ))
         seeded_db.commit()
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-        ]
-        with pytest.raises(Validation, match="售出动作执行人不存在"):
+        items = _compliant_items()
+        with pytest.raises(Validation, match="SELL 动作执行人不存在"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_invalid_allocation_type(self, seeded_db):
-        # 581: 分配项类型非法
+        # 581: 分配项类型非法（在合规基线上仅把 BUY 改为 BAD）
         order = _sold_order(seeded_db)
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "BAD", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-        ]
+        items = _compliant_items()
+        items[0]["allocation_type"] = "BAD"
         with pytest.raises(Validation, match="分配项必须为"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_duplicate_allocation_type(self, seeded_db):
         # 583 → 2026-11-05 新口径：一个动作多人时按人数各录一行、份额均分，
         # 「项类型」允许重复；判重改为 (allocation_type, user_id)，同一动作同一人员不可重复。
-        # 构造四类齐全 + BUY 两行，但两行的 user_id 都为空 → 应命中按人判重。
+        # 合规模板上加一行与 BUY 同 user_id 的重复项。
         order = _sold_order(seeded_db)
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "20"},
-            {"allocation_type": "BUY", "user_id": None, "role": "SALES", "allocation_rate": "20"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "20"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "20"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "20"},
-        ]
+        items = _compliant_items()
+        items.append({"allocation_type": "BUY", "user_id": 1, "role": "SALES", "allocation_rate": "0"})
         with pytest.raises(Validation, match="同一动作下同一人员不可重复分润"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_company_with_user_rejected(self, seeded_db):
-        # 586: 公司收益不绑定人员
+        # 586: 公司收益不绑定人员（合规模板上仅给 COMPANY 绑人）
         order = _sold_order(seeded_db)
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "COMPANY", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-        ]
+        items = _compliant_items(company_user=1)
         with pytest.raises(Validation, match="公司收益不绑定人员"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_operation_without_user_rejected(self, seeded_db):
-        # 588: 人员收益必须绑定人员
+        # 588: 运营收益必须绑定人员。现行口径下 complete_allocations 先于
+        # set_action_allocations 拦截「有份额却无人员」，文案随之迁移（2026-11 校验链调整）。
         order = _sold_order(seeded_db)
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-        ]
-        with pytest.raises(Validation, match="人员收益必须绑定人员"):
+        items = _compliant_items(operation_user=None)
+        with pytest.raises(Validation, match="有分润份额的动作必须选择人员"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_buy_recipient_mismatch(self, seeded_db):
-        # 594: 买号收益人必须绑定对应动作执行人
+        # 594: 买号收益人必须绑定对应动作执行人（BUY 执行人是用户1，收益人给2）
         order = _sold_order(seeded_db)
         _add_buy_event(seeded_db, order, created_by="seeduser1")  # 执行人 = 用户 1
         seeded_db.commit()
-        items = [
-            {"allocation_type": "BUY", "user_id": 2, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "25"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "25"},
-        ]
-        with pytest.raises(Validation, match="收益人必须绑定对应动作执行人"):
+        items = _compliant_items(buy_user=2)
+        with pytest.raises(Validation, match="BUY 收益人必须绑定对应动作执行人"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
-    def test_total_must_be_100(self, seeded_db):
-        # 624: 有效分配比例合计必须为 100%
+    def test_staff_rate_cannot_exceed_allocable(self, seeded_db):
+        # 624 → 现行口径：complete_allocations 自动把余量补到最后一人，不再要求手填凑满
+        # 100%；替代守卫是「人员比例不得超过扣除公司比例后的可分配比例」（规则2 公司40%→上限60%）。
         order = _sold_order(seeded_db)
-        items = [
-            {"allocation_type": "BUY", "user_id": None, "role": "OWNER", "allocation_rate": "30"},
-            {"allocation_type": "SELL", "user_id": None, "role": "OWNER", "allocation_rate": "30"},
-            {"allocation_type": "OPERATION", "user_id": 1, "role": "OWNER", "allocation_rate": "30"},
-            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "30"},
-        ]
-        with pytest.raises(Validation, match="100%"):
+        items = _compliant_items()
+        items[2]["allocation_rate"] = "70"  # OPERATION 70% > 可分配 60%
+        with pytest.raises(Validation, match="人员分润比例不能超过扣除公司比例后的可分配比例"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")

@@ -257,6 +257,18 @@ class InventoryType(StrEnum):
     CONSIGNMENT = "CONSIGNMENT"
 
 
+class OrderType(StrEnum):
+    """主业务类型代码：回收 / 提号 / 代挂（DFQ 已下线）。
+
+    这是首批闭环值的唯一定义，`order_type_defs` 主数据仍可自由新增类型；
+    新增业务类型时需同步枚举与依赖它的白名单，避免散落硬编码漏改。
+    """
+
+    HS = "HS"
+    TH = "TH"
+    DG = "DG"
+
+
 class InstallmentContractType(StrEnum):
     """各业务独立分期合约类型，避免把不同资金/资产口径混在一起。"""
 
@@ -445,6 +457,7 @@ __all__ = [
     "LeadStatus",
     "LeadType",
     "OrderStatus",
+    "OrderType",
     "PoolStatus",
     "PoolType",
     "Portion",

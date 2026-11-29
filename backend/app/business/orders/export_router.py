@@ -18,7 +18,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.enums import AuditAction
+from app.domain.enums import AuditAction, InventoryType, OrderType
 from app.settings.lists import service as list_columns_service
 from app.settings.lists.export import (
     UI_ONLY_KEYS,
@@ -53,7 +53,11 @@ from app.business.orders.export_fields import (
 
 # 订单类型 → 库存业务类型：与前端 InventoryPanel.inventoryTypeOfOrder 的
 # 「无账号时按订单类型兜底」同口径（HS 回收 / TH 提号 / DG 代挂）。
-_INVENTORY_TYPE_BY_ORDER_TYPE = {"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}
+_INVENTORY_TYPE_BY_ORDER_TYPE = {
+    OrderType.HS.value: InventoryType.RECOVERY.value,
+    OrderType.TH.value: InventoryType.PICKUP.value,
+    OrderType.DG.value: InventoryType.CONSIGNMENT.value,
+}
 _DETAIL_BATCH_SIZE = 500
 
 

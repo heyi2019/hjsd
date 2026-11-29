@@ -20,6 +20,7 @@ from app.shared.audit import record_audit
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import (
     AuditAction,
+    OrderType,
     SequenceKey,
 )
 from app.settings.field_definitions.order_types import create_order_type, get_order_type_by_code
@@ -127,7 +128,7 @@ def _ensure_sequence_once(
 def seed_is_applied(session: Session) -> bool:
     """判断 M0 种子是否已落地（迁移前置检查）。"""
     return (
-        all(get_order_type_by_code(session, code) is not None for code in ("HS", "TH", "DG"))
+        all(get_order_type_by_code(session, code) is not None for code in OrderType.values())
     )
 
 

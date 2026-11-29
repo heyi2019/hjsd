@@ -28,7 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
 from app.domain.trade import Account, Order, OrderFormField
-from app.domain.enums import AuditAction, OrderStatus
+from app.domain.enums import AuditAction, InventoryType, OrderStatus, OrderType
 
 from app.business.orders._shared import (
     _create_inline_inventory_account,
@@ -88,7 +88,7 @@ def create_order(
             "账号快照与库存账号不能同时提交",
             details={"account_snapshot": True, "account_id": account_id},
         )
-    if account_snapshot is not None and definition.code not in {"HS", "TH", "DG"}:
+    if account_snapshot is not None and definition.code not in OrderType.values():
         raise Validation(f"业务类型 {definition.code} 不支持订单账号快照")
     if account_snapshot is not None:
         account_snapshot = _normalize_account_snapshot(
@@ -102,7 +102,11 @@ def create_order(
         if channel_value in channel_labels:
             account_snapshot["channel_region_label"] = channel_labels[channel_value]
         validate_account_profile_scope(
-            {"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}[definition.code],
+            {
+                OrderType.HS.value: InventoryType.RECOVERY.value,
+                OrderType.TH.value: InventoryType.PICKUP.value,
+                OrderType.DG.value: InventoryType.CONSIGNMENT.value,
+            }[definition.code],
             account_snapshot.get("account_description"), None,
         )
     # 账号/产品扩展值以库存账号为事实来源；落订单前拆出账号字段，避免订单与库存双写。
@@ -222,7 +226,7 @@ def create_order(
     wallet_realname_images = None
     bound_phone = account_note = wallet_realname = None
     has_secondary = None
-    if account_snapshot is not None and definition.code in {"HS", "TH", "DG"}:
+    if account_snapshot is not None and definition.code in OrderType.values():
         snap = account_snapshot
         game_account = snap.get("game_account")
         game_type = snap.get("game_type")

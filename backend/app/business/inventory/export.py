@@ -8,6 +8,7 @@ from typing import Any
 
 from app.core.security import CurrentUser
 from app.core.report_csv import spreadsheet_csv_cell
+from app.domain.enums import InventoryType, OrderType
 from app.shared.game_references import game_reference_labels
 from app.business.inventory.collaboration import load_order_execution, load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
@@ -177,7 +178,11 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\r\n")
     writer.writerow([spreadsheet_csv_cell(column["label"]) for column in columns])
-    order_types = {"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}
+    order_types = {
+        OrderType.HS.value: InventoryType.RECOVERY.value,
+        OrderType.TH.value: InventoryType.PICKUP.value,
+        OrderType.DG.value: InventoryType.CONSIGNMENT.value,
+    }
     for (_, order), account in zip(pairs, accounts, strict=True):
         inventory_type = account.inventory_type or order_types.get(order.order_type, "")
         status = "IN_STOCK" if account.status == "WAITING" else "OUT_OF_STOCK"

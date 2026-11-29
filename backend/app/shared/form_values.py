@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
+from app.domain.enums import OrderType
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.domain.trade import Account, OrderFormField
 from app.shared.form_field_value import _option_values as _shared_option_values
@@ -28,7 +29,7 @@ _EXTRA_DEFINITION_SCOPES: dict[str, tuple[str, ...]] = {
     "lead": ("LEAD", "LEADCLOSE", "LEADCONVERT"),
     "counterparty": ("COUNTERPARTY",),
     # 账号/产品字段在四种建单表单中复用；只取账号/产品板块的自定义项。
-    "account": ("HS", "TH", "DG"),
+    "account": OrderType.values(),
 }
 _EXTRA_ENTITY_MODELS: dict[str, type] = {
     "customer": Customer,

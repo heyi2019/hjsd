@@ -170,6 +170,13 @@ class TestSecurityScopes:
         assert admin.has_any(["customer.read", "no.such.perm"]) is True
         assert admin.has_any(["no.such.perm"]) is False
 
+    def test_build_rejects_unknown_role(self):
+        """未知角色必须 fail-fast，不得静默降级为零权限用户（审查模式 4）。"""
+        import pytest
+
+        with pytest.raises(ValueError, match="未知角色"):
+            CurrentUser.build(id=9, username="x", roles=["GHOST_ROLE"])
+
     def test_owner_scope_ids_self_and_team(self, seeded_db):
         from app.domain.users import User
 

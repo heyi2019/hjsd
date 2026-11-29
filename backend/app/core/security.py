@@ -164,7 +164,12 @@ class CurrentUser:
 
     @classmethod
     def build(cls, *, id: int, username: str, roles: Iterable[str], **kwargs: Any) -> "CurrentUser":
-        role_tuple = tuple(role for role in roles if role in ALL_ROLES)
+        # 未知角色必须 fail-fast：静默丢弃会让调用方以为自己有某个角色，
+        # 实际却是零权限用户，鉴权失败时极难定位（2026-11-29 审查模式 4）。
+        role_tuple = tuple(roles)
+        invalid = [role for role in role_tuple if role not in ALL_ROLES]
+        if invalid:
+            raise ValueError(f"未知角色：{invalid}，合法角色为 {ALL_ROLES}")
         permissions: frozenset[str] = frozenset()
         for role in role_tuple:
             permissions |= ROLE_PERMISSIONS.get(role, frozenset())

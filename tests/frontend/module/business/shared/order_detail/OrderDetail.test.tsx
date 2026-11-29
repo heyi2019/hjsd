@@ -811,6 +811,20 @@ describe("OrderDetail", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("订单详情刷新时保留尚未保存的参与方选择", async () => {
+    const detail = () => ({ orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 3, customer_no: "C003", display_name: "新客户" }]);
+    const onPartyEdit = vi.fn();
+    const { rerender } = renderApp(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
+    const select = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole("option", { name: /新客户/ }));
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER" });
+    rerender(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
+    expect(screen.getByText("C003 · 新客户", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
+  });
+
   it("编辑参与方时保留已有客户角色，并按原角色移除买家", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "卖家", role: "SELLER" }, { id: 2, display_name: "买家", role: "BUYER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "卖家" }, { id: 2, customer_no: "C002", display_name: "买家" }, { id: 3, customer_no: "C003", display_name: "新客户" }]);

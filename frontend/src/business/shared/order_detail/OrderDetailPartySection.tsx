@@ -84,6 +84,7 @@ export function OrderDetailPartySection({
   const [customerRetry, setCustomerRetry] = useState(0);
   const [counterpartyRetry, setCounterpartyRetry] = useState(0);
   const [selectedCustomers, setSelectedCustomers] = useState<Record<string, number[]>>({});
+  const partySelectionDirty = useRef(false);
   const selectedCustomersRef = useRef(selectedCustomers);
   selectedCustomersRef.current = selectedCustomers;
   const [selectedCounterpartyIds, setSelectedCounterpartyIds] = useState<number[]>([]);
@@ -110,7 +111,11 @@ export function OrderDetailPartySection({
   const session = useRequestSession(editing ? meta.orderId : null);
 
   useEffect(() => {
-    if (!editing) return;
+    partySelectionDirty.current = false;
+  }, [editing, meta.orderId]);
+
+  useEffect(() => {
+    if (!editing || partySelectionDirty.current) return;
     const customerIds = groupCustomerIdsByRole(order?.customers ?? []);
     selectedCustomersRef.current = customerIds;
     setSelectedCustomers(customerIds);
@@ -191,6 +196,7 @@ export function OrderDetailPartySection({
         }
         setCustomers((current) => current.some((item) => item.id === customer.id) ? current : [...current, customer]);
         if (!selectedCustomersRef.current[role]?.includes(customer.id)) {
+          partySelectionDirty.current = true;
           selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: [...(selectedCustomersRef.current[role] ?? []), customer.id] };
           setSelectedCustomers((current) => ({ ...current, [role]: [...(current[role] ?? []), customer.id] }));
           onPartyEdit?.(orderId, { entity_type: "customer", entity_id: customer.id, role });
@@ -220,6 +226,7 @@ export function OrderDetailPartySection({
         }
         setCounterparties((current) => current.some((item) => item.id === counterparty.id) ? current : [...current, counterparty]);
         if (!selectedCounterpartyRef.current.includes(counterparty.id)) {
+          partySelectionDirty.current = true;
           selectedCounterpartyRef.current = [...selectedCounterpartyRef.current, counterparty.id];
           setSelectedCounterpartyIds((current) => [...current, counterparty.id]);
           onPartyEdit?.(orderId, { entity_type: "counterparty", entity_id: counterparty.id, role: counterpartyRole });
@@ -281,6 +288,7 @@ export function OrderDetailPartySection({
                   options={customerOptions}
                   onChange={(ids: number[]) => {
                     const { added, removed } = getPartySelectionDelta(selected, ids);
+                    if (added.length || removed.length) partySelectionDirty.current = true;
                     selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: ids };
                     setSelectedCustomers((current) => ({ ...current, [role]: ids }));
                     setNewCustomerNames((current) => ({ ...current, [role]: "" }));
@@ -308,6 +316,7 @@ export function OrderDetailPartySection({
                   options={counterpartyOptions}
                   onChange={(ids: number[]) => {
                   const { added, removed } = getPartySelectionDelta(selectedCounterpartyIds, ids);
+                    if (added.length || removed.length) partySelectionDirty.current = true;
                     selectedCounterpartyRef.current = ids;
                     setSelectedCounterpartyIds(ids);
                     searchCounterparties("");

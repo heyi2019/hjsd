@@ -12,7 +12,6 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { consignmentListings, type ConsignmentListing } from "../shared/operations/consignment-logic";
 import type { OrderProfileTarget } from "../shared/operations/profile-modal";
-import { buildCashflowDisplayItems } from "../../finance/cashflow/cashflow-service";
 import { useProfitAllocation } from "../profit_allocation/useProfitAllocation";
 
 /** 由主 controller 注入的跨域共享枢纽；子 hook 不自行持有这些状态。 */
@@ -61,7 +60,6 @@ export function useOrderActionModals({
       setCashflowTarget({
         orderId: order.id,
         orderNo: order.order_no,
-        cashflows: buildCashflowDisplayItems(order.cashflows),
       });
     } catch (error) {
       if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);

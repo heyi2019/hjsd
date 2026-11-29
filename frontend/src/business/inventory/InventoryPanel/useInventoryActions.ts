@@ -12,7 +12,6 @@ import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
-import { buildCashflowDisplayItems } from "../../../finance/cashflow/cashflow-service";
 import type { CashflowTarget } from "../../../finance/cashflow/types";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
@@ -159,10 +158,6 @@ export function useInventoryActions(params: {
           account,
           orderId: sourceOrder.order_id,
           orderNo: sourceOrder.order_no,
-          cashflows: buildCashflowDisplayItems(
-            sourceOrder.cashflows ?? [],
-            sourceOrder.events.flatMap((event) => event.cashflows ?? []),
-          ),
         });
       });
     } catch (cause) {

@@ -7,15 +7,6 @@ export type CashflowTarget = {
   orderId: number;
   orderNo: string;
   account?: Account;
-  cashflows?: CashflowDisplayItem[];
-};
-
-export type CashflowDisplayItem = {
-  flow_no: string;
-  occurred_on: string;
-  direction: string;
-  amount: string;
-  operator?: string | null;
 };
 
 export type CashflowFormValues = {

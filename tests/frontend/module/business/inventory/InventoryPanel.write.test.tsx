@@ -746,31 +746,6 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("未打开")).toBeInTheDocument();
   });
 
-  it("库存资金收支包含同一事件的全部流水", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{
-      order_id: 21, order_no: "HS0001", cashflows: [], events: [{ cashflows: [
-        { flow_no: "SR00001", occurred_on: "2026-10-15", direction: "IN", amount: "100.00" },
-        { flow_no: "SR00002", occurred_on: "2026-10-15", direction: "IN", amount: "30.00" },
-      ] }],
-    }] } as never);
-    function Probe() {
-      const [, setError] = useState<{ message: string; code?: string } | null>(null);
-      const actions = useInventoryActions({
-        load: async () => undefined, setError, loadActionExecution: loadStandaloneActionExecution,
-        loadExecution: async () => undefined, loadOrderExecution: async () => null,
-        loadEditorExecution: async () => null, dropExecutionCache: () => undefined,
-        expandTo: () => undefined, editorOpenEditor: async () => true,
-        editorCancelInlineEdit: () => undefined, editorCancelPendingOpen: () => undefined,
-        editorIsSaving: () => false, editorSaveInline: async () => undefined, inlineEditId: null,
-      });
-      return <><button onClick={() => void actions.openCashflow(accounts[0] as Account)}>打开</button>
-        <span>{actions.cashflowTarget?.cashflows?.map((flow) => flow.flow_no).join(",")}</span></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "打开" }));
-    expect(await screen.findByText("SR00001,SR00002")).toBeInTheDocument();
-  });
-
   it("库存资金收支弹窗展示本入口明细和操作人", async () => {
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
@@ -851,14 +826,14 @@ describe("InventoryPanel：写入与长路径", () => {
     });
   });
 
-  it.each(["订单详情", "资金账户", "过时请求失败"])("库存资金收支等待%s期间详情被刷新，仍使用最新流水", async (pending) => {
+  it.each(["订单详情", "资金账户", "过时请求失败"])("库存资金收支等待%s期间详情被刷新，仍使用最新订单", async (pending) => {
     let finishDetail!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
     let rejectDetail!: (error: Error) => void;
     let finishPools!: (value: Awaited<ReturnType<typeof poolsApi.list>>) => void;
     const delayedDetail = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve, reject) => { finishDetail = resolve; rejectDetail = reject; });
     const delayedPools = new Promise<Awaited<ReturnType<typeof poolsApi.list>>>((resolve) => { finishPools = resolve; });
     const detail = (amount: string) => ({ account: accounts[0], orders: [{
-      order_id: 21, order_no: "HS0001", events: [],
+      order_id: 21, order_no: `HS-${amount}`, events: [],
       cashflows: [{ flow_no: "CF0001", occurred_on: "2026-10-15", direction: "OUT", amount }],
     }] }) as never;
     if (pending !== "资金账户") vi.mocked(ordersApi.executionDetail).mockReturnValueOnce(delayedDetail).mockResolvedValue(detail("250.00"));
@@ -879,7 +854,7 @@ describe("InventoryPanel：写入与长路径", () => {
       });
       return <><button onClick={() => void actions.openCashflow(accounts[0] as Account)}>资金收支</button>
         <button onClick={() => cache.refreshExecution(accounts[0] as Account)}>刷新</button>
-        <span data-testid="opened-amount">{actions.cashflowTarget?.cashflows?.[0]?.amount ?? "未打开"}</span>
+        <span data-testid="opened-order">{actions.cashflowTarget?.orderNo ?? "未打开"}</span>
         <span data-testid="cached-amount">{cache.executionDetails[1]?.orders[0]?.cashflows?.[0]?.amount ?? "无缓存"}</span>
         <span data-testid="action-error">{error?.message ?? "无错误"}</span>
         <Form form={actions.voidForm} /></>;
@@ -895,7 +870,7 @@ describe("InventoryPanel：写入与长路径", () => {
       else if (pending === "资金账户") finishPools([{ id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" }] as never);
       else rejectDetail(new Error("过时请求失败"));
     });
-    await waitFor(() => expect(screen.getByTestId("opened-amount")).toHaveTextContent("250.00"));
+    await waitFor(() => expect(screen.getByTestId("opened-order")).toHaveTextContent("HS-250.00"));
     expect(screen.getByTestId("cached-amount")).toHaveTextContent("250.00");
     expect(screen.getByTestId("action-error")).toHaveTextContent("无错误");
   });

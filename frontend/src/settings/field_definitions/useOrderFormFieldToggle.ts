@@ -29,7 +29,7 @@ export function useOrderFormFieldToggle(
     try {
       await orderFormFieldsApi.update(row.id, { required: checked });
       appMessage.success(checked ? "已设为必填" : row.required_when ? "已设为条件必填" : "已设为选填");
-      if (session.isCurrent(token)) await load(scope);
+      await load(scope);
     } catch (cause) {
       const error = normalizeError(cause);
       if (session.isCurrent(token)) setError(error);

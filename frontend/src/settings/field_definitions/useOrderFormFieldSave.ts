@@ -56,7 +56,10 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, lo
           await orderFormFieldsApi.update(editingId, common);
         }
         appMessage.success(editingId === null ? "字段已创建" : "字段已更新");
-        if (!session.isCurrent(token)) return;
+        if (!session.isCurrent(token)) {
+          await load(scope);
+          return;
+        }
         setError(null);
         onSaved();
         await load(scope);

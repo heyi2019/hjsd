@@ -69,6 +69,44 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("切回原作用域后必填开关完成会刷新字段状态", async () => {
+    let required = false;
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "HS"
+      ? [makeField({ id: 300, field_key: "flag", label: "字段开关", required })] : []);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => {
+      finish = () => { required = true; resolve(undefined as never); };
+    }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByLabelText("必填_flag"));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await ui.click(screen.getByRole("radio", { name: "回收" }));
+    expect(await screen.findByLabelText("必填_flag")).not.toBeChecked();
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByLabelText("必填_flag")).toBeChecked());
+  });
+
+  it("切回原作用域后旧字段保存会刷新列表并保留当前草稿", async () => {
+    let firstLabel = "旧字段名";
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "HS" ? [
+      makeField({ id: 301, field_key: "first", label: firstLabel }),
+      makeField({ id: 302, field_key: "second", label: "另一字段" }),
+    ] : []);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => {
+      finish = () => { firstLabel = "新字段名"; resolve(undefined as never); };
+    }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑旧字段名" }));
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await ui.click(screen.getByRole("radio", { name: "回收" }));
+    await ui.click(await screen.findByRole("button", { name: "编辑另一字段" }));
+    await act(async () => finish());
+    expect(await screen.findByRole("button", { name: "编辑新字段名" })).toBeInTheDocument();
+    expect(screen.getByLabelText("编辑区另一字段")).toBeInTheDocument();
+  });
+
   it("同一字段的必填开关在请求完成前只写入一次", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关" })]);
     let finish!: () => void;

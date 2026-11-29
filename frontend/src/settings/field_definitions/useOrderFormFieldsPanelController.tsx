@@ -199,7 +199,7 @@ export function useOrderFormFieldsPanelController({
   // 响应，避免旧类型的数据后到覆盖新类型的字段与板块标题。
   const loadSeqRef = useRef(0);
   const load = useCallback(async (code: string) => {
-    if (activeTypeRef.current !== code) return;
+    if (!mountedRef.current || activeTypeRef.current !== code) return;
     const seq = ++loadSeqRef.current;
     try {
       const rows = await orderFormFieldsApi.list(code, true);

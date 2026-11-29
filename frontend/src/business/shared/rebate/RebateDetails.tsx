@@ -39,7 +39,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
       ? <Form.Item name="collected_at" rules={[{ required: true, message: "请选择返点时间" }]} getValueProps={dateValueProps} getValueFromEvent={(value) => value?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}>
         <DateField aria-label="编辑返点时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" />
       </Form.Item>
-      : dayjs(row.collected_at || (row.created_at ? `${row.collected_on}T${row.created_at.split("T")[1]}` : row.collected_on)).format("YYYY-MM-DD HH:mm") },
+      : dayjs(row.collected_at).format("YYYY-MM-DD HH:mm") },
     { title: "操作人", key: "operator", width: 190, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="operator_user_ids" rules={row.operator_user_ids?.length ? [{ required: true, message: "请选择操作人" }] : []}><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={employees} /></Form.Item>
       : row.operator_user_ids?.map((id) => employeeNames.get(id)).filter(Boolean).join("、") || row.operator || "-" },

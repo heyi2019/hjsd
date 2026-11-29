@@ -236,7 +236,7 @@ export function InventoryRebateModal(props: {
     setEditError(null);
     editForm.setFieldsValue({
       amount: row.amount,
-      collected_at: row.collected_at || (row.created_at ? `${row.collected_on}T${row.created_at.split("T")[1]}` : `${row.collected_on}T00:00:00`),
+      collected_at: row.collected_at,
       operator_user_ids: row.operator_user_ids ?? undefined,
     });
     setEditTarget(row);

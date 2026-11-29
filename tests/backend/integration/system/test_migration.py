@@ -397,11 +397,11 @@ def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0010 (head)"
+    assert result.stdout.strip() == "0011 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py"]
 
 
 def test_business_dictionary_legacy_keys_migrate_without_overwriting(migration_db):
@@ -477,6 +477,37 @@ def test_audit_action_labels_upgrade_preserves_unknown_codes(migration_db):
         {"value": "REBATE_VOID", "label": "取消返点"},
         {"value": "FUTURE_ACTION", "label": "未知动作", "extra": "保留"},
     ]
+
+
+def test_rebate_idempotency_upgrade_preserves_business_time(migration_db):
+    from app.finance.schemas import RebateOut
+    engine, _target, env = migration_db
+    response = {"id": 9, "rebate_no": "RB001", "source_order_id": 3, "rebate_type": "SELL", "operator": "pytest", "collected_on": "2026-10-17", "created_at": "2026-10-19T14:30:12", "amount": "100.00"}
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'old-rebate', :hash, CAST(:response AS json))"), {"hash": "a" * 64, "response": json.dumps(response)})
+        connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'new-rebate', :hash, CAST(:response AS json))"), {"hash": "b" * 64, "response": json.dumps({**response, "collected_at": "2026-10-17T09:00:00"})})
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        actual = connection.scalar(text("SELECT response FROM idempotency_records WHERE key='old-rebate'"))
+        current = connection.scalar(text("SELECT response FROM idempotency_records WHERE key='new-rebate'"))
+    assert actual == {**response, "collected_at": "2026-10-17T14:30:12"}
+    assert current == {**response, "collected_at": "2026-10-17T09:00:00"}
+    assert RebateOut.model_validate(actual).collected_at.isoformat() == "2026-10-17T14:30:12"
+
+
+def test_rebate_idempotency_upgrade_refuses_invalid_time(migration_db):
+    engine, _target, env = migration_db
+    response = {"id": 9, "collected_on": "2026-10-17", "created_at": "invalid"}
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'bad-rebate', :hash, CAST(:response AS json))"), {"hash": "c" * 64, "response": json.dumps(response)})
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode != 0 and "缺少有效业务日期或创建时间" in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT response FROM idempotency_records WHERE key='bad-rebate'")) == response
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
 
 
 def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
@@ -688,7 +719,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -832,7 +863,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -864,7 +895,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0

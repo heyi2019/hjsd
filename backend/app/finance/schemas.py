@@ -320,7 +320,7 @@ class RebateOut(BaseModel):
     channel: str | None = None
     amount: Decimal
     collected_on: date
-    collected_at: datetime | None = None
+    collected_at: datetime
     note: str | None = None
     created_at: datetime
     operator: str

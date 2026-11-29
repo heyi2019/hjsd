@@ -40,6 +40,7 @@
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。
 - 前端异步竞态：弹窗目标/开关变化后旧请求不得回写新表单——用 `useRequestSession(key)`（11 处在用，含 hook 透传），且**必须在每个 async 回写前检查 `session.isCurrent(token)`**；只建会话不检查等于没防。卸载/切目标由 hook 失效，调用方负责守卫回写。新建弹窗若漏配会导致"切目标后旧响应覆盖新数据"，测试难捕获。
 - 前端写操作契约（每条写路径都必须满足，实现手段不限）：进行中防重（连点不二次提交）、`pending` 绑按钮/Modal loading、错误归一化后放进**当前可见容器**（Modal 内用 Modal 内 Alert，只放页面顶部会被遮罩挡住）。`useAsyncAction`（26 处在用）已收敛这三点，优先复用；部分面板用手写 `useRef` 闸门/state 实现同样契约，属既有写法不必强改。幂等写用 `useIdempotencyDraft`（7 处）：同一草稿重试复用同一请求键，切草稿才换键；键错会重复入账。
+- 前端显示口径：游戏/渠道编码用于存储、名称用于展示，页面统一走 `useGameReferences().gameLabel/channelLabel`（8 处在用，找不到回退原值），勿直接渲染 `game_type` 等编码字段。员工选择器可用 `useEmployeeOptions()`（6 处）获取 `activeEmployees`（仅在职）与 `reloadFresh`；需含停用员工的历史/报表场景直接用 `employees` 或 `employeesApi.list()` 属合法例外。主数据被管理页改动后的跨页刷新由 `useReferenceRefresh/useReferenceList` 统一负责。
 - 提交：先 `git status --short`；只 pathspec 暂存；禁 `git add -A` / `--no-verify`；不 push 除非明确要求。
 
 ## 3. GitHub CI 闭环（验收场）

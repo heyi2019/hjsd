@@ -35,7 +35,7 @@ _ORDER_NO = re.compile(r"^(HS|TH|DG)(?!0000)\d{4}$")
 _SUMMARY_COLUMNS = ("成本", "售出金额", "利润")
 _SECTIONS = frozenset(SECTION_LABELS)
 _MASTER_FIELDS = frozenset({"行类型", "订单号", "业务类型", "游戏账号/产品", "游戏/产品类型", "订单备注", "入库操作人", "入库时间"})
-_LEGACY_MAIN_FIELDS = frozenset({"业务操作人", "在手时间", "利润"})
+_UPDATE_ONLY_FIELDS = frozenset({"业务操作人", "在手时间", "利润"})
 _DETAIL_FIELDS = frozenset(label for _key, label, _visible in ORDER_DETAIL_EXPORT_COLUMNS)
 
 
@@ -50,7 +50,7 @@ def preview_order_import(
     if existing not in {"skip", "update", "inventory"} or sections - _SECTIONS:
         raise Validation("导入选项无效")
     main = tables["main"]
-    legacy_fields = _LEGACY_MAIN_FIELDS.intersection(main.headers)
+    update_only_fields = _UPDATE_ONLY_FIELDS.intersection(main.headers)
     finance_mode = bool(PRICE_COLUMNS.intersection(main.headers))
     inventory_mode = imports_inventory(main.headers)
     if existing == "inventory" and (not inventory_mode or sections):
@@ -165,8 +165,8 @@ def preview_order_import(
             if account is None or (requested_number and account.stock_no != requested_number):
                 errors.append("订单已关联其他库存，不能重复补库存")
             action = "skip"
-        if legacy_fields and action != "update":
-            errors.append(f"不支持旧版导入字段，请使用当前模板：{'、'.join(sorted(legacy_fields))}")
+        if update_only_fields and action != "update":
+            errors.append(f"以下只读字段仅可用于更新已有订单：{'、'.join(sorted(update_only_fields))}")
         finance = None
         type_text = record.get("业务类型", "").strip()
         if type_text and match:

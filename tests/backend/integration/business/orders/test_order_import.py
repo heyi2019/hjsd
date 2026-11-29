@@ -284,7 +284,7 @@ def test_import_maps_inventory_operators_to_each_order_type(seeded_client, seede
 
 @pytest.mark.parametrize("value", ["原操作人", ""])
 @pytest.mark.parametrize("existing", ["skip", "update"])
-def test_import_rejects_old_business_operator_column(seeded_client, seeded_db, headers, value, existing):
+def test_new_order_import_rejects_readonly_business_operator_column(seeded_client, seeded_db, headers, value, existing):
     content = (
         "订单号,入库时间,业务类型,业务操作人,入库操作人\n"
         f"DG0984,2026-10-17,代挂,{value},admin\n"
@@ -293,12 +293,12 @@ def test_import_rejects_old_business_operator_column(seeded_client, seeded_db, h
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
     assert response.json()["rows"][0]["action"] == "error"
-    assert any("业务操作人" in error for error in response.json()["rows"][0]["errors"])
+    assert any("仅可用于更新已有订单" in error and "业务操作人" in error for error in response.json()["rows"][0]["errors"])
 
 
 @pytest.mark.parametrize("value", ["9999天", ""])
 @pytest.mark.parametrize("existing", ["skip", "update"])
-def test_import_rejects_legacy_elapsed_time_column(seeded_client, headers, value, existing):
+def test_new_order_import_rejects_readonly_elapsed_time_column(seeded_client, headers, value, existing):
     content = (
         "订单号,入库时间,业务类型,入库操作人,在手时间\n"
         f"DG0984,2026-10-17,代挂,admin,{value}\n"

@@ -262,6 +262,21 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
     assert _extras(views)[0].value == "甲、乙"
 
 
+def test_order_detail_does_not_display_empty_multi_select(seeded_db):
+    from app.business.shared.order_detail.view.assembler import build_order_outputs
+    from app.business.shared.order_detail.view.derived import _extras
+
+    field = _seed_custom_field(seeded_db, field_key="empty_tags", label="空标签", scope="HS", field_type="MULTI_SELECT")
+    order = Order(order_no="HS9972", order_type="HS", trade_date=date(2026, 1, 1), form_extra={"empty_tags": []})
+    seeded_db.add(order)
+    seeded_db.flush()
+    views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
+                                field_defs_by_type={"HS": {"empty_tags": field}},
+                                cashflows_by_order={}, customers_by_order={}, counterparties_by_order={},
+                                rebates_by_order={}, events_by_order={})
+    assert _extras(views) == []
+
+
 def test_add_custom_column_with_custom_label(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     response = seeded_client.post(

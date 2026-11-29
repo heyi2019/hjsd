@@ -268,11 +268,7 @@ def _parties(orders: list[AccountExecutionOrderOut]) -> list[DetailPartyOut]:
 def _extras(orders: list[AccountExecutionOrderOut]) -> list[DetailExtraOut]:
     result: list[DetailExtraOut] = []
     for order in orders:
-        fields = order.extra_fields or [
-            {"key": key, "label": key, "value": value, "section": "EXTRA"}
-            for key, value in order.extra_values.items()
-        ]
-        for field in fields:
+        for field in order.extra_fields:
             key = str(field.get("key", ""))
             if key in SELL_DELIVERY_FIELDS or any(key == item or key.endswith(f"-{item}") for item in INTERNAL_EXTRA_KEYS): continue
             value = field.get("value")

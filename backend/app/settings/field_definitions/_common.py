@@ -30,11 +30,6 @@ def _normalize_code(
             details={"field": field_name, "value": value},
         )
     return code
-def _normalize_pool_code(value: str) -> str:
-    code = value.strip() if isinstance(value, str) else ""
-    if not re.fullmatch(r"pool_\d{2,}", code):
-        raise Validation("资金账户代码格式无效", details={"field": "code", "value": value})
-    return code
 def _required_name(value: str, *, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Validation("名称不能为空", details={"field": field})

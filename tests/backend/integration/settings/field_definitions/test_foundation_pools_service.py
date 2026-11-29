@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 from app.core.errors import AppError, ErrorCode
 from app.domain.enums import AuditAction, PoolStatus
-from app.domain.foundation import AuditLog
+from app.domain.foundation import AuditLog, Pool
 from app.settings.field_definitions.order_types import list_order_types
 from app.settings.field_definitions.pools import (
     assert_pool_usable,
     create_pool,
     delete_pool,
-    get_pool_by_code,
     set_pool_status,
     update_pool,
 )
@@ -34,8 +34,8 @@ class TestSeed:
         assert second["order_types_skipped"] == 3
 
     def test_seeded_pools_and_order_types(self, seeded_db):
-        invest = get_pool_by_code(seeded_db, "pool_01")
-        profit = get_pool_by_code(seeded_db, "pool_02")
+        invest = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+        profit = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
         assert invest is not None and profit is not None
         assert invest.pool_type == "INVEST"
         assert profit.pool_type == "PROFIT"
@@ -78,14 +78,14 @@ class TestPools:
         with pytest.raises(AppError) as exc:
             delete_pool(db, pool.id, actor="pytest")
         assert exc.value.code == ErrorCode.POOL_HAS_TRANSACTIONS
-        assert get_pool_by_code(db, pool.code) is not None
+        assert db.scalar(select(Pool).where(Pool.code == pool.code)) is not None
 
     def test_delete_allowed_when_empty(self, db):
         pool = create_pool(db, name="空池", actor="pytest")
         db.commit()
         delete_pool(db, pool.id, actor="pytest")
         db.commit()
-        assert get_pool_by_code(db, "pool_01") is None
+        assert db.scalar(select(Pool).where(Pool.code == "pool_01")) is None
 
     def test_disable_pool_blocks_new_usage(self, db):
         pool = create_pool(db, name="将停用", actor="pytest")
@@ -157,14 +157,14 @@ class TestDefaultPoolAndLookup:
 
     def test_switch_default_moves_exclusive_flag(self, seeded_db):
         """切换默认账户：旧默认被清、新默认唯一；再显式取消后无默认。"""
-        invest = get_pool_by_code(seeded_db, "pool_01")
-        profit = get_pool_by_code(seeded_db, "pool_02")
+        invest = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+        profit = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
         assert invest.is_default is True
         assert profit.is_default is False
 
         update_pool(seeded_db, profit.id, actor="pytest", is_default=True)
         assert profit.is_default is True
-        assert get_pool_by_code(seeded_db, "pool_01").is_default is False
+        assert seeded_db.scalar(select(Pool).where(Pool.code == "pool_01")).is_default is False
 
         update_pool(seeded_db, profit.id, actor="pytest", is_default=False)
         assert profit.is_default is False

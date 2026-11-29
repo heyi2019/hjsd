@@ -13,12 +13,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 
+from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import pool_balances
 from app.finance.cashflow.writes.create import create_cashflow
-from app.settings.field_definitions.pools import get_pool_by_code
 
 TODAY = date(2026, 10, 4)
 
@@ -66,7 +66,7 @@ def _flow(seeded_db, pool_id: int, *, direction: str, amount: str, note: str):
 def test_batch_items_match_single_pool_and_totals_are_decimal_sums(
     seeded_client, seeded_db, headers
 ):
-    profit_pool = get_pool_by_code(seeded_db, "pool_02")
+    profit_pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     assert profit_pool is not None
     _flow(seeded_db, profit_pool.id, direction="IN", amount="1200.10", note="批量入")
     _flow(seeded_db, profit_pool.id, direction="OUT", amount="200.05", note="批量出")
@@ -111,7 +111,7 @@ def test_account_without_pool_scope_gets_empty_batch(seeded_client, viewer_heade
 
 
 def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, headers):
-    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览入账")
     seeded_db.commit()
     response = seeded_client.get("/api/finance/overview", headers=headers)
@@ -124,7 +124,7 @@ def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, head
 def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
     from app.business.inventory.profile import create_account
 
-    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="不可见账户")
     visible = create_account(seeded_db, game_account="visible-overview", actor="viewer", business_mode="SELF", inventory_type="RECOVERY")
     hidden = create_account(seeded_db, game_account="hidden-overview", actor="admin", business_mode="SELF", inventory_type="RECOVERY")
@@ -144,7 +144,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
 
 
 def test_finance_overview_includes_account_rows_from_same_aggregation(seeded_client, seeded_db, headers):
-    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览账户")
     seeded_db.commit()
     response = seeded_client.get("/api/finance/overview", headers=headers)
@@ -161,7 +161,7 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit
     from app.finance.deposits.writes import create_deposit
 
-    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1000.00", note="初始资金")
     deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest")
     stock = create_account(seeded_db, game_account="overview-stock", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
@@ -209,7 +209,7 @@ def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db
 
 
 def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, headers):
-    pool = get_pool_by_code(seeded_db, "pool_02")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     pool.name = "测试账户"
     pool.status = "DISABLED"
     pool.note = "停用账户仍需展示历史余额"
@@ -233,8 +233,8 @@ def test_finance_overview_transfer_matches_balances_and_visible_scope(seeded_cli
     from app.core.tokens import build_access_token
     from app.finance.transfers import create_transfer
 
-    source = get_pool_by_code(seeded_db, "pool_01")
-    target = get_pool_by_code(seeded_db, "pool_02")
+    source = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+    target = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, source.id, direction="IN", amount="1000.00", note="划转前余额")
     create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
                     amount="125.00", occurred_on=TODAY, actor="pytest")

@@ -12,7 +12,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.form_values import set_extra_values
 from app.shared.option_codes import allocate_option_code
-from ._common import _UNSET, _get_pool_or_404, _normalize_pool_code, _required_name, _required_pool_type, _snapshot
+from ._common import _UNSET, _get_pool_or_404, _required_name, _required_pool_type, _snapshot
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.id)
@@ -21,8 +21,6 @@ def list_pools(session: Session, *, include_disabled: bool = True, user: Current
     if user is not None and not user.is_admin and user.owner_scope != "ALL":
         stmt = stmt.where(Pool.id.in_(sorted(user.pool_ids)))
     return list(session.scalars(stmt))
-def get_pool_by_code(session: Session, code: str) -> Pool | None:
-    return session.scalar(select(Pool).where(Pool.code == _normalize_pool_code(code)))
 def get_default_pool(session: Session) -> Pool | None:
     """落账默认池：优先 `is_default` 且活动；否则回退到唯一活动池。"""
     marked = list(

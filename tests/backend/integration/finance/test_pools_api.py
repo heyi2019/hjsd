@@ -13,7 +13,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import ErrorCode
 from app.domain.foundation import Pool
-from app.settings.field_definitions.pools import get_pool_by_code
 
 POOLS = "/api/pools"
 
@@ -125,7 +124,7 @@ def test_pool_code_cannot_be_supplied_by_client(client, headers):
 
 
 def test_update_and_disable_pool(client, seeded_db, headers):
-    pool = get_pool_by_code(seeded_db, "pool_01")
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     patched = client.patch(
         f"{POOLS}/{pool.id}", json={"name": "投资款荷包（本金）"}, headers=headers
     )

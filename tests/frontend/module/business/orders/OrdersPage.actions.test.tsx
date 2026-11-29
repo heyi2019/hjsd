@@ -1004,7 +1004,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     await act(async () => { fireEvent.submit(form); });
     expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1);
-    expect(within(modal).getByRole("button", { name: /确定/ })).toHaveClass("ant-btn-loading");
+    // pending 时 antd Button 的可访问名会被 loading 图标污染（如「loading 保存」），
+    // 故用正则匹配动作词，与规范 §9 的「非 loading 态优先精确匹配」互补。
+    expect(within(modal).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
   });
 
   it("资金收支同一草稿重试复用幂等键，完成后新草稿使用新键", async () => {

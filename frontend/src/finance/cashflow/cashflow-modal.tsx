@@ -95,7 +95,7 @@ export function CashflowModal({
       fieldCount={showDetails ? 5 : showOperator ? 5 : 4}
       open={open}
       confirmLoading={submitting}
-      okText="确定"
+      okText="保存"
       onCancel={close}
       onOk={() => void form.submit()}
     >

@@ -8,18 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.core.security import CurrentUser
 from app.domain.trade import Order, OrderProfitAllocation
-
-from app.shared.order_access import get_order
-
-
-def list_allocations(
-    session: Session, order_id: int, user: CurrentUser | None = None
-) -> list[dict[str, Any]]:
-    order = get_order(session, order_id, user)
-    return collect_allocations(session, order)
-
 
 def collect_allocations(session: Session, order: Order) -> list[dict[str, Any]]:
     rows = session.scalars(
@@ -67,9 +56,6 @@ def summarize_allocations_by_type(
         group["allocation_rate"] += to_money(item.get("allocation_rate") or 0)
         group["allocation_amount"] += to_money(item.get("allocation_amount") or 0)
     return totals
-
-
-__all__ = ["collect_allocations", "list_allocations", "summarize_allocations_by_type"]
 
 
 def allocation_form_rows(

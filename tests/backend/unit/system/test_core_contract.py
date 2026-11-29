@@ -552,11 +552,6 @@ class TestDatabaseLifecycle:
         assert "sqlite_exists" not in info
         assert "jwt_secret_key" not in info
 
-    def test_reset_engine_disposes_existing(self):
-        engine = database.get_engine()
-        assert engine is not None
-        assert database.reset_engine() is not None
-
     def test_get_engine_builds_engine_for_explicit_url(self, v1_engine):
         engine = database.get_engine(v1_engine.url)
         try:
@@ -586,13 +581,6 @@ class TestDatabaseLifecycle:
             assert inspect(engine).has_table("orders")
         finally:
             engine.dispose()
-
-    def test_dispose_engine_clears_singletons(self, v1_engine):
-        database.reset_engine(v1_engine.url)
-        assert database._engine is not None
-        database.dispose_engine()
-        assert database._engine is None
-        assert database._session_factory is None
 
 
 class TestRateLimit:

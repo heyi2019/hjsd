@@ -42,24 +42,13 @@ _engine_lock = RLock()
 
 
 def get_engine(url: str | None = None) -> Engine:
-    """进程级 engine 单例；测试通过 reset_engine(url) 切到临时库。"""
+    """默认连接使用进程级单例，显式 URL 使用独立连接池。"""
     global _engine
     if url is not None:
         return build_engine(url)
     with _engine_lock:
         if _engine is None:
             _engine = build_engine()
-        return _engine
-
-
-def reset_engine(url: str | None = None) -> Engine:
-    """重建 engine 并丢弃旧连接池（测试/迁移后使用）。"""
-    global _engine, _session_factory
-    with _engine_lock:
-        if _engine is not None:
-            _engine.dispose()
-        _engine = build_engine(url)
-        _session_factory = None
         return _engine
 
 
@@ -94,15 +83,6 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
-def dispose_engine() -> None:
-    global _engine, _session_factory
-    with _engine_lock:
-        if _engine is not None:
-            _engine.dispose()
-        _engine = None
-        _session_factory = None
-
-
 def describe_engine() -> dict[str, str]:
     """健康检查/排障用：不泄露密钥原文。"""
     return get_settings().describe()
@@ -111,9 +91,7 @@ def describe_engine() -> dict[str, str]:
 __all__ = [
     "build_engine",
     "describe_engine",
-    "dispose_engine",
     "get_db",
     "get_engine",
     "get_session_factory",
-    "reset_engine",
 ]

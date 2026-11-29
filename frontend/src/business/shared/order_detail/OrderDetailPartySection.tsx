@@ -115,6 +115,10 @@ export function OrderDetailPartySection({
   const session = useRequestSession(editing ? meta.orderId : null);
 
   useEffect(() => {
+    setNewCustomerNames({});
+  }, [editing, meta.orderId]);
+
+  useEffect(() => {
     if (!editing) return;
     const customerIds = groupCustomerIdsByRole(order?.customers ?? []);
     const counterpartyRoles = new Map<number, Set<string>>();
@@ -136,7 +140,6 @@ export function OrderDetailPartySection({
     }
     selectedCustomersRef.current = customerIds;
     setSelectedCustomers(customerIds);
-    setNewCustomerNames({});
     const ids = [...counterpartyRoles].filter(([, roles]) => roles.size > 0).map(([id]) => id);
     selectedCounterpartyRef.current = ids;
     setSelectedCounterpartyIds(ids);

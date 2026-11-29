@@ -811,6 +811,17 @@ describe("OrderDetail", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("其他入口更新参与方草稿时保留当前正在输入的客户搜索词", async () => {
+    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const { rerender } = renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={{}} />);
+    const seller = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(seller).toBeEnabled());
+    await userEvent.type(seller, "搜索中");
+    const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 2, role: "BUYER", display_name: "客户乙" }] };
+    rerender(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
+    expect(seller).toHaveValue("搜索中");
+  });
+
   it("本地修改后仍同步同一订单来自其他入口的参与方草稿", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "客户甲" }, { id: 2, customer_no: "C002", display_name: "客户乙" }]);

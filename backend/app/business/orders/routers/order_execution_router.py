@@ -18,7 +18,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.shared.order_access import get_order as orders_get_order
-from app.business.shared.order_detail.editing import edit_execution_detail
+from app.business.shared.order_detail.editing.editor import edit_execution_detail
 from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
 from app.business.shared.order_detail.view.execution import load_order_execution_detail
 from app.business.shared.order_detail.view.execution_schemas import AccountExecutionDetailOut

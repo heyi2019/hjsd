@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -1454,6 +1455,49 @@ it("订单资金明细展示全部流水并禁止直接编辑业务流水", asyn
   expect(screen.getByText("总支出").parentElement).toHaveTextContent("4,920.00");
   expect(within(table).getAllByRole("button", { name: "编辑" })).toHaveLength(2);
   expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2);
+});
+
+it("资金表单校验期间切换订单后不提交旧订单", async () => {
+  const row = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [row] : []);
+  const originalUseForm = Form.useForm;
+  let finish!: (value: { amount: string; created_at: string; operator_user_ids: number[] }) => void;
+  const validation = new Promise<{ amount: string; created_at: string; operator_user_ids: number[] }>((resolve) => { finish = resolve; });
+  vi.spyOn(Form, "useForm").mockImplementation((...args) => {
+    const result = originalUseForm(...args);
+    result[0].validateFields = () => validation as never;
+    return result;
+  });
+  const update = vi.spyOn(orderCashflowsApi, "updateDetail");
+  const view = renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const target = (await screen.findByText("买号返点")).closest("tr")!;
+  await userEvent.click(within(target).getByRole("button", { name: "编辑" }));
+  await userEvent.click(within(target).getByRole("button", { name: "保存" }));
+  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
+  await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(2, "all"));
+  await act(async () => { finish({ amount: "15.00", created_at: row.created_at, operator_user_ids: [] }); await validation; });
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("资金表单校验期间取消编辑后不提交旧草稿", async () => {
+  const row = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([row]);
+  const originalUseForm = Form.useForm;
+  let finish!: (value: { amount: string; created_at: string; operator_user_ids: number[] }) => void;
+  const validation = new Promise<{ amount: string; created_at: string; operator_user_ids: number[] }>((resolve) => { finish = resolve; });
+  vi.spyOn(Form, "useForm").mockImplementation((...args) => {
+    const result = originalUseForm(...args);
+    result[0].validateFields = () => validation as never;
+    return result;
+  });
+  const update = vi.spyOn(orderCashflowsApi, "updateDetail");
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const target = (await screen.findByText("买号返点")).closest("tr")!;
+  await userEvent.click(within(target).getByRole("button", { name: "编辑" }));
+  await userEvent.click(within(target).getByRole("button", { name: "保存" }));
+  await userEvent.click(within(target).getByRole("button", { name: "取消" }));
+  await act(async () => { finish({ amount: "15.00", created_at: row.created_at, operator_user_ids: [] }); await validation; });
+  expect(update).not.toHaveBeenCalled();
 });
 
 it("订单明细外部刷新时保留正在编辑的资金草稿，取消后同步最新记录", async () => {

@@ -28,6 +28,8 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   const canRead = can("finance.read");
   const [rows, setRows] = useState<OrderCashflowDetail[]>([]);
   const [target, setTarget] = useState<OrderCashflowDetail | null>(null);
+  const currentTarget = useRef(target);
+  currentTarget.current = target;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [form] = Form.useForm();
@@ -71,9 +73,10 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   };
   const save = async () => {
     if (!target || write.pending) return;
+    const token = request.current();
     let values: { amount: string; created_at: string; operator_user_ids?: number[]; note?: string };
     try { values = await form.validateFields(); } catch { return; }
-    const token = request.current();
+    if (!request.isCurrent(token) || currentTarget.current !== target) return;
     await write.run(async () => {
       try {
         setError(null);

@@ -122,6 +122,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
     updateEditingAccount,
     orderDrafts,
     updateOrderDraft,
+    partyDrafts,
     updatePartyDraft,
     employees,
     pools,
@@ -254,6 +255,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       updateEditingAccount,
       orderDrafts,
       updateOrderDraft,
+      partyDrafts,
       updatePartyDraft,
     },
     actions: {

@@ -67,6 +67,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
     updateEditingAccount,
     orderDrafts,
     updateOrderDraft,
+    partyDrafts,
     updatePartyDraft,
     saveInline,
     cancelInlineEdit,
@@ -190,6 +191,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
               orderDrafts={orderDrafts}
               onOrderEdit={updateOrderDraft}
               onOrderExtraChange={updateOrderDraft && ((orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } }))}
+              partyDrafts={partyDrafts}
               onPartyEdit={updatePartyDraft}
               employees={employees}
               operatorUsername={operatorUsername}

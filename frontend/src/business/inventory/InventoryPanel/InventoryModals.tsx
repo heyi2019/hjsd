@@ -36,6 +36,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
     updateEditingAccount,
     orderDrafts,
     updateOrderDraft,
+    partyDrafts,
     updatePartyDraft,
   } = detail;
   const {
@@ -174,6 +175,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
           orderDrafts={orderDrafts}
           onOrderEdit={updateOrderDraft}
           onOrderExtraChange={(orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } })}
+          partyDrafts={partyDrafts}
           onPartyEdit={updatePartyDraft}
           employees={employees}
           operatorUsername={operatorUsername}

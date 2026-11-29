@@ -53,6 +53,7 @@ export function OrderDetailPartySection({
   detail,
   editing = false,
   orderDraft,
+  partyDrafts,
   onOrderExtraChange,
   onPartyEdit,
 }: {
@@ -60,6 +61,7 @@ export function OrderDetailPartySection({
   detail?: AccountExecutionDetail | null;
   editing?: boolean;
   orderDraft?: OrderDraft;
+  partyDrafts?: PartyAddition[];
   onOrderExtraChange?: (key: string, value: unknown) => void;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
 }) {
@@ -92,11 +94,14 @@ export function OrderDetailPartySection({
   selectedCounterpartyRef.current = selectedCounterpartyIds;
   const [newCustomerNames, setNewCustomerNames] = useState<Record<string, string>>({});
   const [newCounterpartyName, setNewCounterpartyName] = useState("");
-  const customerOptions = useMemo(() => buildCustomerOptions(order?.customers ?? [], customers), [order?.customers, customers]);
+  const customerOptions = useMemo(() => buildCustomerOptions([
+    ...(order?.customers ?? []),
+    ...(partyDrafts ?? []).filter((item) => item.entity_type === "customer" && item.display_name).map((item) => ({ id: item.entity_id, display_name: item.display_name! })),
+  ], customers), [order?.customers, customers, partyDrafts]);
   const counterpartyOptions = useMemo(() => {
     const selected = new Set(selectedCounterpartyIds);
     const available = new Set(counterparties.map((item) => item.id));
-    const historical = (order?.counterparties ?? []).filter((item) => {
+    const historical = [...(order?.counterparties ?? []), ...(partyDrafts ?? []).filter((item) => item.entity_type === "counterparty" && item.display_name).map((item) => ({ id: item.entity_id, display_name: item.display_name! }))].filter((item) => {
       if (!selected.has(item.id) || available.has(item.id)) return false;
       available.add(item.id);
       return true;
@@ -105,7 +110,7 @@ export function OrderDetailPartySection({
       ...historical.map((item) => ({ value: item.id, label: item.display_name })),
       ...counterparties.map((item) => ({ value: item.id, label: `${item.counterparty_no} · ${item.display_name}` })),
     ];
-  }, [order?.counterparties, counterparties, selectedCounterpartyIds]);
+  }, [order?.counterparties, counterparties, selectedCounterpartyIds, partyDrafts]);
   const customerCreate = useAsyncAction();
   const counterpartyCreate = useAsyncAction();
   const session = useRequestSession(editing ? meta.orderId : null);
@@ -117,13 +122,30 @@ export function OrderDetailPartySection({
   useEffect(() => {
     if (!editing || partySelectionDirty.current) return;
     const customerIds = groupCustomerIdsByRole(order?.customers ?? []);
+    const counterpartyRoles = new Map<number, Set<string>>();
+    for (const item of order?.counterparties ?? []) {
+      const roles = counterpartyRoles.get(item.id) ?? new Set<string>();
+      roles.add(item.role);
+      counterpartyRoles.set(item.id, roles);
+    }
+    for (const item of partyDrafts ?? []) {
+      if (item.entity_type === "customer") {
+        const ids = customerIds[item.role] ?? [];
+        customerIds[item.role] = item.operation === "remove" ? ids.filter((id) => id !== item.entity_id) : [...new Set([...ids, item.entity_id])];
+      } else {
+        const roles = counterpartyRoles.get(item.entity_id) ?? new Set<string>();
+        if (item.operation === "remove") roles.delete(item.role);
+        else roles.add(item.role);
+        counterpartyRoles.set(item.entity_id, roles);
+      }
+    }
     selectedCustomersRef.current = customerIds;
     setSelectedCustomers(customerIds);
     setNewCustomerNames({});
-    const ids = [...new Set(order?.counterparties?.map((item) => item.id) ?? [])];
+    const ids = [...counterpartyRoles].filter(([, roles]) => roles.size > 0).map(([id]) => id);
     selectedCounterpartyRef.current = ids;
     setSelectedCounterpartyIds(ids);
-  }, [editing, order]);
+  }, [editing, order, partyDrafts]);
 
   useEffect(() => {
     if (!editing) return;
@@ -199,7 +221,7 @@ export function OrderDetailPartySection({
           partySelectionDirty.current = true;
           selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: [...(selectedCustomersRef.current[role] ?? []), customer.id] };
           setSelectedCustomers((current) => ({ ...current, [role]: [...(current[role] ?? []), customer.id] }));
-          onPartyEdit?.(orderId, { entity_type: "customer", entity_id: customer.id, role });
+          onPartyEdit?.(orderId, { entity_type: "customer", entity_id: customer.id, role, display_name: customer.display_name });
         }
         setNewCustomerNames((current) => ({ ...current, [role]: "" }));
       } catch (error) {
@@ -229,7 +251,7 @@ export function OrderDetailPartySection({
           partySelectionDirty.current = true;
           selectedCounterpartyRef.current = [...selectedCounterpartyRef.current, counterparty.id];
           setSelectedCounterpartyIds((current) => [...current, counterparty.id]);
-          onPartyEdit?.(orderId, { entity_type: "counterparty", entity_id: counterparty.id, role: counterpartyRole });
+          onPartyEdit?.(orderId, { entity_type: "counterparty", entity_id: counterparty.id, role: counterpartyRole, display_name: counterparty.display_name });
         }
         searchCounterparties("");
       } catch (error) {
@@ -292,7 +314,7 @@ export function OrderDetailPartySection({
                     selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: ids };
                     setSelectedCustomers((current) => ({ ...current, [role]: ids }));
                     setNewCustomerNames((current) => ({ ...current, [role]: "" }));
-                    added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role }));
+                    added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, display_name: customerOptions.find((option) => option.value === id)?.label }));
                     removed.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, operation: "remove" }));
                   }}
                 />
@@ -330,7 +352,7 @@ export function OrderDetailPartySection({
                   const rolesFor = (id: number) => {
                     return rolesById.get(id) ?? [counterpartyRole];
                   };
-                  added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role })));
+                  added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name: counterpartyOptions.find((option) => option.value === id)?.label })));
                   removed.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, operation: "remove" })));
                   }}
                 />

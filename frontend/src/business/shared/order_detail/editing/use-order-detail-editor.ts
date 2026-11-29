@@ -260,7 +260,7 @@ export function useOrderDetailEditor(params: {
         if (events.some((item) => editedMoneyError(item.amount))) { appMessage.error("请填写有效的金额"); return; }
         const new_events = buildOperationEventCreates(operationDrafts);
         const orders = buildOrderEdits(detail?.orders ?? [], orderDrafts);
-        const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map((item) => ({ order_id: Number(orderId), ...item })));
+        const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map(({ display_name: _displayName, ...item }) => ({ order_id: Number(orderId), ...item })));
         const sourceOrderId = editingAccount.source_order_id;
         if (sourceOrderId == null) throw new Error("账号没有绑定来源订单，无法保存详情");
         await ordersApi.updateExecution(sourceOrderId, {

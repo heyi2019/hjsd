@@ -19,6 +19,7 @@ export type PartyAddition = {
   entity_type: "customer" | "counterparty";
   entity_id: number;
   role: string;
+  display_name?: string;
   operation?: "add" | "remove";
 };
 

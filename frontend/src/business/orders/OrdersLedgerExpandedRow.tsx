@@ -10,7 +10,7 @@ import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
   | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails"
-  | "operationDrafts" | "orderDrafts" | "poolError" | "refreshCachedLedgerDetail"
+  | "operationDrafts" | "orderDrafts" | "partyDrafts" | "poolError" | "refreshCachedLedgerDetail"
   | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount"
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
@@ -46,6 +46,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       orderDrafts={editor.orderDrafts}
       onOrderEdit={editor.updateOrderDraft}
       onOrderExtraChange={(orderId, key, value) => editor.updateOrderDraft(orderId, { form_extra: { [key]: value } })}
+      partyDrafts={editor.partyDrafts}
       onPartyEdit={editor.updatePartyDraft}
       employees={editor.employees}
       operatorUsername={operatorUsername}

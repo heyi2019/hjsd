@@ -29,6 +29,24 @@ beforeEach(() => {
 });
 
 describe("useLedgerInlineEdit", () => {
+  it("保存参与方草稿时不把显示名称提交给后端", async () => {
+    const selected = { ...order1, id: 1, account_id: 1 };
+    const snapshot = { account: { id: 1, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue(snapshot);
+    vi.mocked(ordersApi.updateExecution).mockRejectedValueOnce(new Error("保存失败"));
+    function Probe() {
+      const ledger = useLedgerInlineEdit();
+      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.openLedgerEditor(selected)}>编辑</button>
+        <button onClick={() => ledger.updatePartyDraft(1, { entity_type: "customer", entity_id: 3, role: "SELLER", display_name: "新客户" })}>添加客户</button>
+        <button onClick={() => void ledger.saveInline()}>保存</button><span>{`编辑:${ledger.inlineEditId ?? "无"}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑:1");
+    await ui.click(screen.getByRole("button", { name: "添加客户" }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(1, expect.objectContaining({ parties: [{ order_id: 1, entity_type: "customer", entity_id: 3, role: "SELLER" }] })));
+  });
   it("订单预览使用缩略图，进入编辑前重新读取原图", async () => {
     const original = "data:image/png;base64,original";
     const preview = "data:image/jpeg;base64,thumbnail";

@@ -807,8 +807,24 @@ describe("OrderDetail", () => {
     await waitFor(() => expect(select).toBeEnabled());
     await userEvent.type(select, "已有卖家");
     await userEvent.click(screen.getByRole("button", { name: /新建卖家/ }));
-    await waitFor(() => expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 9, role: "SELLER" }));
+    await waitFor(() => expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 9, role: "SELLER", display_name: "已有卖家" }));
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("重新挂载订单详情时从待保存草稿恢复参与方选择", async () => {
+    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "原卖家", role: "SELLER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    vi.spyOn(customersApi, "options").mockResolvedValue([]);
+    const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 1, role: "SELLER", operation: "remove" as const }, { entity_type: "customer" as const, entity_id: 3, role: "SELLER", display_name: "新客户" }] };
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
+    expect(await screen.findByText("新客户", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
+    expect(screen.queryByText("原卖家", { selector: ".ant-select-selection-item-content" })).not.toBeInTheDocument();
+  });
+
+  it("恢复草稿时保留仍有其他角色的合作方", async () => {
+    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }, { id: 7, display_name: "合作方甲", role: "PLATFORM" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PEER", operation: "remove" as const }] };
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
+    expect(await screen.findByText("合作方甲", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
 
   it("订单详情刷新时保留尚未保存的参与方选择", async () => {
@@ -820,7 +836,7 @@ describe("OrderDetail", () => {
     await waitFor(() => expect(select).toBeEnabled());
     await userEvent.click(select);
     await userEvent.click(await screen.findByRole("option", { name: /新客户/ }));
-    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER" });
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" });
     rerender(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
     expect(screen.getByText("C003 · 新客户", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
@@ -836,7 +852,7 @@ describe("OrderDetail", () => {
     await userEvent.click(select);
     await userEvent.click(await screen.findByRole("option", { name: /新客户/ }));
     expect(onPartyEdit).toHaveBeenCalledTimes(1);
-    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER" });
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" });
     onPartyEdit.mockClear();
     const buyerTag = screen.getAllByTitle("C002 · 买家").find((item) => item.closest(".ant-select-selection-item"))!.closest(".ant-select-selection-item")!;
     await userEvent.click(within(buyerTag as HTMLElement).getByLabelText("close"));
@@ -940,7 +956,7 @@ describe("OrderDetail", () => {
     await userEvent.type(select, "新卖家");
     await userEvent.click(screen.getByRole("button", { name: /新建卖家/ }));
     await waitFor(() => expect(create).toHaveBeenCalledWith({ display_name: "新卖家" }));
-    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 10, role: "SELLER" });
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 10, role: "SELLER", display_name: "新卖家" });
   });
 
   it("客户名单加载失败时保留渠道方选择，并可重试客户加载", async () => {
@@ -988,7 +1004,7 @@ describe("OrderDetail", () => {
     expect(screen.getByText("历史合作方", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
     await userEvent.type(select, "末尾同行");
     await userEvent.click(screen.getByRole("button", { name: /新建合作方/ }));
-    await waitFor(() => expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "counterparty", entity_id: 99, role: "PEER" }));
+    await waitFor(() => expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "counterparty", entity_id: 99, role: "PEER", display_name: "末尾同行" }));
     expect(options).toHaveBeenCalledWith("PEER", "末尾同行", true);
     expect(create).not.toHaveBeenCalled();
     expect(screen.getByText("历史合作方", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();

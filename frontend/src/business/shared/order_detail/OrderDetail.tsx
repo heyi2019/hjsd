@@ -74,6 +74,7 @@ export function OrderDetail({
   orderDrafts,
   onOrderEdit,
   onOrderExtraChange,
+  partyDrafts,
   onPartyEdit,
   onPartyClick,
   onCashflowChanged,
@@ -100,6 +101,7 @@ export function OrderDetail({
   orderDrafts?: Record<number, OrderDraft>;
   onOrderEdit?: (orderId: number, changes: Partial<Omit<OrderDraft, "order_id">>) => void;
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
+  partyDrafts?: Record<number, PartyAddition[]>;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
   employees?: EmployeeOption[];
   operatorUsername?: string;
@@ -191,6 +193,7 @@ export function OrderDetail({
       orderDrafts={orderDrafts}
       onOrderEdit={onOrderEdit}
       onOrderExtraChange={onOrderExtraChange}
+      partyDrafts={partyDrafts}
       onPartyEdit={onPartyEdit}
       employees={employees}
       operatorUsername={operatorUsername}

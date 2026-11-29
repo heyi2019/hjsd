@@ -43,6 +43,7 @@ type OrderDetailViewProps = {
   orderDrafts?: Record<number, OrderDraft>;
   onOrderEdit?: (orderId: number, changes: Partial<Omit<OrderDraft, "order_id">>) => void;
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
+  partyDrafts?: Record<number, PartyAddition[]>;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
   employees: OrderEmployeeOption[];
   operatorUsername?: string;
@@ -71,6 +72,7 @@ export function OrderDetailView({
   orderDrafts,
   onOrderEdit,
   onOrderExtraChange,
+  partyDrafts,
   onPartyEdit,
   employees,
   operatorUsername,
@@ -119,6 +121,7 @@ export function OrderDetailView({
               meta={meta}
               detail={detail}
               editing
+              partyDrafts={meta.orderId != null ? partyDrafts?.[meta.orderId] : undefined}
               onPartyEdit={onPartyEdit}
               orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
               onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}

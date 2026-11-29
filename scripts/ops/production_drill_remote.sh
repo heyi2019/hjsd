@@ -70,9 +70,14 @@ query_database() {
   docker compose exec -T db sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -A -t -c "$2"' sh "$database" "$1" </dev/null
 }
 rows_sql="SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM cashflow), (SELECT count(*) FROM pools), (SELECT count(*) FROM teams), (SELECT count(*) FROM users), (SELECT count(*) FROM game_type_options)"
-labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ( SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code <> 'GAME_REFERENCE_ARCHIVE' ) q"
+labels_body="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code <> 'GAME_REFERENCE_ARCHIVE'"
+labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
+# 明细查询仅在摘要不一致时用于白名单判定（0005 迁移有意新增押金部分损失状态）。
+labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
 before_rows="$(query_database "$rows_sql")"
 before_labels="$(query_database "$labels_sql")"
+# comm 要求两侧同规则排序；用 LC_ALL=C sort 消除数据库 collation 与 shell 的差异。
+query_database "$labels_detail_sql" | LC_ALL=C sort >"$stage/labels-before"
 [[ "$(query_database 'SELECT count(*) FROM alembic_version')" == 1 ]]
 
 echo '==> 在临时库运行候选版本迁移并核对 ORM 结构'
@@ -149,7 +154,25 @@ fi
 after_rows="$(query_database "$rows_sql")"
 after_labels="$(query_database "$labels_sql")"
 [[ "$before_rows" == "$after_rows" ]] || { echo '迁移前后主要记录数量不同' >&2; exit 1; }
-[[ "$before_labels" == "$after_labels" ]] || { echo '迁移前后配置名称摘要不同' >&2; exit 1; }
+if [[ "$before_labels" != "$after_labels" ]]; then
+  # 摘要不一致时允许唯一豁免：0005 迁移有意新增押金部分损失状态。
+  # 必须满足：无任何配置被删除/改名，且新增项精确匹配 DEPOSIT_STATUS 的「部分损失」。
+  query_database "$labels_detail_sql" | LC_ALL=C sort >"$stage/labels-after"
+  comm -23 "$stage/labels-before" "$stage/labels-after" >"$stage/labels-removed"
+  comm -13 "$stage/labels-before" "$stage/labels-after" >"$stage/labels-added"
+  if [[ -s "$stage/labels-removed" ]]; then
+    echo '迁移删除或改写了配置名称，禁止发布：' >&2
+    cat "$stage/labels-removed" >&2
+    exit 1
+  fi
+  unexpected="$(grep -vE '^option:DEPOSIT_STATUS:[0-9]+:部分损失$' "$stage/labels-added" || true)"
+  if [[ -n "$unexpected" ]]; then
+    echo '迁移出现白名单之外的配置名称变更，禁止发布：' >&2
+    printf '%s\n' "$unexpected" >&2
+    exit 1
+  fi
+  echo "配置名称摘要变化已核验：仅新增押金部分损失状态（$(wc -l < "$stage/labels-added") 项），属 0005 迁移预期"
+fi
 sed -n '/ORM 表数/p' "$stage/migration.log"
 echo '迁移版本、主要记录数和配置名称摘要核验通过'
 

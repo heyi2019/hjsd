@@ -20,6 +20,8 @@ from app.settings.lists.export import merge_static_value_labels
 from app.settings.lists.services.labels import get_value_labels
 from app.shared.scope import owner_scope_filter
 
+_DETAIL_BATCH_SIZE = 500
+
 
 def detail_reference_values(
     session: Session, order_numbers: set[str], user: CurrentUser, *, workbook: bool,
@@ -37,14 +39,16 @@ def detail_reference_values(
     if workbook:
         labels = merge_static_value_labels(labels)
     names = user_name_map(session)
-    profiles = _account_export_profiles(session, orders)
-    details = _order_details_output(session, orders, user)
     result = {}
-    for order, detail in zip(orders, details, strict=True):
-        values = _order_detail_export_fields(
-            detail.model_dump(mode="json"), labels, names, profiles.get(order.account_id),
-        )
-        result[order.order_no] = {label: values.get(key) for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
+    for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
+        batch = orders[start:start + _DETAIL_BATCH_SIZE]
+        profiles = _account_export_profiles(session, batch)
+        details = _order_details_output(session, batch, user)
+        for order, detail in zip(batch, details, strict=True):
+            values = _order_detail_export_fields(
+                detail.model_dump(mode="json"), labels, names, profiles.get(order.account_id),
+            )
+            result[order.order_no] = {label: values.get(key) for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
     return result
 
 

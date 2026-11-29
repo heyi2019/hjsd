@@ -75,6 +75,28 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
     assert json.loads(admin_reference[own.order_no]["审计记录"])
 
 
+def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypatch):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.business.orders.importing import detail_reference
+    from app.core.security import CurrentUser
+
+    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    admin = CurrentUser.build(id=17, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    actual = detail_reference._order_details_output
+    batch_sizes = []
+
+    def collect_batch(session, batch, user):
+        batch_sizes.append(len(batch))
+        return actual(session, batch, user)
+
+    monkeypatch.setattr(detail_reference, "_DETAIL_BATCH_SIZE", 2, raising=False)
+    monkeypatch.setattr(detail_reference, "_order_details_output", collect_batch)
+    references = detail_reference.detail_reference_values(seeded_db, {order.order_no for order in orders}, admin, workbook=True)
+    assert set(references) == {order.order_no for order in orders}
+    assert batch_sizes == [2, 1]
+
+
 def test_preview_rejects_ambiguous_custom_column_names(seeded_client, seeded_db, headers):
     from app.domain.lists import ListCustomColumn
     from app.domain.trade_models.form_config import OrderFormField

@@ -35,7 +35,7 @@ export const stocksApi = {
     sort_desc?: boolean;
     mode?: "full" | "visible";
     format?: "csv" | "xlsx";
-  }): Promise<{ blob: Blob; failedDetailCount: number }> => {
+  }): Promise<{ blob: Blob; failedDetailCount: number | null }> => {
     const { format = "csv", ...filters } = params;
     const config: CacheAwareRequestConfig = {
       params: filters,
@@ -45,9 +45,11 @@ export const stocksApi = {
       timeout: 120_000,
     };
     const response = await api.get<Blob>(`/stocks/inventory/ledger/export.${format}`, config);
+    const rawCount = response.headers["x-inventory-detail-failures"];
+    const count = typeof rawCount === "string" && /^\d+$/.test(rawCount) ? Number(rawCount) : rawCount;
     return {
       blob: response.data,
-      failedDetailCount: Number(response.headers["x-inventory-detail-failures"] ?? 0),
+      failedDetailCount: typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null,
     };
   },
 };

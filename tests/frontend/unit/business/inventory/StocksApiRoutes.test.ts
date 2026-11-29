@@ -52,4 +52,10 @@ describe("stocksApi 路由", () => {
     );
     expect(result).toEqual({ blob, failedDetailCount: 2 });
   });
+
+  it.each([undefined, "", "invalid", "-1", "1.5"])("导出失败计数为 %s 时标记为未知", async (value) => {
+    apiMock.get.mockResolvedValueOnce({ data: new Blob(["csv"]), headers: { "x-inventory-detail-failures": value } });
+    const result = await stocksApi.inventoryLedgerExport({ mode: "full" });
+    expect(result.failedDetailCount).toBeNull();
+  });
 });

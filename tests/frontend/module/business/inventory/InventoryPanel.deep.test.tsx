@@ -588,6 +588,22 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(message.warning).toHaveBeenCalledWith("1 条明细读取失败，已导出其余可用字段"));
   });
 
+  it("导出完整性未知时提示用户核对", async () => {
+    await openPanel([inStockRow]);
+    vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValueOnce({ blob: new Blob(["csv"]), failedDetailCount: null });
+    await ui.click(screen.getByRole("button", { name: /导出/ }));
+    await ui.click(await screen.findByRole("menuitem", { name: "导出完整明细" }));
+    await waitFor(() => expect(message.warning).toHaveBeenCalledWith("导出已完成，明细完整性无法确认，请核对文件"));
+  });
+
+  it("可见列导出不依赖明细失败计数", async () => {
+    await openPanel([inStockRow]);
+    vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValueOnce({ blob: new Blob(["csv"]), failedDetailCount: null });
+    await ui.click(screen.getByRole("button", { name: /导出/ }));
+    await ui.click(await screen.findByRole("menuitem", { name: "导出页面可见列" }));
+    await waitFor(() => expect(message.success).toHaveBeenCalledWith("库存数据已导出"));
+  });
+
   it("导出成功后给出完成反馈", async () => {
     await openPanel([inStockRow]);
     vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValueOnce({ blob: new Blob(["csv"]), failedDetailCount: 0 });

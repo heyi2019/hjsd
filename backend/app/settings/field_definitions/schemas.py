@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import RequestModel
 from app.domain.enums import PoolStatus, PoolType
@@ -134,11 +134,6 @@ class GameTypeOut(BaseModel):
     is_default: bool
     channel_regions: list[GameChannelOut] = Field(default_factory=list)
 
-    @field_validator("channel_regions", mode="before")
-    @classmethod
-    def normalize_channel_regions(cls, value: object) -> list:
-        """兼容迁移前或旧数据里的 NULL，前端统一收到空数组。"""
-        return value if isinstance(value, list) else []
     created_at: datetime
     updated_at: datetime
 

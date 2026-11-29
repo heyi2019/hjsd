@@ -105,6 +105,7 @@ class GameTypeOption(Base, AuditMixin):
     __tablename__ = "game_type_options"
     __table_args__ = (
         CheckConstraint("sort_order >= 0", name="game_type_sort_order_nonnegative"),
+        CheckConstraint("json_typeof(channel_regions) = 'array'", name="channel_regions_array"),
         UniqueConstraint("name", name="uq_game_type_options_name"),
     )
 
@@ -113,7 +114,7 @@ class GameTypeOption(Base, AuditMixin):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    channel_regions: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    channel_regions: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default=text("'[]'::json"))
 
     @property
     def value(self) -> str:

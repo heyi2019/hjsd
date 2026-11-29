@@ -471,6 +471,8 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("reporting")
     if path in (
         "backend/app/business/inventory/export.py",
+        "backend/app/business/shared/order_detail/view/derived.py",
+        "backend/app/business/shared/order_detail/view/extras.py",
         "backend/app/business/shared/order_detail/view/execution.py",
         "backend/app/business/shared/order_detail/view/execution_export.py",
     ):

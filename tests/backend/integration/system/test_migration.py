@@ -953,7 +953,7 @@ def test_upgrade_0002_keeps_custom_option_names_in_detail_and_export(migration_0
     from datetime import date
     from sqlalchemy import select
     from sqlalchemy.orm import Session
-    from app.business.shared.order_detail.view.derived import _extras
+    from app.business.shared.order_detail.view.extras import build_detail_extras
     from app.business.shared.order_detail.view.execution_schemas import AccountExecutionOrderOut
     from app.domain.lists import ListCustomColumn
     from app.domain.trade_models.order import Order
@@ -1009,8 +1009,8 @@ def test_upgrade_0002_keeps_custom_option_names_in_detail_and_export(migration_0
                           {"key": "legacy_feature_tags", "label": "历史标签", "section": "PARTICIPANT",
                            "value": order.form_extra["legacy_feature_tags"]}],
         )
-        assert _extras([view])[0].value == "原质量"
-        assert _extras([view])[1].value == "原甲、原乙"
+        assert build_detail_extras([view])[0].value == "原质量"
+        assert build_detail_extras([view])[1].value == "原甲、原乙"
         deleted_order = session.scalar(select(Order).where(Order.order_no == "HS9983"))
         assert deleted_order.form_extra["legacy_quality_tag"] == "legacy_quality_tag_02"
         assert deleted_order.option_label_snapshot["legacy_quality_tag"] == "已删原名称"

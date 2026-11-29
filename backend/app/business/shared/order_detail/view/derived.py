@@ -11,11 +11,10 @@ from typing import TYPE_CHECKING, Any
 
 from app.core.money import to_money
 from app.domain.enums import IN_STOCK_ORDER_TYPES, OrderType
-from app.business.shared.delivery_fields import SELL_DELIVERY_FIELDS
 
+from .extras import build_detail_extras
 from .schemas import (
     DetailExecutionRowOut,
-    DetailExtraOut,
     DetailFinanceRowOut,
     DetailLifecycleOut,
     DetailOperationRowOut,
@@ -27,14 +26,6 @@ if TYPE_CHECKING:
     from .execution_schemas import AccountExecutionOrderOut
 
 INVENTORY_ORDER_TYPES = frozenset(OrderType.values())
-INTERNAL_EXTRA_KEYS = frozenset({
-    "consignment_platforms",
-    "consignment_platform_labels",
-    "listed_at",
-    "platform_unlisted_at",
-    "platform_unlist_scope",
-    "historical_sale_at",
-})
 
 ENTRY_ACTION = {
     OrderType.HS.value: "回收入库",
@@ -265,28 +256,6 @@ def _parties(orders: list[AccountExecutionOrderOut]) -> list[DetailPartyOut]:
     return result
 
 
-def _extras(orders: list[AccountExecutionOrderOut]) -> list[DetailExtraOut]:
-    result: list[DetailExtraOut] = []
-    for order in orders:
-        for field in order.extra_fields:
-            key = str(field.get("key", ""))
-            if key in SELL_DELIVERY_FIELDS or any(key == item or key.endswith(f"-{item}") for item in INTERNAL_EXTRA_KEYS): continue
-            value = field.get("value")
-            if value in (None, "") or not str(value).strip(): continue
-            label = (order.option_label_snapshot or {}).get(key)
-            if isinstance(value, str) and isinstance(label, str):
-                value = label
-            else:
-                labels = field.get("value_labels") if isinstance(field.get("value_labels"), dict) else {}
-                if isinstance(label, dict):
-                    labels = {**labels, **label}
-                if isinstance(value, str):
-                    value = labels.get(value, value)
-                elif isinstance(value, list) and labels:
-                    value = "、".join(labels.get(item, item) if isinstance(item, str) else str(item) for item in value)
-            result.append(DetailExtraOut(key=f"{order.order_no}-{key}", label=str(field.get("label", key)), value=str(value), section=str(field.get("section", "EXTRA"))))
-    return result
-
 
 def build_detail_view(
     orders: list[AccountExecutionOrderOut],
@@ -313,5 +282,5 @@ def build_detail_view(
         ),
         order_notes=notes,
         parties=_parties(orders),
-        extras=_extras(orders),
+        extras=build_detail_extras(orders),
     )

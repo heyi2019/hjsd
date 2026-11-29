@@ -68,6 +68,7 @@ def test_perf_probe_cleans_temporary_database_if_copy_fails(monkeypatch, failed_
     monkeypatch.setattr(sys, "argv", ["perf_probe.py", "--source-url", "postgresql://user@localhost/source"])
     monkeypatch.setenv("DATABASE_URL", "postgresql://user@localhost/source")
     monkeypatch.setattr(perf_probe, "_docker_psql", lambda command: commands.append(command))
+    monkeypatch.setattr(perf_probe, "_validate_source_instance", lambda source: None)
 
     def run_copy(args, **kwargs):
         if failed_step in args:
@@ -92,6 +93,25 @@ def test_perf_probe_sql_commands_stop_on_database_errors(monkeypatch):
     perf_probe._docker_psql("CREATE DATABASE test_probe")
     assert "ON_ERROR_STOP=1" in commands[0][0]
     assert commands[0][1]["check"] is True
+
+
+@pytest.mark.parametrize(("url", "valid"), [
+    ("postgresql://user@127.0.0.1:5433/source", True),
+    ("postgresql://user@localhost:5433/source", True),
+    ("postgresql://user@localhost:5432/source", False),
+    ("postgresql://user@other-host:5433/source", False),
+    ("postgresql://user@localhost:5433/source?host=other-host", False),
+])
+def test_perf_probe_source_must_match_container_port(monkeypatch, url, valid):
+    from sqlalchemy.engine import make_url
+    from scripts import perf_probe
+
+    monkeypatch.setattr(perf_probe.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="127.0.0.1:5433\n"))
+    if valid:
+        perf_probe._validate_source_instance(make_url(url))
+    else:
+        with pytest.raises(ValueError, match="源库"):
+            perf_probe._validate_source_instance(make_url(url))
 
 # 允许在模块级手工声明 db 的文件。派生机制覆盖不到的只能是「自建引擎并连接」这类，
 # 每新增一个都必须在这里登记——否则「手工标记」就成了绕过守卫的后门。

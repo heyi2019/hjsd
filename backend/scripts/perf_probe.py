@@ -81,6 +81,18 @@ def _docker_psql(*sql: str) -> None:
     )
 
 
+def _validate_source_instance(source) -> None:
+    """容器备份与宿主机连接必须指向同一个本地 PostgreSQL 实例。"""
+    if source.host not in {"127.0.0.1", "localhost", "::1"} or source.query or not source.database:
+        raise ValueError("源库必须为无额外连接参数的本地容器数据库")
+    result = subprocess.run(["docker", "port", CONTAINER, "5432/tcp"], check=True, capture_output=True, text=True)
+    port = source.port or 5432
+    bindings = [line.strip().rsplit(":", 1) for line in result.stdout.splitlines() if ":" in line]
+    accepted_hosts = {"0.0.0.0", "127.0.0.1"} if source.host != "::1" else {"::", "::1"}
+    if not any(host.strip("[]") in accepted_hosts and value == str(port) for host, value in bindings):
+        raise ValueError("源库端口与容器 PostgreSQL 映射不一致")
+
+
 def _sample_ids(engine) -> dict[str, str]:
     """用 SQLAlchemy 从（临时）PG 库读各表一条真实 id；表不存在/空则回退 1。"""
     ids: dict[str, str] = {}
@@ -119,17 +131,18 @@ def main() -> int:
     from sqlalchemy.engine.url import make_url
 
     src = make_url(args.source_url)
+    try:
+        _validate_source_instance(src)
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        print(f"无法确认源库与容器一致：{exc}", file=sys.stderr)
+        return 2
     source_dbname = src.database
     temp_dbname = f"heijin_erp_perf_probe_{os.getpid()}_{int(time.time())}"
 
     os.environ.setdefault("APP_ENV", "development")
     os.environ.setdefault("LOG_LEVEL", "WARNING")
     # 探针只连临时库：把 DATABASE_URL 指向临时库，再导入 app（避免 get_engine 缓存源库）。
-    os.environ["DATABASE_URL"] = (
-        f"postgresql+psycopg://{src.username or PGUSER}"
-        f"{(':' + src.password) if src.password else ''}"
-        f"@{src.host or '127.0.0.1'}:{src.port or 5432}/{temp_dbname}"
-    )
+    os.environ["DATABASE_URL"] = src.set(drivername="postgresql+psycopg", database=temp_dbname).render_as_string(hide_password=False)
 
     sys.path.insert(0, str(BACKEND_DIR))
     from fastapi.testclient import TestClient

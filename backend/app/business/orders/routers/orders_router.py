@@ -46,11 +46,7 @@ router = APIRouter(tags=["ORD-01/02 订单与事件"])
 
 read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 create_orders = require_permissions(PERM_ORDER_CREATE)
-post_events = require_permissions(
-    PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
-)
 update_orders = require_permissions(PERM_ORDER_UPDATE)
-edit_order_detail = require_permissions(PERM_ORDER_UPDATE)
 
 @router.get("/orders", response_model=PageOut[schemas.OrderListOut])
 def list_orders(

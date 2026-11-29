@@ -8,7 +8,7 @@ import type { OrderType } from "../../shared/api/types/orders";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { filterRetiredOrderTypes } from "../../shared/lib/retiredProducts";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, Select, StatusTag } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 
 export function OrderTypesPanel() {
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);

@@ -55,7 +55,6 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
   useEffect(() => {
     if (!active) return;
     cursor.current = { done: false, generation: cursor.current.generation + 1, loading: true };
-    const generation = cursor.current.generation;
     setDataOwner(dataOwnerKey);
     setNotifications([]);
     detailState.reset();

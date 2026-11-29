@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
-    PERM_FINANCE_ORDER_EVENT_POST,
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
     PERM_ORDER_UPDATE,
@@ -26,10 +25,6 @@ from app.core.actor import actor_name as _actor
 router = APIRouter(tags=["HS-01 分期合约"])
 
 read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
-manage = require_permissions(PERM_ORDER_CREATE)
-post_payment = require_permissions(
-    PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
-)
 post_delivery = require_permissions(PERM_ORDER_EVENT_POST)
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 

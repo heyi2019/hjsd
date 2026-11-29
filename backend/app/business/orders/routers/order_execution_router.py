@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import (
-    PERM_FINANCE_ORDER_EVENT_POST,
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
     PERM_ORDER_EVENT_POST,
@@ -31,11 +30,6 @@ router = APIRouter(tags=["ORD-01/02 订单与事件"])
 
 
 read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
-create_orders = require_permissions(PERM_ORDER_CREATE)
-post_events = require_permissions(
-    PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
-)
-update_orders = require_permissions(PERM_ORDER_UPDATE)
 edit_order_detail = require_permissions(PERM_ORDER_UPDATE)
 
 @router.get("/orders/{order_id}/execution-detail", response_model=AccountExecutionDetailOut)

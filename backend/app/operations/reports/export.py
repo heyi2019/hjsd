@@ -15,7 +15,7 @@ from .monthly_pnl import monthly_pnl_report
 from .commission import commission_reconciliation
 from .business_pnl import business_pnl_report
 
-__all__ = ["report_csv", "report_for_export"]
+__all__ = ["report_for_export"]
 
 def report_for_export(
     session: Session,
@@ -69,9 +69,3 @@ def report_for_export(
     if sort_desc is not None:
         report["items"].sort(key=lambda row: (row["sale_date"], row["order_id"]), reverse=sort_desc)
     return report
-
-
-# report_csv 已归位 core 层（2026-11-18 P0-A 第三批）：本模块顶部拉起重报表实现
-# （间接依赖 orders），lists.export 引用它会形成跨域环。改由 core.report_csv
-# 提供，这里保留 re-export 兼容 operations/router 的既有 import 路径。
-from app.core.report_csv import report_csv  # noqa: E402,F401

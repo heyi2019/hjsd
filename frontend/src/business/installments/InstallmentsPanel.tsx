@@ -5,11 +5,10 @@ import { Card, Dropdown, Space, Typography } from "antd";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
 import { useEffect, useState } from "react";
 import type { Dayjs } from "dayjs";
-import { installmentsApi } from "../../shared/api/installments.api";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
-import { INSTALLMENT_STATUS_LABEL, today } from "../../shared/lib/format";
+import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
 import { configurableLabel } from "../../shared/lib/optionSets";
-import { DataTable, ErrorBanner, ExportButton, PermissionButton, Select, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
 
 
 import { DISPOSITION_LABEL } from "./InstallmentsPanel.fragments";
@@ -39,9 +38,7 @@ function ContractTable({
   });
   const {
     can,
-    cancelForm,
     columns,
-    defaultForm,
     error,
     listError,
     exportCsv,
@@ -50,24 +47,14 @@ function ContractTable({
     loading,
     totalsLoading,
     totalsError,
-    openDeliver,
     page,
     pageSize,
     pageTotal,
-    payForm,
-    recoverForm,
     rows,
     scheduleColumns,
-    setCancelTarget,
-    setDefaultTarget,
-    setPayTarget,
     setPage,
     setPageSize,
-    setRecoverTarget,
-    setSettleTarget,
     setSortDesc,
-    settleForm,
-    settlePermission,
     sortDesc,
     totalPaid,
     totalReceivable,

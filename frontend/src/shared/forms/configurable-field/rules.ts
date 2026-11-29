@@ -3,7 +3,7 @@ import { Form } from "antd";
 import { useCallback, useRef } from "react";
 import type { Rule } from "antd/es/form";
 import type { RequiredWhen } from "../../api/types/forms";
-import { fieldConfigFor, useFieldConfig } from "./context";
+import { fieldConfigFor } from "./context";
 import type { FieldConfigMap } from "./context";
 import { requiredTextRules } from "../../lib/validators";
 

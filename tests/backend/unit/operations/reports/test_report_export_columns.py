@@ -13,7 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from decimal import Decimal
-from app.operations.reports.export import report_csv
+from app.core.report_csv import report_csv
 
 
 def _header(csv_text: str) -> list[str]:

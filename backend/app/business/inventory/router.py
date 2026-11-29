@@ -25,18 +25,14 @@ from app.business.inventory.inventory import (
     inventory_ledger as query_inventory_ledger,
     list_accounts as query_inventory_accounts,
 )
-from app.business.inventory.deletion import delete_inventory as reject_inventory_deletion
 from app.business.inventory.export import build_inventory_ledger_csv, build_inventory_visible_csv, build_inventory_workbook
 from app.shared.audit import record_audit
-from app.core.errors import PermissionDenied
 
 from .schemas import (
-    AccountDeleteRequest,
     InventoryLedgerOut,
 )
 
 from .router_output import (
-    _actor,
     _account_outputs,
 )
 from app.business.inventory.collaboration import build_order_list_payload
@@ -89,25 +85,6 @@ def export_accounts_csv(
         },
     )
     return file_response(csv_text, f"库存中心-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
-
-
-def _require_admin(user: CurrentUser) -> None:
-    """删除不可逆：权限收紧到系统管理员，operator/finance 即使有建单权也不可删。"""
-    if not user.is_admin:
-        raise PermissionDenied("仅系统管理员可执行删除")
-
-
-@router.delete("/stocks/{account_id}", status_code=204, response_model=None)
-def delete_inventory(
-    account_id: int,
-    payload: AccountDeleteRequest,
-    db: Session = Depends(get_db),
-    user: CurrentUser = manage,
-) -> Response:
-    """历史删除接口：库存凭证保留，统一拒绝物理删除。"""
-    _require_admin(user)
-    reject_inventory_deletion(db, account_id, actor=_actor(user), reason=payload.reason, user=user)
-    return Response(status_code=204)
 
 
 @router.get("/stocks/inventory/ledger", response_model=InventoryLedgerOut)

@@ -1,7 +1,7 @@
-"""订单创建、查询与删除接口。"""
+"""订单创建与查询接口。"""
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -26,7 +26,6 @@ from app.settings.field_definitions.pools import require_default_pool
 from app.business.orders import schemas
 from app.shared.order_access import get_order as orders_get_order
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
-from app.business.orders.deletion import delete_order as orders_delete_order
 from app.business.orders.create import create_order as orders_create_order
 from app.business.orders.events import post_event as orders_post_event
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
@@ -236,24 +235,6 @@ def get_order(
     _user: CurrentUser = read_orders,
 ) -> schemas.OrderDetailOut:
     return _order_detail_output(db, orders_get_order(db, order_id, _user), _user)
-@router.delete("/orders/{order_id}", status_code=204, response_model=None)
-def delete_order(
-    order_id: int,
-    payload: schemas.OrderDeleteIn,
-    db: Session = Depends(get_db),
-    user: CurrentUser = update_orders,
-) -> Response:
-    """历史删除接口：订单凭证保留，统一拒绝物理删除。"""
-    if not user.is_admin:
-        raise PermissionDenied("仅系统管理员可执行删除")
-    orders_delete_order(
-        db,
-        order_id,
-        actor=_actor(user),
-        reason=payload.reason,
-        user=user,
-    )
-    return Response(status_code=204)
 @router.post("/orders/{order_id}/cancel", response_model=schemas.OrderOut)
 def cancel_order(
     order_id: int,

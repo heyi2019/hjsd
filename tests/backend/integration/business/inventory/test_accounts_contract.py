@@ -653,8 +653,7 @@ class TestAccountsApi:
     def test_legacy_inventory_endpoint_is_removed(self, seeded_client, headers):
         response = seeded_client.get("/api/stocks/inventory", headers=headers)
 
-        # 路径本身会被账号 PATCH 路由占位，但旧库存 GET 已不再提供。
-        assert response.status_code == 405
+        assert response.status_code == 404
 
     def test_legacy_inventory_cost_summary_endpoint_is_removed(self, seeded_client, headers):
         response = seeded_client.get(

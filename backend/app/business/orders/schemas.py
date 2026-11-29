@@ -167,12 +167,6 @@ class InventoryOffsaleIn(BaseModel):
     offset_event_id: int | None = Field(default=None, gt=0)
 
 
-class OrderDeleteIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: str = Field(min_length=1, max_length=500)
-
-
 class OrderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -433,7 +427,6 @@ __all__ = [
     "OrderAccountSnapshot",
     "OrderCreate",
     "OrderCancelIn",
-    "OrderDeleteIn",
     "OrderOut",
     "OrderDetailOut",
     "OrderListOut",

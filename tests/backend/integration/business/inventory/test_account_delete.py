@@ -7,7 +7,6 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import Validation
 from app.domain.enums import (
     AuditAction,
     InstallmentContractType,
@@ -27,11 +26,15 @@ from app.domain.trade import (
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.inventory.profile import create_account
-from app.business.inventory.deletion import delete_inventory
-from app.business.orders.deletion import delete_order
 from app.finance.rebates import create_rebate
 
 D = date(2026, 10, 20)
+
+
+def test_order_and_stock_delete_routes_are_not_exposed(app):
+    paths = app.openapi()["paths"]
+    assert "delete" not in paths["/api/orders/{order_id}"]
+    assert "delete" not in paths.get("/api/stocks/{account_id}", {})
 
 
 def _account_with_order(seeded_db, name: str = "delete-target") -> tuple[int, int]:
@@ -70,7 +73,7 @@ def test_delete_inventory_preserves_order_events_cashflows_and_rebate(seeded_cli
     rebate_id = rebate.id
     seeded_db.commit()
     response = _delete(seeded_client, account_id, headers=headers, reason="重复录入，需清理")
-    assert response.status_code == 422, response.text
+    assert response.status_code in (404, 405), response.text
     seeded_db.expire_all()
 
     assert seeded_db.get(Account, account_id) is not None
@@ -120,7 +123,7 @@ def test_delete_preserves_event_cashflows_and_reversal_chain(seeded_client, seed
 
     response = (_delete(seeded_client, account_id, headers=headers) if entry == "inventory" else
                 seeded_client.request("DELETE", f"/api/orders/{order_id}", headers=headers, json={"reason": "重复录入"}))
-    assert response.status_code == 422, response.text
+    assert response.status_code in (404, 405), response.text
     seeded_db.expire_all()
     assert seeded_db.get(Order, order_id) is not None
     assert seeded_db.get(Account, account_id) is not None
@@ -131,26 +134,6 @@ def test_delete_preserves_event_cashflows_and_reversal_chain(seeded_client, seed
     assert seeded_db.get(Account, other_account_id) is not None
     assert seeded_db.get(Cashflow, other_id) is not None
     assert seeded_db.get(Cashflow, other_reversal_id) is not None
-
-def test_delete_requires_non_blank_reason(seeded_client, seeded_db, headers):
-    account_id, _ = _account_with_order(seeded_db, "blank-reason")
-    for reason in (None, "", "   "):
-        response = _delete(seeded_client, account_id, headers=headers, reason=reason)
-        assert response.status_code == 422, (reason, response.text)
-    seeded_db.expire_all()
-    assert seeded_db.get(Account, account_id) is not None
-    assert seeded_db.scalar(
-        select(AuditLog.id).where(AuditLog.action == AuditAction.ACCOUNT_DELETE)
-    ) is None
-
-
-def test_non_admin_cannot_delete_inventory(seeded_client, seeded_db, operator_headers):
-    account_id, _ = _account_with_order(seeded_db, "operator-target")
-    response = _delete(seeded_client, account_id, headers=operator_headers)
-    assert response.status_code == 403, response.text
-    seeded_db.expire_all()
-    assert seeded_db.get(Account, account_id) is not None
-
 
 def test_delete_inventory_preserves_installment_disposition(seeded_client, seeded_db, headers):
     account_id, order_id = _account_with_order(seeded_db, "disposition-target")
@@ -185,25 +168,13 @@ def test_delete_inventory_preserves_installment_disposition(seeded_client, seede
     seeded_db.commit()
 
     response = _delete(seeded_client, account_id, headers=headers)
-    assert response.status_code == 422, response.text
+    assert response.status_code in (404, 405), response.text
     seeded_db.expire_all()
     assert seeded_db.get(Account, account_id) is not None
     assert seeded_db.get(Order, order_id) is not None
     assert seeded_db.scalar(
         select(InstallmentDisposition.id).where(InstallmentDisposition.account_id == account_id)
     ) is not None
-
-
-@pytest.mark.parametrize("entry", ["order", "inventory"])
-def test_direct_delete_service_cannot_bypass_voucher_retention(seeded_db, entry):
-    account_id, order_id = _account_with_order(seeded_db, f"service-{entry}")
-    with pytest.raises(Validation, match="不可删除"):
-        if entry == "order":
-            delete_order(seeded_db, order_id, actor="pytest", reason="重复录入")
-        else:
-            delete_inventory(seeded_db, account_id, actor="pytest", reason="重复录入")
-    assert seeded_db.get(Order, order_id) is not None
-    assert seeded_db.get(Account, account_id) is not None
 
 
 @pytest.mark.parametrize("entry", ["order", "inventory"])
@@ -219,13 +190,8 @@ def test_empty_order_or_unlinked_inventory_is_still_a_voucher(seeded_client, see
         endpoint = f"/api/stocks/{account.id}"
     seeded_db.commit()
     response = seeded_client.request("DELETE", endpoint, headers=headers, json={"reason": "重复录入"})
-    assert response.status_code == 422, response.text
+    assert response.status_code in (404, 405), response.text
     seeded_db.expire_all()
     assert seeded_db.get(Account, account.id) is not None
     if entry == "order":
         assert seeded_db.get(Order, order.id) is not None
-
-
-def test_delete_unknown_account_returns_404(seeded_client, headers):
-    response = _delete(seeded_client, 999_999, headers=headers)
-    assert response.status_code == 404, response.text

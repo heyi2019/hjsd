@@ -160,26 +160,35 @@ class TestLookupAndZeroPrincipal:
         assert row.options == original
         assert row.options != [{"value": "TAMPERED", "label": "篡改"}]
 
-    def test_seed_backfills_empty_sale_payment_method_options(self, db):
-        """旧库 SALEREC/SALETH 付款方式字段 options 为空时由种子回填；非空不覆盖。"""
+    @pytest.mark.parametrize("scope", ["SALEREC", "SALETH"])
+    def test_seed_preserves_existing_sale_payment_method_options(self, db, scope):
+        """重跑种子保留已有配置，包括管理员清空的选项。"""
         from sqlalchemy import select
 
         seed_catalog(db, actor="pytest")
         db.commit()
         field = db.scalar(
             select(OrderFormField).where(
-                OrderFormField.order_type_code == "SALEREC",
+                OrderFormField.order_type_code == scope,
                 OrderFormField.field_key == "payment_method",
             )
         )
         assert field is not None
+        assert field.options
         field.options = None
         db.commit()
 
         seed_catalog(db, actor="pytest")
         db.commit()
         db.refresh(field)
-        assert field.options  # 已回填非空选项
+        assert field.options is None
+
+        field.options = []
+        db.commit()
+        seed_catalog(db, actor="pytest")
+        db.commit()
+        db.refresh(field)
+        assert field.options == []
 
         # 管理员配置过的非空 options 不被覆盖
         field.options = [{"value": "ADMIN", "label": "管理员自定义"}]

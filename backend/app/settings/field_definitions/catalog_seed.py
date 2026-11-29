@@ -340,13 +340,6 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
         key = (values["order_type_code"], values["field_key"])
         exists = existing_fields.get(key)
         if exists:
-            # 旧版作用域种子漏掉付款方式选项；仅修复空值，不覆盖管理员配置。
-            if (
-                exists.order_type_code in {"SALEREC", "SALETH"}
-                and exists.field_key == "payment_method"
-                and not exists.options
-            ):
-                exists.options = SALE_PAYMENT_METHOD_OPTIONS
             continue
         values = {**values, "created_by": actor, "updated_by": actor}
         item = OrderFormField(**values)

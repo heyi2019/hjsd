@@ -13,11 +13,7 @@ None          直接透传                     按字段类型校验（None 非�
 未知类型      拒绝                         原样返回（历史类型静默保留）
 ============  ==========================  ================================
 
-DATE 解析历史曾漂移：严格域 ``fromisoformat(strip 全串)``、宽松域
-``fromisoformat(value[:10])``——同一份数据一处通过一处拒绝。本模块统一为
-``normalize_date_value``：strip 后先试全串，失败再兼容带时间后缀的旧值截前
-10 位，返回归一化的 ``YYYY-MM-DD``。前端 DatePicker 统一输出纯日期，故对
-正常数据两域等价；该统一消除了脏数据口径不一致的 bug。
+DATE 统一校验日期字符串；带时间的值必须使用专门的时间字段。
 
 本模块只校验「一个 definition 对一个 value」，不查库、不处理必填。取哪些
 字段定义、必填/条件必填由两域各自的编排函数负责。
@@ -73,20 +69,15 @@ def normalize_date_value(value: Any, definition: FieldDefinition) -> str:
             details={"field_key": definition.field_key},
         )
     text = value.strip()
-    candidate = text
     try:
-        date.fromisoformat(candidate)
-    except ValueError:
-        # 兼容历史脏数据：带时间后缀（T 或空格）时截前 10 位再校验。
-        candidate = text[:10]
-        try:
-            date.fromisoformat(candidate)
-        except ValueError as exc:
-            raise Validation(
-                f"字段 {definition.label} 必须为 YYYY-MM-DD 日期",
-                details={"field_key": definition.field_key},
-            ) from exc
-    return candidate
+        date.fromisoformat(text)
+    except ValueError as exc:
+        raise Validation(
+            f"字段 {definition.label} 必须为 YYYY-MM-DD 日期",
+            details={"field_key": definition.field_key},
+        ) from exc
+    return text
+
 
 
 def _option_values(definition: FieldDefinition) -> list[str]:

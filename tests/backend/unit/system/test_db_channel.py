@@ -34,6 +34,30 @@ from _repo import BE_TESTS, REPO_ROOT
 # 全量收集数 1672 → 1521，随删掉的 db 用例同步减少；派生规则未削弱（1267/1521 ≈ 83%）。
 DB_BASELINE = 1267
 
+
+@pytest.mark.parametrize("database", ["heijin_erp_dev", "heijin_erp_drill_bad\"name", "postgres"])
+def test_baseline_check_rejects_non_isolated_database_before_running_commands(tmp_path, database):
+    marker = tmp_path / "called"
+    fake_python = tmp_path / "python"
+    fake_python.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+    fake_python.chmod(0o755)
+    env = {**os.environ, "BASE_URL": "postgresql://localhost", "BASELINE_DB": database, "PYTHON": str(fake_python)}
+    result = subprocess.run(["bash", str(REPO_ROOT / "backend/scripts/check_baseline.sh")], env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "临时库名无效" in result.stderr
+    assert not marker.exists()
+
+
+def test_baseline_check_does_not_cleanup_when_database_creation_fails(tmp_path):
+    marker = tmp_path / "calls"
+    fake_python = tmp_path / "python"
+    fake_python.write_text(f"#!/bin/sh\necho called >> '{marker}'\nexit 1\n", encoding="utf-8")
+    fake_python.chmod(0o755)
+    env = {**os.environ, "BASE_URL": "postgresql://localhost", "BASELINE_DB": "heijin_erp_drill_existing", "PYTHON": str(fake_python)}
+    result = subprocess.run(["bash", str(REPO_ROOT / "backend/scripts/check_baseline.sh")], env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert marker.read_text().splitlines() == ["called"]
+
 # 允许在模块级手工声明 db 的文件。派生机制覆盖不到的只能是「自建引擎并连接」这类，
 # 每新增一个都必须在这里登记——否则「手工标记」就成了绕过守卫的后门。
 DECLARED_DB_FILES = {

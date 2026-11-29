@@ -22,7 +22,11 @@ fi
 REPO_ROOT="$(cd .. && pwd)"
 
 BASE_URL="${BASE_URL:-$("$PY" -c "from app.core.settings import get_settings; print(get_settings().database_url.rsplit('/', 1)[0])")}"
-DB="${BASELINE_DB:-heijin_erp_drill_$(date +%Y%m%d_%H%M%S)}"
+DB="${BASELINE_DB:-heijin_erp_drill_$(date +%Y%m%d_%H%M%S)_$$}"
+if [[ ! "$DB" =~ ^heijin_erp_drill_[a-z0-9_]{1,40}$ ]]; then
+  echo "临时库名无效：必须以 heijin_erp_drill_ 开头并只含小写字母、数字或下划线" >&2
+  exit 2
+fi
 DSN="$BASE_URL/$DB"
 
 cleanup() {
@@ -37,19 +41,17 @@ conn.close()
 print(f"临时库已清理：{db}")
 PYEOF
 }
-trap cleanup EXIT
-
 "$PY" - "$BASE_URL" "$DB" <<'PYEOF'
 import sys, psycopg
 base_url, db = sys.argv[1], sys.argv[2]
 dsn = base_url.replace("postgresql+psycopg://", "postgresql://") + "/postgres"
 conn = psycopg.connect(dsn)
 conn.autocommit = True
-conn.execute(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
 conn.execute(f'CREATE DATABASE "{db}"')
 conn.close()
 print(f"临时库已创建：{db}")
 PYEOF
+trap cleanup EXIT
 
 echo "=== alembic upgrade head -> $DB ==="
 DATABASE_URL="$DSN" "$PY" -m alembic upgrade head

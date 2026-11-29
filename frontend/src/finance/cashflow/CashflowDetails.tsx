@@ -131,6 +131,18 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
         <ConfirmButton permission="order.event.post" size="small" danger title="确认删除误登记的收支？" description="删除后将同步撤销对应收支。" okText="确认删除" disabled={write.pending} onConfirm={() => remove(row)}>删除</ConfirmButton></Space> },
   ];
 
+  return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
+    {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
+    {canRead && showSummary ? <CashflowSummary rows={rows} unavailable={loading || Boolean(error)} /> : null}
+    {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
+    <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
+    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}>
+      <DataTable<OrderCashflowDetail> ariaLabel="资金明细表" className="cashflow-details-table" columns={columns} rows={rows} rowKey="id" size="small" pagination={false} loading={loading} scroll={{ x: 684 }} emptyText={error ? "资金明细加载失败" : "暂无资金明细"} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} />
+    </Form> : null}
+  </section>;
+}
+
+function CashflowSummary({ rows, unavailable }: { rows: OrderCashflowDetail[]; unavailable: boolean }) {
   const totals = (direction: string) => {
     const matching = rows.filter((row) => row.direction === direction);
     const cents = matching.reduce((sum, row) => {
@@ -141,18 +153,10 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   };
   const income = totals("IN");
   const expense = totals("OUT");
-  return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-    {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
-    {canRead && showSummary ? <div className="order-finance-summary">
-      <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{loading || error ? "—" : expense.count} 笔</strong></div>
-      <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{loading || error ? "—" : income.count} 笔</strong></div>
-      <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{loading || error ? "不可用" : <MoneyText value={expense.amount} />}</div>
-      <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{loading || error ? "不可用" : <MoneyText value={income.amount} />}</div>
-    </div> : null}
-    {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
-    <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
-    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}>
-      <DataTable<OrderCashflowDetail> ariaLabel="资金明细表" className="cashflow-details-table" columns={columns} rows={rows} rowKey="id" size="small" pagination={false} loading={loading} scroll={{ x: 684 }} emptyText={error ? "资金明细加载失败" : "暂无资金明细"} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} />
-    </Form> : null}
-  </section>;
+  return <div className="order-finance-summary">
+    <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{unavailable ? "—" : expense.count} 笔</strong></div>
+    <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{unavailable ? "—" : income.count} 笔</strong></div>
+    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{unavailable ? "不可用" : <MoneyText value={expense.amount} />}</div>
+    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{unavailable ? "不可用" : <MoneyText value={income.amount} />}</div>
+  </div>;
 }

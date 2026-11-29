@@ -3,7 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 import { markMobileHiddenColumns, markMobileIdentityColumn, useListViewColumns } from "../../shared/lib/listColumns";
 import type { AccountExecutionDetail } from "../../shared/api/types/account-execution";
 import type { Order } from "../../shared/api/types/orders";
-import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, formatElapsedTime, money } from "../../shared/lib/format";
+import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, money } from "../../shared/lib/format";
 import { PermissionButton, StatusTag } from "../../shared/ui";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../shared/operations";
 import { inventoryTypeOfOrder } from "../inventory/InventoryPanel/types";
@@ -65,7 +65,7 @@ export function useLedgerColumns(params: {
     { title: "售卖时间", dataIndex: "sale_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "售卖操作人", dataIndex: "sale_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "售出金额", dataIndex: "sale_amount", width: "var(--col-w-90)", ellipsis: true, render: (_v: string | null, order) => formatOrderAmount(order) },
-    { title: "在手时间", key: "in_hand_time", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => order.in_hand_time ?? formatElapsedTime(order.inventory_entry_at, order.sale_at) },
+    { title: "在手时间", key: "in_hand_time", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => order.in_hand_time ?? "-" },
     { title: "订单状态", dataIndex: "status", width: "var(--col-w-80)", ellipsis: true, render: (v: string) => <StatusTag status={v} optionSet="ORDER_STATUS" /> },
     { title: "库存状态", dataIndex: "account_status", width: "var(--col-w-80)", ellipsis: true, render: (v: string | null) => v ? <StatusTag status={v} label={ACCOUNT_STATUS_LABEL[v] ?? v} /> : "-" },
     { title: "利润", dataIndex: "profit_base", width: "var(--col-w-90)", ellipsis: true, render: (_v: string | null, order) => (order.account_status === "SOLD" || (!order.account_id && order.status === "COMPLETED")) && order.profit_base != null ? `¥${money(order.profit_base)}` : "-" },

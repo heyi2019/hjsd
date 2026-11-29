@@ -3,7 +3,6 @@ import {
   ACCOUNT_STATUS_LABEL,
   executionActionLabel,
   formatDateTimeMinute,
-  formatElapsedTime,
   INSTALLMENT_STATUS_LABEL,
   ORDER_STATUS_LABEL,
   money,
@@ -76,16 +75,6 @@ describe("formatDateTimeMinute：时间展示统一到分钟", () => {
 
   it("空时间显示横线", () => {
     expect(formatDateTimeMinute(null)).toBe("-");
-  });
-});
-
-describe("formatElapsedTime：在手时间", () => {
-  it("按售出时间减入库时间展示天小时分钟", () => {
-    expect(formatElapsedTime("2026-10-01T09:30:00", "2026-10-17T16:45:00")).toBe("16天7小时15分");
-  });
-
-  it("缺少售出时间时显示横线", () => {
-    expect(formatElapsedTime("2026-10-01T09:30:00", null)).toBe("-");
   });
 });
 

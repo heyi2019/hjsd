@@ -304,6 +304,15 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("在手时间使用服务端结果，缺失时不从日期重新推算", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
+      { ...order1, inventory_entry_at: "2026-10-01T09:30:00", sale_at: "2026-10-17T16:45:00", in_hand_time: null },
+      { ...order1, id: 42, order_no: "HS-2026-0042", in_hand_time: "服务端时长" },
+    ]));
+    await openLedger();
+    expect(within(tableRow("HS-2026-0001")).queryByText("16天7小时15分")).not.toBeInTheDocument();
+    expect(within(tableRow("HS-2026-0042")).getByText("服务端时长")).toBeInTheDocument();
+  });
   it("分润超额时提示待调整并允许重新配置", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], {
       needs_adjustment: true,

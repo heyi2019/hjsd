@@ -370,7 +370,16 @@ def test_orders_export_follows_ledger_sort(seeded_client, headers, seeded_db, de
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_orders_export_batches_detail_queries(seeded_client, headers, seeded_db, extension):
-    _seed_order(seeded_db, order_no="HS-BATCH-0")
+    from app.domain.trade import RebateRecord
+
+    def seed_with_rebate(index: int) -> None:
+        order = _seed_order(seeded_db, order_no=f"HS-BATCH-{index}")
+        seeded_db.add(RebateRecord(rebate_no=f"RB-BATCH-{index}", source_order_id=order.id,
+                                   rebate_type="BUY", amount=Decimal("10"), collected_on=date(2026, 1, 1),
+                                   created_by="pytest", updated_by="pytest"))
+        seeded_db.flush()
+
+    seed_with_rebate(0)
     statements = []
 
     def capture(_conn, _cursor, statement, _params, _context, _many):
@@ -385,7 +394,7 @@ def test_orders_export_batches_detail_queries(seeded_client, headers, seeded_db,
         first_count = len(statements)
         statements.clear()
         for i in range(1, 5):
-            _seed_order(seeded_db, order_no=f"HS-BATCH-{i}")
+            seed_with_rebate(i)
         response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers)
     finally:
         sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)

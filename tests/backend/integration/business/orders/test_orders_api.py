@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -14,11 +14,11 @@ from app.domain.enums import (
     AuditAction)
 from app.business.inventory.profile import create_account
 from app.business.installments import create as inst_create
-from app.finance.rebates import create_rebate
+from app.finance.rebates import create_rebate, update_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.orders.router_outputs.detail import _order_detail_output, _order_details_output
-from app.domain.trade import Cashflow, Installment, InstallmentSchedule
+from app.domain.trade import Cashflow, Installment, InstallmentSchedule, OrderEvent
 from app.domain.attachments import Attachment
 
 D = date(2026, 10, 4)
@@ -54,6 +54,20 @@ def _scoped_user() -> CurrentUser:
 
 
 class TestOrdersApi:
+
+    def test_rebate_time_matches_detail_and_batch_when_audit_recovers_event_link(self, seeded_db, seeded_client, headers):
+        order = _order(seeded_db, order_type="DG")
+        rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12", collected_on=D, actor="pytest")
+        update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 4, 14, 30), actor="pytest")
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+        event.source_id = None
+        rebate.created_at = datetime(2026, 10, 4, 8, 0)
+        seeded_db.commit()
+        response = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["rebates"][0]["collected_at"] == "2026-10-04T14:30:00"
+        user = CurrentUser.build(id=1, username="pytest", roles=["ADMIN"])
+        assert _order_details_output(seeded_db, [order], user)[0].rebates[0].collected_at == datetime(2026, 10, 4, 14, 30)
 
     def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client):
         headers = {"X-Dev-User": "employee"}

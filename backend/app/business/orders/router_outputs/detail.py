@@ -10,7 +10,7 @@ from sqlalchemy import or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
-from app.shared.rebate_links import REBATE_CORRECTION_REASON
+from app.shared.rebate_links import REBATE_CORRECTION_REASON, rebate_timestamps
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade import (
@@ -112,19 +112,18 @@ def _order_detail_output(
             .where(RebateRecord.source_order_id == order.id)
             .order_by(RebateRecord.id)
         ).all()
+        rebate_times = preloaded["rebate_times"] if preloaded is not None else rebate_timestamps(db, list(rebates))
         flows_by_event: dict[str, list[Cashflow]] = defaultdict(list)
         for flow in cashflows:
             if flow.source_type == "ORDER_EVENT" and flow.source_id:
                 flows_by_event[flow.source_id].append(flow)
         rebate_pools = {}
         rebate_flow_numbers = {}
-        rebate_events = {}
         for event in events:
             linked = flows_by_event.get(event.event_no, [])
             if event.source_type == "REBATE" and event.source_id and len(linked) == 1:
                 rebate_pools[event.source_id] = pool_codes.get(linked[0].pool_id)
                 rebate_flow_numbers[event.source_id] = linked[0].flow_no
-                rebate_events[event.source_id] = event
         reversed_flow_numbers = {flow.source_id for flow in cashflows if flow.source_type == "REVERSAL"
                                  and flow.reversal_reason == REBATE_CORRECTION_REASON}
         visible_event_numbers = {flow.source_id for flow in cashflows if user.can_see_pool(flow.pool_id)}
@@ -142,10 +141,7 @@ def _order_detail_output(
                     "channel": item.channel,
                     "amount": item.amount,
                     "collected_on": item.collected_on,
-                    "collected_at": (rebate_events[item.rebate_no].posted_at or rebate_events[item.rebate_no].created_at).replace(
-                        year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day
-                    ) if item.rebate_no in rebate_events else item.created_at.replace(
-                        year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day),
+                    "collected_at": rebate_times[item.rebate_no],
                     "rebate_status": "REVERSED" if rebate_flow_numbers.get(item.rebate_no) in reversed_flow_numbers else "ACTIVE",
                     "pool_code": rebate_pools.get(item.rebate_no),
                     "note": item.note,
@@ -232,6 +228,7 @@ def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> l
         ]
     ids = [order.id for order in orders]
     data = {name: defaultdict(list) for name in ("events", "cashflows", "rebates", "installments", "schedules", "attachments", "audits")}
+    data["rebate_times"] = {}
     from app.business.profit_allocation.rules import rules_for_orders
     data["profit_rules"] = rules_for_orders(db, orders)
     events = db.scalars(select(OrderEvent).where(OrderEvent.order_id.in_(ids)).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
@@ -246,8 +243,11 @@ def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> l
             data["cashflows"][flow.order_id].append(flow)
         for start in range(0, len(flows), 500):
             data["operator_names"].update(_operator_names(db, flows[start:start + 500]))
-        for rebate in db.scalars(select(RebateRecord).where(RebateRecord.source_order_id.in_(ids)).order_by(RebateRecord.id)).all():
+        rebates = db.scalars(select(RebateRecord).where(RebateRecord.source_order_id.in_(ids)).order_by(RebateRecord.id)).all()
+        for rebate in rebates:
             data["rebates"][rebate.source_order_id].append(rebate)
+        for start in range(0, len(rebates), 500):
+            data["rebate_times"].update(rebate_timestamps(db, list(rebates[start:start + 500])))
     pool_ids = {flow.pool_id for flows in data["cashflows"].values() for flow in flows}
     data["pool_codes"] = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
     installments = db.scalars(select(Installment).where(Installment.order_id.in_(ids)).order_by(Installment.id.desc())).all()

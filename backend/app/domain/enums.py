@@ -421,6 +421,8 @@ __all__ = [
     "AccountStatus",
     "AuditAction",
     "AccountingAttribute",
+    "AllocationRole",
+    "BusinessMode",
     "CashflowLedgerType",
     "CashflowSourceType",
     "CounterpartyRole",
@@ -438,6 +440,8 @@ __all__ = [
     "InstallmentDispositionAction",
     "InstallmentStatus",
     "InventoryAgeLevel",
+    "InventoryStatus",
+    "InventoryType",
     "LeadStatus",
     "LeadType",
     "OrderStatus",
@@ -449,4 +453,5 @@ __all__ = [
     "ScheduleStatus",
     "SequenceKey",
     "StrEnum",
+    "WalletRealName",
 ]

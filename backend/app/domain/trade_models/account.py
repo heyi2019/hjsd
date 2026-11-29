@@ -74,7 +74,7 @@ class Account(Base, AuditMixin):
     game_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     business_mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
     inventory_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    # 分期合约维度（与业务类型独立）：STOCK_SALE=回收货源的分期出售合约。
+    # 账号维度的增值服务标识（与分期合约类型 installment.contract_type 是两个独立字段）。
     value_added_service: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # 库存编号：台账唯一编码 KU + 四位流水（系统生成，不可手改）。
     stock_no: Mapped[str | None] = mapped_column(String(32), nullable=True)

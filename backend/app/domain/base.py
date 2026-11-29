@@ -53,7 +53,7 @@ def create_all(url: str | None = None) -> Engine:
 
 
 class TimestampMixin:
-    """创建/更新时间由数据库时钟统一兜底，避免应用时钟漂移。"""
+    """创建/更新时间：ORM 路径用应用时钟 now_second，server_default=func.now() 仅兜底绕过 ORM 的直写。"""
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=now_second, server_default=func.now()

@@ -198,6 +198,7 @@ __all__ = [
     "BusinessOperationOperator",
     "DocumentSequence",
     "GameTypeOption",
+    "IdempotencyRecord",
     "OrderTypeDef",
     "Pool",
 ]

@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 from app.domain.foundation import DocumentSequence
 from app.shared.numbering import allocate_number, ensure_sequence
 
+# 选项编码用 D 前缀 + 两位序号的内部序列，业务编码拼装时只取序号部分。
+# [1:] 硬依赖单字符前缀，提取常量避免序列前缀变更时静默错位。
+_OPTION_SEQ_PREFIX = "D"
+
 
 def option_sequence_key(namespace: str) -> str:
     return "OPTION_" + hashlib.sha256(namespace.encode("utf-8")).hexdigest()[:32]
@@ -26,7 +30,7 @@ def sync_option_sequence(session: Session, namespace: str, prefix: str, existing
     """让序列至少覆盖当前和已归档的编码，避免重新分配历史值。"""
     prefix = normalize_option_prefix(prefix)
     key = option_sequence_key(namespace)
-    ensure_sequence(session, key, "D", 2)
+    ensure_sequence(session, key, _OPTION_SEQ_PREFIX, 2)
     pattern = re.compile(rf"^{re.escape(prefix)}_(\d+)$")
     highest = max((int(match.group(1)) for value in existing if (match := pattern.fullmatch(value))), default=0)
     session.execute(update(DocumentSequence).where(
@@ -37,4 +41,5 @@ def sync_option_sequence(session: Session, namespace: str, prefix: str, existing
 
 def allocate_option_code(session: Session, namespace: str, prefix: str, existing: list[str]) -> str:
     key, prefix = sync_option_sequence(session, namespace, prefix, existing)
-    return f"{prefix}_{allocate_number(session, key)[1:]}"
+    seq = allocate_number(session, key)
+    return f"{prefix}_{seq[len(_OPTION_SEQ_PREFIX):]}"

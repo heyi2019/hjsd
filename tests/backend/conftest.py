@@ -1,4 +1,4 @@
-"""tests/v1 共享夹具：PostgreSQL 测试库（绝不用生产库）。
+"""tests/backend 共享夹具：PostgreSQL 测试库（绝不用生产库）。
 
 - 测试库只认 `TEST_DATABASE_URL`（**刻意不回落 `DATABASE_URL`**），库名必须含 `test`
   且不得命中 release/prod 等黑名单、不得与 `DATABASE_URL` 同库——夹具会 `TRUNCATE`

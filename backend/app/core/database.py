@@ -66,7 +66,7 @@ def reset_engine(url: str | None = None) -> Engine:
 def get_session_factory(url: str | None = None) -> sessionmaker[Session]:
     global _session_factory
     if url is not None:
-        return sessionmaker(bind=build_engine(url), autoflush=False, autocommit=False)
+        return sessionmaker(bind=build_engine(url), autoflush=False, autocommit=False, future=True)
     with _engine_lock:
         if _session_factory is None:
             _session_factory = sessionmaker(

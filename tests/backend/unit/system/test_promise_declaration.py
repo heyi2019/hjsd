@@ -100,7 +100,11 @@ def test_ledger_evidence_files_exist() -> None:
     missing: list[str] = []
     for code, row in ledger.items():
         evidence = (row.get("验证证据") or "").strip()
+        status = (row.get("覆盖状态") or "").strip()
         if not evidence:
+            # 2026-11-29 收紧：标「已覆盖」却无证据属自证覆盖，等同承诺空转。
+            if status.startswith("已覆盖"):
+                missing.append(f"{code} -> 覆盖状态=已覆盖但验证证据为空")
             continue
         for name in evidence.replace(",", ";").split(";"):
             name = name.strip()

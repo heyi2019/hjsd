@@ -1,38 +1,5 @@
 import { type Page, type Locator } from "@playwright/test";
 
-/**
- * 统一拦截前端 → 后端 `/api/**` 请求，返回安全 stub。
- *
- * 设计要点（来自组件测试的踩坑经验）：
- *  - 列表类接口（orders / pools / customers / accounts / funds / installments /
- *    rebates）返回 `{ items: [], total: 0 }`，
- *    让页面走正常空态渲染，而不是因缺字段崩溃。
- *  - 对象类接口（reports / audit）返回 `{ items: [], total: 0, result: {}, data: {} }` 兜底，
- *    避免读深层字段（如 reconciliation.funds.note）时抛 undefined。
- *
- * E2E 不激活会崩的 Tab，所以即便 stub 不完整也不会触发深层字段求值。
- */
-const OBJECT_PATHS = [
-  "/reports/",
-  "/audit",
-];
-
-export async function mockApi(page: Page): Promise<void> {
-  await page.route("**/api/**", async (route) => {
-    const url = route.request().url();
-    const path = url.replace(/^https?:\/\/[^/]+/, "");
-    const isObject = OBJECT_PATHS.some((p) => path.includes(p));
-    const body = isObject
-      ? { items: [], total: 0, result: {}, data: {} }
-      : { items: [], total: 0 };
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(body),
-    });
-  });
-}
-
 /** 6 个主导航入口标签（与 src/app/navigation.ts 一一对应）。 */
 export const NAV_LABELS = [
   "工作台",

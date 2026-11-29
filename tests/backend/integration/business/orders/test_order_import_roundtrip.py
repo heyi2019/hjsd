@@ -794,7 +794,7 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
     flow = create_cashflow(seeded_db, pool_id=1, order_id=original.id, occurred_on=date(2026, 10, 18),
                            direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{original.id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{original.id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     edited = seeded_client.patch(f"/api/orders/{original.id}/cashflow-details/{flow.id}", headers=headers,
         json={"amount": "12.50", "created_at": "2026-10-18T14:32:00", "operator_user_ids": [], "note": "修图费", "expected": expected})
@@ -859,7 +859,7 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
                            direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
     flow.created_at = datetime(2026, 10, 18, 14, 32)
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{order.id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{order.id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     removed = seeded_client.request("DELETE", f"/api/orders/{order.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
     assert removed.status_code == 204, removed.text

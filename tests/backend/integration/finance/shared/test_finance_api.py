@@ -1161,7 +1161,14 @@ class TestFinanceApi:
 
 
 
-def test_order_cashflow_details_only_include_manual_and_rebates_with_business_time(seeded_client, seeded_db, headers):
+def test_order_cashflow_details_requires_supported_scope(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    for suffix in ("", "?scope=legacy"):
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details{suffix}", headers=headers)
+        assert response.status_code == 422
+
+
+def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_db, headers):
     from datetime import datetime
     from app.domain.trade import OrderEvent
 
@@ -1177,11 +1184,11 @@ def test_order_cashflow_details_only_include_manual_and_rebates_with_business_ti
     # 历史流水可能有不同的发生日期与登记时刻，显示业务日期及记录时分。
     manual.created_at = datetime(2026, 1, 2, 8, 9)
     seeded_db.commit()
-    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
     assert response.status_code == 200, response.text
     rows = response.json()
-    assert len(rows) == 2
-    by_kind = {row["kind"]: row for row in rows}
+    by_kind = {row["kind"]: row for row in rows if row["kind"] in {"MANUAL", "REBATE"}}
+    assert set(by_kind) == {"MANUAL", "REBATE"}
     assert by_kind["MANUAL"]["note"] == "修图费"
     assert by_kind["MANUAL"]["created_at"] == "2026-10-04T08:09:00"
     assert by_kind["REBATE"]["note"] == "买号返点"
@@ -1241,7 +1248,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     flow_id, flow_no = flow.id, flow.flow_no
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     changed = {"amount": "35.50", "created_at": "2026-10-05T12:34:00", "operator_user_ids": [2], "expected": expected}
     if kind == "MANUAL":
@@ -1276,7 +1283,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert reversal is not None and reversal.amount == Decimal("35.50")
     delta = Decimal("35.50") if kind == "MANUAL" else Decimal("-35.50")
     assert order_cashflow_profit(seeded_db, order_id) == before_delete + delta
-    assert seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json() == []
+    assert not any(item["id"] == flow_id and item["kind"] in {"MANUAL", "REBATE"} for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json())
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
 
 
@@ -1292,9 +1299,9 @@ def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_cli
     flow.source_id = None
     event.posted_at = datetime(2026, 10, 4, 9, 45)
     seeded_db.commit()
-    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
-    assert response.status_code == 200 and len(response.json()) == 1
-    row = response.json()[0]
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+    assert response.status_code == 200
+    row = next(item for item in response.json() if item["id"] == flow.id)
     assert row["created_at"] == "2026-10-04T09:45:00"
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow.id}", headers=headers,
@@ -1313,7 +1320,7 @@ def test_order_cashflow_details_requires_finance_permission(seeded_client, seede
     user = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user
     try:
-        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
         assert response.status_code == 403
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
@@ -1357,7 +1364,7 @@ def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_clie
         flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
     seeded_db.get(User, 2).is_active = False
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     body = {"amount": "30", "created_at": row["created_at"], "operator_user_ids": [2], "expected": expected}
     if kind == "MANUAL":
@@ -1372,7 +1379,7 @@ def test_order_cashflow_details_detects_changed_pool_before_edit_or_delete(seede
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     flow.pool_id = _pool(seeded_db, "pool_02").id
     seeded_db.commit()
@@ -1388,7 +1395,7 @@ def test_order_cashflow_details_cannot_change_another_orders_record(seeded_clien
     flow = create_cashflow(seeded_db, pool_id=1, order_id=own_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{own_id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{own_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     url = f"/api/orders/{other_id}/cashflow-details/{flow.id}"
     assert seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected}).status_code == 404
@@ -1414,7 +1421,7 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
         event.posted_at = datetime(2026, 10, 4, 9, 15)
     flow.created_at = datetime(2026, 10, 5, 13, 20)
     seeded_db.commit()
-    row = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers).json()[0]
+    row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     assert row["created_at"] == ("2026-10-04T09:15:00" if kind == "REBATE" else "2026-10-04T13:20:00")
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     body = {"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "expected": expected}

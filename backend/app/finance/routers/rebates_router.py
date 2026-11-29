@@ -28,7 +28,8 @@ from app.shared.order_access import get_order
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
 
-from ..router_output import _actor, _rebate_out
+from app.core.actor import actor_name as _actor
+from ..router_output import _rebate_out
 
 router = APIRouter(tags=["返点"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)

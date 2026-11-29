@@ -19,7 +19,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.create import create_order
-from app.business.orders.events import _opposite_direction, post_event
+from app.business.orders.events import post_event
+from app.business.shared.cancellation_model import opposite_cancellation_direction as _opposite_direction
 from app.finance.balances import pool_balance
 
 D = date(2026, 10, 4)

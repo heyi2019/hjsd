@@ -38,7 +38,8 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow as finance_reve
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE
 from app.finance.attributes import normalize_cashflow_category
-from ..router_output import _actor, _cashflow_out, _cashflow_outputs
+from app.core.actor import actor_name as _actor
+from ..router_output import _cashflow_out, _cashflow_outputs
 
 router = APIRouter(tags=["资金流水"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)

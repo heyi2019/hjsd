@@ -29,7 +29,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from ..shared.validation import _non_negative_money, _positive_money
 from ..shared.listing_state import active_listings, validate_unique_platforms
-from ..shared.cancellation_model import opposite_cancellation_direction as _opposite_direction
 from .delivery import post_delivery
 from .events_helpers import (
     _assert_event_context,
@@ -384,6 +383,5 @@ def post_event(
 
 __all__ = [
     "_apply_account_effect",
-    "_opposite_direction",
     "post_event",
 ]

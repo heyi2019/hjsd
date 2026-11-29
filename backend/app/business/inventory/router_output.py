@@ -17,7 +17,6 @@ from app.domain.users import User
 from app.shared.form_values import get_extra_values_bulk
 
 from .schemas import AccountOut
-from app.core.actor import actor_name as _actor
 
 def _source_orders(
     db: Session, account_ids: list[int], user: CurrentUser | None = None
@@ -125,7 +124,6 @@ def _account_outputs(
 
 
 __all__ = [
-    "_actor",
     "_source_orders",
     "_account_output",
     "_account_outputs",

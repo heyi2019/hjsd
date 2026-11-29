@@ -16,7 +16,6 @@ from app.domain.users import User
 from app.domain.enums import CashflowSourceType
 from app.finance import schemas
 from app.shared.form_values import get_extra_values
-from app.core.actor import actor_name as _actor
 
 
 def _cashflow_outputs(db: Session, flows: list) -> list[schemas.CashflowOut]:
@@ -187,7 +186,6 @@ def _transfer_out(db: Session, result: dict) -> schemas.TransferOut:
     )
 
 __all__ = [
-    "_actor",
     "_cashflow_out",
     "_cashflow_outputs",
     "_deposit_out",

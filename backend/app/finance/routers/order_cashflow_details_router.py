@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.security import PERM_FINANCE_READ, PERM_ORDER_EVENT_POST, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.finance import schemas
-from ..router_output import _actor
+from app.core.actor import actor_name as _actor
 
 router = APIRouter(tags=["资金流水"])
 read_order_cashflow_detail = require_permissions(PERM_FINANCE_READ)

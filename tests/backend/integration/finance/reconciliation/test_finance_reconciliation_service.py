@@ -154,12 +154,7 @@ def test_create_reconciliation_with_difference_and_reason(seeded_db):
 
 
 def test_create_reconciliation_survives_decimal_balances(seeded_db):
-    """P1-01 回归：小数余额对账不再被 CHECK 浮点残差 IntegrityError 打爆。
-
-    严格等式 `difference = statement_balance - system_balance` 下，SQLite 按
-    REAL 求值，0.30-0.10=0.19999999999999929 ≠ 0.20 必炸（实测 5 组常见金额
-    3 组 500）。CHECK 改容差 <=0.005（半分）后以下组合都应正常落库。
-    """
+    """PostgreSQL 定点金额下，小数余额对账按分精确计算。"""
     pool = _seed_recon(seeded_db)
     # 系统余额再加一笔 0.10 → 70.10（system_balance 带角分，最贴近真实流水）
     create_cashflow(
@@ -172,7 +167,7 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
         amount=Decimal("0.10"),
         actor="pytest",
     )
-    # 组合一：70.30 - 70.10，严格等式下 70.30-70.10=0.19999999999999929 必炸
+    # 系统余额和账面余额均含角分。
     item = create_reconciliation(
         seeded_db,
         pool_id=pool.id,
@@ -185,7 +180,7 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
     assert item.system_balance == Decimal("70.10")
     assert item.difference == Decimal("0.20")
 
-    # 组合二：负差异（70.00-70.10=-0.10000000000000142 严格等式下必炸）
+    # 负差异。
     item2 = create_reconciliation(
         seeded_db,
         pool_id=pool.id,
@@ -197,7 +192,7 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
     )
     assert item2.difference == Decimal("-0.10")
 
-    # 组合三：两余额相等但均带角分（差 0，严格等式下 x-x=0 本就精确，兜底验证）
+    # 两余额相等且含角分。
     item3 = create_reconciliation(
         seeded_db,
         pool_id=pool.id,

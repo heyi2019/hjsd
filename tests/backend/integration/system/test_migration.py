@@ -406,15 +406,79 @@ def test_adds_idempotency_storage_to_existing_database_without_reseeding(migrati
         assert description == "现有自定义说明"
 
 
+def test_reconciliation_exact_difference_migration_preserves_existing_record(migration_db):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+    from app.domain.users import User
+    from app.finance.reconciliation.service import create_reconciliation
+    from app.settings.field_definitions.pools import create_pool
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(User(username="pytest", display_name="测试员工", password_hash="test", role="ADMIN", owner_scope="ALL", is_active=True))
+        session.flush()
+        pool = create_pool(session, name="对账迁移账户", actor="pytest")
+        item = create_reconciliation(session, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
+                                     account_label="测试账户", statement_balance=Decimal("0.30"), actor="pytest", reason="差额")
+        item_id = item.id
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE reconciliations DROP CONSTRAINT ck_reconciliations_difference_matches_balances"))
+        connection.execute(text("ALTER TABLE reconciliations ADD CONSTRAINT ck_reconciliations_difference_matches_balances CHECK (abs(difference - (statement_balance - system_balance)) <= 0.005)"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0015'"))
+    result = _alembic(env, "upgrade", "0016")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT system_balance, statement_balance, difference FROM reconciliations WHERE id=:id"), {"id": item_id}).one()
+        assert tuple(row) == (Decimal("0.00"), Decimal("0.30"), Decimal("0.30"))
+        constraint = connection.scalar(text("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='reconciliations'::regclass AND conname='ck_reconciliations_difference_matches_balances'"))
+        assert "0.005" not in constraint
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE reconciliations SET difference = difference + 0.01 WHERE id=:id"), {"id": item_id})
+
+
+def test_reconciliation_exact_difference_migration_rejects_inconsistent_history(migration_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.users import User
+    from app.finance.reconciliation.service import create_reconciliation
+    from app.settings.field_definitions.pools import create_pool
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(User(username="pytest", display_name="测试员工", password_hash="test", role="ADMIN", owner_scope="ALL", is_active=True))
+        session.flush()
+        pool = create_pool(session, name="历史差额账户", actor="pytest")
+        item = create_reconciliation(session, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
+                                     account_label="测试账户", statement_balance="0.30", actor="pytest", reason="差额")
+        item_id = item.id
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE reconciliations DROP CONSTRAINT ck_reconciliations_difference_matches_balances"))
+        connection.execute(text("ALTER TABLE reconciliations ALTER COLUMN difference TYPE NUMERIC(18,3)"))
+        connection.execute(text("ALTER TABLE reconciliations ADD CONSTRAINT ck_reconciliations_difference_matches_balances CHECK (abs(difference - (statement_balance - system_balance)) <= 0.005)"))
+        connection.execute(text("UPDATE reconciliations SET difference = difference + 0.001 WHERE id=:id"), {"id": item_id})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0015'"))
+    result = _alembic(env, "upgrade", "0016")
+    assert result.returncode != 0
+    assert "对账差额与余额不一致" in result.stderr
+    with engine.connect() as connection:
+        assert str(connection.scalar(text("SELECT difference FROM reconciliations WHERE id=:id"), {"id": item_id})) == "0.301"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+
+
 def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0015 (head)"
+    assert result.stdout.strip() == "0016 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py", "0013_form_date_validation.py", "0014_multiselect_validation.py", "0015_sale_form_scope_check.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py", "0013_form_date_validation.py", "0014_multiselect_validation.py", "0015_sale_form_scope_check.py", "0016_reconciliation_exact_difference.py"]
 
 
 @pytest.mark.parametrize("scope", ["SALEREC", "SALETH", "SALEDG"])
@@ -442,7 +506,7 @@ def test_sale_scope_migration_preserves_existing_configuration(migration_db):
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
         assert connection.execute(text("SELECT id, order_type_code, field_key, label, required, is_active, options FROM order_form_fields ORDER BY id")).all() == before
 
 
@@ -866,7 +930,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -1012,7 +1076,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -1044,7 +1108,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0

@@ -132,10 +132,7 @@ class Reconciliation(Base, AuditMixin):
         ),
         CheckConstraint("statement_balance >= 0", name="reconciliation_statement_nonneg"),
         CheckConstraint(
-            # 容差 0.005（半分）：兼容历史数据跨库导入/accent 遗留的角分残差。
-            # 现行库统一 PostgreSQL + DECIMAL(18,2)，差异应严格等于余额差；
-            # 真实口径偏差只可能是 0 或 >=0.01，半分窗口不会误放行。
-            "abs(difference - (statement_balance - system_balance)) <= 0.005",
+            "difference = statement_balance - system_balance",
             name="difference_matches_balances",
         ),
     )

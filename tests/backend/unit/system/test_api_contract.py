@@ -4,20 +4,13 @@ from __future__ import annotations
 from typing import Any
 
 
+# 只登记「无法按 status_code 自动判定」的无响应模型路由（GET 文件流下载）。
+# 204 DELETE 由 test_every_json_api_route_declares_response_model 按 status_code 自动豁免，
+# 不再手工登记——手工清单会随端点增删持续漏配（2026-11-29 实测 14 处 204 仅登记 11 条）。
 NON_JSON_ROUTES = frozenset(
     {
-        ("DELETE", "/api/pools/{pool_id}"),
-        ("DELETE", "/api/order-form-fields/{field_id}"),
-        ("DELETE", "/api/option-sets/{code}"),
-        ("DELETE", "/api/custom-dictionaries/{field_id}"),
-        ("DELETE", "/api/orders/{order_id}/links/{link_id}"),
-        ("DELETE", "/api/orders/{order_id}"),
         ("GET", "/api/reports/{report_name}/export.csv"),
         ("GET", "/api/attachments/{attachment_id}/download"),
-        ("DELETE", "/api/game-types/{game_type_id}"),
-        ("DELETE", "/api/stocks/{account_id}"),
-        ("DELETE", "/api/cashflows/{cashflow_id}"),
-        ("DELETE", "/api/deposits/{deposit_id}"),
         ("GET", "/api/orders/export.csv"),
         ("GET", "/api/orders/export.xlsx"),
         ("GET", "/api/order-imports/template.xlsx"),
@@ -70,6 +63,10 @@ def test_every_json_api_route_declares_response_model(app):
                 continue
             public_routes += 1
             if (method, route.path) in NON_JSON_ROUTES:
+                continue
+            # 204 No Content 按 HTTP 契约本就无响应体，response_model=None 是正确写法。
+            # 不再逐条登记豁免——手工清单会随新增 204 端点持续漏配（2026-11-29 实测）。
+            if getattr(route, "status_code", None) == 204:
                 continue
             assert route.response_model is not None, (
                 f"{method} {route.path} must publish a response model"

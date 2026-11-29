@@ -317,7 +317,7 @@ def create_option_item(
     return _output(row)
 
 
-@router.delete("/option-sets/{code}")
+@router.delete("/option-sets/{code}", status_code=204, response_model=None)
 def delete_option_set(
     code: str,
     db: Annotated[Session, Depends(get_db)],

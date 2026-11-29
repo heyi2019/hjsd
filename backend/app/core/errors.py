@@ -136,13 +136,6 @@ class RateLimitUnavailable(AppError):
     code = ErrorCode.RATE_LIMIT_STORE_UNAVAILABLE
 
 
-def require_condition(condition: bool, message: str, **kwargs: Any) -> None:
-    """卫语句：条件不满足即按给定类型抛错，避免深层嵌套 if。"""
-    if not condition:
-        error_cls = kwargs.pop("error_cls", Validation)
-        raise error_cls(message, **kwargs)
-
-
 __all__ = [
     "AppError",
     "AuthError",
@@ -154,5 +147,4 @@ __all__ = [
     "RateLimitUnavailable",
     "TokenExpired",
     "Validation",
-    "require_condition",
 ]

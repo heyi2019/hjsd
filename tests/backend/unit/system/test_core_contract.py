@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core import database, money, settings as settings_module
 from app import api
-from app.core.errors import AppError, ErrorCode, NotFound, TokenExpired, Validation, require_condition
+from app.core.errors import AppError, ErrorCode, TokenExpired, Validation
 from app.core.money import Amount, to_money
 from app.core.ratelimit import RateLimiter
 from app.shared.numbering import peek_number
@@ -140,13 +140,6 @@ class TestErrorHelpers:
         error = AppError("自定义状态", http_status=418)
         assert error.http_status == 418
         assert error.to_payload()["message"] == "自定义状态"
-
-    def test_require_condition_raises_given_type(self):
-        with pytest.raises(Validation):
-            require_condition(False, "条件不成立")
-        assert require_condition(True, "条件成立") is None
-        with pytest.raises(NotFound):
-            require_condition(False, "找不到", error_cls=NotFound)
 
     def test_framework_http_errors_use_v1_error_shape(self, seeded_client):
         for response, expected_code in (

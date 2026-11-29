@@ -10,10 +10,8 @@ from app.core.money import (
     Amount,
     PRECISION,
     SCALE,
-    money_equal,
     require_non_negative,
     require_positive,
-    sum_amounts,
     to_money,
 )
 
@@ -59,16 +57,6 @@ def test_require_positive_and_non_negative():
     with pytest.raises(ValueError):
         require_non_negative("-0.01")
     assert require_non_negative("0.00") == Decimal("0.00")
-
-
-def test_sum_amounts_empty_is_zero():
-    assert sum_amounts([]) == Decimal("0.00")
-    assert sum_amounts(["1.10", Decimal("2.20"), 3]) == Decimal("6.30")
-
-
-def test_money_equal_tolerance():
-    assert money_equal(Decimal("100.00"), Decimal("100.00"))
-    assert not money_equal(Decimal("100.00"), Decimal("100.02"))
 
 
 def test_amount_column_roundtrip_is_lossless_at_business_scale():

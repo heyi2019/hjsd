@@ -64,19 +64,6 @@ def require_non_negative(value: Any, *, field: str = "amount") -> Decimal:
     return amount
 
 
-def sum_amounts(values: Any) -> Decimal:
-    """多笔金额求和：空序列返回 0.00，杜绝 None 传播。"""
-    total = ZERO
-    for value in values:
-        total += to_money(value)
-    return total.quantize(QUANT)
-
-
-def money_equal(left: Any, right: Any, *, tolerance: Decimal = Decimal("0.0001")) -> bool:
-    """财务容差比较，仅用于报表勾稽，不用于业务判定。"""
-    return abs(to_money(left) - to_money(right)) <= tolerance
-
-
 class Amount(TypeDecorator):
     """DECIMAL(18,2) 金额列：对外恒为 Decimal。
 
@@ -108,9 +95,7 @@ __all__ = [
     "SCALE",
     "ZERO",
     "Amount",
-    "money_equal",
     "require_non_negative",
     "require_positive",
-    "sum_amounts",
     "to_money",
 ]

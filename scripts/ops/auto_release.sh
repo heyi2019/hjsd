@@ -26,10 +26,10 @@ elif printf '%s\n' "$subjects" | grep -Eq '^feat(\([^)]*\))?:'; then
 fi
 
 base_version="$(git show "${BASE}:VERSION" 2>/dev/null | tr -d '\r\n' || true)"
-if [ -z "$base_version" ]; then
-  # 首次引入 VERSION 时，旧基线仍从历史版 version.py 读取，避免误判为手动指定。
-  base_version="$(git show "${BASE}:backend/app/version.py" 2>/dev/null | sed -n 's/^__version__ = "\(.*\)"$/\1/p' | head -1 || true)"
-fi
+[ -n "$base_version" ] || {
+  echo "✗ 发布基线缺少 VERSION，无法确定版本" >&2
+  exit 1
+}
 head_version="$(git show "${HEAD}:VERSION" 2>/dev/null | tr -d '\r\n' || true)"
 current_version="$(tr -d '\r\n' < VERSION)"
 if [ -n "$head_version" ] && [ "$head_version" != "$current_version" ]; then

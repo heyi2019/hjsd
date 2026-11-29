@@ -186,8 +186,8 @@ def test_automatic_release_preserves_the_chosen_project_version(tmp_path):
     assert "### V2.3.9" in notes_file.read_text(encoding="utf-8")
 
 
-def test_first_project_version_release_respects_chosen_version(tmp_path):
-    """从旧版后端常量迁移到 VERSION 时，也不能覆盖用户指定的版本。"""
+def test_release_rejects_baseline_without_project_version(tmp_path):
+    """发布基线缺少统一版本时必须停止，不能猜测旧版本。"""
     import subprocess
 
     scripts = _release_script_fixture(tmp_path, "bump_version.sh", "auto_release.sh")
@@ -215,9 +215,10 @@ def test_first_project_version_release_respects_chosen_version(tmp_path):
         ["bash", str(scripts / "auto_release.sh"), baseline, "HEAD"],
         cwd=tmp_path, capture_output=True, text=True,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "发布基线缺少 VERSION" in result.stderr
     assert (tmp_path / "VERSION").read_text(encoding="utf-8").strip() == "2.3.9"
-    assert "### V2.3.9" in notes_file.read_text(encoding="utf-8")
+    assert "### V2.3.9" not in notes_file.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(

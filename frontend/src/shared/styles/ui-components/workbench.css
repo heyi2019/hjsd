@@ -154,9 +154,8 @@
   padding-inline: var(--space-1);
 }
 
-/* 售出/自营/分销分区标题语义为 h3（页面主标题为 h2、顶栏为 h1）；
-   选择器保留 h2 兼容历史结构，:is() 不增加特异性，视觉零变化。 */
-.workbench-entry-group__heading :is(h2, h3) {
+/* 分区标题为 h3，页面主标题为 h2。 */
+.workbench-entry-group__heading h3 {
   margin: 0;
   color: color-mix(in srgb, var(--workbench-accent) 50%, var(--color-text-primary));
   font: var(--font-card-title);
@@ -279,8 +278,8 @@
 
 .workbench-entry-group--self-owned .ui-entry-card__title,
 .workbench-entry-group--distribution .ui-entry-card__title,
-.workbench-entry-group--self-owned .workbench-entry-group__heading :is(h2, h3),
-.workbench-entry-group--distribution .workbench-entry-group__heading :is(h2, h3) {
+.workbench-entry-group--self-owned .workbench-entry-group__heading h3,
+.workbench-entry-group--distribution .workbench-entry-group__heading h3 {
   color: var(--color-text-primary);
 }
 

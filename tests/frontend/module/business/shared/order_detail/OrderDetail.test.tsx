@@ -834,6 +834,19 @@ describe("OrderDetail", () => {
     expect(screen.queryByText("原卖家", { selector: ".ant-select-selection-item-content" })).not.toBeInTheDocument();
   });
 
+  it("移除合作方时同时撤销该合作方的草稿角色", async () => {
+    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PLATFORM", display_name: "合作方甲" }] };
+    const onPartyEdit = vi.fn();
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={onPartyEdit} />);
+    const label = await screen.findByText("合作方甲", { selector: ".ant-select-selection-item-content" });
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "选择合作方" })).toBeEnabled());
+    const tag = label.closest(".ant-select-selection-item") as HTMLElement;
+    await userEvent.click(within(tag).getByLabelText("close"));
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "counterparty", entity_id: 7, role: "PEER", operation: "remove" });
+    expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "counterparty", entity_id: 7, role: "PLATFORM", operation: "remove" });
+  });
+
   it("恢复草稿时保留仍有其他角色的合作方", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }, { id: 7, display_name: "合作方甲", role: "PLATFORM" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PEER", operation: "remove" as const }] };

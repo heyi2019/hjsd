@@ -333,15 +333,21 @@ export function OrderDetailPartySection({
                     selectedCounterpartyRef.current = ids;
                     setSelectedCounterpartyIds(ids);
                     searchCounterparties("");
-                  const rolesById = new Map<number, string[]>();
+                  const rolesById = new Map<number, Set<string>>();
                   for (const item of order?.counterparties ?? []) {
                     if (Number.isNaN(item.id)) continue;
-                    const roles = rolesById.get(item.id) ?? [];
-                    roles.push(item.role);
+                    const roles = rolesById.get(item.id) ?? new Set<string>();
+                    roles.add(item.role);
                     rolesById.set(item.id, roles);
                   }
+                  for (const item of partyDrafts ?? []) {
+                    if (item.entity_type !== "counterparty" || item.operation === "remove") continue;
+                    const roles = rolesById.get(item.entity_id) ?? new Set<string>();
+                    roles.add(item.role);
+                    rolesById.set(item.entity_id, roles);
+                  }
                   const rolesFor = (id: number) => {
-                    return rolesById.get(id) ?? [counterpartyRole];
+                    return [...(rolesById.get(id) ?? [counterpartyRole])];
                   };
                   added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name: counterpartyOptions.find((option) => option.value === id)?.label })));
                   removed.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, operation: "remove" })));

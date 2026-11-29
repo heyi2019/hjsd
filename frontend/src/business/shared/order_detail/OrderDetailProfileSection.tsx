@@ -1,9 +1,8 @@
 import { CopyOutlined } from "@ant-design/icons";
-import { Descriptions, Input, Tooltip } from "antd";
+import { Descriptions, Tooltip } from "antd";
 import { useMemo } from "react";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { GameTypeOption } from "../../../shared/api/types/org";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import type { OrderDraft } from "./editing/editor-types";
 import {
@@ -13,22 +12,12 @@ import {
 } from "./OrderDetail.shared";
 import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { OrderDetailCustomFieldInput } from "./OrderDetailCustomFieldInput";
+import { EditableProfileField, type AccountProfileKey } from "./OrderDetailProfileInput";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
 import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Select } from "../../../shared/ui";
 import { indexEmployeeNames } from "../employee-names";
-
-type AccountProfileKey =
-  | "gameType"
-  | "gameAccount"
-  | "campAccount"
-  | "password"
-  | "channelRegion"
-  | "secondary"
-  | "walletRealname"
-  | "note";
 
 type AccountProfileField = {
   key: AccountProfileKey;
@@ -265,73 +254,4 @@ export function OrderDetailProfileSection({
       </div>
     </div>
   );
-}
-
-function EditableProfileField({
-  field,
-  account,
-  gameTypes,
-  onChange,
-}: {
-  field: AccountProfileField;
-  account?: Account | null;
-  gameTypes: GameTypeOption[];
-  onChange?: (changes: Partial<Account>) => void;
-}) {
-  if (field.key === "secondary") {
-    return (
-      <Select
-        aria-label="编辑有无二次"
-        value={account?.has_secondary == null ? undefined : account.has_secondary ? "Y" : "N"}
-        placeholder="请选择"
-        options={[{ value: "Y", label: "有" }, { value: "N", label: "无" }]}
-        onChange={(value: string) => onChange?.({ has_secondary: value === "Y" })}
-      />
-    );
-  }
-  if (field.key === "walletRealname") {
-    return (
-      <Select
-        aria-label="编辑钱包实名"
-        allowClear
-        value={account?.wallet_realname ?? undefined}
-        placeholder="请选择"
-        options={[{ value: "N", label: "未注销" }, { value: "Y", label: "已注销" }]}
-        onChange={(value: string | undefined) => onChange?.({ wallet_realname: value ?? null })}
-      />
-    );
-  }
-  if (field.key === "channelRegion") {
-    const channels = gameTypes.find((item) => item.value === account?.game_type)?.channel_regions ?? [];
-    const options = account?.channel_region && !channels.some((item) => item.value === account.channel_region)
-      ? [...channels, { value: account.channel_region, label: field.value, disabled: true }]
-      : channels;
-    return (
-      <Select aria-label="编辑渠道区服" value={account?.channel_region ?? undefined} options={options} placeholder="请选择渠道 / 区服" onChange={(value: string) => onChange?.({ channel_region: value })} />
-    );
-  }
-  if (field.key === "gameType") {
-    const games = gameTypes.filter((item) => item.is_active || item.value === account?.game_type).map((item) => ({ value: item.value, label: item.name }));
-    const options = account?.game_type && !games.some((item) => item.value === account.game_type)
-      ? [...games, { value: account.game_type, label: field.value, disabled: true }]
-      : games;
-    return <Select aria-label="编辑游戏 / 产品类型" value={account?.game_type ?? undefined}
-      options={options}
-      placeholder="请选择游戏类型" onChange={(value: string) => onChange?.({ game_type: value, channel_region: null })} />;
-  }
-  const value = field.key === "gameAccount"
-        ? account?.game_account ?? ""
-        : field.key === "campAccount"
-          ? account?.camp_account ?? ""
-          : field.key === "password"
-            ? account?.game_password ?? ""
-            : account?.note ?? "";
-  const key = field.key === "gameAccount"
-        ? "game_account"
-        : field.key === "campAccount"
-          ? "camp_account"
-          : field.key === "password"
-            ? "game_password"
-            : "note";
-  return <Input aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
 }

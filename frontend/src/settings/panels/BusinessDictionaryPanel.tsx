@@ -16,7 +16,7 @@ function DictionaryText({ id }: { id: BusinessDictionaryId }) {
 }
 
 function effectiveText(entry: (typeof BUSINESS_DICTIONARY_ENTRIES)[number], overrides: Record<string, string>): string {
-  return overrides[entry.id] ?? overrides[entry.legacyKey] ?? entry.defaultText;
+  return overrides[entry.id] ?? entry.defaultText;
 }
 
 /** 二级条目行：一级条目占多行，每行「加粗名称 + 说明」，不用卡片。 */
@@ -88,7 +88,6 @@ export function BusinessDictionaryPanel() {
     for (const entry of BUSINESS_DICTIONARY_ENTRIES) {
       const value = draft[entry.id] ?? entry.defaultText;
       if (!value.trim()) throw new Error("说明不能为空，请填写内容后保存");
-      delete nextOverrides[entry.legacyKey];
       if (value === entry.defaultText) delete nextOverrides[entry.id];
       else nextOverrides[entry.id] = value;
     }

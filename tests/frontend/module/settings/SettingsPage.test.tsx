@@ -124,13 +124,12 @@ it("业务字典编辑说明后保存并更新页面", async () => {
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
 });
 
-it("业务字典读取旧说明并保存为稳定标识，保留未知配置", async () => {
+it("业务字典读取并保存稳定标识，保留未知配置", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();
   const overrides = {
-    text_binv9a_0: "旧版自营说明",
     "business_mode.self": "新版自营说明",
-    text_19oxbha_0: "旧版下架说明",
+    "account_flow.unlist_platform": "旧版下架说明",
     unknown_future_key: "其他配置",
   };
   vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides, revision: "v1" } : [] }) as never);
@@ -146,16 +145,11 @@ it("业务字典读取旧说明并保存为稳定标识，保留未知配置", a
   }));
 });
 
-it("业务字典每个说明均有唯一稳定标识和对应旧键", () => {
+it("业务字典每个说明均有唯一稳定标识", () => {
   const entries = BUSINESS_DICTIONARY_ENTRIES;
   expect(entries).toHaveLength(60);
   expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
-  expect(new Set(entries.map((entry) => entry.legacyKey)).size).toBe(entries.length);
-  for (const entry of entries) {
-    let hash = 2166136261;
-    for (let i = 0; i < entry.label.length; i++) hash = Math.imul(hash ^ entry.label.charCodeAt(i), 16777619);
-    expect(entry.legacyKey).toBe(`text_${(hash >>> 0).toString(36)}_0`);
-  }
+
 });
 
 it("业务字典页面展示全部说明", async () => {

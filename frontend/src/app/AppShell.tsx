@@ -1,5 +1,5 @@
 import { Modal, Space } from "antd";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
@@ -11,11 +11,11 @@ import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
-import type { InitialLedgerFilters } from "../business/orders/useLedgerList";
 import { ConfirmButton } from "../shared/ui";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
+import { useAppRoute } from "./useAppRoute";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
@@ -29,60 +29,12 @@ export function AppShell() {
   useEffect(() => {
     void loadOptionSets().catch(() => undefined);
   }, []);
-  // 路由化：落点由 URL 唯一决定（深链 / 刷新 / 前进后退可用），不再用 useState 记忆。
-  const segments = location.pathname.split("/").filter(Boolean);
-  const rawActive = segments[0] ?? "workbench";
-  const active = navigation.some((e) => e.key === rawActive) ? rawActive : "workbench";
-  const customerFocusParams = active === "customers" ? new URLSearchParams(location.search) : null;
-  const parsedCustomerFocusId = Number(customerFocusParams?.get("customer_id"));
-  const parsedCounterpartyFocusId = Number(customerFocusParams?.get("counterparty_id"));
-  const focusCustomerId = Number.isInteger(parsedCustomerFocusId) && parsedCustomerFocusId > 0 ? parsedCustomerFocusId : undefined;
-  const focusCounterpartyId = Number.isInteger(parsedCounterpartyFocusId) && parsedCounterpartyFocusId > 0 ? parsedCounterpartyFocusId : undefined;
-  // keep-alive 下传给页面槽位的对象 props 必须引用稳定，否则 memo 化形同虚设。
-  // 依赖只取原始值（active / location.search），不用每次新建的 URLSearchParams 对象。
-  const customerOrderFilter = useMemo(() => {
-    if (active !== "customers") return undefined;
-    const params = new URLSearchParams(location.search);
-    return params.get("mine_orders") === "true"
-      ? { from: params.get("trade_date_from") || undefined, to: params.get("trade_date_to") || undefined }
-      : undefined;
-  }, [active, location.search]);
-  const rawBizTab = (segments[1] as BusinessCenterEntryTab | undefined) ?? undefined;
-  const query = new URLSearchParams(location.search);
-  const businessMine = active === "business" && query.get("mine") === "true";
-  const initialLedgerFilters = useMemo<InitialLedgerFilters | undefined>(() => {
-    if (active !== "business" || rawBizTab !== "ledger") return undefined;
-    const params = new URLSearchParams(location.search);
-    return {
-      status: params.get("status") || undefined,
-      keyword: params.get("keyword") || undefined,
-      tradeDateFrom: params.get("trade_date_from") || undefined,
-      tradeDateTo: params.get("trade_date_to") || undefined,
-    };
-  }, [active, rawBizTab, location.search]);
-  const parsedAllocationOrderId = Number(query.get("allocation_order_id"));
-  const initialAllocationOrderId = active === "business" && rawBizTab === "ledger"
-    && Number.isInteger(parsedAllocationOrderId) && parsedAllocationOrderId > 0
-    ? parsedAllocationOrderId
-    : undefined;
-  const parsedAllocationNotificationId = Number(query.get("notification_id"));
-  const initialAllocationNotificationId = initialAllocationOrderId && Number.isInteger(parsedAllocationNotificationId) && parsedAllocationNotificationId > 0
-    ? parsedAllocationNotificationId
-    : undefined;
-  const parsedInventoryAgeGtDays = Number(query.get("age_gt_days"));
-  const initialInventoryAgeGtDays = active === "business" && rawBizTab === "inventory"
-    && Number.isInteger(parsedInventoryAgeGtDays) && parsedInventoryAgeGtDays > 0
-    ? parsedInventoryAgeGtDays
-    : undefined;
-  const initialInstallmentStatus = active === "business" && rawBizTab === "collections"
-    ? query.get("status") || undefined
-    : undefined;
-  const reportTab = active === "operations" ? query.get("tab") : null;
-  const initialReportFrom = active === "operations" ? query.get("from") || undefined : undefined;
-  const initialReportTo = active === "operations" ? query.get("to") || undefined : undefined;
-  const initialReportTab = reportTab === "commission" || reportTab === "my-earnings" ? reportTab : undefined;
-  // 业务中心只保留作业页；未指定子页时默认进入库存中心。
-  const businessTab = active === "business" ? (rawBizTab ?? "inventory") : undefined;
+  const {
+    active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
+    initialAllocationNotificationId, initialInventoryAgeGtDays, initialInstallmentStatus,
+    initialReportTab, initialReportFrom, initialReportTo, initialReportAll,
+    focusCustomerId, focusCounterpartyId, customerOrderFilter,
+  } = useAppRoute(location.pathname, location.search);
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const { displayName, username, dataOwnerKey, authenticated, mustChangePassword, logout, can } = useSession();
@@ -294,7 +246,7 @@ export function AppShell() {
                   initialReportTab={key === "operations" && active === "operations" ? initialReportTab : undefined}
                   initialReportFrom={key === "operations" && active === "operations" ? initialReportFrom : undefined}
                   initialReportTo={key === "operations" && active === "operations" ? initialReportTo : undefined}
-                  initialReportAll={key === "operations" && active === "operations" && query.get("period") === "all"}
+                  initialReportAll={key === "operations" && active === "operations" && initialReportAll}
                   focusCustomerId={key === "customers" ? focusCustomerId : undefined}
                   customerOrderFilter={key === "customers" ? customerOrderFilter : undefined}
                   clearCustomerOrderFilter={clearCustomerOrderFilter}

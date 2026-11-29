@@ -35,15 +35,8 @@ from app.customers.customer_merge import (
     duplicate_candidates,
     merge_customers as parties_merge_customers,
 )
-from app.customers.customers import (
-    count_customers,
-    create_customer as parties_create_customer,
-    get_customer as parties_get_customer,
-    list_customers as parties_list_customers,
-    set_customer_status,
-    summarize_customers as parties_summarize_customers,
-    update_customer as parties_update_customer,
-)
+from app.customers.customer_ops.queries import count_customers, get_customer as parties_get_customer, list_customers as parties_list_customers, summarize_customers as parties_summarize_customers
+from app.customers.customer_ops.writes import create_customer as parties_create_customer, set_customer_status, update_customer as parties_update_customer
 from app.shared.form_values import get_extra_values, get_extra_values_bulk
 from app.customers.customer_detail import get_customer_detail as parties_get_customer_detail
 

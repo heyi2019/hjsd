@@ -14,7 +14,8 @@ from app.domain.enums import (
     AccountStatus,
     OrderStatus)
 from app.business.inventory.profile import create_account
-from app.customers.customers import create_customer, list_customers, count_customers
+from app.customers.customer_ops.queries import list_customers, count_customers
+from app.customers.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade import Account, Cashflow, OrderEvent
 from app.domain.users import User

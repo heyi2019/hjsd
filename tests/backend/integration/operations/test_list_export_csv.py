@@ -861,7 +861,7 @@ def test_stocks_export_has_no_total_limit(seeded_client, headers, monkeypatch):
 
 def test_customers_export_has_no_total_limit(seeded_client, headers, monkeypatch):
     """客户导出不截断结果。"""
-    from app.customers.customers import list_customers
+    from app.customers.customer_ops.queries import list_customers
 
     seen: dict[str, object] = {}
     original = list_customers

@@ -21,7 +21,7 @@ from app.business.orders.router_outputs._shared import _order_output
 from app.business.orders.router_outputs.list_payload import _order_list_payload
 from app.business.orders.routers.orders_router import create_order as create_order_endpoint
 from app.customers.counterparties import create_counterparty
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 
 TODAY = date(2026, 10, 4)
 

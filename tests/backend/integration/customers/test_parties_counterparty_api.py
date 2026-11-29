@@ -31,7 +31,7 @@ from app.customers.counterparties import (
     set_counterparty_status,
     update_counterparty,
 )
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"

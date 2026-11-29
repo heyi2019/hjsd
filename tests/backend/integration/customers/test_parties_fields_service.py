@@ -12,7 +12,7 @@ from app.core.errors import NotFound, Validation
 from app.domain.trade import OrderFormField
 from app.shared import form_values as fields_module
 from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
-from app.customers.customers import create_customer, update_customer
+from app.customers.customer_ops.writes import create_customer, update_customer
 from app.customers.counterparties import create_counterparty, update_counterparty
 from app.shared.form_values import get_extra_values, get_extra_values_bulk, set_extra_values
 

@@ -527,7 +527,7 @@ class TestInstallmentsApi:
         assert not (seeded_db.get(Order, order_id).form_extra or {}).get("sell_delivery_responsible_ids")
 
     def test_stock_sale_rejects_disabled_buyer_without_selling(self, seeded_client, seeded_db, headers):
-        from app.customers.customers import create_customer
+        from app.customers.customer_ops.writes import create_customer
         customer = create_customer(seeded_db, display_name="已拉黑买家", actor="pytest")
         customer.status = "DISABLED"
         account = _account(seeded_db, "atomic-disabled-buyer")
@@ -543,7 +543,7 @@ class TestInstallmentsApi:
 
     def test_consignment_sale_reuses_existing_consignor_and_records_sale_amount(self, seeded_client, seeded_db, headers):
         from app.business.inventory.profile import create_account
-        from app.customers.customers import create_customer
+        from app.customers.customer_ops.writes import create_customer
         customer = create_customer(seeded_db, display_name="代挂委托人", phone="13800138001", actor="pytest")
         account = create_account(seeded_db, game_account="atomic-consignment-sale", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
         order = _order(seeded_db, order_type="DG", account_id=account.id)

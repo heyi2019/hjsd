@@ -16,7 +16,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import (
     AuditAction)
 from app.domain.foundation import AuditLog
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"

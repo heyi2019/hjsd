@@ -17,7 +17,7 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.form_config.form_fields import create_order_form_field
 from app.core.database import get_db
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
 
 pytestmark = pytest.mark.db

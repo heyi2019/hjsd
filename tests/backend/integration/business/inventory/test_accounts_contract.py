@@ -27,7 +27,7 @@ from app.finance.rebates import create_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.customers.counterparties import create_counterparty
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 
 TODAY = date(2026, 10, 4)
 

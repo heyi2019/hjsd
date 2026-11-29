@@ -34,7 +34,8 @@ from app.customers.counterparties import (
     update_counterparty)
 from app.customers.customer_detail import get_customer_activity_summary, get_customer_detail
 from app.customers.customer_merge import duplicate_candidates, merge_customers
-from app.customers.customers import create_customer, get_customer, list_customers, set_customer_status, update_customer
+from app.customers.customer_ops.queries import get_customer, list_customers
+from app.customers.customer_ops.writes import create_customer, set_customer_status, update_customer
 from app.shared.form_values import get_extra_values, set_extra_values
 
 CUSTOMERS = "/api/customers"

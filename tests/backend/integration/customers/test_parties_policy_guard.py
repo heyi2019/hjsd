@@ -23,7 +23,7 @@ from app.domain.users import User
 from app.business.orders.create import create_order
 from app.customers.customer_detail import get_customer_activity_summary
 from app.customers.customer_merge import merge_customers
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 from app.customers.leads import close_lead, convert_lead, create_lead, get_lead, list_leads, update_lead
 from app.business.profit_allocation import write as policy_allocations
 

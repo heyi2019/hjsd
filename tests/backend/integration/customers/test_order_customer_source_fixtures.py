@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 from app.domain.parties import Counterparty, Customer
 from app.domain.trade import Account, Order
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 from app.customers.counterparties import create_counterparty
 
 D = date(2026, 10, 4)

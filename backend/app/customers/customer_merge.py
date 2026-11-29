@@ -15,7 +15,7 @@ from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 
 from ._common import _required_text
 
-from .customers import get_customer
+from app.customers.customer_ops.queries import get_customer
 
 def duplicate_candidates(
     session: Session,

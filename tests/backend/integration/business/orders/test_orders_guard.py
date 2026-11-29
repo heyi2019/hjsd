@@ -23,7 +23,7 @@ from app.business.orders.events import post_event
 from app.business.orders.mutations import update_order
 from app.business.orders.queries import list_orders
 from app.customers.counterparties import create_counterparty
-from app.customers.customers import create_customer
+from app.customers.customer_ops.writes import create_customer
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)

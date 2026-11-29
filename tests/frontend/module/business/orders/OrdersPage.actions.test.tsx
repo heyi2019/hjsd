@@ -659,7 +659,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/分润 · HS-2026-0001/);
     fireEvent.change(within(modal).getAllByLabelText("比例")[0], { target: { value: "20" } });
     await clickModalOk(modal);
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("订单利润已变化，请重新打开分润配置")));
+    expect(await within(modal).findByText(/订单利润已变化，请重新打开分润配置/)).toBeVisible();
     expect(modal).toBeVisible();
     expect(within(modal).getAllByLabelText("金额")[0]).toHaveValue("100.00");
   });
@@ -771,6 +771,26 @@ describe("OrdersPage：操作与筛选分支", () => {
     await act(async () => finishSave(profitAllocationResponse([])));
     expect(second).toBeVisible();
     expect(within(second).getAllByLabelText("金额")[0]).toHaveValue("200.00");
+  });
+
+  it("上一单保存失败时不在新订单弹窗显示旧错误", async () => {
+    let failSave!: (reason: Error) => void;
+    const saving = new Promise<Awaited<ReturnType<typeof profitAllocationApi.set>>>((_resolve, reject) => { failSave = reject; });
+    vi.mocked(profitAllocationApi.set).mockReturnValueOnce(saving);
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
+    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const first = await modalOf(/分润 · HS-2026-0001/);
+    await clickModalOk(first);
+    await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(first).not.toBeVisible());
+    await openRowMenu("DG-2026-0002", "分润配置");
+    const second = await modalOf(/分润 · DG-2026-0002/);
+    await act(async () => failSave(new Error("上一单保存失败")));
+    expect(second).toBeVisible();
+    expect(within(second).queryByText(/上一单保存失败/)).toBeNull();
   });
 
   it("分润保存中重复提交只写入一次", async () => {

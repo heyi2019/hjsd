@@ -7,10 +7,10 @@ import { FieldConfigScope } from "../../shared/forms/configurable-field/context"
 import {
   BusinessActionModal,
   BusinessRegistrationForm,
+  ErrorBanner,
   MoneyText,
 } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { normalizeError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
@@ -55,10 +55,12 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
   } = controller;
   const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", allocationForm) ?? [];
   const write = useAsyncAction();
+  const { clearError } = write;
   const [showOrderDetail, setShowOrderDetail] = useState(false);
   const editedInputs = useRef<Record<number, "rate" | "amount">>({});
   const configuredPeople = useRef<RemainderRecipient[]>([]);
   useEffect(() => {
+    clearError();
     setShowOrderDetail(false);
     editedInputs.current = {};
     const rows = allocationForm.getFieldValue("allocations") as AllocationFormRow[] | undefined;
@@ -68,7 +70,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
     });
     const saved = savedRemainderRecipient && people.find((person) => person.allocation_type === savedRemainderRecipient.allocation_type && person.user_id === savedRemainderRecipient.user_id);
     configuredPeople.current = saved ? [...people.filter((person) => person !== saved), saved] : people;
-  }, [allocationOpen, actionOrder?.id, allocationForm, savedRemainderRecipient]);
+  }, [allocationOpen, actionOrder?.id, allocationForm, savedRemainderRecipient, clearError]);
 
   const rememberPerson = (person: RemainderRecipient) => {
     configuredPeople.current = [
@@ -98,13 +100,10 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
   const submitAllocations = async (values: AllocationFormValues) => {
     if (!actionOrder) return;
     const rows = values.allocations ?? [];
-    if (rows.length === 0) {
-      appMessage.error("请先在员工花名册里选择分润对象");
-      return;
-    }
     const session = getAllocationSession();
     await write.run(async () => {
       try {
+        if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
         const amountsChanged = Object.values(editedInputs.current).some((input) => input === "amount");
         const ratesChanged = Object.values(editedInputs.current).some((input) => input === "rate");
         const payloadRows = rows.map((item) => ({
@@ -130,7 +129,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
           if (savedOrder.account_id != null) await loadLedgerDetail(savedOrder, true);
         })().catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
       } catch (error) {
-        appMessage.error(normalizeError(error).message);
+        if (getAllocationSession() === session) throw error;
       }
     });
   };
@@ -147,6 +146,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
       onCancel={closeAllocations}
       onOk={() => void allocationForm.submit()}
     >
+      <ErrorBanner error={write.error} />
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"

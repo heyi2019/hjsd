@@ -275,10 +275,6 @@ def delete_locked_rebate(session: Session, locked: LockedRebate, *, actor: str, 
     return reversal
 
 
-from app.business.collaboration import register_rebate_operations  # noqa: E402
-
-register_rebate_operations(create_rebate, update_rebate, delete_rebate)
-
 __all__ = [
     "create_rebate",
     "update_rebate",

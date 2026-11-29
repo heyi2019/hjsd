@@ -221,7 +221,7 @@ describe("OrderDetail", () => {
 
   it("编辑草稿重渲染时复用运营记录，详情快照变化时更新", async () => {
     let reads = 0;
-    const operation = { key: "consignment", action: "上架平台", content: "平台甲", occurred_at: null, operator: "-", get event_id() { reads += 1; return null; } };
+    const operation = { key: "consignment", action: "上架平台", get content() { reads += 1; return "平台甲"; }, occurred_at: null, operator: "-", event_id: null };
     const detail = { account, orders: [{ order_id: 1, order_no: "HS1", order_type: "HS", events: [] }],
       detail_view: { operation_rows: [operation], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
       finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;

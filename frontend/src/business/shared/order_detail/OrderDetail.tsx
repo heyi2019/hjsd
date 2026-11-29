@@ -145,15 +145,11 @@ export function OrderDetail({
     operatorUserIds: row.operator_user_ids,
     event: row.event_id == null ? undefined : eventById.get(row.event_id),
   })), [detailView, eventById]);
-  const operationRows = useMemo(() => (detailView?.operation_rows ?? []).map((operation) => ({
-    ...operation,
-    event: operation.event_id == null ? undefined : eventById.get(operation.event_id),
-  })), [detailView, eventById]);
   const operationEvents = useMemo(
     () => groupOperationEvents((scopedDetail?.orders ?? []).flatMap((order) => order.events)),
     [scopedDetail],
   );
-  const operationRow = (key: string) => operationRows.find((item) => item.key === key);
+  const operationRow = (key: string) => detailView?.operation_rows?.find((item) => item.key === key);
 
   const meta = useMemo<OrderDetailMeta>(() => ({
     orderId: contextOrder?.order_id,
@@ -171,7 +167,7 @@ export function OrderDetail({
     accountDescription: accountSnapshot.account_description || "-",
     orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick),
     orderExtras: detailView?.extras ?? [],
-  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, operationRows]);
+  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick]);
 
   if (loading && !detail) return <Spin size="small" />;
 

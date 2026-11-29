@@ -15,6 +15,7 @@ export function renderOrderFormFieldEditorForm(params: {
   submit: (values: Record<string, unknown>) => void | Promise<void>;
   editingId: number | null;
   fixedLabelField: boolean;
+  saving: boolean;
   sectionReady: boolean;
   editorFieldTypeOptions: LabelOption[];
   orderedSectionOptions: LabelOption[];
@@ -33,7 +34,7 @@ export function renderOrderFormFieldEditorForm(params: {
   cancelEditing: () => void;
 }): ReactElement {
   const {
-    form, editorFormId, submit, editingId, fixedLabelField, sectionReady,
+    form, editorFormId, submit, editingId, fixedLabelField, sectionReady, saving,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigurePartySources,
@@ -46,7 +47,7 @@ export function renderOrderFormFieldEditorForm(params: {
         id={editorFormId}
         layout="inline"
         onFinish={submit}
-        disabled={!sectionReady}
+        disabled={!sectionReady || saving}
         className="ui-form-spaced"
         initialValues={{ field_type: "TEXT", sort_order: 0, section: "EXTRA" }}
       >
@@ -174,7 +175,7 @@ export function renderOrderFormFieldEditorForm(params: {
         ) : null}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
         <Form.Item>
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId}>
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={saving}>
             {editingId === null ? "新增字段" : "保存字段"}
           </PermissionButton>
         </Form.Item>

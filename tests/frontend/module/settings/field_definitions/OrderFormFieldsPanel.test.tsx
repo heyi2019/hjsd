@@ -69,6 +69,53 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("字段保存进行中防止重复提交并显示等待状态", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 301, field_key: "first", label: "待保存字段" })]);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑待保存字段" }));
+    const save = screen.getByRole("button", { name: "保存字段" });
+    await ui.dblClick(save);
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1));
+    expect(save).toBeDisabled();
+    await act(async () => finish());
+  });
+
+  it("旧作用域保存完成后不重置新作用域正在编辑的字段", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "HS"
+      ? [makeField({ id: 301, field_key: "first", label: "回收字段" })]
+      : [makeField({ id: 302, order_type_code: "TH", field_key: "second", label: "提号字段" })]);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑回收字段" }));
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await ui.click(await screen.findByRole("button", { name: "编辑提号字段" }));
+    await act(async () => finish());
+    expect(screen.getByLabelText("编辑区提号字段")).toBeInTheDocument();
+    expect(screen.getByLabelText("标签")).toHaveValue("提号字段");
+  });
+
+  it("切换同作用域编辑目标后旧保存结果不关闭新编辑区", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 301, field_key: "first", label: "第一个字段" }),
+      makeField({ id: 302, field_key: "second", label: "第二个字段" }),
+    ]);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑第一个字段" }));
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("button", { name: "编辑第二个字段" }));
+    await act(async () => finish());
+    expect(screen.getByLabelText("编辑区第二个字段")).toBeInTheDocument();
+    expect(screen.getByLabelText("标签")).toHaveValue("第二个字段");
+  });
+
   it("编辑自定义选项时只维护名称，原编码保留并由后台生成新编码", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({
       id: 88, field_key: "service_kind", label: "服务类型", field_type: "SELECT", is_custom: true,

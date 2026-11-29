@@ -20,6 +20,7 @@ import {
 } from "./OrderFormFieldsPanel.fragments";
 import { buildOrderFormFieldColumns } from "./OrderFormFieldsPanel.columns";
 import { renderOrderFormFieldEditorForm } from "./OrderFormFieldsPanel.editorForm";
+import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
 
 /** 字段配置面板的全部 state / 派生 / 处理器（表格列与编辑表单 JSX 已提取到独立渲染文件）。 */
 export function useOrderFormFieldsPanelController({
@@ -166,6 +167,7 @@ export function useOrderFormFieldsPanelController({
   };
 
   const changeScope = (code: string) => {
+    invalidateEditor();
     activeTypeRef.current = code;
     setActiveType(code);
     setEditingId(null);
@@ -181,35 +183,42 @@ export function useOrderFormFieldsPanelController({
   // 响应，避免旧类型的数据后到覆盖新类型的字段与板块标题。
   const loadSeqRef = useRef(0);
   const load = useCallback(async (code: string) => {
+    if (activeTypeRef.current !== code) return;
     const seq = ++loadSeqRef.current;
     try {
       const rows = await orderFormFieldsApi.list(code, true);
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current || activeTypeRef.current !== code) return;
       setRows(rows);
       setError(null);
     } catch (err) {
-      if (seq === loadSeqRef.current) setError(normalizeError(err));
+      if (seq === loadSeqRef.current && activeTypeRef.current === code) setError(normalizeError(err));
     }
   }, []);
 
   // 板块标题（覆盖映射）以业务类型为单位从后端读取，与建单表单共享同一份配置。
   const sectionLabelsSeqRef = useRef(0);
   const loadSectionLabels = useCallback(async (code: string) => {
+    if (activeTypeRef.current !== code) return;
     const seq = ++sectionLabelsSeqRef.current;
     setSectionLoading(true);
     setSectionError(null);
     try {
       const labels = await orderFormFieldsApi.listSectionLabels(code);
-      if (seq !== sectionLabelsSeqRef.current) return;
+      if (seq !== sectionLabelsSeqRef.current || activeTypeRef.current !== code) return;
       setSectionConfig({ scope: code, labels: labels ?? {} });
     } catch (err) {
-      if (seq === sectionLabelsSeqRef.current) {
+      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) {
         setSectionConfig(null);
         setSectionError(normalizeError(err));
       }
     } finally {
-      if (seq === sectionLabelsSeqRef.current) setSectionLoading(false);
+      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) setSectionLoading(false);
     }
+  }, []);
+
+  useEffect(() => () => {
+    loadSeqRef.current += 1;
+    sectionLabelsSeqRef.current += 1;
   }, []);
 
   useEffect(() => {
@@ -223,57 +232,13 @@ export function useOrderFormFieldsPanelController({
     void optionSetsApi.get("COMPENSATION_TYPE").then((item) => setCompensationTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
   }, []);
 
-  const submit = async (values: Record<string, unknown>) => {
-    try {
-      // 系统表单允许隐藏控件；编辑时保留隐藏字段已有值，避免保存时重置配置。
-      values = { ...form.getFieldsValue(true), ...values };
-      const sortOrder = Number(values.sort_order ?? 0);
-      const condField = (values.cond_field as string | undefined) ?? undefined;
-      const op = ((values.cond_op as string | undefined) ?? "eq") as "eq" | "ne" | "filled";
-      const requiredWhen = condField
-        ? { field: condField, op, values: op === "filled" ? null : ((values.cond_values as string[] | undefined) ?? []) }
-        : null;
-      // 必填与条件必填互斥：配置了条件即按条件必填处理（基础态为选填）。
-      const required = condField ? false : Boolean(values.required);
-      const rawOptions = needsOptions ? normalizeOptionItems(values.options, true) : [];
-      // 动态字典字段（游戏类型/资金账户/客户等）库内 options 为空，编辑改名时
-      // 空选项数组按「未变更」处理（不传），否则后端会以「选择型字段至少需要一个选项」拒绝更新。
-      const options = needsOptions && rawOptions.length ? rawOptions : undefined;
-      if (editingId === null) {
-        await orderFormFieldsApi.create({
-          order_type_code: activeType,
-          field_key: values.field_key as string,
-          label: values.label as string,
-          field_type: (values.field_type as string) ?? "TEXT",
-          options,
-          flow_direction: values.flow_direction as OrderFormField["flow_direction"],
-          required,
-          required_when: requiredWhen,
-          sort_order: sortOrder,
-          section: values.section as OrderFormField["section"],
-        });
-        appMessage.success("字段已创建");
-      } else {
-        await orderFormFieldsApi.update(editingId, {
-          label: values.label as string,
-          options,
-          required,
-          required_when: requiredWhen,
-          sort_order: sortOrder,
-          section: values.section as OrderFormField["section"],
-          flow_direction: values.flow_direction as OrderFormField["flow_direction"],
-        });
-        appMessage.success("字段已更新");
-      }
-      setEditingId(null);
-      form.resetFields();
-      await load(activeType);
-    } catch (err) {
-      setError(normalizeError(err));
-    }
-  };
+  const { submit, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
+    scope: activeType, editingId, form, needsOptions, load, setError,
+    onSaved: () => { setEditingId(null); form.resetFields(); },
+  });
 
   const startEditing = (row: OrderFormField) => {
+    invalidateEditor();
     setEditingId(row.id);
     form.setFieldsValue({
       field_key: row.field_key,
@@ -291,6 +256,7 @@ export function useOrderFormFieldsPanelController({
   };
 
   const cancelEditing = () => {
+    invalidateEditor();
     setEditingId(null);
     form.resetFields();
   };
@@ -302,7 +268,7 @@ export function useOrderFormFieldsPanelController({
   });
 
   const editorForm = renderOrderFormFieldEditorForm({
-    form, editorFormId, submit, editingId, fixedLabelField,
+    form, editorFormId, submit, editingId, fixedLabelField, saving,
     sectionReady,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,

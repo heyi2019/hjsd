@@ -77,6 +77,7 @@ def _account_outputs(
     *,
     loaded_orders: list[Order] | None = None,
     include_images: bool = True,
+    responsible_names_by_id: dict[int, str] | None = None,
 ) -> list[AccountOut]:
     """批量补齐库存来源订单，避免列表逐账号查询。"""
     if loaded_orders is not None and user is not None:
@@ -97,10 +98,10 @@ def _account_outputs(
         for item in ((order.form_extra or {}).get("business_responsible_ids") or [])
         if isinstance(item, int) and item > 0
     }
-    user_names = {
+    user_names = responsible_names_by_id if responsible_names_by_id is not None else ({
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
-    } if responsible_ids else {}
+    } if responsible_ids else {})
     extra_values = get_extra_values_bulk(
         db, entity_type="account", entity_ids=[account.id for account in accounts]
     )

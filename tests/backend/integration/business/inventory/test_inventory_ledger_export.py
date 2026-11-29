@@ -267,6 +267,31 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
     assert len(recoveries) <= 2
 
 
+def test_batch_detail_loads_business_operator_names_once(seeded_db):
+    orders = []
+    for i in range(3):
+        account = create_account(seeded_db, game_account=f"batch-responsible-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+        order.form_extra = {"business_responsible_ids": [1]}
+        orders.append(order)
+    seeded_db.flush()
+    user_queries = []
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select") and "from users" in sql:
+            user_queries.append(sql)
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+    try:
+        details = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
+    finally:
+        sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+    assert all(detail is not None for detail in details)
+    assert all(detail.account.inventory_operator and detail.account.inventory_operator != "-" for detail in details)
+    assert all(detail.account.inventory_operator == detail.orders[0].operator for detail in details)
+    assert len(user_queries) == 1
+
+
 def test_restricted_inventory_batch_does_not_query_account_scope_per_row(seeded_db):
     orders = []
     for i in range(5):

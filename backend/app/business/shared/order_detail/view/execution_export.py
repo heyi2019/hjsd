@@ -59,11 +59,6 @@ def load_order_execution_details_for_export(
             ids = [order.id for order in visible]
             relations = load_relations(db, visible)
             context = load_event_context(db, ids)
-            account_outputs = {
-                account.id: output for account, output in zip(
-                    accounts, _account_outputs(db, accounts, user, loaded_orders=visible), strict=True,
-                )
-            }
             responsible_ids = {
                 uid for values in relations.order_extra_values.values()
                 for uid in (values.get("business_responsible_ids") or [])
@@ -72,6 +67,12 @@ def load_order_execution_details_for_export(
             names = {item.id: item.display_name or item.username for item in db.scalars(
                 select(User).where(User.id.in_(responsible_ids))
             ).all()} if responsible_ids else {}
+            account_outputs = {
+                account.id: output for account, output in zip(
+                    accounts, _account_outputs(db, accounts, user, loaded_orders=visible,
+                                              responsible_names_by_id=names), strict=True,
+                )
+            }
             audit_by_order = {}
             if user.has(PERM_AUDIT_READ):
                 refs_by_order = {}

@@ -14,7 +14,7 @@
   padding: 0 2px;
   background: transparent;
   color: inherit;
-  font-size: 18px;
+  font-size: var(--fs-18);
   cursor: pointer;
 }
 

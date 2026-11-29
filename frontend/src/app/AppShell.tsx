@@ -165,6 +165,20 @@ export function AppShell() {
   if (mustChangePassword) return <ChangePasswordPage />;
   return (
     <div className="app-shell">
+      {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
+          HashRouter 下不能用 href="#main-content"（会被当成路由路径），
+          故用语义化 <a> 保留链接语义，点击 preventDefault 后由 JS 聚焦主区。
+          焦点样式见 a11y.css 的 .skip-link（默认移出视口，:focus-visible 时滑入）。 */}
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
+        跳到主内容
+      </a>
       <aside className="sidebar glass">
         <div className="app-brand">
           {brandMark}
@@ -269,6 +283,8 @@ export function AppShell() {
         </header>
         <BusinessPeriodProvider key={dataOwnerKey}><main
           ref={timingRootRef}
+          id="main-content"
+          tabIndex={-1}
           className="page-content"
           onClickCapture={(event) => startTabTiming(event.target)}
           onKeyDownCapture={(event) => {

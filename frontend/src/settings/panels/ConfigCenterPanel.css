@@ -23,7 +23,7 @@
 
 .config-center__group-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--color-text-secondary);
   margin: 0 4px 0 0;
 }
@@ -40,7 +40,7 @@
   border-radius: 6px;
   cursor: pointer;
   color: var(--color-text-primary);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .config-center__item:hover {

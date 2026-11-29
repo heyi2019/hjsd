@@ -97,10 +97,10 @@
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    font-size: 12px;
+    font-size: var(--fs-caption-1);
     line-height: 1.2;
   }
-  .nav-item__icon { font-size: 17px; }
+  .nav-item__icon { font-size: var(--fs-body); }
   .nav-item--active { box-shadow: inset 0 3px 0 var(--color-primary) !important; }
   .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .page-content { padding-bottom: calc(var(--space-5) + 68px + env(safe-area-inset-bottom)); }

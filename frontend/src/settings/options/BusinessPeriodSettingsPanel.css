@@ -16,19 +16,19 @@
   color: var(--color-primary);
   background: var(--brand-soft);
   border-radius: 12px;
-  font-size: 20px;
+  font-size: var(--fs-title-3);
 }
 
 .business-period-settings__heading {
   color: var(--color-text-primary);
-  font-size: 16px;
+  font-size: var(--fs-callout);
   font-weight: 600;
 }
 
 .business-period-settings p {
   margin: 4px 0 0;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.6;
 }
 
@@ -61,17 +61,17 @@
   border-radius: 12px;
   background: var(--brand-surface-1);
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-footnote);
 }
 
 .business-period-settings__preview strong {
   color: var(--color-text-primary);
-  font-size: 16px;
+  font-size: var(--fs-callout);
 }
 
 .business-period-settings__preview p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
 }
 
 .business-period-settings__actions {

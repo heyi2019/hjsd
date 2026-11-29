@@ -1,11 +1,9 @@
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
-import type { Dispatch, SetStateAction } from "react";
 import { Space, Switch, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { orderFormFieldsApi } from "../../shared/api/orders.api";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { normalizeError } from "../../shared/api/client";
 import { FIELD_TYPE_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { ConfirmButton, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
@@ -19,7 +17,8 @@ type LabelOption = { value: string; label: string };
 
 export function buildOrderFormFieldColumns(params: {
   orderedSectionOptions: LabelOption[];
-  togglingId: number | null;
+  pendingIds: Set<number>;
+  toggleRequired: (row: OrderFormField, checked: boolean) => Promise<void>;
   activeType: string;
   rows: OrderFormField[];
   gameTypeNames: string[];
@@ -27,14 +26,12 @@ export function buildOrderFormFieldColumns(params: {
   intermediaryTypeNames: string[];
   compensationTypeNames: string[];
   load: (code: string) => Promise<void>;
-  setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   startEditing: (row: OrderFormField) => void;
-  setTogglingId: Dispatch<SetStateAction<number | null>>;
 }): ColumnsType<OrderFormField> {
   const {
-    orderedSectionOptions, togglingId, activeType, rows,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
-    load, setError, startEditing, setTogglingId,
+    load, startEditing,
   } = params;
   return [
     { title: "字段键", dataIndex: "field_key" },
@@ -58,21 +55,10 @@ export function buildOrderFormFieldColumns(params: {
           >
             <Switch
               checked={value}
-              disabled={Boolean(row.required_locked)}
-              loading={togglingId === row.id}
+              disabled={Boolean(row.required_locked) || pendingIds.has(row.id)}
+              loading={pendingIds.has(row.id)}
               aria-label={`必填_${row.field_key}`}
-              onChange={async (checked: boolean) => {
-                try {
-                  setTogglingId(row.id);
-                  await orderFormFieldsApi.update(row.id, { required: checked });
-                  appMessage.success(checked ? "已设为必填" : row.required_when ? "已设为条件必填" : "已设为选填");
-                  await load(activeType);
-                } catch (err) {
-                  setError(normalizeError(err));
-                } finally {
-                  setTogglingId(null);
-                }
-              }}
+              onChange={(checked: boolean) => void toggleRequired(row, checked)}
             />
           </PermissionGate>
           {row.required_when ? (
@@ -117,6 +103,7 @@ export function buildOrderFormFieldColumns(params: {
               permission="field-definition.manage"
               size="small"
               aria-label={`编辑${row.label}`}
+              disabled={pendingIds.has(row.id)}
               onClick={() => startEditing(row)}
             >
               编辑
@@ -124,7 +111,7 @@ export function buildOrderFormFieldColumns(params: {
             <ConfirmButton
               permission="field-definition.manage"
               size="small"
-              disabled={Boolean(row.required_locked)}
+              disabled={Boolean(row.required_locked) || pendingIds.has(row.id)}
               title={row.is_active ? `停用字段「${row.label}」` : `启用字段「${row.label}」`}
               description={row.is_active
                 ? "停用后该字段从建单表单消失（自定义字段值保留在订单数据中）。若被其它字段的条件必填引用，需先解除条件。"
@@ -143,7 +130,7 @@ export function buildOrderFormFieldColumns(params: {
                     permission="field-definition.manage"
                     size="small"
                     danger
-                    disabled={!row.is_custom}
+                    disabled={!row.is_custom || pendingIds.has(row.id)}
                     title={`删除字段「${row.label}」`}
                     description="删除后不可恢复；自定义字段的历史值仍保留在订单 form_extra 中。"
                     okText="确认删除"

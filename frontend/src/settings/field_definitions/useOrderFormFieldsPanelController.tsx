@@ -21,6 +21,7 @@ import {
 import { buildOrderFormFieldColumns } from "./OrderFormFieldsPanel.columns";
 import { renderOrderFormFieldEditorForm } from "./OrderFormFieldsPanel.editorForm";
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
+import { useOrderFormFieldToggle } from "./useOrderFormFieldToggle";
 
 /** 字段配置面板的全部 state / 派生 / 处理器（表格列与编辑表单 JSX 已提取到独立渲染文件）。 */
 export function useOrderFormFieldsPanelController({
@@ -60,7 +61,6 @@ export function useOrderFormFieldsPanelController({
   const [addingSection, setAddingSection] = useState(false);
   const editingField = rows.find((row) => row.id === editingId) ?? null;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [togglingId, setTogglingId] = useState<number | null>(null);
   const [form] = Form.useForm();
   const [sectionDraft, setSectionDraft] = useState({ value: "", label: "" });
   const sectionKeyInputRef = useRef<InputRef>(null);
@@ -168,6 +168,7 @@ export function useOrderFormFieldsPanelController({
 
   const changeScope = (code: string) => {
     invalidateEditor();
+    invalidateToggle();
     activeTypeRef.current = code;
     setActiveType(code);
     setEditingId(null);
@@ -232,6 +233,8 @@ export function useOrderFormFieldsPanelController({
     void optionSetsApi.get("COMPENSATION_TYPE").then((item) => setCompensationTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
   }, []);
 
+  const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
+
   const { submit, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
     scope: activeType, editingId, form, needsOptions, load, setError,
     onSaved: () => { setEditingId(null); form.resetFields(); },
@@ -262,9 +265,9 @@ export function useOrderFormFieldsPanelController({
   };
 
   const columns = buildOrderFormFieldColumns({
-    orderedSectionOptions, togglingId, activeType, rows,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
-    load, setError, startEditing, setTogglingId,
+    load, startEditing,
   });
 
   const editorForm = renderOrderFormFieldEditorForm({
@@ -312,8 +315,6 @@ export function useOrderFormFieldsPanelController({
     editingField,
     error,
     setError,
-    togglingId,
-    setTogglingId,
     form,
     sectionDraft,
     setSectionDraft,

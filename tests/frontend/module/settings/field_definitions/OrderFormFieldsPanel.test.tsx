@@ -1,5 +1,5 @@
 /** OrderFormFieldsPanel 交互测试：挂载拉取、新增、行内必填开关、停用、删除、预置字段禁用。 */
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -69,6 +69,32 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("同一字段的必填开关在请求完成前只写入一次", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关" })]);
+    let finish!: () => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const toggle = await screen.findByLabelText("必填_flag");
+    act(() => { fireEvent.click(toggle); fireEvent.click(toggle); });
+    expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+  });
+
+  it("旧作用域开关失败不会把错误写到新作用域", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "HS"
+      ? [makeField({ id: 300, field_key: "first", label: "回收字段" })]
+      : [makeField({ id: 301, order_type_code: "TH", field_key: "second", label: "提号字段" })]);
+    let fail!: (error: Error) => void;
+    vi.mocked(orderFormFieldsApi.update).mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByLabelText("必填_first"));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await screen.findByText("提号字段");
+    await act(async () => fail(new Error("回收字段保存失败")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(message.error).toHaveBeenCalledWith(expect.stringContaining("回收字段保存失败"));
+  });
+
   it("字段保存进行中防止重复提交并显示等待状态", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 301, field_key: "first", label: "待保存字段" })]);
     let finish!: () => void;

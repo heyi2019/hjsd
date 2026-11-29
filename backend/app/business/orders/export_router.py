@@ -130,11 +130,13 @@ def export_orders_csv(
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
-        details = _order_details_output(db, orders, _user)
-        account_profiles = _account_export_profiles(db, orders)
-        for row, order, detail_output in zip(rows, orders, details, strict=True):
-            detail = detail_output.model_dump(mode="json")
-            row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
+        for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
+            batch = orders[start:start + _DETAIL_BATCH_SIZE]
+            details = _order_details_output(db, batch, _user)
+            account_profiles = _account_export_profiles(db, batch)
+            for row, order, detail_output in zip(rows[start:start + _DETAIL_BATCH_SIZE], batch, details, strict=True):
+                detail = detail_output.model_dump(mode="json")
+                row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
     prepare_ledger_export_rows(rows)
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(

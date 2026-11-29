@@ -278,6 +278,26 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.queryByText("新运营")).not.toBeInTheDocument();
   });
 
+  it("切回原作用域后旧板块保存响应不覆盖重新加载的标题", async () => {
+    let hsLoads = 0;
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockImplementation(async (scope): Promise<Record<string, string>> =>
+      scope === "HS" && hsLoads++ > 0 ? { OPERATION: "最新运营标题" } : {},
+    );
+    let finish!: (labels: Record<string, string>) => void;
+    vi.mocked(orderFormFieldsApi.saveSectionLabels).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑运营信息" }));
+    const label = screen.getByLabelText("板块名称");
+    await ui.clear(label);
+    await ui.type(label, "较早标题");
+    await ui.click(screen.getByRole("button", { name: "保存板块" }));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await ui.click(screen.getByRole("radio", { name: "回收" }));
+    expect(await screen.findByText("最新运营标题")).toBeInTheDocument();
+    await act(async () => finish({ OPERATION: "较早标题" }));
+    expect(screen.getByText("最新运营标题")).toBeInTheDocument();
+  });
+
   it("板块管理可以新增板块", async () => {
     localStorage.setItem("heijin.form-field-section-order", JSON.stringify(["FINANCE", "LOCAL_ONLY"]));
     vi.mocked(orderFormFieldsApi).listSectionLabels.mockResolvedValue({ CUSTOM_OPS: "自定义运营" });

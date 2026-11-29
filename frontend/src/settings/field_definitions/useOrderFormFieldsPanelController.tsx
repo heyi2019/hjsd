@@ -8,6 +8,7 @@ import { orderFormFieldsApi } from "../../shared/api/orders.api";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { buildGroupedScopeOptions, useFormScopes } from "../formScopes";
 import {
   DEFAULT_SECTION_ORDER,
@@ -52,6 +53,12 @@ export function useOrderFormFieldsPanelController({
   const [sectionLoading, setSectionLoading] = useState(true);
   const [sectionSaving, setSectionSaving] = useState(false);
   const sectionSaveInFlight = useRef(false);
+  const sectionSession = useRequestSession(activeType);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const activeTypeRef = useRef(activeType);
   activeTypeRef.current = activeType;
   const [sectionError, setSectionError] = useState<{ message: string; code?: string } | null>(null);
@@ -140,13 +147,20 @@ export function useOrderFormFieldsPanelController({
     const previousKey = editingSectionValue;
     if (!addingSection && !previousKey) return;
     const scope = activeType;
+    const token = sectionSession.current();
     sectionSaveInFlight.current = true;
     setSectionSaving(true);
     try {
       const labels = previousKey && key !== previousKey
         ? await orderFormFieldsApi.renameSection({ order_type_code: scope, from_key: previousKey, to_key: key, label: value })
         : await orderFormFieldsApi.saveSectionLabels({ order_type_code: scope, labels: { [key]: value } });
-      if (activeTypeRef.current !== scope) return;
+      if (!sectionSession.isCurrent(token)) {
+        if (mountedRef.current && activeTypeRef.current === scope) {
+          void load(scope);
+          void loadSectionLabels(scope);
+        }
+        return;
+      }
       if (previousKey && key !== previousKey) {
         setRows((current) => current.map((row) => (
           (row.section ?? "EXTRA") === previousKey ? { ...row, section: key } : row
@@ -158,17 +172,18 @@ export function useOrderFormFieldsPanelController({
       setSectionDraft({ value: "", label: "" });
       setError(null);
     } catch (err) {
-      if (activeTypeRef.current === scope) setError(normalizeError(err));
-      else appMessage.error(normalizeError(err).message);
+      if (sectionSession.isCurrent(token)) setError(normalizeError(err));
+      else if (mountedRef.current) appMessage.error(normalizeError(err).message);
     } finally {
       sectionSaveInFlight.current = false;
-      setSectionSaving(false);
+      if (mountedRef.current) setSectionSaving(false);
     }
   };
 
   const changeScope = (code: string) => {
     invalidateEditor();
     invalidateToggle();
+    sectionSession.invalidate();
     activeTypeRef.current = code;
     setActiveType(code);
     setEditingId(null);

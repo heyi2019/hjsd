@@ -111,17 +111,18 @@ export function OrderDetail({
   saving?: boolean;
 }) {
   const optionSets = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing));
+  const selectedOrderId = contextOrderId ?? row.source_order_id;
   // 展开详情是订单级：即便调用方误传了账号聚合快照，这里也再次按订单主键收口，
   // 防止同一账号的寄售/回收/提号订单串入当前订单的资金、分润和操作明细。
   const scopedDetail = useMemo(
-    () => detail && contextOrderId != null
-      ? { ...detail, orders: detail.orders.filter((order) => order.order_id === contextOrderId) }
+    () => detail && selectedOrderId != null
+      ? { ...detail, orders: detail.orders.filter((order) => order.order_id === selectedOrderId) }
       : detail,
-    [detail, contextOrderId],
+    [detail, selectedOrderId],
   );
   const contextOrder = useMemo(
-    () => scopedDetail?.orders.find((order) => order.order_id === contextOrderId),
-    [scopedDetail, contextOrderId],
+    () => scopedDetail?.orders.find((order) => order.order_id === selectedOrderId),
+    [scopedDetail, selectedOrderId],
   );
   const sourceOrderNo = contextOrder?.order_no ?? row.source_order_no;
   const accountSnapshot = editing ?? scopedDetail?.account ?? row;
@@ -174,7 +175,7 @@ export function OrderDetail({
 
   if (loading && !detail) return <Spin size="small" />;
 
-  const previewOrderId = contextOrderId ?? scopedDetail?.orders[0]?.order_id;
+  const previewOrderId = selectedOrderId ?? scopedDetail?.orders[0]?.order_id;
   return (
     <ImageOriginalContext.Provider value={scopedDetail?.image_previews && previewOrderId != null && !editing
       ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null}>
@@ -199,7 +200,7 @@ export function OrderDetail({
       operatorUsername={operatorUsername}
       executionRows={executionRows}
       operationEvents={operationEvents}
-      cashflowOrderId={contextOrderId ?? row.source_order_id ?? scopedDetail?.orders[0]?.order_id}
+      cashflowOrderId={selectedOrderId ?? scopedDetail?.orders[0]?.order_id}
       onCashflowChanged={onCashflowChanged}
       extraForm={extraForm}
       onSave={onSave}

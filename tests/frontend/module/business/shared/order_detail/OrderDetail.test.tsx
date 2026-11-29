@@ -781,6 +781,13 @@ describe("OrderDetail", () => {
     expect(onRemoveOperationRow).toHaveBeenCalledWith("new:unlist:2");
   });
 
+  it("未显式传订单 ID 时使用库存来源订单编辑参与方", async () => {
+    const sourceAccount = { ...account, source_order_id: 22, source_order_no: "HS0022" } as Account;
+    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    renderApp(<OrderDetail row={sourceAccount} detail={detail} loading={false} editing={sourceAccount} employees={[]} />);
+    expect(await screen.findByRole("combobox", { name: "选择卖家" })).toBeInTheDocument();
+  });
+
   it("订单参与方按关键词向后端搜索客户", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "远端客户" ? [{ id: 33, customer_no: "C033", display_name: "远端客户" }] : []);

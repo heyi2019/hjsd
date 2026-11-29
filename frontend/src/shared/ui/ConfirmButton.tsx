@@ -7,7 +7,7 @@ import { appMessage } from "./appFeedback";
  */
 import { Button, Popconfirm } from "antd";
 import type { ButtonProps } from "antd";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { normalizeError } from "../api/client";
 import { PermissionGate } from "./PermissionButton";
@@ -30,13 +30,15 @@ export function ConfirmButton(
 ) {
   const { permission, title, description, okText, cancelText, danger, onConfirm, children, ...rest } = props;
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
   // 受控开关：确认完成后显式关闭。交给 Popconfirm 自行关闭时，
   // 若 onConfirm 的 promise 迟迟不 settle，弹层会一直挂着挡住后续操作。
   const [open, setOpen] = useState(false);
   // 行内一键操作没有 Modal 容器可放 InlineError，失败必须走全局 toast，
   // 否则用户看到的是「点了没反应」。
   const handleConfirm = async () => {
-    if (pending) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     try {
       await onConfirm();
@@ -44,6 +46,7 @@ export function ConfirmButton(
     } catch (err) {
       appMessage.error(normalizeError(err).message);
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   };

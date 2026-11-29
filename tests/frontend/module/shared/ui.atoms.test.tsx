@@ -24,11 +24,29 @@ import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
 import { dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";
+import { ConfirmButton } from "@/shared/ui/ConfirmButton";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
+});
+
+describe("ConfirmButton", () => {
+  it("同一帧重复确认只执行一次，完成后允许下一次操作", async () => {
+    let finish!: () => void;
+    const onConfirm = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }))
+      .mockResolvedValue(undefined);
+    renderLight(<ConfirmButton title="确认操作" onConfirm={onConfirm}>执行</ConfirmButton>, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "执行" }));
+    const confirm = await screen.findByRole("button", { name: "确认" });
+    act(() => { fireEvent.click(confirm); fireEvent.click(confirm); });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await ui.click(screen.getByRole("button", { name: "执行" }));
+    await ui.click(await screen.findByRole("button", { name: "确认" }));
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("MoneyText：金额只展示，不做浮点运算", () => {

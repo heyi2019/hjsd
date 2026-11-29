@@ -29,9 +29,6 @@ const SEQUENCE_GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: "资金", keys: ["CASHFLOW_OUT", "CASHFLOW_IN"] },
 ];
 
-// 历史库可能保留已下线序列；分期合约也不使用独立序列。
-const HIDDEN_SEQUENCE_KEYS = new Set(["IMPORT", "QUALITY_ISSUE", "INSTALLMENT", "ATTACHMENT"]);
-
 type SequenceRow = DocumentSequence & { group: string; label: string };
 
 const isOptionSequence = (key: string) => /^OPTION_[a-f0-9]{32}$/.test(key);
@@ -85,7 +82,7 @@ export function SequencesPanel() {
     return row ? [makeRow(row, group.label)] : [];
   }));
   sequenceRows.push(...rows
-    .filter((row) => !coveredKeys.has(row.sequence_key) && !HIDDEN_SEQUENCE_KEYS.has(row.sequence_key))
+    .filter((row) => !coveredKeys.has(row.sequence_key))
     .map((row) => makeRow(row, isOptionSequence(row.sequence_key) ? "业务主数据" : "其他／待核对")));
 
   return (

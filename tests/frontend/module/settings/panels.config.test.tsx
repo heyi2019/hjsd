@@ -57,9 +57,7 @@ describe("SequencesPanel", () => {
   });
 
   it("分期合约和返点按订单派生，不展示虚构的独立序列", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([
-      { sequence_key: "INSTALLMENT", prefix: "FQ", padding: 4, current_value: 0, next_number: "FQ0001" },
-    ]);
+    vi.mocked(sequencesApi.list).mockResolvedValue([]);
     renderLight(<SequencesPanel />, { user: "admin" });
 
     expect(await screen.findByText(/HS0001-FQ-02/)).toBeInTheDocument();
@@ -92,22 +90,16 @@ describe("SequencesPanel", () => {
     expect(within(unknownRow).queryByText("D02")).toBeNull();
   });
 
-  it("移除已停用的编号域，同时保留其他未识别的序列", async () => {
+  it("保留后端返回的未识别序列", async () => {
     vi.mocked(sequencesApi.list).mockResolvedValue([
       { sequence_key: "ORDER_HS", prefix: "HS", padding: 4, current_value: 128, next_number: "HS0129" },
       { sequence_key: "ORDER_QA5B", prefix: "QA5B", padding: 4, current_value: 0, next_number: "QA5B0001" },
-      { sequence_key: "QUALITY_ISSUE", prefix: "QI", padding: 4, current_value: 0, next_number: "QI0001" },
-      { sequence_key: "IMPORT", prefix: "IMP", padding: 4, current_value: 0, next_number: "IMP0001" },
-      { sequence_key: "ATTACHMENT", prefix: "ATT", padding: 4, current_value: 0, next_number: "ATT0001" },
     ]);
     renderLight(<SequencesPanel />, { user: "admin" });
 
     const unknownRow = await screen.findByRole("row", { name: /QA5B0001/ });
     expect(within(unknownRow).getByText("其他／待核对")).toBeInTheDocument();
     expect(screen.getAllByText("HS0129")).toHaveLength(1);
-    expect(screen.queryByText("QI0001")).toBeNull();
-    expect(screen.queryByText("IMP0001")).toBeNull();
-    expect(screen.queryByText("ATT0001")).toBeNull();
   });
 
   it("加载失败时展示错误横幅（不静默）", async () => {

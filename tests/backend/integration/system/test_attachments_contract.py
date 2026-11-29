@@ -36,18 +36,22 @@ def test_new_database_does_not_initialize_attachment_numbering(seeded_db):
     assert {"value": "ORDER_CUSTOM", "label": "自定义"} in dictionary.options
 
 
-def test_sequences_hide_retired_attachment_counter_but_keep_other_domains(seeded_client, seeded_db, headers):
+def test_sequences_hide_retired_counters_but_keep_their_history(seeded_client, seeded_db, headers):
     seeded_db.add_all([
         DocumentSequence(sequence_key="ATTACHMENT", prefix="ATT", padding=4, current_value=7),
+        DocumentSequence(sequence_key="INSTALLMENT", prefix="FQ", padding=4, current_value=4),
+        DocumentSequence(sequence_key="IMPORT", prefix="IMP", padding=4, current_value=3),
+        DocumentSequence(sequence_key="QUALITY_ISSUE", prefix="QI", padding=4, current_value=2),
         DocumentSequence(sequence_key="OTHER_ACTIVE", prefix="EX", padding=4, current_value=2),
     ])
     seeded_db.commit()
     response = seeded_client.get("/api/sequences", headers=headers)
     assert response.status_code == 200, response.text
     keys = {item["sequence_key"] for item in response.json()}
-    assert "ATTACHMENT" not in keys
+    assert {"ATTACHMENT", "INSTALLMENT", "IMPORT", "QUALITY_ISSUE"}.isdisjoint(keys)
     assert "OTHER_ACTIVE" in keys
-    assert seeded_db.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == "ATTACHMENT")) is not None
+    stored = set(seeded_db.scalars(select(DocumentSequence.sequence_key)))
+    assert {"ATTACHMENT", "INSTALLMENT", "IMPORT", "QUALITY_ISSUE"} <= stored
 
 
 def test_order_attachment_can_be_uploaded_listed_downloaded_and_deleted(

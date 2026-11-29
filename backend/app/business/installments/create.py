@@ -296,9 +296,5 @@ def create_installment(
     return installment
 
 
-# 非分期 SELL 完成后，同一事务中关联最近的回收处置。
-from app.business.collaboration import register_post_sell_hook  # noqa: E402
-
-register_post_sell_hook(link_recovered_sale)
 
 __all__ = ["create_installment"]

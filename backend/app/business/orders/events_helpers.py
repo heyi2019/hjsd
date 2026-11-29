@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
 from typing import Any
 
 from sqlalchemy import func, select
@@ -44,30 +43,6 @@ from ..shared.cancellation_model import (
 )
 from .events_rules import _assert_pool_active
 from ..shared.delivery_fields import DELIVERY_FIELDS
-
-def _auto_link_recovered_installment_sale(
-    session: Session,
-    order: Order,
-    *,
-    occurred_on: date,
-    actor: str,
-    note: str | None,
-) -> None:
-    """库存中心完成出售后，自动关联该账号最近一次未转售的回收处置。
-
-    实际联动逻辑由 installments 域经 collaboration 注册点注入
-    （orders 不得反向依赖 installments，见 backend/.importlinter）。
-    """
-    from ..collaboration import run_post_sell_hooks
-
-    run_post_sell_hooks(
-        session,
-        order,
-        occurred_on=occurred_on,
-        actor=actor,
-        note=note,
-    )
-
 
 def _assert_event_context(
     session: Session,

@@ -27,12 +27,12 @@ from app.domain.enums import (
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
+from app.business.installments.create_details.link import link_recovered_sale
 from ..shared.validation import _non_negative_money, _positive_money
 from ..shared.listing_state import active_listings, validate_unique_platforms
 from .delivery import post_delivery
 from .events_helpers import (
     _assert_event_context,
-    _auto_link_recovered_installment_sale,
     _build_event_form_extra,
     _normalize_event_input,
     _resolve_event_funding_context,
@@ -336,7 +336,7 @@ def post_event(
         order.status = transition(
             ORDER_TRANSITIONS, order.status, "COMPLETE", entity="订单"
         )
-        _auto_link_recovered_installment_sale(
+        link_recovered_sale(
             session,
             order,
             occurred_on=occurred_on,

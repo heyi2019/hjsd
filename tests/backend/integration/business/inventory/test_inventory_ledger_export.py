@@ -335,7 +335,7 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     assert actual.detail_view == expected.detail_view
 
 
-def test_batch_detail_reuses_single_order_loader_for_duplicate_event_cashflows(seeded_db, monkeypatch):
+def test_batch_detail_reuses_preloaded_data_for_multiple_event_cashflows(seeded_db, monkeypatch):
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-duplicate-flow-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -361,7 +361,7 @@ def test_batch_detail_reuses_single_order_loader_for_duplicate_event_cashflows(s
     monkeypatch.setattr(execution_export, "assemble_order_execution_detail", spy)
     actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
     assert [item.model_dump(mode="json") for item in actual] == expected
-    assert calls == [(orders[0].id, True), (orders[1].id, False)]
+    assert calls == [(orders[0].id, False), (orders[1].id, False)]
 
 
 def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_db, monkeypatch):
@@ -372,7 +372,7 @@ def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_
     monkeypatch.setattr(execution_export, "load_relations", lambda db, orders: SimpleNamespace(order_extra_values={}))
     def load_context(db, ids):
         calls.append(len(ids))
-        return SimpleNamespace(events_by_order={}, duplicate_event_cashflow_sources=set())
+        return SimpleNamespace(events_by_order={})
     monkeypatch.setattr(execution_export, "load_event_context", load_context)
     monkeypatch.setattr(execution_export, "_account_outputs", lambda db, accounts, user, **kwargs: accounts)
     monkeypatch.setattr(execution_export, "order_profit_flow_by_order", lambda db, **kwargs: {})

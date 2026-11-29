@@ -97,16 +97,13 @@ def load_order_execution_details_for_export(
                 account_outputs, audit_by_order, names,
             )
             results = []
-            for order_id, validated in zip(order_ids, validated_rows, strict=True):
+            for validated in validated_rows:
                 if validated is None:
                     results.append(None)
                     continue
-                # 同一事件可有多笔流水，原单笔查询没有排序；回退以保留其选择行为。
-                duplicates = context.duplicate_event_cashflow_sources
-                use_batch = not any(event.event_no in duplicates for event in context.events_by_order.get(order_id, []))
                 order, account = validated
                 results.append(assemble_order_execution_detail(
-                    db, order, account, user, preloaded=preloaded if use_batch else None,
+                    db, order, account, user, preloaded=preloaded,
                 ))
             return results
     except Exception:

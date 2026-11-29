@@ -27,7 +27,6 @@ class DetailEventContext:
     order_cashflows: dict[int, list[ExecutionCashflowOut]]
     deposit_loss_flow_nos: set[str]
     action_model_rebate_nos_by_order: dict[int, set[str]] = field(default_factory=dict)
-    duplicate_event_cashflow_sources: set[str] = field(default_factory=set)
     rebate_no_by_event_no: dict[str, str] = field(default_factory=dict)
 
 
@@ -70,7 +69,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
             rebate_no_by_event_no[event.event_no] = event.source_id
     event_nos = [event.event_no for event in events]
     event_cashflows: dict[str, list[ExecutionCashflowOut]] = {}
-    duplicate_event_cashflow_sources: set[str] = set()
     order_cashflows: dict[int, list[ExecutionCashflowOut]] = {}
     deposit_loss_flow_nos: set[str] = set()
     if event_nos:
@@ -89,8 +87,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
                 category=flow.category,
             ):
                 deposit_loss_flow_nos.add(flow.flow_no)
-            if flow.source_id in event_cashflows:
-                duplicate_event_cashflow_sources.add(flow.source_id)
             event_cashflows.setdefault(flow.source_id, []).append(_cashflow_output(flow, pool))
     for flow, pool in db.execute(
         select(Cashflow, Pool)
@@ -159,7 +155,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
         order_cashflows=order_cashflows,
         deposit_loss_flow_nos=deposit_loss_flow_nos,
         action_model_rebate_nos_by_order=action_model_rebate_nos_by_order,
-        duplicate_event_cashflow_sources=duplicate_event_cashflow_sources,
         rebate_no_by_event_no=rebate_no_by_event_no,
     )
 

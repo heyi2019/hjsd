@@ -1,6 +1,4 @@
-import { appMessage } from "../../shared/ui/appFeedback";
 import { Form } from "antd";
-import type { InputRef } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gameTypesApi } from "../../shared/api/misc.api";
 import { optionSetsApi } from "../../shared/api/options.api";
@@ -8,11 +6,8 @@ import { orderFormFieldsApi } from "../../shared/api/orders.api";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { buildGroupedScopeOptions, useFormScopes } from "../formScopes";
 import {
-  DEFAULT_SECTION_ORDER,
-  FIELD_SECTION_OPTIONS,
   FIXED_LABEL_FIELD_KEYS,
   MANAGED_OPTION_FIELD_KEYS,
   OPTION_FIELD_TYPES,
@@ -23,8 +18,9 @@ import { buildOrderFormFieldColumns } from "./OrderFormFieldsPanel.columns";
 import { renderOrderFormFieldEditorForm } from "./OrderFormFieldsPanel.editorForm";
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
 import { useOrderFormFieldToggle } from "./useOrderFormFieldToggle";
+import { useOrderFormSections } from "./useOrderFormSections";
 
-/** 字段配置面板的全部 state / 派生 / 处理器（表格列与编辑表单 JSX 已提取到独立渲染文件）。 */
+/** 组合字段列表、编辑器和板块配置。 */
 export function useOrderFormFieldsPanelController({
   initialScope,
   onConfigureGameTypes,
@@ -49,11 +45,6 @@ export function useOrderFormFieldsPanelController({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
-  const [sectionConfig, setSectionConfig] = useState<{ scope: string; labels: Record<string, string> } | null>(null);
-  const [sectionLoading, setSectionLoading] = useState(true);
-  const [sectionSaving, setSectionSaving] = useState(false);
-  const sectionSaveInFlight = useRef(false);
-  const sectionSession = useRequestSession(activeType);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -61,35 +52,15 @@ export function useOrderFormFieldsPanelController({
   }, []);
   const activeTypeRef = useRef(activeType);
   activeTypeRef.current = activeType;
-  const [sectionError, setSectionError] = useState<{ message: string; code?: string } | null>(null);
-  const sectionLabels = sectionConfig?.scope === activeType ? sectionConfig.labels : {};
-  const sectionReady = sectionConfig?.scope === activeType && !sectionLoading && !sectionSaving && !sectionError;
-  const [editingSectionValue, setEditingSectionValue] = useState<string | null>(null);
-  const [addingSection, setAddingSection] = useState(false);
   const editingField = rows.find((row) => row.id === editingId) ?? null;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [form] = Form.useForm();
-  const [sectionDraft, setSectionDraft] = useState({ value: "", label: "" });
-  const sectionKeyInputRef = useRef<InputRef>(null);
-  const sectionLabelInputRef = useRef<InputRef>(null);
   const fieldType = Form.useWatch("field_type", form);
   const editorSection = Form.useWatch("section", form);
   const needsOptions = OPTION_FIELD_TYPES.includes(fieldType as string);
   const managedOptionField = MANAGED_OPTION_FIELD_KEYS.includes(editingField?.field_key ?? "");
   // 系统统一术语字段（如资金账户）：名称必须全站一致，配置中心只读展示、不可改名。
   const fixedLabelField = FIXED_LABEL_FIELD_KEYS.includes(editingField?.field_key ?? "");
-  const orderedSectionOptions = useMemo(() => {
-    const known = new Set([
-      ...DEFAULT_SECTION_ORDER,
-      ...Object.keys(sectionLabels),
-      ...rows.map((row) => row.section ?? "EXTRA"),
-    ]);
-    const ordered = [...DEFAULT_SECTION_ORDER, ...[...known].filter((value) => !DEFAULT_SECTION_ORDER.includes(value)).sort()];
-    return ordered.map((value) => {
-      const option = FIELD_SECTION_OPTIONS.find((item) => item.value === value);
-      return { value, label: sectionLabels[value] ?? option?.label ?? value };
-    });
-  }, [sectionLabels, rows]);
   const editorFieldTypeOptions = editingField && MANAGED_OPTION_FIELD_KEYS.includes(editingField.field_key)
     ? [{ value: editingField.field_type, label: "联动选择（库内主数据）" }]
     : fieldTypeOptions;
@@ -109,87 +80,13 @@ export function useOrderFormFieldsPanelController({
     (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
     (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active))
   ));
-  const sectionManagementRows = orderedSectionOptions.map((section, index) => ({
-    ...section,
-    count: rows.filter((row) => (row.section ?? "EXTRA") === section.value).length,
-    index,
-  }));
-
-  const editSection = (value: string) => {
-    const option = orderedSectionOptions.find((item) => item.value === value);
-    if (!option) return;
-    setAddingSection(false);
-    setEditingSectionValue(value);
-    setSectionDraft({ value, label: sectionLabels[value] ?? option.label });
-  };
-
-  const beginAddSection = () => {
-    setEditingSectionValue(null);
-    setAddingSection(true);
-    setSectionDraft({ value: "", label: "" });
-  };
-
-  const saveSection = async () => {
-    if (!sectionReady || sectionSaveInFlight.current) return;
-    const rawValue = sectionKeyInputRef.current?.input?.value ?? sectionDraft.value;
-    const label = sectionLabelInputRef.current?.input?.value ?? sectionDraft.label;
-    const value = label.trim();
-    if (!value) return;
-    const key = (rawValue ?? editingSectionValue ?? "").trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(key)) {
-      appMessage.error("板块键需为大写字母、数字或下划线，且以字母开头");
-      return;
-    }
-    if (orderedSectionOptions.some((item) => item.value === key) && key !== editingSectionValue) {
-      appMessage.error("板块键已存在");
-      return;
-    }
-    const previousKey = editingSectionValue;
-    if (!addingSection && !previousKey) return;
-    const scope = activeType;
-    const token = sectionSession.current();
-    sectionSaveInFlight.current = true;
-    setSectionSaving(true);
-    try {
-      const labels = previousKey && key !== previousKey
-        ? await orderFormFieldsApi.renameSection({ order_type_code: scope, from_key: previousKey, to_key: key, label: value })
-        : await orderFormFieldsApi.saveSectionLabels({ order_type_code: scope, labels: { [key]: value } });
-      if (!sectionSession.isCurrent(token)) {
-        if (mountedRef.current && activeTypeRef.current === scope) {
-          void load(scope);
-          void loadSectionLabels(scope);
-        }
-        return;
-      }
-      if (previousKey && key !== previousKey) {
-        setRows((current) => current.map((row) => (
-          (row.section ?? "EXTRA") === previousKey ? { ...row, section: key } : row
-        )));
-      }
-      setSectionConfig({ scope, labels });
-      setEditingSectionValue(null);
-      setAddingSection(false);
-      setSectionDraft({ value: "", label: "" });
-      setError(null);
-    } catch (err) {
-      if (sectionSession.isCurrent(token)) setError(normalizeError(err));
-      else if (mountedRef.current) appMessage.error(normalizeError(err).message);
-    } finally {
-      sectionSaveInFlight.current = false;
-      if (mountedRef.current) setSectionSaving(false);
-    }
-  };
-
   const changeScope = (code: string) => {
     invalidateEditor();
     invalidateToggle();
-    sectionSession.invalidate();
+    resetSection();
     activeTypeRef.current = code;
     setActiveType(code);
     setEditingId(null);
-    setEditingSectionValue(null);
-    setAddingSection(false);
-    setSectionDraft({ value: "", label: "" });
     setSectionFilter("ALL");
     setActiveFilter("ALL");
     form.resetFields();
@@ -211,42 +108,27 @@ export function useOrderFormFieldsPanelController({
     }
   }, []);
 
-  // 板块标题（覆盖映射）以业务类型为单位从后端读取，与建单表单共享同一份配置。
-  const sectionLabelsSeqRef = useRef(0);
-  const loadSectionLabels = useCallback(async (code: string) => {
-    if (activeTypeRef.current !== code) return;
-    const seq = ++sectionLabelsSeqRef.current;
-    setSectionLoading(true);
-    setSectionError(null);
-    try {
-      const labels = await orderFormFieldsApi.listSectionLabels(code);
-      if (seq !== sectionLabelsSeqRef.current || activeTypeRef.current !== code) return;
-      setSectionConfig({ scope: code, labels: labels ?? {} });
-    } catch (err) {
-      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) {
-        setSectionConfig(null);
-        setSectionError(normalizeError(err));
-      }
-    } finally {
-      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) setSectionLoading(false);
-    }
-  }, []);
-
   useEffect(() => () => {
     loadSeqRef.current += 1;
-    sectionLabelsSeqRef.current += 1;
   }, []);
 
   useEffect(() => {
     void load(activeType);
-    void loadSectionLabels(activeType);
-  }, [activeType, load, loadSectionLabels]);
+  }, [activeType, load]);
   useEffect(() => {
     void gameTypesApi.list({ include_inactive: false }).then((items) => setGameTypeNames(items.map((item) => item.name))).catch(() => undefined);
     void optionSetsApi.get("INTERMEDIARY_PLATFORM").then((item) => setIntermediaryPlatformNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
     void optionSetsApi.get("INTERMEDIARY_TYPE").then((item) => setIntermediaryTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
     void optionSetsApi.get("COMPENSATION_TYPE").then((item) => setCompensationTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
   }, []);
+
+  const { sectionLabels, sectionError, sectionLoading, sectionSaving, sectionReady,
+    editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
+    sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
+    orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,
+    saveSection, loadSectionLabels, resetSection } = useOrderFormSections({
+      activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
+    });
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 

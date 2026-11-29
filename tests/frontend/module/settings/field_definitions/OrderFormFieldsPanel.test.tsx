@@ -316,6 +316,27 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.queryByText("新运营")).not.toBeInTheDocument();
   });
 
+  it("其他作用域的板块保存不会阻塞当前作用域编辑", async () => {
+    const finish: Array<(labels: Record<string, string>) => void> = [];
+    vi.mocked(orderFormFieldsApi.saveSectionLabels).mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑运营信息" }));
+    await ui.click(screen.getByRole("button", { name: "保存板块" }));
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑运营信息" })).toBeEnabled());
+    await ui.click(screen.getByRole("button", { name: "编辑运营信息" }));
+    await ui.clear(screen.getByLabelText("板块名称"));
+    await ui.type(screen.getByLabelText("板块名称"), "提号草稿");
+    const saveTh = screen.getByRole("button", { name: "保存板块" });
+    await ui.click(saveTh);
+    expect(saveTh).toBeDisabled();
+    await act(async () => finish[0]({ OPERATION: "回收标题" }));
+    expect(screen.getByLabelText("板块名称")).toHaveValue("提号草稿");
+    expect(saveTh).toBeDisabled();
+    await act(async () => finish[1]({ OPERATION: "提号草稿" }));
+    expect(await screen.findByText("提号草稿")).toBeInTheDocument();
+  });
+
   it("切回原作用域后旧板块保存响应不覆盖重新加载的标题", async () => {
     let hsLoads = 0;
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockImplementation(async (scope): Promise<Record<string, string>> =>

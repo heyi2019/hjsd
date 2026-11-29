@@ -76,11 +76,7 @@ export function useLedgerColumns(params: {
       ellipsis: true,
       render: (_, order) => {
         const canSystemOffsale = order.order_type === "DG" && order.status === "ACTIVE" && order.account_status === "WAITING";
-        const hasSold = order.status === "COMPLETED"
-          || order.last_event_type === "SELL"
-          || Boolean(order.sale_at)
-          || (order.events ?? []).some((event) => event.event_type === "SELL");
-        const canAllocate = order.profit_allocation_allowed ?? (hasSold && ['ACTIVE', 'INSTALLMENT', 'COMPLETED'].includes(order.status));
+        const canAllocate = order.profit_allocation_allowed === true;
         const canOperateAccount = Boolean(order.account_id) && order.status !== "CANCELLED";
         const operationItems = authorizedOrderOperationItems(orderOperationMenuItems(
           {
@@ -150,7 +146,7 @@ export function useLedgerColumns(params: {
               type="link"
               size="small"
               disabled={!canAllocate}
-              title={canAllocate ? undefined : order.profit_allocation_block_reason ?? "订单售出后才能配置分润"}
+              title={canAllocate ? undefined : order.profit_allocation_block_reason ?? "当前订单暂不可配置分润"}
               onClick={(event) => { event.stopPropagation(); void openAllocations(order); }}
             >分润配置</PermissionButton>
             {order.account_id || ["ACTIVE", "INSTALLMENT"].includes(order.status) ? (

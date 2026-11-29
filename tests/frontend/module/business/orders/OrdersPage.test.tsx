@@ -63,6 +63,7 @@ const orders = [
     cost_amount: "100.00",
     sale_operator: "售卖员",
     sale_at: "2026-10-17T16:45:00",
+    in_hand_time: "16天7小时15分",
   },
   { id: 2, order_no: "TH-2026-0002", order_type: "TH", trade_date: "2026-10-02", status: "COMPLETED" },
 ];

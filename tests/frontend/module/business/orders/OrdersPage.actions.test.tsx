@@ -147,6 +147,7 @@ const order1: Order = {
   last_event_type: "BUY",
   sale_at: "2026-10-02T16:45:00",
   account_id: 5,
+  profit_allocation_allowed: true,
 };
 const order2: Order = {
   id: 2,
@@ -155,6 +156,7 @@ const order2: Order = {
   trade_date: "2026-10-02",
   status: "COMPLETED",
   business_mode: "DISTRIBUTION",
+  profit_allocation_allowed: true,
 };
 const order3: Order = {
   id: 3,
@@ -304,6 +306,15 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("分润入口以服务端许可为准，缺少许可时不按售出状态推断", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
+      { ...order1, sale_at: "2026-10-03T00:00:00", profit_allocation_allowed: undefined },
+      { ...order3, id: 4, order_no: "HS-2026-0004", status: "INSTALLMENT", profit_allocation_allowed: true },
+    ]));
+    await openLedger();
+    expect(within(tableRow("HS-2026-0001")).getByRole("button", { name: "分润配置" })).toBeDisabled();
+    expect(within(tableRow("HS-2026-0004")).getByRole("button", { name: "分润配置" })).toBeEnabled();
+  });
   it("在手时间使用服务端结果，缺失时不从日期重新推算", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
       { ...order1, inventory_entry_at: "2026-10-01T09:30:00", sale_at: "2026-10-17T16:45:00", in_hand_time: null },

@@ -306,6 +306,19 @@ def test_batch_detail_rejects_mismatched_preloaded_account(seeded_db):
     assert detail.account.source_order_id == orders[0].id
 
 
+def test_batch_detail_preserves_duplicate_order_ids_without_single_fallback(seeded_db, monkeypatch):
+    account = create_account(seeded_db, game_account="batch-duplicate-order", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    expected = execution.load_order_execution_detail(seeded_db, order.id, user).model_dump(mode="json")
+    def unexpected_fallback(*_args, **_kwargs):
+        raise RuntimeError("不应退回逐单读取")
+    monkeypatch.setattr(execution_export, "load_order_execution_detail", unexpected_fallback)
+    details = execution_export.load_order_execution_details_for_export(seeded_db, [order.id, order.id], user)
+    assert [detail.model_dump(mode="json") for detail in details] == [expected, expected]
+
+
 def test_batch_detail_loads_business_operator_names_once(seeded_db):
     orders = []
     for i in range(3):

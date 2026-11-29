@@ -53,13 +53,15 @@ def load_order_execution_details_for_export(
             accounts: list[Account] = []
             validated_rows: list[tuple[Order, Account] | None] = []
             pairs = _visible_order_accounts(db, order_ids, user)
+            seen_order_ids: set[int] = set()
             for order_id in order_ids:
                 pair = pairs.get(order_id)
                 validated_rows.append(pair)
-                if pair is not None:
+                if pair is not None and order_id not in seen_order_ids:
                     order, account = pair
                     visible.append(order)
                     accounts.append(account)
+                    seen_order_ids.add(order_id)
             ids = [order.id for order in visible]
             relations = load_relations(db, visible)
             context = load_event_context(db, ids)

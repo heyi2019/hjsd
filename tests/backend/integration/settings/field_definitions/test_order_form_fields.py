@@ -14,7 +14,8 @@ import pytest
 
 from app.core.errors import Conflict, NotFound, Validation
 from app.domain.trade import OrderFormField
-from app.business.shared.form_config import form_fields as ff
+import app.business.shared.form_config.form_field_admin_ops.list as field_list
+import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
 from app.business.shared.form_config.schemas import OrderFormFieldCreate
 
 
@@ -23,7 +24,7 @@ from app.business.shared.form_config.schemas import OrderFormFieldCreate
 # --------------------------------------------------------------------------- #
 
 def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> OrderFormField:
-    row = ff.create_order_form_field(
+    row = field_writes.create_order_form_field(
         seeded_db,
         order_type_code=code,
         field_key=key,
@@ -37,7 +38,7 @@ def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> O
 
 def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
     """建依赖字段 + 条件字段（依赖前者等于「其他」）。"""
-    dep = ff.create_order_form_field(
+    dep = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="dep_src",
@@ -46,7 +47,7 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
         field_type="SELECT",
         options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
     )
-    cond = ff.create_order_form_field(
+    cond = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="dep_other",
@@ -58,7 +59,7 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
     return dep, cond
 
 def test_create_and_list_custom_field(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="extra_tag",
@@ -72,14 +73,14 @@ def test_create_and_list_custom_field(seeded_db):
     assert created.locked is False
     assert created.is_custom is True
 
-    rows = ff.list_order_form_fields(seeded_db, order_type_code="HS")
+    rows = field_list.list_order_form_fields(seeded_db, order_type_code="HS")
     assert len(rows) == 1
     assert rows[0].field_key == "extra_tag"
     # 小写键自动规范化
     assert rows[0].field_key == "extra_tag"
 
 def test_operation_section_is_supported_for_custom_field(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="INVEDIT",
         field_key="consignment_note",
@@ -91,13 +92,13 @@ def test_operation_section_is_supported_for_custom_field(seeded_db):
 
     assert created.section == "OPERATION"
 
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db, created.id, actor="admin", section="OPERATION"
     )
     assert updated.section == "OPERATION"
 
 def test_custom_section_key_is_supported_for_custom_field(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="INVEDIT",
         field_key="custom_ops_note",
@@ -110,43 +111,43 @@ def test_custom_section_key_is_supported_for_custom_field(seeded_db):
     assert created.section == "CUSTOM_OPS"
 
 def test_list_filters_inactive(seeded_db):
-    ff.create_order_form_field(
+    field_writes.create_order_form_field(
         seeded_db, order_type_code="TH", field_key="a", label="A", actor="admin"
     )
-    ff.create_order_form_field(
+    field_writes.create_order_form_field(
         seeded_db, order_type_code="TH", field_key="b", label="B", actor="admin", is_active=False
     )
     seeded_db.commit()
 
-    all_rows = ff.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=True)
+    all_rows = field_list.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=True)
     assert len(all_rows) == 2
-    active_only = ff.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=False)
+    active_only = field_list.list_order_form_fields(seeded_db, order_type_code="TH", include_inactive=False)
     assert len(active_only) == 1
     assert active_only[0].field_key == "a"
 
 def test_list_isolated_by_code(seeded_db):
-    ff.create_order_form_field(
+    field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="x", label="X", actor="admin"
     )
-    ff.create_order_form_field(
+    field_writes.create_order_form_field(
         seeded_db, order_type_code="DG", field_key="y", label="Y", actor="admin"
     )
     seeded_db.commit()
-    assert len(ff.list_order_form_fields(seeded_db, order_type_code="HS")) == 1
-    assert len(ff.list_order_form_fields(seeded_db, order_type_code="DG")) == 1
+    assert len(field_list.list_order_form_fields(seeded_db, order_type_code="HS")) == 1
+    assert len(field_list.list_order_form_fields(seeded_db, order_type_code="DG")) == 1
 
 def test_duplicate_key_conflict(seeded_db):
-    ff.create_order_form_field(
+    field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="dup", label="Dup", actor="admin"
     )
     seeded_db.commit()
     with pytest.raises(Conflict):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="dup", label="Dup2", actor="admin"
         )
 
 def test_update_field_label_required_options(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="src",
@@ -157,7 +158,7 @@ def test_update_field_label_required_options(seeded_db):
     )
     seeded_db.commit()
 
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db, created.id, actor="admin", label="来源渠道", required=True
     )
     seeded_db.commit()
@@ -186,7 +187,7 @@ def test_update_dynamic_select_field_rename_with_empty_options(seeded_db):
     seeded_db.add(dynamic)
     seeded_db.commit()
 
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db, dynamic.id, actor="admin",
         label="动态选择改名", options=[], required=False,
         required_when=None, sort_order=0,
@@ -217,11 +218,11 @@ def test_fixed_term_field_label_cannot_be_renamed(seeded_db):
     seeded_db.commit()
 
     with pytest.raises(Validation):
-        ff.update_order_form_field(seeded_db, core.id, actor="admin", label="资金出处")
+        field_writes.update_order_form_field(seeded_db, core.id, actor="admin", label="资金出处")
     seeded_db.rollback()
 
     # 前端整表提交会带回同值标签，必须放行（只拦真实改名）
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db, core.id, actor="admin", label="资金账户", required=False
     )
     seeded_db.commit()
@@ -244,7 +245,7 @@ def test_update_dynamic_multiselect_field_rename_with_empty_options(seeded_db):
     seeded_db.add(dynamic)
     seeded_db.commit()
 
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db, dynamic.id, actor="admin",
         label="动态多选改名", options=[], required=False,
         required_when=None, sort_order=0,
@@ -255,27 +256,27 @@ def test_update_dynamic_multiselect_field_rename_with_empty_options(seeded_db):
 
 def test_update_static_select_field_empty_options_still_rejected(seeded_db):
     """有静态选项的 SELECT 字段，清空选项提交仍被护栏拦截。"""
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="static_sel", label="静态选择",
         actor="admin", field_type="SELECT", options=[{"value": "a", "label": "a"}, {"value": "b", "label": "b"}],
     )
     seeded_db.commit()
     with pytest.raises(Validation):
-        ff.update_order_form_field(seeded_db, created.id, actor="admin", options=[])
+        field_writes.update_order_form_field(seeded_db, created.id, actor="admin", options=[])
 
 def test_set_active_toggle(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="tog", label="Tog", actor="admin"
     )
     seeded_db.commit()
     assert created.is_active is True
 
-    ff.set_order_form_field_active(seeded_db, created.id, False, actor="admin")
+    field_writes.set_order_form_field_active(seeded_db, created.id, False, actor="admin")
     seeded_db.commit()
     row = seeded_db.get(OrderFormField, created.id)
     assert row.is_active is False
 
-    ff.set_order_form_field_active(seeded_db, created.id, True, actor="admin")
+    field_writes.set_order_form_field_active(seeded_db, created.id, True, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, created.id).is_active is True
 
@@ -294,44 +295,44 @@ def test_locked_field_cannot_be_deleted(seeded_db):
     seeded_db.commit()
 
     with pytest.raises(Validation):
-        ff.delete_order_form_field(seeded_db, locked.id, actor="admin")
+        field_writes.delete_order_form_field(seeded_db, locked.id, actor="admin")
 
 def test_delete_custom_field_ok(seeded_db):
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="del", label="Del", actor="admin"
     )
     seeded_db.commit()
-    ff.delete_order_form_field(seeded_db, created.id, actor="admin")
+    field_writes.delete_order_form_field(seeded_db, created.id, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, created.id) is None
 
 def test_update_missing_field_raises_not_found(seeded_db):
     with pytest.raises(NotFound):
-        ff.update_order_form_field(seeded_db, 99999, actor="admin", label="x")
+        field_writes.update_order_form_field(seeded_db, 99999, actor="admin", label="x")
 
 def test_field_type_validation(seeded_db):
     # 非选择型带选项 → 拒绝
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="k1", label="K1", actor="admin",
             field_type="TEXT", options=["a"],
         )
     # 选择型无选项 → 拒绝
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="k2", label="K2", actor="admin",
             field_type="SELECT",
         )
     # 选项重复 → 拒绝
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="k3", label="K3", actor="admin",
             field_type="SELECT", options=["a", "a"],
         )
 
 def test_select_options_require_value_label_objects(seeded_db):
     with pytest.raises(Validation, match="字段选项须为对象"):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="object_options", label="对象选项",
             actor="admin", field_type="SELECT", options=["微信"],
         )
@@ -339,17 +340,17 @@ def test_select_options_require_value_label_objects(seeded_db):
 def test_field_key_and_code_pattern(seeded_db):
     # 非法字段键（大写开头）
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="BadKey", label="B", actor="admin"
         )
     # 非法 code（含特殊字符，大写规范化后仍不匹配 2-10 位字母数字）
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS@", field_key="good_key", label="B", actor="admin"
         )
     # 非法字段类型
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db, order_type_code="HS", field_key="good_key", label="B", actor="admin",
             field_type="BLOB",
         )

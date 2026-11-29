@@ -60,7 +60,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
 
 
 def test_visible_inventory_export_uses_configured_columns_and_no_detail_reads(seeded_client, headers, seeded_db, monkeypatch):
-    from app.business.shared.form_config.form_fields import create_order_form_field
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
     account = create_account(seeded_db, game_account="=visible", game_type="原神", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     create_order_form_field(seeded_db, order_type_code="HS", field_key="trade_role", label="交易角色", field_type="SELECT",

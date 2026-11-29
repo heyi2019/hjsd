@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.core.errors import Validation
 from app.domain.trade import OrderFormField
-from app.business.shared.form_config import form_fields as ff
+import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, OrderFormFieldUpdate
 
 
@@ -24,7 +24,7 @@ from app.business.shared.form_config.schemas import OrderFormFieldCreate, OrderF
 # --------------------------------------------------------------------------- #
 
 def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> OrderFormField:
-    row = ff.create_order_form_field(
+    row = field_writes.create_order_form_field(
         seeded_db,
         order_type_code=code,
         field_key=key,
@@ -38,7 +38,7 @@ def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> O
 
 def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
     """建依赖字段 + 条件字段（依赖前者等于「其他」）。"""
-    dep = ff.create_order_form_field(
+    dep = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="dep_src",
@@ -47,7 +47,7 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
         field_type="SELECT",
         options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
     )
-    cond = ff.create_order_form_field(
+    cond = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="dep_other",
@@ -336,7 +336,7 @@ def test_router_requires_auth(seeded_client):
 
 def test_create_with_required_when(seeded_db):
     _seed_dependency(seeded_db)
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="src_pick_other",
@@ -351,7 +351,7 @@ def test_create_with_required_when(seeded_db):
 
 def test_create_required_true_ignores_condition(seeded_db):
     _seed_dependency(seeded_db)
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db,
         order_type_code="HS",
         field_key="must_fill",
@@ -366,12 +366,12 @@ def test_create_required_true_ignores_condition(seeded_db):
 
 def test_update_sets_condition_then_required_clears_it(seeded_db):
     _seed_dependency(seeded_db)
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="cond_note", label="条件备注", actor="admin"
     )
     seeded_db.commit()
 
-    updated = ff.update_order_form_field(
+    updated = field_writes.update_order_form_field(
         seeded_db,
         created.id,
         actor="admin",
@@ -382,20 +382,20 @@ def test_update_sets_condition_then_required_clears_it(seeded_db):
     assert updated.required_when == {"field": "src_pick", "op": "filled", "values": None}
 
     # 切回必填 → 条件被清除
-    back = ff.update_order_form_field(seeded_db, created.id, actor="admin", required=True)
+    back = field_writes.update_order_form_field(seeded_db, created.id, actor="admin", required=True)
     seeded_db.commit()
     assert back.required is True
     assert back.required_when is None
 
 def test_update_condition_rejected_when_required(seeded_db):
     _seed_dependency(seeded_db)
-    created = ff.create_order_form_field(
+    created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="req_first", label="先必填", actor="admin",
         required=True,
     )
     seeded_db.commit()
     with pytest.raises(Validation):
-        ff.update_order_form_field(
+        field_writes.update_order_form_field(
             seeded_db,
             created.id,
             actor="admin",
@@ -416,7 +416,7 @@ def test_update_condition_rejected_when_required(seeded_db):
 def test_required_when_validation_rejects(seeded_db, condition):
     _seed_dependency(seeded_db)
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db,
             order_type_code="HS",
             field_key="cond_self",
@@ -427,7 +427,7 @@ def test_required_when_validation_rejects(seeded_db, condition):
 
 def test_required_when_non_mapping_rejected(seeded_db):
     with pytest.raises(Validation):
-        ff.create_order_form_field(
+        field_writes.create_order_form_field(
             seeded_db,
             order_type_code="HS",
             field_key="bad_cond",
@@ -479,7 +479,7 @@ def test_router_required_when_roundtrip(seeded_client, headers):
 def test_deactivate_rejected_when_dependent(seeded_db):
     dep, _cond = _seed_conditional_pair(seeded_db)
     with pytest.raises(Validation) as exc:
-        ff.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+        field_writes.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
     assert "其他来源X" in str(exc.value)
     assert exc.value.details["dependents"] == ["其他来源X"]
     seeded_db.rollback()
@@ -490,7 +490,7 @@ def test_deactivate_rejected_when_dependent(seeded_db):
 def test_deactivate_allowed_when_not_dependent(seeded_db):
     _dep, cond = _seed_conditional_pair(seeded_db)
     # 条件字段自身不被任何字段依赖 → 允许停用
-    updated = ff.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
+    updated = field_writes.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
     seeded_db.commit()
     assert updated.is_active is False
 
@@ -499,7 +499,7 @@ def test_deactivate_is_idempotent_when_already_inactive(seeded_db):
     dep, _cond = _seed_conditional_pair(seeded_db)
     dep.is_active = False  # 模拟历史已停用（如依赖是后来才加的）
     seeded_db.commit()
-    updated = ff.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+    updated = field_writes.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
     assert updated.is_active is False
 def test_custom_field_options_generate_codes_and_preserve_them_on_rename(seeded_client, headers):
     created = seeded_client.post("/api/order-form-fields", headers=headers, json={

@@ -84,6 +84,8 @@ export function OrderDetailPartySection({
   const [customerRetry, setCustomerRetry] = useState(0);
   const [counterpartyRetry, setCounterpartyRetry] = useState(0);
   const [selectedCustomers, setSelectedCustomers] = useState<Record<string, number[]>>({});
+  const selectedCustomersRef = useRef(selectedCustomers);
+  selectedCustomersRef.current = selectedCustomers;
   const [selectedCounterpartyIds, setSelectedCounterpartyIds] = useState<number[]>([]);
   const selectedCounterpartyRef = useRef(selectedCounterpartyIds);
   selectedCounterpartyRef.current = selectedCounterpartyIds;
@@ -109,7 +111,9 @@ export function OrderDetailPartySection({
 
   useEffect(() => {
     if (!editing) return;
-    setSelectedCustomers(groupCustomerIdsByRole(order?.customers ?? []));
+    const customerIds = groupCustomerIdsByRole(order?.customers ?? []);
+    selectedCustomersRef.current = customerIds;
+    setSelectedCustomers(customerIds);
     setNewCustomerNames({});
     const ids = [...new Set(order?.counterparties?.map((item) => item.id) ?? [])];
     selectedCounterpartyRef.current = ids;
@@ -134,7 +138,7 @@ export function OrderDetailPartySection({
     customerSearchTimer.current = setTimeout(() => {
       void customersApi.options(keyword).then((rows) => {
         if (request !== customerSearchToken.current) return;
-        const selected = new Set(Object.values(selectedCustomers).flat());
+        const selected = new Set(Object.values(selectedCustomersRef.current).flat());
         setCustomers((current) => mergeCustomerSearch(current, rows, selected));
         setCustomersError(null);
       }).catch((error) => { if (request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
@@ -186,7 +190,8 @@ export function OrderDetailPartySection({
           return;
         }
         setCustomers((current) => current.some((item) => item.id === customer.id) ? current : [...current, customer]);
-        if (!selectedCustomers[role]?.includes(customer.id)) {
+        if (!selectedCustomersRef.current[role]?.includes(customer.id)) {
+          selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: [...(selectedCustomersRef.current[role] ?? []), customer.id] };
           setSelectedCustomers((current) => ({ ...current, [role]: [...(current[role] ?? []), customer.id] }));
           onPartyEdit?.(orderId, { entity_type: "customer", entity_id: customer.id, role });
         }
@@ -276,6 +281,7 @@ export function OrderDetailPartySection({
                   options={customerOptions}
                   onChange={(ids: number[]) => {
                     const { added, removed } = getPartySelectionDelta(selected, ids);
+                    selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: ids };
                     setSelectedCustomers((current) => ({ ...current, [role]: ids }));
                     setNewCustomerNames((current) => ({ ...current, [role]: "" }));
                     added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role }));

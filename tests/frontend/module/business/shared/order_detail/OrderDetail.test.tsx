@@ -880,6 +880,24 @@ describe("OrderDetail", () => {
     expect(onPartyEdit).not.toHaveBeenCalled();
   });
 
+  it("客户搜索返回时保留请求期间在另一角色新选的客户", async () => {
+    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    let finishSearch!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof customersApi.options>>>((resolve) => { finishSearch = resolve; });
+    vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "查询" ? pending : [{ id: 1, customer_no: "C001", display_name: "待选客户" }]);
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const seller = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(seller).toBeEnabled());
+    await userEvent.type(seller, "查询");
+    await waitFor(() => expect(customersApi.options).toHaveBeenCalledWith("查询"));
+    await userEvent.click(screen.getByRole("combobox", { name: "选择买家" }));
+    const options = await screen.findAllByRole("option", { name: /待选客户/ });
+    await userEvent.click(options[options.length - 1]);
+    await act(async () => { finishSearch([]); await pending; });
+    await userEvent.click(seller);
+    expect(screen.getAllByRole("option", { name: /待选客户/ }).length).toBeGreaterThan(0);
+  });
+
   it("参与方多选支持输入新名字并在下拉中新建", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);

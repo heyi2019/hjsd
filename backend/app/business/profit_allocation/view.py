@@ -16,7 +16,7 @@ from .calculation import distribution_needs_adjustment, effective_distribution
 from .candidates import allocation_candidates
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .rules import rules_for_orders
-from .terms import allocation_terms
+from .terms import allocation_terms, order_profit_of
 
 
 def get_allocations_view(
@@ -30,11 +30,11 @@ def get_allocations_view(
     HTTP 层只负责将结果映射到响应契约。
     """
     order = get_order(session, order_id, user)
-    terms = allocation_terms(session, order)
     sale_date = order_sale_dates(session, [order.id]).get(order.id)
     rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
     use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
+    terms = allocation_terms(order_profit_of(session, order), rule=rule, allocations=stored)
     needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"])
     rows, amounts, rates = effective_distribution(
         stored, terms["order_profit"], terms["company_rate"],

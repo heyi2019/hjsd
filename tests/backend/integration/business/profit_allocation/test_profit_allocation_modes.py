@@ -25,7 +25,7 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 from app.business.profit_allocation.view import get_allocations_view
-from app.business.profit_allocation.terms import allocation_terms, convert_action_allocation
+from app.business.profit_allocation.terms import convert_action_allocation
 from app.operations.reports.commission import commission_reconciliation
 
 D = date(2026, 10, 17)
@@ -37,6 +37,26 @@ def test_rule_types_use_dictionary_codes(seeded_client, headers):
     assert [row["rule_type"] for row in response.json()] == [
         "profit_allocation_rule_01", "profit_allocation_rule_02",
     ]
+
+
+def test_allocation_view_reads_stored_allocations_once(seeded_db):
+    from sqlalchemy import event
+
+    order_id = _order_with_profit(seeded_db)
+    statements = []
+    engine = seeded_db.get_bind()
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if "from order_profit_allocations" in statement.lower():
+            statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        view = get_allocations_view(seeded_db, order_id)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert view["order_profit"] == Decimal("500.00")
+    assert len(statements) == 1
 
 
 def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale_date: date = D) -> int:
@@ -622,7 +642,8 @@ def test_allocation_terms_use_profit_and_loss_company_rates(seeded_db):
     order = seeded_db.get(Order, order_id)
     assert order is not None
 
-    profit_terms = allocation_terms(seeded_db, seeded_db.get(Order, order_id))
+    profit_view = get_allocations_view(seeded_db, order_id)
+    profit_terms = {key: profit_view[key] for key in ("order_profit", "company_rate", "allocatable_profit")}
     assert profit_terms == {
         "order_profit": Decimal("500.00"),
         "company_rate": Decimal("40.00"),
@@ -632,7 +653,7 @@ def test_allocation_terms_use_profit_and_loss_company_rates(seeded_db):
     loss_order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
     loss_order = seeded_db.get(Order, loss_order_id)
     assert loss_order is not None
-    loss_terms = allocation_terms(seeded_db, seeded_db.get(Order, loss_order_id))
+    loss_terms = get_allocations_view(seeded_db, loss_order_id)
     assert loss_terms["company_rate"] == Decimal("50.00")
     assert loss_terms["allocatable_profit"] == Decimal("-250.00")
 

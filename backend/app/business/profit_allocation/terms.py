@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -16,9 +15,6 @@ from app.core.security import CurrentUser
 from app.domain.trade import Order, OrderProfitAllocation, ProfitAllocationRule
 
 from app.shared.order_access import get_order
-from app.shared.order_sale import order_sale_dates
-from .rules import rules_for_orders
-
 def validate_amount_directions(amounts: list[Decimal], profit: Decimal) -> None:
     """每笔金额均须与订单盈亏方向一致，禁止正负互抵掩盖超额分配。"""
     if any((profit > 0 and amount < 0) or (profit < 0 and amount > 0) or (profit == 0 and amount != 0) for amount in amounts):
@@ -60,12 +56,10 @@ def allocatable_profit_for(order_profit: Decimal, company_rate: Decimal) -> Deci
     )
 
 
-def allocation_terms(session: Session, order: Order) -> dict[str, Decimal | None]:
-    """根据已校验的订单计算利润与分配口径。"""
-    order_profit = order_profit_of(session, order)
-    allocations = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)).all())
-    sale_dates = order_sale_dates(session, [order.id])
-    rule = rules_for_orders(session, [order], sale_dates=sale_dates).get(order.id)
+def allocation_terms(
+    order_profit: Decimal, *, rule: ProfitAllocationRule | None, allocations: list[OrderProfitAllocation],
+) -> dict[str, Decimal | None]:
+    """根据同一次读取的利润、规则和分配记录计算口径。"""
     company_rate = company_rate_for_order(
         order_profit, rule=rule, allocations=allocations,
     )

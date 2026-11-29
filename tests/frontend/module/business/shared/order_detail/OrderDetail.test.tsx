@@ -880,6 +880,23 @@ describe("OrderDetail", () => {
     expect(onPartyEdit).not.toHaveBeenCalled();
   });
 
+  it("切换订单后，旧订单的客户搜索结果不能覆盖新订单候选", async () => {
+    const detail = (id: number) => ({ orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    let finishOld!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;
+    const old = new Promise<Awaited<ReturnType<typeof customersApi.options>>>((resolve) => { finishOld = resolve; });
+    vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "旧" ? old : [{ id: 2, customer_no: "C002", display_name: "新订单候选" }]);
+    const { rerender } = renderApp(<OrderDetail row={account} detail={detail(22)} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const seller = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(seller).toBeEnabled());
+    await userEvent.type(seller, "旧");
+    await waitFor(() => expect(customersApi.options).toHaveBeenCalledWith("旧"));
+    rerender(<OrderDetail row={account} detail={detail(23)} contextOrderId={23} loading={false} editing={account} employees={[]} />);
+    await act(async () => { finishOld([{ id: 1, customer_no: "C001", display_name: "旧订单候选" }]); await old; });
+    await userEvent.click(screen.getByRole("combobox", { name: "选择卖家" }));
+    expect(screen.queryByRole("option", { name: /旧订单候选/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /新订单候选/ })).toBeInTheDocument();
+  });
+
   it("客户搜索返回时保留请求期间在另一角色新选的客户", async () => {
     const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     let finishSearch!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;

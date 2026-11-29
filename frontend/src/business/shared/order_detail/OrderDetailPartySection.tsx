@@ -130,7 +130,7 @@ export function OrderDetailPartySection({
       if (!cancelled && request === customerSearchToken.current) { setCustomers(rows); setCustomersReady(true); }
     }).catch((error) => { if (!cancelled) setCustomersError(normalizeError(error)); });
     return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
-  }, [editing, customerRetry]);
+  }, [editing, customerRetry, meta.orderId]);
 
   const searchCustomers = (keyword: string) => {
     const request = ++customerSearchToken.current;

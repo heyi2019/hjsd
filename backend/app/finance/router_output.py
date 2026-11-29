@@ -138,11 +138,11 @@ def _deposit_out(
     )
 
 
-def _rebate_out(item: RebateRecord, collected_at: datetime | None = None) -> schemas.RebateOut:
+def _rebate_out(item: RebateRecord, collected_at: datetime) -> schemas.RebateOut:
     payload = {
         **vars(item),
         "created_at": item.created_at,
-        "collected_at": collected_at or item.created_at.replace(year=item.collected_on.year, month=item.collected_on.month, day=item.collected_on.day),
+        "collected_at": collected_at,
         "operator": item.created_by,
         "operator_user_ids": item.operator_user_ids,
     }

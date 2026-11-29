@@ -36,6 +36,19 @@ def _restricted_user() -> CurrentUser:
     )
 
 
+def test_list_rebate_without_event_keeps_business_date_and_recorded_time(seeded_db, seeded_client, headers):
+    order_id = _order_with_buy(seeded_db)
+    seeded_db.add(RebateRecord(
+        rebate_no="RB-HISTORICAL-TIME", source_order_id=order_id, rebate_type="BUY",
+        amount=Decimal("10"), collected_on=TODAY, created_at=datetime(2026, 10, 20, 14, 30),
+        created_by="pytest", updated_by="pytest",
+    ))
+    seeded_db.commit()
+    response = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()[0]["collected_at"] == "2026-10-17T14:30:00"
+
+
 def _all_scope_user() -> CurrentUser:
     return CurrentUser(
         id=1,

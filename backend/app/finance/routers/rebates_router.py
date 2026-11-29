@@ -42,7 +42,7 @@ def list_rebates(
 ) -> list[schemas.RebateOut]:
     items = finance_list_rebates(db, source_order_id=source_order_id, user=_user)
     timestamps = rebate_timestamps(db, items)
-    return [_rebate_out(item, timestamps.get(item.rebate_no)) for item in items]
+    return [_rebate_out(item, timestamps[item.rebate_no]) for item in items]
 
 
 @router.get("/rebates/{rebate_id}", response_model=schemas.RebateOut)
@@ -54,7 +54,7 @@ def get_rebate(
     item = finance_get_rebate(db, rebate_id, user=user)
     if db.scalar(select(RebateRecord.id).where(RebateRecord.id == item.id, active_rebate_filter())) is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
-    return _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
+    return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no])
 
 
 @router.post("/rebates", response_model=schemas.RebateOut, status_code=201)
@@ -81,7 +81,7 @@ def create_rebate(
         form_extra=payload.form_extra,
         user=user,
     )
-    result = _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
+    result = _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no])
     complete_idempotency(record, result)
     return result
 
@@ -94,7 +94,7 @@ def update_rebate(
     user: CurrentUser = post_rebate,
 ) -> schemas.RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
-    return _rebate_out(item, rebate_timestamps(db, [item]).get(item.rebate_no))
+    return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no])
 
 
 @router.delete("/rebates/{rebate_id}", status_code=204)

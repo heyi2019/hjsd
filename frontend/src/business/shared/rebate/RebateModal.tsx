@@ -275,7 +275,7 @@ export function InventoryRebateModal(props: {
           permission="order.event.post"
           size="small"
           danger
-          disabled={editSubmitting}
+          disabled={editSubmitting || deleteWrite.pending}
           title="确认删除误登记的返点？"
           description="删除后将同步撤销对应收入。"
           okText="确认删除"

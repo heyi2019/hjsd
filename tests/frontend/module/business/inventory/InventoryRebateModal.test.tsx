@@ -162,6 +162,28 @@ describe("InventoryRebateModal", () => {
     expect(within(table).queryByText("1,000.00")).not.toBeInTheDocument();
   });
 
+  it("删除返点进行中禁止删除其他行，完成后可继续删除", async () => {
+    vi.mocked(rebatesApi.list).mockResolvedValue([
+      { id: 41, rebate_no: "RB41", source_order_id: 21, rebate_type: "BUY", amount: "10.00", collected_on: "2026-10-17", operator: "管理员" },
+      { id: 42, rebate_no: "RB42", source_order_id: 21, rebate_type: "SELL", amount: "20.00", collected_on: "2026-10-17", operator: "管理员" },
+    ] as never);
+    let finish!: () => void;
+    vi.mocked(rebatesApi.remove).mockReturnValueOnce(new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await waitFor(() => expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2));
+    await ui.click(within(table).getAllByRole("button", { name: "删除" })[0]);
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(rebatesApi.remove).toHaveBeenCalledWith(41));
+    expect(within(table).getAllByRole("button", { name: /删除/ })[1]).toBeDisabled();
+    await act(async () => finish());
+    await waitFor(() => expect(within(table).getByRole("button", { name: "删除" })).toBeEnabled());
+    resolveMock(vi.mocked(rebatesApi.remove), undefined);
+    await ui.click(within(table).getByRole("button", { name: "删除" }));
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(rebatesApi.remove).toHaveBeenCalledWith(42));
+  });
+
   it("撤销失败时保留明细并显示错误", async () => {
     vi.mocked(rebatesApi.remove).mockRejectedValueOnce(new Error("撤销失败"));
     const onCreated = vi.fn();

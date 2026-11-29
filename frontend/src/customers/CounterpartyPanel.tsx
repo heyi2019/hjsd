@@ -5,7 +5,7 @@ import { Card, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useOrderFormConfig } from "../shared/forms/ConfigurableField";
+import { useOrderFormConfig } from "../shared/forms/configurable-field/context";
 import { counterpartiesApi } from "../shared/api/customers.api";
 import type { Counterparty } from "../shared/api/types/customers";
 import { configurableLabel, useOptionSet } from "../shared/lib/optionSets";

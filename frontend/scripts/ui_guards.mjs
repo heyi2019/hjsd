@@ -356,13 +356,13 @@ if (mainSource.includes("responsive-overrides.css")) {
 // 规则 13：录入表单必须接入「设置-表单字段」配置体系。
 // 背景（2026-10-27）：12 个业务弹窗（订单 5 / 库存 4 / 工作室 3）漏接表单字段配置，
 // 字段全部前端硬编码，用户无法在设置页配置——根因是新增表单时没有强制提醒动作。
-// 判定：文件含 antd Form + onFinish（录入表单特征），但未从 ConfigurableField
+// 判定：文件含 antd Form + onFinish（录入表单特征），但未从 configurable-field/context
 // 体系消费任何配置能力。两条等价接线路径都认可：
 //   a) <FieldConfigScope scope=...> 包裹（含 CfgItem / CustomFieldSection）
 //   b) useOrderFormConfig(scope) 直取配置（CreateBusinessModal / SALE 等原范式）
 // 白名单 = 刻意不接的系统表单/配置管理界面，逐项带理由；新增录入表单
 // 要么接线、要么显式加入白名单并写明理由——不允许静默漏接。
-const CONFIG_MODULE_RE = /from\s+"[^"]*ConfigurableField"/;
+const CONFIG_MODULE_RE = /from\s+"[^"]*configurable-field\/context"/;
 const WIRED_RE = /FieldConfigScope|useOrderFormConfig/;
 const FORM_SCOPE_WHITELIST = new Map([
   ["src/settings/panels/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],

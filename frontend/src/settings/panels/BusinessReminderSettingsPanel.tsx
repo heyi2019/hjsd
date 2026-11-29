@@ -1,4 +1,5 @@
-import { CfgItem, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { Form, InputNumber, Switch, Typography } from "antd";
 import { useCallback, useEffect } from "react";
 import { optionSetsApi } from "../../shared/api/options.api";

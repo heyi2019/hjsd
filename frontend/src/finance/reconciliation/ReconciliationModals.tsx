@@ -1,6 +1,6 @@
 import { Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
-import { CfgItem } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../useFinancePageController";

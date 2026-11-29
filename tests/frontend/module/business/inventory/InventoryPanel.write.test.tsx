@@ -17,7 +17,7 @@ import { useInventoryController } from "@/business/inventory/InventoryPanel/useI
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
 import type { InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
-import { FieldConfigScope } from "@/shared/forms/ConfigurableField";
+import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { BusinessRegistrationForm } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
 

@@ -1,5 +1,7 @@
 import { Input, Typography } from "antd";
-import { CfgItem, CustomFieldSections, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money, today } from "../../shared/lib/format";

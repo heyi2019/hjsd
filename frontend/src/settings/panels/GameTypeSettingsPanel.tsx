@@ -1,4 +1,5 @@
-import { CfgGroup, CfgItem, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgGroup, CfgItem } from "../../shared/forms/configurable-field/items";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Checkbox, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";

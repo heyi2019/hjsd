@@ -1,4 +1,5 @@
-import { CfgItem, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";

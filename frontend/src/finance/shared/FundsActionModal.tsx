@@ -5,7 +5,8 @@ import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import type { Pool } from "../../shared/api/types/finance";
-import { CustomFieldSections, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 

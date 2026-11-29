@@ -1,5 +1,6 @@
 import { Input } from "antd";
-import { CfgItem, CfgNestedItem, sectionLabel } from "../../../shared/forms/ConfigurableField";
+import { CfgItem, CfgNestedItem } from "../../../shared/forms/configurable-field/items";
+import { sectionLabel } from "../../../shared/forms/configurable-field/context";
 import { CustomerSourceFields } from "./CustomerSourceInput";
 import type { ReactNode } from "react";
 import { BusinessRegistrationGroup, BusinessRegistrationSection } from "../../../shared/ui";

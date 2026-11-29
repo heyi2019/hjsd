@@ -2,7 +2,8 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 业务创建弹窗：所有入口都明确指定业务类型，账号信息只在订单快照或库存关联中出现。 */
 import { Form } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, FieldConfigStatus } from "../../../shared/forms/ConfigurableField";
+import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
+import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } from "../../../shared/forms/configurable-field/custom-fields";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import { today } from "../../../shared/lib/format";

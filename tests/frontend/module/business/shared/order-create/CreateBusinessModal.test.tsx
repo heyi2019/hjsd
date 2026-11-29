@@ -7,7 +7,7 @@ import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusine
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
-import { FieldConfigContext } from "@/shared/forms/ConfigurableField";
+import { FieldConfigContext } from "@/shared/forms/configurable-field/context";
 import { Form } from "antd";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";

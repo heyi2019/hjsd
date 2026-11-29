@@ -1,6 +1,6 @@
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/ConfigurableField";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
 import { customersApi } from "../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../shared/api/client";
 import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../shared/api/types/customers";

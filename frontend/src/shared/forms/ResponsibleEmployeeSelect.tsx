@@ -8,7 +8,7 @@ import { notifyReferenceDataRefreshed, subscribeReferenceDataChanged } from "../
 import { useSession } from "../state/session";
 import { Select } from "../ui";
 import { appMessage } from "../ui/appFeedback";
-import { CfgItem } from "./ConfigurableField";
+import { CfgItem } from "./configurable-field/items";
 import "./ResponsibleEmployeeSelect.css";
 
 type EmployeeSelectControlProps = Omit<SelectProps, "options"> & {

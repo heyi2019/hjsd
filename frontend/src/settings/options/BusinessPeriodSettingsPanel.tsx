@@ -1,7 +1,8 @@
 import { CalendarOutlined } from "@ant-design/icons";
 import { Form, InputNumber } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CfgItem, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { currentReportPeriod } from "../../shared/lib/reportPeriod";
 import { optionSetsApi } from "../../shared/api/options.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";

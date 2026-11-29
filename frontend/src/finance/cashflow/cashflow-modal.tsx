@@ -1,6 +1,8 @@
 import { Form, Input } from "antd";
 import { useEffect, useState } from "react";
-import { CfgItem, CustomFieldSection, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { currentDevUser, normalizeError } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";

@@ -4,7 +4,9 @@ import type { Pool } from "../../../../shared/api/types/finance";
 import { sumMoney } from "../../../../shared/lib/money";
 import { moneyRules } from "../../../../shared/lib/validators";
 import { BusinessRegistrationSection, MoneyInput, Select } from "../../../../shared/ui";
-import { CfgItem, fieldLabel, sectionLabel, useFieldConfig } from "../../../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../../../shared/forms/configurable-field/items";
+import { fieldLabel } from "../../../../shared/forms/configurable-field/rules";
+import { sectionLabel, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
 import { FinancePrimaryCard } from "./FinancePrimaryCard";
 import { FinanceTotal } from "./FinanceTotal";
 

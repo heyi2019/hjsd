@@ -1,6 +1,7 @@
 import { Form, Input } from "antd";
 import { AdaptiveFormGrid, BusinessRegistrationGroup, ErrorBanner, Select } from "../../../shared/ui";
-import { CfgItem, sectionLabel } from "../../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { sectionLabel } from "../../../shared/forms/configurable-field/context";
 import { hasOptionBehavior, useOptionSet, useOptionSetResource } from "../../../shared/lib/optionSets";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";

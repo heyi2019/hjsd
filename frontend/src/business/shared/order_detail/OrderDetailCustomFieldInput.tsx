@@ -1,7 +1,8 @@
 import { DatePicker, Input, InputNumber, Switch } from "antd";
 import dayjs from "dayjs";
 import type { OrderFormField } from "../../../shared/api/types/forms";
-import { formatExtraDisplayValue, resolveOptionItems } from "../../../shared/forms/ConfigurableField";
+import { formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
+import { resolveOptionItems } from "../../../shared/forms/configurable-field/custom-fields";
 import { Select } from "../../../shared/ui";
 
 /** 订单详情中的自定义字段按配置类型编辑，保留提交值的类型。 */

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import "./OrderAllocationModal.css";
 import type { FormInstance } from "antd";
-import { CustomFieldSections, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import {
   AdaptiveFormGrid,
   BusinessActionModal,

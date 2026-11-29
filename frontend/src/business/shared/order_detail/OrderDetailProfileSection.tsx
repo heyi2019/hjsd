@@ -13,15 +13,9 @@ import {
 } from "./OrderDetail.shared";
 import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { OrderDetailCustomFieldInput } from "./OrderDetailCustomFieldInput";
-import {
-  buildFormExtraDisplay,
-  fieldLabel,
-  formatExtraDisplayValue,
-  isFieldActive,
-  useOrderFormConfig,
-  useOrderFormSectionLabels,
-  FieldConfigStatus,
-} from "../../../shared/forms/ConfigurableField";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
+import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
+import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { Select } from "../../../shared/ui";
 import { indexEmployeeNames } from "../employee-names";

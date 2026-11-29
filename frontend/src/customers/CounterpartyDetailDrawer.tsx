@@ -4,7 +4,7 @@ import { counterpartiesApi } from "../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../shared/api/client";
 import type { Counterparty } from "../shared/api/types/customers";
 import type { OrderFormField } from "../shared/api/types/forms";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/ConfigurableField";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
 import { useLatestRequest } from "../shared/hooks/useLatestRequest";
 import { money } from "../shared/lib/format";
 import { orderTypeLabel } from "../shared/lib/labels";

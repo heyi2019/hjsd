@@ -1,6 +1,6 @@
 import { Form, Input, Typography } from "antd";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
-import { CfgItem } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { compareMoney } from "../../shared/lib/money";
 import { positiveIntegerRules, requiredMoneyRules } from "../../shared/lib/validators";

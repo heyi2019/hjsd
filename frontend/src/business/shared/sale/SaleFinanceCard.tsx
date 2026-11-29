@@ -4,7 +4,7 @@ import type { Pool } from "../../../shared/api/types/finance";
 import { AdaptiveFormGrid, MoneyInput, Select } from "../../../shared/ui";
 import { compareMoney } from "../../../shared/lib/money";
 import { moneyRules } from "../../../shared/lib/validators";
-import { CfgItem } from "../../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentScheduleFields } from "../forms/InstallmentScheduleFields";
 
 export function SaleFinanceCard({

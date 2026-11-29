@@ -16,13 +16,17 @@ vi.mock("@/shared/api/orders-api/list-columns");
 vi.mock("@/shared/api/org.api");
 vi.mock("@/shared/api/pools.api");
 
-vi.mock("@/shared/forms/ConfigurableField", () => ({
+vi.mock("@/shared/forms/configurable-field/context", () => ({
   FieldConfigContext: createContext({}),
   SectionLabelsContext: createContext({}),
-  CustomFieldSection: () => null,
   FieldConfigStatus: () => null,
   useOrderFormConfig: () => ({ config: {} }),
   useOrderFormSectionLabels: () => ({ labels: {} }),
+}));
+vi.mock("@/shared/forms/configurable-field/custom-fields", () => ({
+  CustomFieldSection: () => null,
+  CustomFieldSections: () => null,
+  CustomFieldSectionsProvider: ({ children }: { children?: ReactNode }) => children,
 }));
 
 vi.mock("@/business/shared/order-create/recovery/RecoveryAccountSection", () => ({

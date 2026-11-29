@@ -1,8 +1,9 @@
 import { Input } from "antd";
-import { CustomFieldSection } from "../../../../shared/forms/ConfigurableField";
+import { CustomFieldSection } from "../../../../shared/forms/configurable-field/custom-fields";
 import type { EmployeeOption, GameTypeOption } from "../../../../shared/api/types/org";
 import { RecoveryAccountSection } from "../recovery/RecoveryAccountSection";
-import { CfgItem, CfgNestedItem, sectionLabel } from "../../../../shared/forms/ConfigurableField";
+import { CfgItem, CfgNestedItem } from "../../../../shared/forms/configurable-field/items";
+import { sectionLabel } from "../../../../shared/forms/configurable-field/context";
 import { CustomerSourceFields } from "../../forms/CustomerSourceInput";
 import { BusinessRegistrationGroup, BusinessRegistrationSection } from "../../../../shared/ui";
 

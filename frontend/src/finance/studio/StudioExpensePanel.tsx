@@ -10,7 +10,9 @@ import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
  */
 import { Card, DatePicker, Input, Segmented, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { CfgItem, CustomFieldSections, FieldConfigScope } from "../../shared/forms/ConfigurableField";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import type { OptionItem } from "../../shared/api/types/common";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";

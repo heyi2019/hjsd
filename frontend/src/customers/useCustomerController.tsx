@@ -1,7 +1,8 @@
 import { Form, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
-import { buildFormExtraDisplay, formatExtraDisplayValue, useOrderFormConfig } from "../shared/forms/ConfigurableField";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
+import { useOrderFormConfig } from "../shared/forms/configurable-field/context";
 import { customersApi } from "../shared/api/customers.api";
 import { useEmployeeOptions } from "../shared/hooks/useEmployeeOptions";
 import type { Customer } from "../shared/api/types/customers";

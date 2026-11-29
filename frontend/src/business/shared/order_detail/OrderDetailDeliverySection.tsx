@@ -8,14 +8,9 @@ import type { OrderDraft } from "./editing/editor-types";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
 import { currentDevUser } from "../../../shared/api/client";
 import { Select } from "../../../shared/ui";
-import {
-  buildFormExtraDisplay,
-  fieldLabel,
-  formatExtraDisplayValue,
-  isFieldActive,
-  useOrderFormConfig,
-  FieldConfigStatus,
-} from "../../../shared/forms/ConfigurableField";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
+import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
+import { useOrderFormConfig, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { hasOptionBehavior, useOptionSetWithHistory } from "../../../shared/lib/optionSets";
 import { OrderDetailCustomFieldInput } from "./OrderDetailCustomFieldInput";
 import {

@@ -13,25 +13,11 @@ import type { OrderFormField } from "@/shared/api/types/forms";
 import { Select } from "@/shared/ui";
 import { renderLight } from "@fixtures/render";
 import { splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
-import {
-  CfgItem,
-  CfgNestedItem,
-  CustomFieldSection,
-  CustomFieldSections,
-  CustomFieldSectionsProvider,
-  CustomFormField,
-  FieldConfigContext,
-  SectionLabelsContext,
-  fieldLabel,
-  injectOptionsIfMissing,
-  isConditionActive,
-  useConditionFieldValue,
-  resolveOptionItems,
-  resolveRules,
-  sectionLabel,
-  buildFormExtraDisplay,
-  type FieldConfigMap,
-} from "@/shared/forms/ConfigurableField";
+import { CfgItem, CfgNestedItem, injectOptionsIfMissing } from "@/shared/forms/configurable-field/items";
+import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField, resolveOptionItems } from "@/shared/forms/configurable-field/custom-fields";
+import { FieldConfigContext, SectionLabelsContext, sectionLabel, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
+import { fieldLabel, isConditionActive, useConditionFieldValue, resolveRules } from "@/shared/forms/configurable-field/rules";
+import { buildFormExtraDisplay } from "@/shared/forms/configurable-field/display";
 
 it("嵌套表单的必填字段标签显示星号", () => {
   renderLight(

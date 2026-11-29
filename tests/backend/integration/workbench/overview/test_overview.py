@@ -8,7 +8,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     """总量与本人操作量口径不同，但不应重复扫描订单。"""
     from sqlalchemy import event, select
 
-    from app.business.orders.filters import mine_order_condition
+    from app.shared.order_filters import mine_order_condition
     from app.business.orders.queries import workbench_order_counts
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order, OrderEvent

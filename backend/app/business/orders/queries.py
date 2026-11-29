@@ -6,13 +6,13 @@ from __future__ import annotations
 from datetime import date
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.shared.order_access import register_order_customer_ids
+from app.shared.order_filters import mine_order_condition, order_customer_ids
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from app.domain.parties import Customer, OrderCustomerRole
+from app.domain.parties import Customer
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from .filters import mine_order_condition, order_list_statement
+from .filters import order_list_statement
 
 def list_orders(
     session: Session, *, order_type: str | None = None, status: str | None = None,
@@ -68,34 +68,6 @@ def count_orders(
         account_status=account_status, user=user, mine=mine, session=session,
     )
     return int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
-
-
-def order_customer_ids(
-    session: Session,
-    *,
-    trade_date_from: date | None = None,
-    trade_date_to: date | None = None,
-    user: CurrentUser | None = None,
-    mine: bool = False,
-):
-    """订单关联客户的去重查询，供工作台和客户列表共用。"""
-    order_stmt = order_list_statement(
-        order_type=None,
-        status=None,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        owner_id=None,
-        pool_id=None,
-        keyword=None,
-        user=user,
-        mine=mine,
-        session=session,
-    ).with_only_columns(Order.id, maintain_column_froms=True).subquery()
-    return (
-        select(OrderCustomerRole.customer_id).distinct()
-        .select_from(OrderCustomerRole)
-        .join(order_stmt, order_stmt.c.id == OrderCustomerRole.order_id)
-    )
 
 
 def order_customer_count(
@@ -245,8 +217,3 @@ def _visible_game_types(session: Session, *, user: CurrentUser | None, mine: boo
         session=session,
     ).with_only_columns(game_type, maintain_column_froms=True).where(game_type.is_not(None)).distinct()
     return list(session.scalars(stmt.order_by(game_type)).all())
-
-
-# 注册点到 shared：客户列表「我的订单」筛选经共享原语调用本实现，避免
-# customers 反向依赖 orders。口径实现仍在本模块（单一权威），shared 只转发。
-register_order_customer_ids(order_customer_ids)

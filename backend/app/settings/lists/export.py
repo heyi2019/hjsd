@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.report_csv import report_csv
-from app.settings.lists import service as list_columns_service
+from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export_labels import (
     CASHFLOW_VALUE_LABELS,
     COLUMN_VALUE_LABELS,
@@ -168,7 +168,7 @@ def build_list_csv(
     返回 `(csv_text, meta)`，meta 带 `column_count`（可见列数）与
     `translated_columns`（做了值翻译的列键），供审计记录使用。
     """
-    config = list_columns_service.get_config(db, scope_code)
+    config = configs.get_config(db, scope_code)
     columns = [
         (column["key"], column["label"], column["is_visible"])
         for column in config["columns"]
@@ -182,7 +182,7 @@ def build_list_csv(
     report: dict[str, Any] = {"items": items}
     if total is not None:
         report["total"] = total
-    dynamic_value_labels = list_columns_service.get_value_labels(db, scope_code)
+    dynamic_value_labels = list_labels.get_value_labels(db, scope_code)
     value_labels = merge_static_value_labels(dynamic_value_labels, scope_code=scope_code)
     # 自定义列已按每行的名称快照翻译；避免名称恰好等于另一选项编码时再次翻译。
     for column in config["columns"]:

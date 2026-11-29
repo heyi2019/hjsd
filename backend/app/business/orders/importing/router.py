@@ -14,7 +14,7 @@ from app.domain.foundation import Pool
 from app.domain.users import User
 from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import XLSX_MEDIA_TYPE, file_response
-from app.settings.lists.service import get_config
+from app.settings.lists.services.configs import get_config
 
 from .parser import MAX_FILE_BYTES, parse_order_import
 from .custom_columns import configured_order_columns

@@ -15,7 +15,7 @@ from app.core.security import (
 from app.settings.auth.session import get_current_user
 from app.core.settings import get_settings
 from app.domain.users import Team, User
-from app.settings.auth import service
+from app.settings.users import teams as team_writes, users as user_writes
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 admin_router = APIRouter(prefix="/users", tags=["users"])
@@ -203,7 +203,7 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
 
 @router.post("/change-password", response_model=PasswordChangeOut)
 def change_password(payload: PasswordChange, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PasswordChangeOut:
-    service.change_password(
+    user_writes.change_password(
         db,
         user.id,
         old_password=payload.old_password,
@@ -220,7 +220,7 @@ def change_username(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> LoginOut:
-    account = service.change_username(
+    account = user_writes.change_username(
         db, user.id, username=payload.username, current_password=payload.current_password,
     )
     return _login_result(account)
@@ -236,7 +236,7 @@ def logout(authorization: str | None = Header(default=None, alias="Authorization
             if jti is not None and (not isinstance(jti, str) or not jti.strip()):
                 raise AuthError("登录凭证内容无效")
             if jti:
-                service.revoke_token(db, jti=jti, expires_at=int(payload.get("exp", 0)))
+                user_writes.revoke_token(db, jti=jti, expires_at=int(payload.get("exp", 0)))
     return {"ok": True}
 
 
@@ -257,7 +257,7 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
 @admin_router.post("", response_model=PublicUserOut, status_code=201)
 def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
     _admin(actor)
-    item = service.create_user(
+    item = user_writes.create_user(
         db,
         username=payload.username,
         display_name=payload.display_name,
@@ -276,7 +276,7 @@ def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_us
 @admin_router.patch("/{user_id}", response_model=PublicUserOut)
 def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
     _admin(actor)
-    item = service.update_user(
+    item = user_writes.update_user(
         db,
         user_id,
         changes=payload.model_dump(exclude_unset=True),
@@ -288,7 +288,7 @@ def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(
 @admin_router.post("/{user_id}/reset-password", response_model=OkOut)
 def reset_password(user_id: int, payload: PasswordResetRequest, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> OkOut:
     _admin(actor)
-    service.reset_password(db, user_id, password=payload.password, actor=actor.username)
+    user_writes.reset_password(db, user_id, password=payload.password, actor=actor.username)
     return {"ok": True}
 
 
@@ -303,7 +303,7 @@ def list_teams(_user: CurrentUser = Depends(get_current_user), db: Session = Dep
 @teams_router.post("", response_model=TeamOut, status_code=201)
 def create_team(payload: TeamCreate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> TeamOut:
     _admin(actor)
-    item = service.create_team(
+    item = team_writes.create_team(
         db,
         name=payload.name,
         description=payload.description,
@@ -315,7 +315,7 @@ def create_team(payload: TeamCreate, actor: CurrentUser = Depends(get_current_us
 @teams_router.patch("/{team_id}", response_model=TeamOut)
 def update_team(team_id: int, payload: TeamUpdate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> TeamOut:
     _admin(actor)
-    item = service.update_team(
+    item = team_writes.update_team(
         db,
         team_id,
         changes=payload.model_dump(exclude_unset=True),

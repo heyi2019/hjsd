@@ -12,7 +12,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
-from app.settings.auth import service
+from app.settings.users import users as service
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog

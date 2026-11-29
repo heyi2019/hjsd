@@ -19,7 +19,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AuditAction, InventoryType, OrderType
-from app.settings.lists import service as list_columns_service
+from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import (
     UI_ONLY_KEYS,
     build_list_csv,
@@ -134,7 +134,7 @@ def export_orders_csv(
     )
     rows = _order_list_payload(db, orders)
     if mode == "full":
-        value_labels = {**list_columns_service.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
+        value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
         details = _order_details_output(db, orders, _user)
         account_profiles = _account_export_profiles(db, orders)
@@ -154,7 +154,7 @@ def export_orders_csv(
         # 中文文案由静态列字典统一翻译。
         row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
         row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(row.get("order_type"))
-    config = list_columns_service.get_config(db, "LEDGER")
+    config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
         db,
         "LEDGER",
@@ -223,7 +223,7 @@ def export_orders_xlsx(
     rows = _order_list_payload(db, orders)
     value_labels = merge_static_value_labels(
         {
-            **list_columns_service.get_value_labels(db, "LEDGER"),
+            **list_labels.get_value_labels(db, "LEDGER"),
             **_detail_value_labels(db),
         }
     )
@@ -259,7 +259,7 @@ def export_orders_xlsx(
             cashflow_rows.extend(_cashflow_export_rows(order_no, detail, pool_names))
             rebate_rows.extend(_rebate_export_rows(order_no, detail))
 
-    config = list_columns_service.get_config(db, "LEDGER")
+    config = configs.get_config(db, "LEDGER")
     main_columns = [
         (column["key"], column["label"], column["is_visible"])
         for column in config["columns"]
@@ -329,7 +329,7 @@ def export_orders_xlsx(
     )
 
     # 三类明细各占一个 sheet：一单多行，列即字段，便于筛选与求和
-    option_labels = list_columns_service.option_labels_by_code(
+    option_labels = list_labels.option_labels_by_code(
         db,
         (
             "ORDER_EVENT_TYPE",

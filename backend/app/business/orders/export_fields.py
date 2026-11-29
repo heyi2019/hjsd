@@ -15,7 +15,7 @@ from app.core.money import to_money
 from app.domain.foundation import Pool
 from app.domain.trade import Account, Order
 from app.domain.users import User
-from app.settings.lists import service as list_columns_service
+from app.settings.lists.services import labels as list_labels
 from app.settings.lists.export import detail_json
 
 # 订单表单里的经办人字段：存用户 id 数组，导出前翻成姓名。
@@ -199,7 +199,7 @@ def _detail_value_labels(db: Session) -> dict[str, dict[str, str]]:
     from app.domain.options import OptionSet
     from app.shared.game_references import game_reference_labels
     codes = ("COMPENSATION_TYPE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE")
-    labels = list_columns_service.option_labels_by_code(db, codes)
+    labels = list_labels.option_labels_by_code(db, codes)
     result = {code.lower(): labels[code] for code in codes if code in labels}
     platform = db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
     result["intermediary_platform_behavior"] = {

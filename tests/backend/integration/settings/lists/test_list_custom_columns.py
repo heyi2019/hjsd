@@ -16,7 +16,7 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer
 from app.domain.trade import Order, OrderFormField
-from app.settings.lists import service
+from app.settings.lists.services import configs, custom_columns, labels as list_labels
 
 
 def _seed_custom_field(
@@ -248,7 +248,7 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
                   form_extra={"old_features": ["old_features_01", "old_features_02"]})
     seeded_db.add(order)
     seeded_db.flush()
-    config = service.get_config(seeded_db, "LEDGER")
+    config = configs.get_config(seeded_db, "LEDGER")
     column = next(item for item in config["columns"] if item["key"] == "extra:old_features")
     assert column["value_labels"]["old_features_01"] == "甲"
     exported, _ = build_list_csv(seeded_db, "LEDGER", [{"order_no": order.order_no, "form_extra": order.form_extra}])
@@ -372,8 +372,8 @@ def test_custom_column_writes_audit_actions(seeded_client, headers, seeded_db):
 
 def test_value_labels_include_custom_column(seeded_db):
     _seed_custom_field(seeded_db)
-    service.add_custom_column(
+    custom_columns.add_custom_column(
         seeded_db, "LEDGER", field_key="vip_tag", label=None, actor="tester"
     )
-    labels = service.get_value_labels(seeded_db, "LEDGER")
+    labels = list_labels.get_value_labels(seeded_db, "LEDGER")
     assert labels["extra:vip_tag"] == {"A": "甲", "B": "乙"}

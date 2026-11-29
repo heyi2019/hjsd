@@ -36,7 +36,7 @@ from app.business.installments import queries as inst_queries
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
-from app.settings.lists import service as list_columns_service
+from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv, detail_json, readable_details, readable_value
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
@@ -129,9 +129,9 @@ def export_installments_csv(
     )
     outputs = _installment_outputs(db, items, include_details=True)
     rows = [output.model_dump(mode="python") for output in outputs]
-    value_labels = list_columns_service.get_value_labels(db, "INSTALLMENT")
+    value_labels = list_labels.get_value_labels(db, "INSTALLMENT")
     games, _channels = game_reference_labels(db)
-    status_options = list_columns_service.option_labels_by_code(db, ("INSTALLMENT_STATUS", "SCHEDULE_STATUS"))
+    status_options = list_labels.option_labels_by_code(db, ("INSTALLMENT_STATUS", "SCHEDULE_STATUS"))
     contract_status = {"ACTIVE": "还款中", "PENDING": "还款中", "OVERDUE": "逾期", "SETTLED": "已结清", "DELIVERED": "已交付", "DEFAULTED": "违约", "CLOSED": "已关闭", "CANCELLED": "已取消", **status_options.get("INSTALLMENT_STATUS", {})}
     for row, output in zip(rows, outputs, strict=True):
         order = output.order
@@ -163,7 +163,7 @@ def export_installments_csv(
         )
     is_workbook = request.url.path.endswith(".xlsx")
     if is_workbook:
-        config = list_columns_service.get_config(db, "INSTALLMENT")
+        config = configs.get_config(db, "INSTALLMENT")
         main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] != "actions"]
         main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] not in {"installment_extra_values", "installment_form_extra"})
         supplement_rows = []

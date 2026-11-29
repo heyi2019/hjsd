@@ -12,7 +12,7 @@ from app.domain.enums import InventoryType, OrderType
 from app.shared.game_references import game_reference_labels
 from app.business.inventory.collaboration import load_order_execution, load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
-from app.settings.lists import service as list_columns_service
+from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import readable_value
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 
@@ -171,9 +171,9 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     """按库存页面的列配置、顺序和行数据导出，不加载展开明细。"""
     if len(pairs) != len(accounts):
         raise ValueError("库存与账号数量不匹配")
-    config = list_columns_service.get_config(db, "INVENTORY")
+    config = configs.get_config(db, "INVENTORY")
     columns = [column for column in config["columns"] if column["is_visible"] and column["key"] != "actions"]
-    labels = list_columns_service.get_value_labels(db, "INVENTORY")
+    labels = list_labels.get_value_labels(db, "INVENTORY")
     game_labels, _channel_labels = game_reference_labels(db)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\r\n")

@@ -13,7 +13,7 @@ from app.core.report_csv import report_csv, restore_spreadsheet_csv_text
 from app.domain.trade import Order
 from app.settings.lists.export import merge_static_value_labels
 from app.settings.lists.scopes import SCOPE_MAP
-from app.settings.lists.service import get_value_labels
+from app.settings.lists.services.labels import get_value_labels
 
 _KEYS = frozenset({
     "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "sale_at",

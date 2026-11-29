@@ -17,7 +17,8 @@ from app.settings.auth.session import (
     get_current_user,
     require_permissions,
 )
-from app.settings.lists import schemas, service
+from app.settings.lists import schemas
+from app.settings.lists.services import configs, custom_columns
 
 router = APIRouter(tags=["lists"])
 
@@ -30,7 +31,7 @@ def list_column_configs(
     _user: CurrentUser = Depends(get_current_user),
 ) -> list[schemas.ListScopeOut]:
     """全部列表的列清单与当前显示配置（列名以服务端注册表为准）。"""
-    return [schemas.ListScopeOut.model_validate(item) for item in service.list_configs(db)]
+    return [schemas.ListScopeOut.model_validate(item) for item in configs.list_configs(db)]
 
 
 @router.get("/list-columns/custom-fields", response_model=list[schemas.CustomFieldOptionOut])
@@ -41,7 +42,7 @@ def list_custom_field_options(
     """可新增为自定义列的候选：全部启用的表单自定义字段（按作用域分组）。"""
     return [
         schemas.CustomFieldOptionOut.model_validate(item)
-        for item in service.list_custom_field_options(db)
+        for item in custom_columns.list_custom_field_options(db)
     ]
 
 
@@ -53,7 +54,7 @@ def add_custom_column(
     _user: CurrentUser = manage_list_columns,
 ) -> schemas.ListScopeOut:
     """为某列表新增一列（绑定表单自定义字段）；重复列返回 409。"""
-    result = service.add_custom_column(
+    result = custom_columns.add_custom_column(
         db,
         scope,
         field_key=payload.field_key,
@@ -71,7 +72,7 @@ def remove_custom_column(
     _user: CurrentUser = manage_list_columns,
 ) -> schemas.ListScopeOut:
     """删除自定义列定义及其显示配置；内置列不受影响。"""
-    result = service.remove_custom_column(db, scope, column_key, actor=_user.username)
+    result = custom_columns.remove_custom_column(db, scope, column_key, actor=_user.username)
     return schemas.ListScopeOut.model_validate(result)
 
 
@@ -83,7 +84,7 @@ def save_column_config(
     _user: CurrentUser = manage_list_columns,
 ) -> schemas.ListScopeOut:
     """整表保存某列表的列显示与顺序；所有列均可隐藏与调序，越界或未知列返回 422。"""
-    result = service.save_config(
+    result = configs.save_config(
         db,
         scope,
         [item.model_dump() for item in payload.items],
@@ -99,5 +100,5 @@ def reset_column_config(
     _user: CurrentUser = manage_list_columns,
 ) -> schemas.ListScopeOut:
     """恢复默认：清空该列表的显示配置，回到注册表顺序与全列可见（自定义列定义保留）。"""
-    result = service.reset_config(db, scope, actor=_user.username)
+    result = configs.reset_config(db, scope, actor=_user.username)
     return schemas.ListScopeOut.model_validate(result)

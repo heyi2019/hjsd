@@ -464,7 +464,7 @@ def test_detail_import_rechecks_readonly_values_after_preview(seeded_client, see
 def test_order_export_includes_identity_needed_for_import_even_when_hidden(seeded_client, seeded_db, headers, extension):
     from datetime import date
     from app.business.orders.create import create_order
-    from app.settings.lists.service import save_config
+    from app.settings.lists.services.configs import save_config
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     save_config(seeded_db, "LEDGER", [
         {"column_key": "order_no", "is_visible": False, "sort_order": 1},

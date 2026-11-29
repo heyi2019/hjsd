@@ -59,6 +59,25 @@ def _buy(seeded_db, account, amount="500"):
     )
     return order
 
+
+@pytest.mark.parametrize(("order_type", "business_type"), [
+    ("HS", "RECOVERY"), ("TH", "PICKUP"), ("DG", "CONSIGNMENT"),
+])
+def test_inventory_ledger_supplies_business_type_for_unclassified_stock(seeded_client, seeded_db, headers, order_type, business_type):
+    account = _account(seeded_db, f"unclassified-{order_type}", inventory_type=business_type)
+    order = create_order(seeded_db, order_type=order_type, trade_date=TODAY, actor="pytest", account_id=account.id)
+    account.inventory_type = None
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/stocks/inventory/ledger", params={"keyword": account.game_account}, headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["items"]
+    assert len(rows) == 1
+    assert rows[0]["account"]["inventory_type"] is None
+    assert rows[0]["order"]["id"] == order.id
+    assert rows[0]["order"]["business_type"] == business_type
+
+
 class TestCreateAccountGuards:
     def test_execution_detail_can_return_compressed_previews_without_changing_originals(self, seeded_client, seeded_db, headers):
         import base64

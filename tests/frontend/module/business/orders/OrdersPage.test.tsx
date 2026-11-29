@@ -53,6 +53,7 @@ const orders = [
     id: 1,
     order_no: "HS-2026-0001",
     order_type: "HS",
+    business_type: "RECOVERY",
     trade_date: "2026-10-01",
     status: "ACTIVE",
     account_business_mode: "SELF",
@@ -70,7 +71,7 @@ const orders = [
     sale_at: "2026-10-17T16:45:00",
     in_hand_time: "16天7小时15分",
   },
-  { id: 2, order_no: "TH-2026-0002", order_type: "TH", trade_date: "2026-10-02", status: "COMPLETED" },
+  { id: 2, order_no: "TH-2026-0002", order_type: "TH", business_type: "PICKUP", trade_date: "2026-10-02", status: "COMPLETED" },
 ];
 const types = [{ id: 1, code: "HS", name: "回收", is_active: true }];
 
@@ -550,6 +551,7 @@ describe("OrdersPage：四类订单台账", () => {
         id: 3,
         order_no: "DG-2026-0003",
         order_type: "DG",
+        business_type: "CONSIGNMENT",
         trade_date: "2026-10-03",
         status: "ACTIVE",
         note: "[批量验收] DG 分期出售",
@@ -816,6 +818,7 @@ describe("OrdersPage：四类订单台账", () => {
         id: 3,
         order_no: "DG-2026-0003",
         order_type: "DG",
+        business_type: "CONSIGNMENT",
         trade_date: "2026-10-03",
         status: "ACTIVE",
         account_id: 9,
@@ -943,7 +946,7 @@ describe("OrdersPage：四类订单台账", () => {
     let unlisted = false;
     vi.mocked(ordersApi.executionDetail).mockImplementation(async () => (unlisted ? after : before) as never);
     vi.mocked(ordersApi.inventoryOffsale).mockImplementationOnce(async () => { unlisted = true; return { ok: true }; });
-    setupLedgerApi([...orders, { id: 3, order_no: "DG-2026-0003", order_type: "DG", trade_date: "2026-10-03", status: "ACTIVE", account_id: 9, account_status: "WAITING" }]);
+    setupLedgerApi([...orders, { id: 3, order_no: "DG-2026-0003", order_type: "DG", business_type: "CONSIGNMENT", trade_date: "2026-10-03", status: "ACTIVE", account_id: 9, account_status: "WAITING" }]);
     await openLedger("admin");
 
     const row = screen.getAllByText("DG-2026-0003").find((element) => element.closest("tr"))!.closest("tr")!;

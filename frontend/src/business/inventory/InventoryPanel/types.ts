@@ -7,14 +7,8 @@ export type InventoryOrderRow = Order & {
   inventory_type: string | null;
 };
 
-export const INVENTORY_TYPE_BY_ORDER_TYPE: Record<string, string> = {
-  HS: "RECOVERY",
-  TH: "PICKUP",
-  DG: "CONSIGNMENT",
-};
-
-export function inventoryTypeOfOrder(order: Pick<Order, "order_type">, account?: Pick<Account, "inventory_type"> | null) {
-  return account?.inventory_type ?? INVENTORY_TYPE_BY_ORDER_TYPE[order.order_type] ?? null;
+export function inventoryTypeOfOrder(order: Pick<Order, "business_type">, account?: Pick<Account, "inventory_type"> | null) {
+  return account?.inventory_type ?? order.business_type ?? null;
 }
 
 export function mergeInventoryAccount(row: InventoryOrderRow, account: Account): InventoryOrderRow {

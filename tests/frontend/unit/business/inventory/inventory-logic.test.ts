@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { INVENTORY_AGE_COLOR } from "@/business/shared/inventory/inventory-logic";
+import { inventoryTypeOfOrder } from "@/business/inventory/InventoryPanel/types";
 import { applyOffsetEventSelection } from "@/business/shared/cancellation/InventoryCancellationDialog";
 
 describe("库存纯逻辑", () => {
+  it("库存类型缺失时使用服务端业务类型，不从订单编码推断", () => {
+    const order = { order_type: "HS", business_type: "PICKUP" };
+    expect(inventoryTypeOfOrder(order, { inventory_type: null })).toBe("PICKUP");
+    expect(inventoryTypeOfOrder({ ...order, business_type: null }, { inventory_type: null })).toBeNull();
+    expect(inventoryTypeOfOrder(order, { inventory_type: "RECOVERY" })).toBe("RECOVERY");
+  });
   // 库龄天数与 7/30 天档位由后端下发（见 tests/v1/test_account_inventory_age.py），
   // 前端只剩「档位 → 颜色」这一层展示映射。
   it("库龄档位映射到标签颜色", () => {

@@ -281,6 +281,14 @@ def test_patch_order_merges_form_extra(seeded_client, seeded_db, headers):
 def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
     from app.business.shared.form_config.form_fields import create_order_form_field
     order = _create_order(seeded_client, headers)
+    # 分润按售出日期匹配规则；先补一条已过账 SELL 事件提供售出日期，
+    # 否则请求会先被「售出日期尚未配置分润规则」拦住，测不到 form_extra 校验。
+    sold = seeded_client.post(
+        f"/api/orders/{order['id']}/events",
+        json={"event_type": "SELL", "amount": "160", "occurred_on": D, "operator_user_ids": [1]},
+        headers=headers,
+    )
+    assert sold.status_code == 201, sold.text
     seeded_db.get(Order, order["id"]).status = "COMPLETED"
     create_order_form_field(seeded_db, order_type_code="ALLOCATION", field_key="remark",
                             label="分润备注", required=True, actor="pytest")
@@ -292,17 +300,21 @@ def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
     )
     assert missing.status_code == 422, missing.text
     assert "分润备注" in missing.text
+    # form_extra 补齐后，items 须同时合规（按人模式：人员 60% + 公司 40%），否则被人员校验拦住。
+    compliant_items = [
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
+        {"user_id": None, "role": "OWNER", "allocation_rate": "40"},
+    ]
     response = seeded_client.put(
         f"/api/orders/{order['id']}/profit-allocations",
-        json={
-            "items": [{"user_id": None, "role": "OWNER", "allocation_rate": "100", "allocation_amount": "0"}],
-            "form_extra": {"remark": "按比例全额"},
-        },
+        json={"items": compliant_items, "form_extra": {"remark": "按比例全额"}},
         headers=headers,
     )
     assert response.status_code == 200, response.text
     row = seeded_db.get(Order, order["id"])
-    assert row.form_extra == {"remark": "按比例全额"}
+    # 分润路径会把售出相关字段（bound_phone 等）一并写入 form_extra，
+    # 故按合并语义断言 remark，而非全量相等。
+    assert row.form_extra["remark"] == "按比例全额"
 
 
 def test_cashflow_create_and_reverse_form_extra(seeded_client, seeded_db, headers):

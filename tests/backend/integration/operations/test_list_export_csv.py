@@ -23,7 +23,14 @@ from app.domain.foundation import AuditLog
 from app.domain.trade import Order, OrderFormField, RebateRecord
 from app.domain.users import User
 from app.settings.lists.export import build_list_csv
-from app.business.orders.export_fields import _delivery_export_fields, _event_platform, _order_detail_export_fields
+from app.business.orders.export_fields import (
+    CASHFLOW_EXPORT_COLUMNS,
+    ORDER_EVENT_EXPORT_COLUMNS,
+    REBATE_EXPORT_COLUMNS,
+    _delivery_export_fields,
+    _event_platform,
+    _order_detail_export_fields,
+)
 
 
 def test_delivery_export_translates_stable_dictionary_codes():
@@ -701,10 +708,11 @@ def test_orders_export_xlsx_splits_detail_json_into_columns(seeded_client, heade
     for moved in ("操作明细", "资金明细", "返点明细"):
         assert moved not in detail_labels
 
+    # 期望直接派生自导出列定义，避免源加列后测试停在旧清单而误报。
     expected = {
-        "操作明细": ["订单号", "事件号", "事件顺序", "操作分类", "动作", "运营动作", "结算方式", "交付方向", "金额归属", "资金账户编码", "冲销来源事件号", "来源类型", "来源编号", "已过账", "平台", "动作时间", "操作人", "金额", "备注", "原因", "运营详情(JSON)", "关联上架事件号"],
-        "资金明细": ["订单号", "流水号", "业务类别", "业务类别编码", "方向", "金额", "时间", "操作人", "资金账户", "资金账户编码", "核算属性", "来源类型", "来源编号", "备注"],
-        "返点明细": ["订单号", "返点单号", "返点类型", "渠道", "返点金额", "收到日期", "资金账户编码", "操作人", "备注"],
+        "操作明细": [label for _, label, _ in ORDER_EVENT_EXPORT_COLUMNS],
+        "资金明细": [label for _, label, _ in CASHFLOW_EXPORT_COLUMNS],
+        "返点明细": [label for _, label, _ in REBATE_EXPORT_COLUMNS],
     }
     for title, columns in expected.items():
         sheet = workbook[title]

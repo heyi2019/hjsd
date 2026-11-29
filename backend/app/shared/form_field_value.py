@@ -10,8 +10,10 @@
 空选项        SELECT 无选项 → 拒绝         SELECT 无选项 → 放行（动态字段
                                           运行期由主数据填充，如付款方式）
 None          直接透传                     按字段类型校验（None 非合法值）
-未知类型      拒绝                         原样返回（历史类型静默保留）
+重复多选      拒绝                         保留历史提交值
 ============  ==========================  ================================
+
+未知字段类型在传入非空值时两域均拒绝；数据库也约束字段类型闭集。
 
 DATE 统一校验日期字符串；带时间的值必须使用专门的时间字段。
 
@@ -184,10 +186,7 @@ def validate_field_value(
             )
         return value
 
-    # 未知类型
-    if strict:
-        raise Validation(
-            f"字段类型不支持：{kind}",
-            details={"field": definition.field_key, "field_type": kind},
-        )
-    return value
+    raise Validation(
+        f"字段类型不支持：{kind}",
+        details={"field": definition.field_key, "field_type": kind},
+    )

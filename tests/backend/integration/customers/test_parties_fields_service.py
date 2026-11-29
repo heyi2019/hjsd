@@ -264,8 +264,9 @@ def test_validate_text_and_rejects_unknown_type(seeded_db):
         order_type_code="CUSTOMER", field_key="legacy", label="legacy",
         field_type="LEGACY", is_custom=True,
     )
-    with pytest.raises(Validation, match="字段类型不支持"):
-        validate_strict(unknown, 7)
+    for strict in (True, False):
+        with pytest.raises(Validation, match="字段类型不支持"):
+            validate_field_value(unknown, 7, strict=strict)
 
 
 # --------------------------------------------------------------- 写入

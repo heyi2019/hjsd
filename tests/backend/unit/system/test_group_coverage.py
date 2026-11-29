@@ -504,6 +504,8 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
     "backend/app/business/inventory/export.py",
     "backend/app/business/inventory/router_output.py",
     "backend/app/business/shared/order_detail/view/derived.py",
+    "backend/app/business/shared/order_detail/view/finance_rows.py",
+    "backend/app/business/shared/order_detail/view/formatting.py",
     "backend/app/business/shared/order_detail/view/events.py",
     "backend/app/business/shared/order_detail/view/extras.py",
     "backend/app/business/shared/order_detail/view/execution.py",

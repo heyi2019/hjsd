@@ -188,7 +188,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "REVERSAL": "冲销",
         "OTHER": "其他",
     },
-    # RebateType（后端 orders/order_detail/view/derived.py 的 _rebate_type 同文案）
+    # RebateType（后端 order_detail/view/finance_rows.py 的 _rebate_type 同文案）
     "rebate_type": {"BUY": "买号返点", "SELL": "卖号返点"},
     "rebate_status": {"ACTIVE": "有效", "REVERSED": "已撤销"},
     # 合约 / 期次 / 返点状态混排：取值域无冲突，合并一张表

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from app.business.shared.order_detail.view.derived import _finance_type
+from app.business.shared.order_detail.view.finance_rows import _finance_type
 from app.business.orders.output_labels import _elapsed_label
 
 

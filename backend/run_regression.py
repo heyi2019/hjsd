@@ -473,6 +473,8 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/business/inventory/export.py",
         "backend/app/business/inventory/router_output.py",
         "backend/app/business/shared/order_detail/view/derived.py",
+        "backend/app/business/shared/order_detail/view/finance_rows.py",
+        "backend/app/business/shared/order_detail/view/formatting.py",
         "backend/app/business/shared/order_detail/view/events.py",
         "backend/app/business/shared/order_detail/view/extras.py",
         "backend/app/business/shared/order_detail/view/execution.py",

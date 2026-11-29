@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from openpyxl import load_workbook
 import csv
 import io
@@ -201,6 +201,40 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
     assert rows[0]["总收入"] == "8"
     assert rows[1]["总收入"] == "不可用"
     assert rows[-1]["总收入"] == "8"
+
+
+@pytest.mark.parametrize("format_name", ["csv", "xlsx"])
+def test_inventory_export_counts_detail_as_failed_when_savepoint_release_fails(monkeypatch, format_name):
+    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
+                              camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
+                              inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
+                              has_secondary=None, account_description="", account_images=[], note="")
+    pairs = [(None, SimpleNamespace(id=i, order_no=f"HS{i}", account_snapshot=None)) for i in (1, 2)]
+    detail = SimpleNamespace(orders=[], detail_view=None,
+                             finance_summary=SimpleNamespace(total_expense=Decimal("7"), total_income=Decimal("8")))
+    calls = 0
+    @contextmanager
+    def begin_nested():
+        nonlocal calls
+        calls += 1
+        current = calls
+        yield
+        if current == 2:
+            raise RuntimeError("保存点释放失败")
+    def fail_batch(*_args):
+        raise RuntimeError("批量读取失败")
+    monkeypatch.setattr(inventory_export, "load_order_execution_batch", fail_batch)
+    monkeypatch.setattr(inventory_export, "load_order_execution", lambda *_: detail)
+    monkeypatch.setattr(inventory_export, "game_reference_labels", lambda _db: ({}, {}))
+    db = SimpleNamespace(begin_nested=begin_nested)
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    if format_name == "csv":
+        content, failed = inventory_export.build_inventory_ledger_csv(pairs, [account, account], db=db, user=user)
+        assert len(list(csv.DictReader(io.StringIO(content.lstrip("\ufeff"))))) == 2
+    else:
+        content, failed = inventory_export.build_inventory_workbook(pairs, [account, account], db=db, user=user)
+        assert load_workbook(io.BytesIO(content), data_only=True)["库存台账"].max_row == 3
+    assert failed == 1
 
 
 def test_inventory_export_batches_order_detail_queries(seeded_client, headers, seeded_db):

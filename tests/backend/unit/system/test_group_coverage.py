@@ -489,6 +489,7 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
     "backend/app/finance/cashflow/writes/reverse.py",
     "backend/app/finance/deposits/writes.py",
     "backend/app/finance/rebates.py",
+    "backend/app/finance/rebate_access.py",
 ])
 def test_funds_writes_select_order_and_reporting_regressions(path):
     assert {"finance", "orders", "reporting"}.issubset(rr.groups_for_changes([path]))

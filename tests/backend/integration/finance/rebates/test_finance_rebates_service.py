@@ -12,7 +12,7 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
 from app.core.tokens import hash_password
 from app.domain.users import User
-from app.finance import rebates
+from app.finance import rebate_access, rebates
 from app.finance.cashflow.writes.create import create_cashflow
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -200,7 +200,7 @@ def test_delete_mistaken_rebate_reverses_income_and_keeps_audit(seeded_db):
     assert reversal is not None and reversal.direction == "OUT" and reversal.amount == flow.amount
     assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before - Decimal("100.00")
     assert seeded_db.get(RebateRecord, record.id) is not None
-    assert rebates.list_rebates(seeded_db, source_order_id=order_id) == []
+    assert rebate_access.list_rebates(seeded_db, source_order_id=order_id) == []
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.action == "REBATE_DELETE", AuditLog.entity_id == record.rebate_no))
     with pytest.raises(Validation, match="已冲销"):
         rebates.delete_rebate(seeded_db, record.id, actor="pytest")
@@ -248,7 +248,7 @@ def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="历史冲销",
                      allow_rebate_correction=True, form_extra_scope=None)
-    assert [item.id for item in rebates.list_rebates(seeded_db, source_order_id=record.source_order_id)] == [record.id]
+    assert [item.id for item in rebate_access.list_rebates(seeded_db, source_order_id=record.source_order_id)] == [record.id]
 
 
 def test_rebate_correction_requires_access_to_funds_account(seeded_db):
@@ -261,7 +261,7 @@ def test_rebate_correction_requires_access_to_funds_account(seeded_db):
                        owner_scope="SELF", pool_ids=frozenset())
     with pytest.raises(NotFound):
         rebates.delete_rebate(seeded_db, record.id, actor=user.username, user=user)
-    assert len(rebates.list_rebates(seeded_db, source_order_id=record.source_order_id)) == 1
+    assert len(rebate_access.list_rebates(seeded_db, source_order_id=record.source_order_id)) == 1
 
 
 def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):
@@ -393,7 +393,7 @@ def test_get_rebate_no_user(seeded_db):
         rebate_type="BUY", amount=Decimal("1000"),
         collected_on=TODAY, actor="pytest",
     )
-    assert rebates.get_rebate(seeded_db, record.id) is record
+    assert rebate_access.get_rebate(seeded_db, record.id) is record
 
 
 def test_get_rebate_scope_hidden(seeded_db):
@@ -403,12 +403,12 @@ def test_get_rebate_scope_hidden(seeded_db):
         collected_on=TODAY, actor="pytest",
     )
     with pytest.raises(NotFound):
-        rebates.get_rebate(seeded_db, record.id, user=_restricted_user())  # 574-585
+        rebate_access.get_rebate(seeded_db, record.id, user=_restricted_user())  # 574-585
 
 
 def test_get_rebate_unknown(seeded_db):
     with pytest.raises(NotFound):
-        rebates.get_rebate(seeded_db, 999999)  # 571-573
+        rebate_access.get_rebate(seeded_db, 999999)  # 571-573
 
 
 # ----------------------------------------------------- create_rebate 护栏

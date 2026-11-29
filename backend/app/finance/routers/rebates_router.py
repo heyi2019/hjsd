@@ -17,10 +17,9 @@ from app.settings.auth.session import (
 )
 from app.finance import schemas
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.finance.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates
 from app.finance.rebates import (
     create_rebate as finance_create_rebate,
-    get_rebate as finance_get_rebate,
-    list_rebates as finance_list_rebates,
     update_rebate as finance_update_rebate,
     delete_rebate as finance_delete_rebate,
 )

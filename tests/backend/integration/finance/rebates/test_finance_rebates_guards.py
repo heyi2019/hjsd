@@ -15,7 +15,8 @@ from app.domain.foundation import Pool
 from app.domain.enums import CashflowSourceType
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.finance.rebates import create_rebate, list_rebates
+from app.finance.rebate_access import list_rebates
+from app.finance.rebates import create_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.finance.balances import pool_balance

@@ -19,7 +19,8 @@ from app.domain.users import User
 from app.finance._common import _positive
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.finance.rebates import _locked_rebate_links, delete_rebate, update_rebate
+from app.finance.rebate_access import lock_rebate_links
+from app.finance.rebates import delete_rebate, update_rebate
 from app.shared.audit import record_audit
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.order_access import get_order
@@ -106,7 +107,7 @@ def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) ->
         raise NotFound("资金明细不存在")
     rebate = candidates[flow_id]
     if rebate:
-        record, _, flow = _locked_rebate_links(session, rebate.id, user=user)
+        record, _, flow = lock_rebate_links(session, rebate.id, user=user)
         if flow.id != flow_id or flow.order_id != order_id:
             raise Conflict("资金明细关联已变化，请刷新后重试")
         return flow, record

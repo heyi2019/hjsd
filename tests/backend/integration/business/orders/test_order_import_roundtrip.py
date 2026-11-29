@@ -688,7 +688,8 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebates import create_rebate, delete_rebate, list_rebates, update_rebate
+    from app.finance.rebate_access import list_rebates
+    from app.finance.rebates import create_rebate, delete_rebate, update_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
@@ -754,7 +755,8 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from sqlalchemy import select
     from app.business.orders.create import create_order
     from app.domain.trade_models.order import Order
-    from app.finance.rebates import create_rebate, delete_rebate, list_rebates
+    from app.finance.rebate_access import list_rebates
+    from app.finance.rebates import create_rebate, delete_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")

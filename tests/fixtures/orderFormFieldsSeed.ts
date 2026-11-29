@@ -1,6 +1,6 @@
 /** 测试用订单表单字段种子，与当前 ORM 基线的订单字段口径一致。 */
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { orderFormFieldsApi } from "@/shared/api/orders.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { customerSourceOptions, intermediaryPlatformOptions } from "@fixtures/catalogOptions";
 
 type SeedDef = {

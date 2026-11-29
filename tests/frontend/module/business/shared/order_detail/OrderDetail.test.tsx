@@ -11,7 +11,8 @@ import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetai
 import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
 import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergeCustomerSearch } from "@/business/shared/order_detail/OrderDetailPartySection";
 import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
-import { orderFormFieldsApi, ordersApi } from "@/shared/api/orders.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { ordersApi } from "@/shared/api/orders-api/orders";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";

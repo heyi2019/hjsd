@@ -2,7 +2,7 @@ import { Form } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gameTypesApi } from "../../shared/api/misc.api";
 import { optionSetsApi } from "../../shared/api/options.api";
-import { orderFormFieldsApi } from "../../shared/api/orders.api";
+import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";

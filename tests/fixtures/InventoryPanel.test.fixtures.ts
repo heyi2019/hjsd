@@ -2,7 +2,7 @@ import { beforeEach, vi } from "vitest";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { counterpartiesApi } from "@/shared/api/customers.api";
-import { ordersApi } from "@/shared/api/orders.api";
+import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { rebatesApi } from "@/shared/api/rebates.api";

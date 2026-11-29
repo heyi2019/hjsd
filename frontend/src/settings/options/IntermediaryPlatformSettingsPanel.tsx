@@ -4,7 +4,7 @@ import { Card, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { optionSetsApi } from "../../shared/api/options.api";
-import { orderFormFieldsApi } from "../../shared/api/orders.api";
+import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
 import type { CustomDictionaryField, OptionItem } from "../../shared/api/types/common";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";

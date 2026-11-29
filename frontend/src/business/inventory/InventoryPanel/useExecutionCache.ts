@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type Key, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";

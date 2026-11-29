@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import axios, { type AxiosAdapter } from "axios";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
-import { ordersApi } from "@/shared/api/orders.api";
+import { ordersApi } from "@/shared/api/orders-api/orders";
 import {
   api,
   ACCESS_TOKEN_KEY,

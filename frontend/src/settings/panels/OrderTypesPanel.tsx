@@ -3,7 +3,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { Form, Input, Space, Switch, Typography, InputNumber } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
-import { orderTypesApi } from "../../shared/api/orders.api";
+import { orderTypesApi } from "../../shared/api/orders-api/order-types";
 import type { OrderType } from "../../shared/api/types/orders";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { filterRetiredOrderTypes } from "../../shared/lib/retiredProducts";

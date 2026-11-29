@@ -2,7 +2,7 @@ import { Form } from "antd";
 import dayjs from "dayjs";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { normalizeError } from "../../../shared/api/client";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";

@@ -3,7 +3,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { DatePicker, Form, InputNumber } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";

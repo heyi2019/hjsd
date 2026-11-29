@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import type { CashflowTarget } from "../../finance/cashflow/types";
-import { ordersApi } from "../../shared/api/orders.api";
+import { ordersApi } from "../../shared/api/orders-api/orders";
 import { employeesApi } from "../../shared/api/org.api";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { Account } from "../../shared/api/types/accounts";

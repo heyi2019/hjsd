@@ -1,7 +1,7 @@
 import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { ordersApi } from "../../shared/api/orders.api";
+import { ordersApi } from "../../shared/api/orders-api/orders";
 import type { Order, OrderCashflow, OrderRebate } from "../../shared/api/types/orders";
 import type { OrderEvent } from "../../shared/api/types/order-events";
 import { buildFormExtraDisplay, formatExtraDisplayValue, useOrderFormConfig } from "../../shared/forms/ConfigurableField";

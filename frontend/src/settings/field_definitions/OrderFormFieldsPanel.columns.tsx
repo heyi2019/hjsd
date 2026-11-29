@@ -2,7 +2,7 @@
 import { Space, Switch, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { orderFormFieldsApi } from "../../shared/api/orders.api";
+import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { FIELD_TYPE_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";

@@ -1,6 +1,6 @@
 /** 列表列配置面板的状态与交互逻辑（抽取自 ListColumnsPanel，保持行为逐字等价）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listColumnsApi } from "../../shared/api/orders.api";
+import { listColumnsApi } from "../../shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig } from "../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { updateListColumnScope } from "../../shared/lib/listColumns";

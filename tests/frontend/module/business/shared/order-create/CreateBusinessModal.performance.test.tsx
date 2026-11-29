@@ -4,12 +4,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { gameTypesApi } from "@/shared/api/misc.api";
-import { orderFormFieldsApi } from "@/shared/api/orders.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 
 vi.mock("@/shared/api/misc.api");
-vi.mock("@/shared/api/orders.api");
+vi.mock("@/shared/api/orders-api/orders");
+vi.mock("@/shared/api/orders-api/order-types");
+vi.mock("@/shared/api/orders-api/order-form-fields");
+vi.mock("@/shared/api/orders-api/list-columns");
 vi.mock("@/shared/api/org.api");
 vi.mock("@/shared/api/pools.api");
 

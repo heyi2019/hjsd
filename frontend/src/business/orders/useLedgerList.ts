@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
-import { ordersApi } from "../../shared/api/orders.api";
+import { ordersApi } from "../../shared/api/orders-api/orders";
 import { employeesApi } from "../../shared/api/org.api";
 import type { Order } from "../../shared/api/types/orders";
 import { normalizeError } from "../../shared/api/client";

@@ -17,7 +17,7 @@ import {
 } from "../../../shared/lib/labels";
 import { OrderDetailView } from "./OrderDetailView";
 import { ImageOriginalContext } from "./imageOriginalContext";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import {
   type OrderEventDraft,
   type OrderOperationDraft,

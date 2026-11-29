@@ -3,7 +3,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { Form } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, FieldConfigStatus } from "../../../shared/forms/ConfigurableField";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import { today } from "../../../shared/lib/format";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";

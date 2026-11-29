@@ -1,7 +1,7 @@
 import { Form } from "antd";
 import { useState } from "react";
 import { normalizeError } from "../../shared/api/client";
-import { ordersApi } from "../../shared/api/orders.api";
+import { ordersApi } from "../../shared/api/orders-api/orders";
 import { employeesApi } from "../../shared/api/org.api";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import type { Order } from "../../shared/api/types/orders";

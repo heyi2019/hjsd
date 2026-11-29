@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ordersApi } from "../../shared/api/orders.api";
+import { ordersApi } from "../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../shared/api/types/account-execution";
 import type { Order } from "../../shared/api/types/orders";
 import { normalizeError } from "../../shared/api/client";

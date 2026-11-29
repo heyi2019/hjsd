@@ -1,6 +1,6 @@
 import type { FormInstance } from "antd";
 import type { Dispatch, SetStateAction } from "react";
-import { orderFormFieldsApi } from "../../shared/api/orders.api";
+import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";

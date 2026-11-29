@@ -2,7 +2,7 @@ import { Button, Modal, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
 import "./OrderDetailDialog.css";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";

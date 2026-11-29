@@ -9,7 +9,7 @@
  *  - 设置页保存后通过订阅即时刷新已挂载的列表，不需要重新进入页面。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listColumnsApi } from "../api/orders.api";
+import { listColumnsApi } from "../api/orders-api/list-columns";
 import type { ListScopeConfig } from "../api/types/forms";
 
 type Listener = () => void;

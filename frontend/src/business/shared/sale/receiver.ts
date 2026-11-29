@@ -6,7 +6,7 @@
  * - 分期收款：建立库存分期出售合同（STOCK_SALE），买家分期支付。
  */
 import { installmentsApi } from "../../../shared/api/installments.api";
-import { ordersApi } from "../../../shared/api/orders.api";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { serializeInstallmentSchedule } from "../forms/InstallmentScheduleFields";

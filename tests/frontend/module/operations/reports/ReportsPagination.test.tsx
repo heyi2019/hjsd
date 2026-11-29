@@ -8,7 +8,10 @@ import { reportsApi } from "@/shared/api/reports.api";
 import { employeesApi } from "@/shared/api/org.api";
 
 vi.mock("@/shared/api/reports.api");
-vi.mock("@/shared/api/orders.api");
+vi.mock("@/shared/api/orders-api/orders");
+vi.mock("@/shared/api/orders-api/order-types");
+vi.mock("@/shared/api/orders-api/order-form-fields");
+vi.mock("@/shared/api/orders-api/list-columns");
 vi.mock("@/shared/api/org.api");
 vi.mock("@/shared/api/options.api");
 

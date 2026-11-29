@@ -98,7 +98,9 @@ export function OrderProfileModal({
       setValidationError(null);
       try {
         const values = await form.validateFields();
+        if (!session.isCurrent(submittedSession)) return;
         const imagePayload = submittedTarget.mode === "images" ? await imageValues() : null;
+        if (!session.isCurrent(submittedSession)) return;
         if (submittedTarget.mode === "images" && !imagePayload?.length) {
           if (session.isCurrent(submittedSession)) setValidationError({ message: "请至少添加一张图片" });
           return;

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { OrderProfileModal, type OrderProfileTarget } from "@/business/shared/operations/profile-modal";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -23,6 +24,7 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 
 let ui: ReturnType<typeof userEvent.setup>;
+afterEach(() => vi.restoreAllMocks());
 
 const account = {
   id: 7,
@@ -72,6 +74,24 @@ beforeEach(() => {
 });
 
 describe("OrderProfileModal：描述与图片读取", () => {
+  it("校验期间切换账号，不提交旧账号的运营资料", async () => {
+    const originalUseForm = Form.useForm;
+    let finish!: (value: { operator_user_ids: number[] }) => void;
+    const validation = new Promise<{ operator_user_ids: number[] }>((resolve) => { finish = resolve; });
+    vi.spyOn(Form, "useForm").mockImplementation((...args) => {
+      const result = originalUseForm(...args);
+      result[0].validateFields = () => validation as never;
+      return result;
+    });
+    const { rerender } = renderModal({ account, mode: "description" });
+    await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    const second = { ...account, id: 8, source_order_id: 72, game_account: "acc-002" };
+    rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} onError={onError} />);
+    await act(async () => { finish({ operator_user_ids: [1] }); await validation; });
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
   it("资料保存防止重复提交，旧订单完成后不关闭新订单", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.updateExecution>>) => void;
     vi.mocked(ordersApi.updateExecution).mockReturnValue(new Promise((resolve) => { finish = resolve; }));

@@ -48,6 +48,9 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
+vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
+  OrderDetail: ({ onCashflowChanged }: { onCashflowChanged: () => void }) => <button onClick={onCashflowChanged}>完成资金明细修改</button>,
+}));
 
 vi.mock("@/shared/ui", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -87,6 +90,69 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it.each(["订单利润", "分润对账"])("%s 中修改资金明细后刷新报表", async (report) => {
+    const profitRows = [{ order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01", status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50" }];
+    const commissionRows = [{ order_id: 42, order_no: "HS0042", inventory_date: "2026-10-01", outbound_date: "2026-11-01", profit_base: "50", orders: [] }];
+    if (report === "订单利润") {
+      vi.mocked(reportsApi.orderProfit).mockResolvedValueOnce(reportResponse(profitRows, { income: "100", cost: "50", rebate: "0", net_profit: "50" }) as never)
+        .mockResolvedValue(reportResponse(profitRows, { income: "100", cost: "20", rebate: "0", net_profit: "80" }) as never);
+    } else {
+      vi.mocked(reportsApi.commission).mockResolvedValueOnce(commissionResponse(commissionRows, { order_count: 1, profit_base: "50" }) as never)
+        .mockResolvedValue(commissionResponse(commissionRows, { order_count: 1, profit_base: "80" }) as never);
+    }
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
+    renderLight(report === "订单利润" ? <OrderProfit range={{ params: {}, picker: null }} /> : <Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
+    await ui.click(await screen.findByRole("button", { name: "完成资金明细修改" }));
+    expect(await screen.findByText("80.00")).toBeInTheDocument();
+  });
+  it("点击订单利润的订单号打开对应订单详情", async () => {
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
+      order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+    }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
+    vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise(() => {}));
+    renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0042" }));
+    expect(await screen.findByRole("dialog", { name: "订单详情" })).toBeInTheDocument();
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(42, { fresh: true, imagePreviews: true });
+  });
+  it("点击分润对账订单号查看对应订单详情", async () => {
+    resolveMock(vi.mocked(reportsApi.commission), commissionResponse([{
+      order_id: 43, order_no: "HS0043", inventory_date: "2026-11-01", outbound_date: null,
+      profit_base: null, allocation_unconfigured: true, orders: [],
+    }], { order_count: 1, profit_base: "0" }));
+    vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise(() => {}));
+    renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0043（未配置）" }));
+    expect(await screen.findByRole("dialog", { name: "订单详情" })).toBeInTheDocument();
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(43, { fresh: true, imagePreviews: true });
+  });
+  it("未关联库存的历史订单也能查看详情", async () => {
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
+      order_id: 44, order_no: "HS0044", order_type: "HS", sale_date: "2026-11-01",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+    }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
+    vi.mocked(ordersApi.executionDetail).mockRejectedValue(new Error("未关联库存账号"));
+    vi.mocked(ordersApi.get).mockResolvedValue({ id: 44, order_no: "HS0044", order_type: "HS", account_id: null, trade_date: "2026-11-01", events: [], cashflows: [], rebates: [] } as never);
+    renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0044" }));
+    expect(await screen.findByText("该订单未关联库存账号，以下为订单记录。")).toBeInTheDocument();
+    expect(ordersApi.get).toHaveBeenCalledTimes(1);
+  });
+  it("关闭订单详情后旧请求失败不再查询订单", async () => {
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
+      order_id: 45, order_no: "HS0045", order_type: "HS", sale_date: "2026-11-01",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+    }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
+    let rejectDetail!: (reason: Error) => void;
+    vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise((_resolve, reject) => { rejectDetail = reject; }));
+    renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0045" }));
+    await ui.click(within(await screen.findByRole("dialog", { name: "订单详情" })).getByRole("button", { name: "Close" }));
+    await act(async () => { rejectDetail(new Error("迟到失败")); });
+    expect(ordersApi.get).not.toHaveBeenCalled();
+  });
   it("公司比例未配置的订单不显示已确认分润", async () => {
     resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{
       order_id: 10, order_no: "HS0001", inventory_date: "2026-09-01", outbound_date: "2026-09-04",

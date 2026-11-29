@@ -2,7 +2,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** Commission：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Card, Segmented, Space } from "antd";
+import { Button, Card, Segmented, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -15,11 +15,13 @@ import { Note, type ReportRange, useReport, useReportPagination } from "./shared
 import { ReportExportButton } from "./ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
+import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
 export function Commission({ range, mine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
   const { params, picker } = range;
   const { can } = useSession();
   const [sortDesc, setSortDesc] = useState(true);
+  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeeError = employeeCause ? { ...normalizeError(employeeCause), message: `员工目录加载失败：${normalizeError(employeeCause).message}` } : null;
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
@@ -53,7 +55,7 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission } = useListViewColumns("RPT_COMMISSION");
   const columns: ColumnsType<CommissionOrderGroup> = [
-    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value },
+    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button> },
     { title: "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: "出库日期", key: "outbound_date", dataIndex: "outbound_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: "分润人员", key: "user_name", width: 180, render: (_value, row) => peopleText(row) || "—" },
@@ -86,6 +88,7 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
           { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
         ]}
       />
+      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       <DataTable<CommissionOrderGroup>
          className="ui-datatable--expandable"
          columns={arrangeCommission(columns)}

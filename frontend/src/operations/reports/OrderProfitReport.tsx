@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Card, Space } from "antd";
+import { Button, Card, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/reporting";
@@ -11,10 +11,12 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
 import { Note, type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
+import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
 export function OrderProfit({ range }: { range: ReportRange }) {
   const { params, picker } = range;
   const [sortDesc, setSortDesc] = useState(true);
+  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const { page, pageSize, onPageChange } = useReportPagination(JSON.stringify([params.from, params.to, sortDesc]));
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
@@ -27,7 +29,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
   }, [count, data, page, pageSize, onPageChange]);
   const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
-    { title: "订单号", dataIndex: "order_no", width: 160 },
+    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },
     { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? "其他业务" },
     { title: "售出日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
@@ -54,6 +56,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />
+      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
              <DataTable<OrderProfitRow>
          columns={arrangeOrderProfit(columns)}
          rows={data?.items ?? []}

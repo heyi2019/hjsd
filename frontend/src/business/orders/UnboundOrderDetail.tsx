@@ -11,14 +11,19 @@ import { DataTable, ErrorBanner } from "../../shared/ui";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 
 /** 未关联库存的订单仍可查询自身的业务事实。 */
-export function UnboundOrderDetail({ orderId }: { orderId: number }) {
-  const [order, setOrder] = useState<Order | null>(null);
+export function UnboundOrderDetail({ orderId, initialOrder }: { orderId: number; initialOrder?: Order }) {
+  const [order, setOrder] = useState<Order | null>(initialOrder ?? null);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const fields = useOrderFormConfig(order?.order_type);
   const { gameLabel, channelLabel } = useGameReferences();
   useEffect(() => {
     let active = true;
+    if (initialOrder?.id === orderId && attempt === 0) {
+      setOrder(initialOrder);
+      setError(null);
+      return () => { active = false; };
+    }
     setOrder(null);
     setError(null);
     void ordersApi.get(orderId, { fresh: true }).then((value) => {
@@ -27,7 +32,7 @@ export function UnboundOrderDetail({ orderId }: { orderId: number }) {
       if (active) setError(normalizeError(cause));
     });
     return () => { active = false; };
-  }, [orderId, attempt]);
+  }, [orderId, attempt, initialOrder]);
 
   if (error) return <ErrorBanner error={error} onRetry={() => setAttempt((value) => value + 1)} />;
   if (!order) return <Spin size="small" />;

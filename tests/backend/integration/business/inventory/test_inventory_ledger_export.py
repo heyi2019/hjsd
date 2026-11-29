@@ -118,6 +118,41 @@ def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded
     assert Decimal(str(record["金额"])) == Decimal("100.00")
 
 
+def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, headers, seeded_db):
+    from _deposit_test_data import deposit_counterparty
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.finance.deposits.lifecycle import lose_deposit, return_deposit
+    from app.finance.deposits.writes import create_deposit
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="deposit-export-basis", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id,
+                             source_order_id=order.id, amount="1000", paid_on=day, actor="pytest")
+    lost = lose_deposit(seeded_db, deposit.id, amount="300", lost_on=day, category="OPERATING_COST", reason="核对", actor="pytest")
+    return_deposit(seeded_db, deposit.id, amount="700", released_on=day, actor="pytest")
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    rows = detail.json()["detail_view"]["finance_rows"]
+    assert lost.flow_no not in [row["flow_no"] for row in rows]
+    assert sorted((row["direction"], Decimal(row["amount"])) for row in rows) == [("支出", Decimal("1000")), ("收入", Decimal("700"))]
+    assert Decimal(detail.json()["finance_summary"]["net_amount"]) == Decimal("-300")
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    assert response.status_code == 200, response.text
+    row = next(item for item in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))) if item["订单号"] == order.order_no)
+    assert row["支出笔数"] == "1" and row["收入笔数"] == "1"
+    assert Decimal(row["总支出"]) == Decimal("1000") and Decimal(row["总收入"]) == Decimal("700")
+    xlsx = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    assert xlsx.status_code == 200, xlsx.text
+    records = list(load_workbook(io.BytesIO(xlsx.content), data_only=True)["资金明细"].values)
+    flows = [dict(zip(records[0], record)) for record in records[1:]]
+    assert len(flows) == 2
+    assert lost.flow_no not in [flow["流水号"] for flow in flows]
+
+
 def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, seeded_db):
     from app.finance.rebates import create_rebate
 

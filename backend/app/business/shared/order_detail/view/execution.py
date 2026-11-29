@@ -135,6 +135,7 @@ def assemble_order_execution_detail(
             account_description=account.account_description,
             account_images=account.account_images or [],
             action_model_rebate_nos=rebate_nos,
+            deposit_loss_flow_nos=context.deposit_loss_flow_nos,
         ),
         audit=audit,
     )

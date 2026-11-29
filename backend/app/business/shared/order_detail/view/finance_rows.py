@@ -39,12 +39,16 @@ def build_finance_rows(
     orders: list[AccountExecutionOrderOut],
     *,
     action_model_rebate_nos: set[str] | None = None,
+    deposit_loss_flow_nos: set[str] | None = None,
 ) -> list[DetailFinanceRowOut]:
     action_model_rebate_nos = action_model_rebate_nos or set()
+    deposit_loss_flow_nos = deposit_loss_flow_nos or set()
     rows: list[DetailFinanceRowOut] = []
     for order in orders:
         for event in order.events:
             for flow in event.cashflows:
+                if flow.flow_no in deposit_loss_flow_nos:
+                    continue
                 rows.append(DetailFinanceRowOut(
                     key=f"flow-{flow.flow_no}", flow_no=flow.flow_no, type=_finance_type(event.event_type, flow.direction, flow.category, order_type=order.order_type),
                     direction="支出" if flow.direction == "OUT" else "收入", amount=flow.amount,
@@ -52,6 +56,8 @@ def build_finance_rows(
                     operator=flow.operator or format_event_operator(event), operator_user_ids=flow.operator_user_ids, event_id=event.id,
                 ))
         for flow in order.cashflows:
+            if flow.flow_no in deposit_loss_flow_nos:
+                continue
             rows.append(DetailFinanceRowOut(
                 key=f"flow-{flow.flow_no}", flow_no=flow.flow_no, type=_finance_type("", flow.direction, flow.category, order_type=order.order_type),
                 direction="支出" if flow.direction == "OUT" else "收入", amount=flow.amount,

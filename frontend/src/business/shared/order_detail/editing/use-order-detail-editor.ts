@@ -223,8 +223,10 @@ export function useOrderDetailEditor(params: {
       const same = (item: PartyAddition) => item.entity_type === addition.entity_type
         && item.entity_id === addition.entity_id
         && item.role === addition.role;
-      if (existing.some((item) => same(item) && (item.operation ?? "add") === (addition.operation ?? "add"))) return current;
-      return { ...current, [orderId]: [...existing.filter((item) => !same(item)), addition] };
+      const previous = existing.find(same);
+      if (previous && (previous.operation ?? "add") === (addition.operation ?? "add")) return current;
+      const remaining = existing.filter((item) => !same(item));
+      return { ...current, [orderId]: previous ? remaining : [...remaining, addition] };
     });
   }
 

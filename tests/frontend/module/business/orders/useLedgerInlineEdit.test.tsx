@@ -29,6 +29,26 @@ beforeEach(() => {
 });
 
 describe("useLedgerInlineEdit", () => {
+  it("参与方增删往返后不提交没有变化的角色", async () => {
+    const selected = { ...order1, id: 1, account_id: 1 };
+    const snapshot = { account: { id: 1, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue(snapshot);
+    vi.mocked(ordersApi.updateExecution).mockRejectedValueOnce(new Error("保存失败"));
+    function Probe() {
+      const ledger = useLedgerInlineEdit();
+      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.openLedgerEditor(selected)}>编辑</button>
+        <button onClick={() => ledger.updatePartyDraft(1, { entity_type: "customer", entity_id: 3, role: "SELLER", operation: "remove" })}>移除原客户</button>
+        <button onClick={() => ledger.updatePartyDraft(1, { entity_type: "customer", entity_id: 3, role: "SELLER" })}>恢复原客户</button>
+        <button onClick={() => ledger.updatePartyDraft(1, { entity_type: "customer", entity_id: 4, role: "BUYER" })}>添加新客户</button>
+        <button onClick={() => ledger.updatePartyDraft(1, { entity_type: "customer", entity_id: 4, role: "BUYER", operation: "remove" })}>撤销新客户</button>
+        <button onClick={() => void ledger.saveInline()}>保存</button><span>{`编辑:${ledger.inlineEditId ?? "无"}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑:1");
+    for (const name of ["移除原客户", "恢复原客户", "添加新客户", "撤销新客户", "保存"]) await ui.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(1, expect.objectContaining({ parties: [] })));
+  });
   it("保存参与方草稿时不把显示名称提交给后端", async () => {
     const selected = { ...order1, id: 1, account_id: 1 };
     const snapshot = { account: { id: 1, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;

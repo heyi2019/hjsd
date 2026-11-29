@@ -25,6 +25,19 @@ import _repo  # 仓库根解析：向上找 pytest.ini，避免写死 parents[N]
 # 会核对：凡是「自建引擎且实际连接」的文件，全部用例都必须带 db 标记。
 pytestmark = pytest.mark.db
 
+
+def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatch):
+    from scripts import perf_probe
+
+    monkeypatch.setattr(perf_probe, "_ID_SOURCES", {
+        "missing": "SELECT id FROM nonexistent_perf_probe_table",
+        "present": "SELECT 42",
+    })
+    ids = perf_probe._sample_ids(seeded_db.get_bind().engine)
+    assert ids["missing"] == "1"
+    assert ids["present"] == "42"
+
+
 def _backend_root() -> Path:
     # mutmut 会把测试复制到 mutants/ 嵌套下，导致 parents[2] 错位到 mutants 根；
     # 向上找含 alembic.ini 的目录作为真正的 backend 根（正常环境下第一轮即命中，行为不变）。

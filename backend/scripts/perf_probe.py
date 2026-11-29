@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -86,8 +87,9 @@ def _sample_ids(engine) -> dict[str, str]:
     with engine.connect() as conn:
         for key, sql in _ID_SOURCES.items():
             try:
-                row = conn.execute(text(sql)).fetchone()
-            except Exception:  # noqa: BLE001 某些表可能不存在，忽略
+                with conn.begin_nested():
+                    row = conn.execute(text(sql)).fetchone()
+            except ProgrammingError:  # 某些表可能不存在，不影响其他样本。
                 row = None
             ids[key] = str(row[0]) if row else "1"
     ids["report_name"] = "monthly-pnl"

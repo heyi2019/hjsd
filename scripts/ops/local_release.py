@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -17,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import threading
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -24,6 +27,121 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 PY313 = "/Users/aries/Applications/Python_3.13/bin/python3"
 SSH_TARGET = "heijin-prod"
+
+
+def failure_detail(exc: BaseException) -> str:
+    """只保留可安全公开的失败类型和退出码，不记录命令或输出。"""
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"命令退出码 {exc.returncode}"
+    return f"异常类型 {type(exc).__name__}"
+
+
+def safe_test_failures(output: str) -> str:
+    """提取仓库测试路径、静态测试名和断言位置；不留参数或运行时值。"""
+    found = []
+    for line in output.splitlines():
+        match = re.search(r"(tests/(?:backend|frontend|e2e)/[A-Za-z0-9_./-]+\.(?:py|tsx?|mjs))(?:(::[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)|:(\d+))", line)
+        is_failure_location = bool(
+            match and match.group(3) and
+            (re.search(r":\s*(?:AssertionError|Failed|[A-Za-z]+Error)\b", line[match.end():])
+             or re.match(r"^\s*(?:❯|at)\s+", line))
+        )
+        if match and (is_failure_location or "FAILED " in line):
+            value = match.group(1) + (match.group(2) or (":" + match.group(3)))
+            if value not in found:
+                found.append(value)
+        elif re.search(r"\bFAIL\b", line):
+            file_match = re.search(r"tests/(?:frontend|e2e)/[A-Za-z0-9_./-]+\.(?:tsx?|mjs)", line)
+            if file_match and file_match.group() not in found:
+                found.append(file_match.group())
+    return "\n".join(found[:100])
+
+
+def safe_assertion_source(location: str) -> str | None:
+    """只展示仓库 Python assert 源码，移除所有字面量及断言消息。"""
+    match = re.fullmatch(r"(tests/backend/[A-Za-z0-9_./-]+\.py):(\d+)", location)
+    if not match:
+        return None
+    if int(match.group(2)) < 1:
+        return None
+    path = (ROOT / match.group(1)).resolve()
+    if not path.is_relative_to((ROOT / "tests/backend").resolve()):
+        return None
+    try:
+        line = path.read_text(encoding="utf-8").splitlines()[int(match.group(2)) - 1].strip()
+        tree = ast.parse(line)
+        if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Assert):
+            return None
+        if any(isinstance(node, (ast.JoinedStr, ast.NamedExpr)) for node in ast.walk(tree)):
+            return None
+        tree.body[0].msg = None
+        class Redact(ast.NodeTransformer):
+            def visit_Constant(self, node):
+                return ast.copy_location(ast.Constant(value="<已隐藏>"), node)
+        return ast.unparse(ast.fix_missing_locations(Redact().visit(tree)))
+    except (OSError, UnicodeError, IndexError, ValueError, SyntaxError):
+        return None
+
+
+def capture_gate_output(process: subprocess.Popen) -> None:
+    process.safe_failures = []
+    def consume():
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            safe = safe_test_failures(line)
+            for item in safe.splitlines():
+                if item not in process.safe_failures and len(process.safe_failures) < 100:
+                    process.safe_failures.append(item)
+    process.reader = threading.Thread(target=consume, daemon=True)
+    process.reader.start()
+
+
+def finish_gate_output(process: subprocess.Popen) -> list[str]:
+    reader = getattr(process, "reader", None)
+    if reader:
+        reader.join(timeout=5)
+    return getattr(process, "safe_failures", [])
+
+
+def ssh_command() -> list[str]:
+    address = os.environ.get("HEIJIN_RELEASE_SSH_BIND_IP", "")
+    if address:
+        ipaddress.IPv4Address(address)
+        return ["ssh", "-b", address, "-o", "ProxyCommand=none", "-o", "ProxyJump=none"]
+    if os.environ.get("HEIJIN_RELEASE_USE_TUN") == "1":
+        verify_tun_route()
+        return ["ssh", "-o", "ProxyCommand=none", "-o", "ProxyJump=none"]
+    return ["ssh"]
+
+
+def ensure_tun_route(host: str) -> None:
+    route = subprocess.check_output(["route", "-n", "get", host], text=True, stderr=subprocess.DEVNULL, timeout=10)
+    if not re.search(r"(?m)^\s*interface:\s*utun\d+\s*$", route):
+        raise ValueError("服务器路由未经过 TUN，请检查代理连接")
+
+
+def verify_tun_route() -> None:
+    config = subprocess.check_output(["ssh", "-G", SSH_TARGET], text=True, stderr=subprocess.DEVNULL, timeout=10)
+    host = next((line.split(maxsplit=1)[1] for line in config.splitlines() if line.startswith("hostname ")), None)
+    if not host:
+        raise ValueError("无法解析生产 SSH 主机")
+    ensure_tun_route(host)
+
+
+def ssh_route_hint(route: str) -> str:
+    if re.search(r"(?m)^\s*interface:\s*utun\d+\s*$", route):
+        return "目标路由经过 TUN；请检查代理路由，并用物理网卡地址绑定 SSH 验证。"
+    return ""
+
+
+def diagnose_ssh_route() -> str:
+    try:
+        config = subprocess.check_output(['ssh', '-G', SSH_TARGET], text=True, stderr=subprocess.DEVNULL, timeout=10)
+        host = next(line.split(maxsplit=1)[1] for line in config.splitlines() if line.startswith('hostname '))
+        route = subprocess.check_output(['route', '-n', 'get', host], text=True, stderr=subprocess.DEVNULL, timeout=10)
+        return ssh_route_hint(route)
+    except (OSError, subprocess.SubprocessError, StopIteration, IndexError):
+        return ''
 
 
 def validate_candidate(branch: str, commit: str, remote: str, dirty: bool,
@@ -91,8 +209,12 @@ curl -fsS --max-time 10 http://127.0.0.1/api/health | python3 -c 'import json,sy
 revision=$(docker compose exec -T db sh -c 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "BEGIN TRANSACTION READ ONLY; SELECT version_num FROM alembic_version; COMMIT;"' </dev/null)
 printf '%s\n%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image" "$revision"
 '''
-    lines = call(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, "bash", "-s"],
-                 input_text=script, capture=True).splitlines()
+    try:
+        lines = call([*ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, "bash", "-s"],
+                     input_text=script, capture=True).splitlines()
+    except subprocess.CalledProcessError as exc:
+        hint = diagnose_ssh_route()
+        raise RuntimeError("生产 SSH 或远端预检失败。" + hint) from exc
     if (len(lines) != 4 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
             or not re.fullmatch(r"[A-Za-z0-9_]+", lines[3])):
         raise ValueError("无法确认线上版本和可回滚镜像")
@@ -153,7 +275,7 @@ def audit_production_form_cleanup(revision: str) -> str:
         raise RuntimeError("表单配置审查程序不可用")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.audit_0006_form_config(revision)
+    return module.audit_0006_form_config(revision, ssh_prefix=ssh_command())
 
 
 def candidate_state(production: dict[str, str]) -> tuple[str, str]:
@@ -257,7 +379,7 @@ def schema_digest_bytes(data: bytes) -> str:
 
 def production_schema_digest() -> str:
     command = '''cd /opt/heijin/deploy && docker compose exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -s --no-owner --no-privileges' '''
-    data = subprocess.check_output(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, command])
+    data = subprocess.check_output([*ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, command])
     return schema_digest_bytes(data)
 
 
@@ -302,7 +424,7 @@ def run_server_drill(commit: str) -> None:
         raise ValueError("无效的候选提交")
     token = secrets.token_hex(10)
     stage = f"/tmp/heijin-server-drill-{token}"
-    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", SSH_TARGET]
+    ssh = [*ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", SSH_TARGET]
     script = subprocess.check_output(["git", "show", f"{commit}:scripts/ops/production_drill_remote.sh"], cwd=ROOT)
     with tempfile.TemporaryDirectory(prefix="heijin-drill-source-") as temp:
         archive = Path(temp) / "source.tar"
@@ -337,7 +459,9 @@ def check_production_schema(env: dict[str, str]) -> str:
 
 
 def start_parallel_gate(cwd: Path, args: list[str], env: dict[str, str]) -> subprocess.Popen:
-    return subprocess.Popen(args, cwd=cwd, env=env, start_new_session=True)
+    process = subprocess.Popen(args, cwd=cwd, env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+    capture_gate_output(process)
+    return process
 
 
 def stop_parallel_gates(processes: list[subprocess.Popen]) -> None:
@@ -372,6 +496,22 @@ def stop_parallel_gates(processes: list[subprocess.Popen]) -> None:
         process.wait()
 
 
+def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str]:
+    process = start_parallel_gate(cwd, args, env)
+    try:
+        code = process.wait()
+    except BaseException:
+        stop_parallel_gates([process])
+        finish_gate_output(process)
+        raise
+    locations = finish_gate_output(process)
+    if code:
+        exc = subprocess.CalledProcessError(code, args)
+        exc.safe_locations = locations
+        raise exc
+    return locations
+
+
 def run_gates(commit: str, version: str) -> tuple[list[str], str]:
     base_env = dict(os.environ)
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB"):
@@ -391,6 +531,8 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
     gates = ["依赖锁文件一致性", *[entry[0] for entry in commands], "线上结构恢复演练"]
     statuses = {gate: "未执行" for gate in gates}
     durations: dict[str, float] = {}
+    failures: dict[str, str] = {}
+    test_locations: dict[str, list[str]] = {}
     by_title = {title: (cwd, args) for title, cwd, args in commands}
     backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", "后端全量"]
     frontend_titles = ["前端类型检查", "前端全量", "浏览器 E2E"]
@@ -410,13 +552,18 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
             return result
         except BaseException as exc:
             statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
+            failures[title] = failure_detail(exc)
             raise
         finally:
             durations[title] = max(0.0, time.time() - start)
 
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
-        call(args, cwd=cwd, env=env if title in {"迁移基线", "后端全量"} else base_env)
+        try:
+            test_locations[title] = run_serial_gate(cwd, args, env if title in {"迁移基线", "后端全量"} else base_env)
+        except subprocess.CalledProcessError as exc:
+            test_locations[title] = getattr(exc, "safe_locations", [])
+            raise
 
     def run_parallel() -> None:
         lanes = [deque(backend_titles), deque(frontend_titles)]
@@ -447,6 +594,7 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
                         process = start_parallel_gate(cwd, args, env if title in {"迁移基线", "后端全量"} else base_env)
                     except BaseException as exc:
                         statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
+                        failures[title] = failure_detail(exc)
                         durations[title] = max(0.0, time.time() - start)
                         raise
                     running[lane] = (title, process, start)
@@ -459,13 +607,16 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
                         continue
                     progressed = True
                     durations[title] = max(0.0, time.time() - start)
+                    test_locations[title] = finish_gate_output(process)
                     if code:
                         statuses[title] = "失败"
+                        failures[title] = f"命令退出码 {code}"
                         raise subprocess.CalledProcessError(code, process.args)
                     try:
                         check_candidate()
                     except BaseException as exc:
                         statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
+                        failures[title] = failure_detail(exc)
                         raise
                     statuses[title] = "通过"
                     del running[lane]
@@ -489,6 +640,8 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
                     if code:
                         active.append(process)
             stop_parallel_gates(active)
+            for title, process, _ in running.values():
+                test_locations[title] = finish_gate_output(process)
             raise
         finally:
             for sig, handler in previous_signals.items():
@@ -535,6 +688,18 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
         for gate in gates:
             if gate in durations:
                 report.append(f"| {gate} | {durations[gate]:.1f} |")
+        if failures:
+            report += ["", "| 失败阶段 | 安全定位信息 |", "| --- | --- |"]
+            for gate, detail in failures.items():
+                report.append(f"| {gate} | {detail} |")
+        for gate in gates:
+            if statuses[gate] == "失败" and test_locations.get(gate):
+                report += ["", f"### {gate}：失败用例及断言位置", ""]
+                for item in test_locations[gate]:
+                    report.append(f"- `{item}`")
+                    assertion = safe_assertion_source(item)
+                    if assertion:
+                        report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
         path.write_text("\n".join(report) + "\n", encoding="utf-8")
         print(f"\n全量测试报告：{path}", flush=True)
 
@@ -621,13 +786,13 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         raise ValueError("线上数据库结构已变化，请重新运行本地门禁")
     if candidate_state(production) != (commit, version) or remote_state() != production:
         raise ValueError("候选提交或线上状态在演练期间发生变化")
-    stage = call(["ssh", "-o", "BatchMode=yes", SSH_TARGET, "mktemp", "-d", "/tmp/heijin-local-cd.XXXXXXXXXX"], capture=True)
+    stage = call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "mktemp", "-d", "/tmp/heijin-local-cd.XXXXXXXXXX"], capture=True)
     if not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", stage):
         raise ValueError("服务器返回了不安全的临时目录")
     for name in ("images.tar.gz", "deployment.tar.gz"):
         print(f"==> 上传 {name}", flush=True)
         with (directory / name).open("rb") as stream:
-            subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET,
+            subprocess.run([*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET,
                             f"umask 077; cat > {stage}/{name}"], stdin=stream, check=True)
     args = [stage, version, commit, production["version"], production["backend_image"],
             production["frontend_image"], manifest["sha256"]["images.tar.gz"],
@@ -636,11 +801,11 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     command = "python3 - " + " ".join(shlex.quote(value) for value in args)
     script = subprocess.check_output(["git", "show", f"{commit}:scripts/ops/local_release_apply.py"], cwd=ROOT)
     print("==> 执行部署并核对健康状态", flush=True)
-    subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET, command],
+    subprocess.run([*ssh_command(), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", SSH_TARGET, command],
                    input=script, check=True)
     history = f"/opt/heijin/releases/local-{version}-{commit[:12]}/release.json"
     try:
-        release = json.loads(call(["ssh", "-o", "BatchMode=yes", SSH_TARGET, "cat", history], capture=True))
+        release = json.loads(call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "cat", history], capture=True))
     except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         raise RuntimeError("部署命令已完成，但服务器发布记录无法读取；请先检查线上状态") from exc
     if release.get("version") != version or release.get("commit") != commit:
@@ -651,18 +816,77 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         raise RuntimeError("服务已更新，但本地发布记录写入失败；请先检查线上状态") from exc
     cleanup = f"import shutil; shutil.rmtree({stage!r})"
     try:
-        call(["ssh", "-o", "BatchMode=yes", SSH_TARGET, "python3", "-c", shlex.quote(cleanup)])
+        call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "python3", "-c", shlex.quote(cleanup)])
     except subprocess.CalledProcessError:
         print(f"警告：发布已完成，临时目录未清理：{stage}", file=sys.stderr)
     print("本地发布记录已更新；请提交并同步版本记录。", flush=True)
+
+
+def available_direct_addresses(preferred: str) -> list[str]:
+    if not re.fullmatch(r"en[0-9]+", preferred):
+        raise ValueError("直连网卡必须为物理以太网接口，例如 en0")
+    interfaces = [preferred]
+    try:
+        output = subprocess.check_output(["networksetup", "-listallhardwareports"], text=True, stderr=subprocess.DEVNULL, timeout=10)
+        interfaces.extend(re.findall(r"(?m)^Device:\s*(en[0-9]+)\s*$", output))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    addresses = []
+    for interface in dict.fromkeys(interfaces):
+        try:
+            address = subprocess.check_output(["ipconfig", "getifaddr", interface], text=True, stderr=subprocess.DEVNULL, timeout=5).strip()
+            ipaddress.IPv4Address(address)
+            if address not in addresses:
+                addresses.append(address)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+    return addresses
+
+
+def select_production_route(route: str, interface: str) -> dict[str, str]:
+    os.environ.pop("HEIJIN_RELEASE_SSH_BIND_IP", None)
+    os.environ.pop("HEIJIN_RELEASE_USE_TUN", None)
+    if route in ("tun", "auto"):
+        try:
+            verify_tun_route()
+            os.environ["HEIJIN_RELEASE_USE_TUN"] = "1"
+            state = remote_state()
+            print("发布连接路径：TUN", flush=True)
+            return state
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+            os.environ.pop("HEIJIN_RELEASE_USE_TUN", None)
+            if route == "tun":
+                raise
+            print("TUN 预检失败，尝试直连", flush=True)
+    if route == "direct":
+        if not re.fullmatch(r"en[0-9]+", interface):
+            raise ValueError("直连网卡必须为物理以太网接口，例如 en0")
+        address = subprocess.check_output(["ipconfig", "getifaddr", interface], text=True, timeout=10).strip()
+        ipaddress.IPv4Address(address)
+        os.environ["HEIJIN_RELEASE_SSH_BIND_IP"] = address
+        state = remote_state()
+        print("发布连接路径：直连", flush=True)
+        return state
+    for address in available_direct_addresses(interface):
+        os.environ["HEIJIN_RELEASE_SSH_BIND_IP"] = address
+        try:
+            state = remote_state()
+            print("发布连接路径：直连", flush=True)
+            return state
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+            continue
+    os.environ.pop("HEIJIN_RELEASE_SSH_BIND_IP", None)
+    raise RuntimeError("TUN 与可用物理网卡均无法完成生产预检")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "prepare", "deploy"))
     parser.add_argument("bundle", nargs="?", type=Path, help="deploy 时指定 prepare 生成的目录")
+    parser.add_argument("--ssh-route", choices=("auto", "tun", "direct"), default="auto", help="auto 先 TUN 后直连；tun 使用 TUN；direct 使用物理网卡直连")
+    parser.add_argument("--ssh-interface", default="en0", help="direct 模式的物理网卡，默认 en0")
     args = parser.parse_args()
-    production = remote_state()
+    production = select_production_route(args.ssh_route, args.ssh_interface)
     if args.action == "deploy":
         if args.bundle is None:
             raise ValueError("deploy 需要指定本地发布包目录")

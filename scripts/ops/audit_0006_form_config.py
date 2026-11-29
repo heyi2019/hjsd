@@ -15,7 +15,7 @@ KEYS = (
 )
 
 
-def audit_0006_form_config(revision: str) -> str:
+def audit_0006_form_config(revision: str, *, ssh_prefix: list[str] | None = None) -> str:
     baseline = json.loads((ROOT / "scripts/ops/0006_form_config_baseline.json").read_text(encoding="utf-8"))
     if not isinstance(baseline, list) or len(baseline) != 22:
         raise ValueError("表单配置基线无效")
@@ -44,7 +44,7 @@ cd /opt/heijin/deploy
 docker compose exec -T db sh -c 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'HEIJIN_AUDIT_SQL'
 """ + sql + "\nHEIJIN_AUDIT_SQL\n"
     result = subprocess.check_output(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "heijin-prod", "bash", "-s"],
+        [*(ssh_prefix or ["ssh"]), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "heijin-prod", "bash", "-s"],
         input=remote, text=True,
     )
     try:

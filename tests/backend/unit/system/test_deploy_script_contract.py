@@ -27,8 +27,13 @@ def test_0006_audit_rejects_changed_config_or_wrong_revision(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     result = {"digest": "a" * 64, "revision": ["0005"], "matches": True, "history_matches": False}
-    monkeypatch.setattr(module.subprocess, "check_output", lambda *args, **kwargs: json.dumps(result))
-    assert module.audit_0006_form_config("0005") == "a" * 64
+    commands = []
+    def fake_ssh(args, **kwargs):
+        commands.append(args)
+        return json.dumps(result)
+    monkeypatch.setattr(module.subprocess, "check_output", fake_ssh)
+    assert module.audit_0006_form_config("0005", ssh_prefix=["ssh", "-b", "192.168.3.10"]) == "a" * 64
+    assert commands[-1][:3] == ["ssh", "-b", "192.168.3.10"]
     result["matches"] = False
     with pytest.raises(ValueError, match="配置"):
         module.audit_0006_form_config("0005")
@@ -69,7 +74,8 @@ def test_local_prepare_automatically_binds_audited_snapshot(monkeypatch, tmp_pat
     spec.loader.exec_module(module)
     production = {"version": "1.0.0", "revision": "0005"}
     events = []
-    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare"])
+    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare", "--ssh-route", "tun"])
+    monkeypatch.setattr(module, "verify_tun_route", lambda: None)
     monkeypatch.setattr(module, "remote_state", lambda: production)
     monkeypatch.setattr(module, "candidate_state", lambda _: ("a" * 40, "1.0.1"))
     monkeypatch.setattr(module, "audit_production_form_cleanup", lambda rev: events.append(("audit", rev)) or "d" * 64)
@@ -181,12 +187,19 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
     monkeypatch.setattr(module, "check_production_schema", lambda _env: "b" * 64)
     monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
 
-    def call_gate(args, **_):
+    def call_gate(_cwd, args, _env):
         if fail_e2e and "test:e2e" in args:
-            raise subprocess.CalledProcessError(7, args)
+            error = subprocess.CalledProcessError(7, args)
+            error.safe_locations = ["tests/backend/unit/test_example.py:2"]
+            raise error
+        return []
 
-    monkeypatch.setattr(module, "call", call_gate)
-    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare"])
+    monkeypatch.setattr(module, "run_serial_gate", call_gate)
+    source = tmp_path / "tests/backend/unit/test_example.py"
+    source.parent.mkdir(parents=True)
+    source.write_text('def test_example():\n    assert result == "private"\n', encoding="utf-8")
+    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare", "--ssh-route", "tun"])
+    monkeypatch.setattr(module, "verify_tun_route", lambda: None)
     monkeypatch.setattr(module, "remote_state", lambda: {"version": "1.0.0", "revision": "0007"})
     monkeypatch.setattr(module, "crosses_form_cleanup", lambda _revision: False)
     monkeypatch.setattr(module, "candidate_state", lambda _production: (commit, "1.0.1"))
@@ -222,6 +235,9 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         if fail_e2e:
             assert "| 结果 | 失败 |" in report
             assert "| 浏览器 E2E | 失败 |" in report
+            assert "| 浏览器 E2E | 命令退出码 7 |" in report
+            assert "tests/backend/unit/test_example.py:2" in report
+            assert "assert result ==" in report and "private" not in report
             assert "| 前端生产构建 | 未执行 |" in report
             assert not re.search(r"\| 前端生产构建 \| \d+\.\d \|", report)
         else:
@@ -327,6 +343,8 @@ while True:
     deadline = time.monotonic() + 4
     while not (root / 'browser-child-pid').exists() and time.monotonic() < deadline:
         time.sleep(0.01)
+    print('FAILED tests/backend/unit/example.py::test_one[secret] - AssertionError: private', flush=True)
+    print('tests/backend/unit/example.py:42: AssertionError', flush=True)
     sys.exit(7 if (root / 'backend-started').exists() else 8)
 elif role == 'build':
     (root / 'build-ran').touch()
@@ -351,6 +369,10 @@ elif role == 'build':
         assert not (tmp_path / "build-ran").exists()
         report = next((tmp_path / "outputs/local-release/reports").glob("*/release-test-report.md")).read_text()
         assert "| 浏览器 E2E | 失败 |" in report
+        assert "| 浏览器 E2E | 命令退出码 7 |" in report
+        assert "tests/backend/unit/example.py::test_one" in report
+        assert "tests/backend/unit/example.py:42" in report
+        assert "secret" not in report and "private" not in report
         assert "| 后端全量 | 中断 |" in report
         assert "| 前端生产构建 | 未执行 |" in report
     finally:
@@ -1384,3 +1406,153 @@ def test_drill_provision_rejects_nonlocal_or_unowned_database():
     ]:
         with pytest.raises(ValueError):
             drill_database_url(invalid_base, invalid_name)
+
+
+def test_release_failure_detail_excludes_sensitive_exception_text():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_failure_detail', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    error = subprocess.CalledProcessError(7, ['secret-password'])
+    assert module.failure_detail(error) == '命令退出码 7'
+    assert 'secret' not in module.failure_detail(RuntimeError('secret-password'))
+
+
+def test_release_ssh_route_hint_only_for_tunnel():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_route_hint', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert 'TUN' in module.ssh_route_hint('    interface: utun1024\n')
+    assert module.ssh_route_hint('    interface: en0\n') == ''
+
+
+def test_release_ssh_route_selects_system_or_direct(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_ssh_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    assert module.ssh_command() == ['ssh']
+    checks = []
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: checks.append(True))
+    monkeypatch.setenv('HEIJIN_RELEASE_USE_TUN', '1')
+    assert module.ssh_command() == ['ssh', '-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']
+    assert checks == [True]
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN')
+    monkeypatch.setenv('HEIJIN_RELEASE_SSH_BIND_IP', '192.168.3.10')
+    assert module.ssh_command() == ['ssh', '-b', '192.168.3.10', '-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']
+    monkeypatch.setenv('HEIJIN_RELEASE_SSH_BIND_IP', 'invalid')
+    with pytest.raises(ValueError):
+        module.ssh_command()
+
+
+def test_release_extracts_safe_failure_locations_without_values():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_safe_failure', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    output = 'FAILED tests/backend/unit/example.py::test_access[secret] - AssertionError: token=private\ntests/backend/unit/example.py:42: AssertionError\n'
+    result = module.safe_test_failures(output)
+    assert 'tests/backend/unit/example.py::test_access' in result
+    assert 'tests/backend/unit/example.py:42' in result
+    assert 'private' not in result and 'secret' not in result
+    assert module.safe_test_failures(' FAIL tests/frontend/unit/example.test.tsx > secret') == 'tests/frontend/unit/example.test.tsx'
+
+
+def test_release_captures_failure_from_real_gate_without_storing_values(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_stream_capture', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    message = 'FAILED tests/backend/unit/example.py::test_access[secret] - AssertionError: private\ntests/backend/unit/example.py:42: AssertionError'
+    args = [sys.executable, '-c', 'import sys; print(sys.argv[1]); sys.exit(3)', message]
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        module.run_serial_gate(tmp_path, args, dict(os.environ))
+    assert error.value.safe_locations == ['tests/backend/unit/example.py::test_access', 'tests/backend/unit/example.py:42']
+    process = module.start_parallel_gate(tmp_path, args, dict(os.environ))
+    assert process.wait() == 3
+    assert module.finish_gate_output(process) == error.value.safe_locations
+
+
+def test_release_assertion_source_redacts_literal_values(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_assert_source', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    path = tmp_path / 'tests/backend/unit/test_example.py'
+    path.parent.mkdir(parents=True)
+    path.write_text('def test_example():\n    assert result == "secret-value"\n', encoding='utf-8')
+    result = module.safe_assertion_source('tests/backend/unit/test_example.py:2')
+    assert result and 'assert result ==' in result
+    assert 'secret-value' not in result
+    assert module.safe_assertion_source('tests/backend/../../../secret.py:1') is None
+
+
+def test_release_tun_route_requires_tunnel(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_tun_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *args, **kwargs: '    interface: utun1024\n')
+    assert module.ensure_tun_route('example.org') is None
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *args, **kwargs: '    interface: en0\n')
+    with pytest.raises(ValueError, match='TUN'):
+        module.ensure_tun_route('example.org')
+
+
+def test_release_auto_falls_back_to_direct_when_tun_fails(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_auto_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: None)
+    monkeypatch.setattr(module, 'available_direct_addresses', lambda _interface: ['192.168.3.10'])
+    attempts = []
+    def remote():
+        attempts.append(module.ssh_command())
+        if len(attempts) == 1:
+            raise RuntimeError('TUN failed')
+        return {'version': '1.0.0'}
+    monkeypatch.setattr(module, 'remote_state', remote)
+    assert module.select_production_route('auto', 'en0') == {'version': '1.0.0'}
+    assert len(attempts) == 2
+    assert attempts[1][1:3] == ['-b', '192.168.3.10']
+    assert module.os.environ.get('HEIJIN_RELEASE_USE_TUN') is None
+
+
+@pytest.mark.parametrize('tun_works', [True, False])
+def test_release_auto_keeps_tun_or_fails_when_no_route(monkeypatch, tun_works):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_auto_cases', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: None)
+    monkeypatch.setattr(module, 'available_direct_addresses', lambda _: [])
+    def remote():
+        if not tun_works:
+            raise RuntimeError('unavailable')
+        return {'version': '1.0.0'}
+    monkeypatch.setattr(module, 'remote_state', remote)
+    if tun_works:
+        assert module.select_production_route('auto', 'en0') == {'version': '1.0.0'}
+        assert module.os.environ.get('HEIJIN_RELEASE_USE_TUN') == '1'
+    else:
+        with pytest.raises(RuntimeError, match='均无法'):
+            module.select_production_route('auto', 'en0')
+
+
+def test_release_failure_locations_ignore_unrelated_diagnostics():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_failure_filter', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    output = 'PASS tests/frontend/unit/other.test.ts:9\nwarning tests/backend/unit/test_other.py:12\ntests/backend/unit/test_real.py:45: AssertionError\n'
+    result = module.safe_test_failures(output)
+    assert result == 'tests/backend/unit/test_real.py:45'

@@ -1,7 +1,7 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
 import { Form, Radio, Spin } from "antd";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { rebatesApi } from "../../../shared/api/rebates.api";
@@ -56,6 +56,8 @@ export function InventoryRebateModal(props: {
   const [rebates, setRebates] = useState<Rebate[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [editTarget, setEditTarget] = useState<Rebate | null>(null);
+  const currentEditTarget = useRef(editTarget);
+  currentEditTarget.current = editTarget;
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -172,13 +174,14 @@ export function InventoryRebateModal(props: {
     const account = props.account;
     const target = editTarget;
     if (!target || !account || !configReady || editSubmitting) return;
+    const submittedSession = session.current();
     let values: { amount?: string; collected_at?: string; operator_user_ids?: number[] };
     try {
       values = await editForm.validateFields();
     } catch {
       return;
     }
-    const submittedSession = session.current();
+    if (!session.isCurrent(submittedSession) || currentEditTarget.current !== target) return;
     await editWrite.run(async () => {
       setEditError(null);
       try {

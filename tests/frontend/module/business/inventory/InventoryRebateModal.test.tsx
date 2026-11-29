@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
@@ -30,12 +31,33 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 
 let ui: ReturnType<typeof userEvent.setup>;
+afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
   ui = setupInventoryWrite();
   updateListColumnScope({ code: "REBATE_DETAIL", label: "返点明细", columns: [] });
 });
 
 describe("InventoryRebateModal", () => {
+  it.each(["切换账号", "取消编辑"])("返点表单校验期间%s不会提交旧草稿", async (action) => {
+    vi.mocked(rebatesApi.update).mockResolvedValue({ id: 41, rebate_no: "HS0001-RB01", amount: "12.00" } as never);
+    const originalUseForm = Form.useForm;
+    let finish!: (value: { amount: string }) => void;
+    const validation = new Promise<{ amount: string }>((resolve) => { finish = resolve; });
+    const formSpy = vi.spyOn(Form, "useForm").mockImplementation((...args) => {
+      const result = originalUseForm(...args);
+      result[0].validateFields = () => validation as never;
+      return result;
+    });
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(await within(table).findByRole("button", { name: "编辑" }));
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    if (action === "切换账号") rerender(<InventoryRebateModal account={accounts[1]} onClose={() => undefined} onCreated={() => undefined} />);
+    else await ui.click(within(table).getByRole("button", { name: "取消" }));
+    await act(async () => { finish({ amount: "12.00" }); await validation; });
+    expect(rebatesApi.update).not.toHaveBeenCalled();
+    formSpy.mockRestore();
+  });
   it("返点明细随列表设置隐藏并调整列顺序", async () => {
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const table = await screen.findByRole("table", { name: "返点明细表" });

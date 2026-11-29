@@ -566,6 +566,21 @@ def test_describe_does_not_leak_secret():
         assert isinstance(value, str)
 
 
+def test_database_init_check_does_not_print_credentials(monkeypatch, capsys):
+    import sys
+    from types import SimpleNamespace
+    from scripts import v1_init_db
+
+    settings = SimpleNamespace(database_url="postgresql://user:private-pass@db.example:5432/erp?token=private-token", env_file_path=None)
+    monkeypatch.setattr(v1_init_db, "get_settings", lambda: settings)
+    monkeypatch.setattr(v1_init_db, "check_seed", lambda: True)
+    monkeypatch.setattr(sys, "argv", ["v1_init_db.py", "--check"])
+    assert v1_init_db.main() == 0
+    output = capsys.readouterr().out
+    assert "postgresql://db.example:5432/erp" in output
+    assert "private-pass" not in output and "private-token" not in output and "user" not in output
+
+
 def test_describe_redacts_database_password():
     """连接串里的口令绝不能出现在健康检查/日志里（describe 会被原样输出）。"""
     settings = Settings(

@@ -23,7 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.core.settings import get_settings  # noqa: E402
+from app.core.settings import get_settings, redact_database_url  # noqa: E402
 from app.settings.field_definitions.seeds import seed_is_applied  # noqa: E402
 
 
@@ -57,7 +57,7 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    print(f"[v1] 目标数据库: {settings.database_url}")
+    print(f"[v1] 目标数据库: {redact_database_url(settings.database_url)}")
     print(f"[v1] 配置文件: {settings.env_file_path}")
 
     if not args.check:

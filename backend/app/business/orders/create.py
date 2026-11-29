@@ -17,6 +17,7 @@ from app.shared.option_snapshots import option_label_maps, update_option_label_s
 from app.core.security import CurrentUser
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code
+from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.field_definitions.sequences import next_order_no
 from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
 from app.customers.counterparties import assert_counterparty_usable
@@ -31,7 +32,7 @@ from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
-from app.domain.enums import AuditAction, InventoryType, OrderStatus, OrderType
+from app.domain.enums import AuditAction, OrderStatus, OrderType
 
 from app.business.orders._shared import (
     _create_inline_inventory_account,
@@ -105,11 +106,7 @@ def create_order(
         if channel_value in channel_labels:
             account_snapshot["channel_region_label"] = channel_labels[channel_value]
         validate_account_profile_scope(
-            {
-                OrderType.HS.value: InventoryType.RECOVERY.value,
-                OrderType.TH.value: InventoryType.PICKUP.value,
-                OrderType.DG.value: InventoryType.CONSIGNMENT.value,
-            }[definition.code],
+            BUSINESS_CLASSIFICATION[definition.code]["business_type"],
             account_snapshot.get("account_description"), None,
         )
     # 账号/产品扩展值以库存账号为事实来源；落订单前拆出账号字段，避免订单与库存双写。

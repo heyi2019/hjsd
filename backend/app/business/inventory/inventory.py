@@ -6,7 +6,6 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from app.domain.enums import InventoryType, OrderType
 from sqlalchemy import Date, case, cast, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, defer
@@ -19,6 +18,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.form_values import get_extra_values_bulk
 from app.shared.amount_search import amount_keyword
 from app.shared.game_references import matching_game_references
+from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from ._common import (
     AGE_WARNING_MAX_DAYS,
     INVENTORY_STATUSES,
@@ -103,9 +103,8 @@ def inventory_ledger(
     """服务端筛选、排序、分页库存台账，并返回分页所需统计。"""
     type_expr = func.coalesce(
         Account.inventory_type,
-        case((Order.order_type == OrderType.HS.value, InventoryType.RECOVERY.value),
-             (Order.order_type == OrderType.TH.value, InventoryType.PICKUP.value),
-             (Order.order_type == OrderType.DG.value, InventoryType.CONSIGNMENT.value), else_=None),
+        case({code: item["business_type"] for code, item in BUSINESS_CLASSIFICATION.items()},
+             value=Order.order_type, else_=None),
     )
     game_type_expr = func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string())
     business_mode_expr = func.coalesce(

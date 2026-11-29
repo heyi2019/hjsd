@@ -18,7 +18,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.enums import AuditAction, InventoryType, OrderType
+from app.domain.enums import AuditAction
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import (
     UI_ONLY_KEYS,
@@ -51,13 +51,6 @@ from app.business.orders.export_fields import (
     user_name_map,
 )
 
-# 订单类型 → 库存业务类型：与前端 InventoryPanel.inventoryTypeOfOrder 的
-# 「无账号时按订单类型兜底」同口径（HS 回收 / TH 提号 / DG 代挂）。
-_INVENTORY_TYPE_BY_ORDER_TYPE = {
-    OrderType.HS.value: InventoryType.RECOVERY.value,
-    OrderType.TH.value: InventoryType.PICKUP.value,
-    OrderType.DG.value: InventoryType.CONSIGNMENT.value,
-}
 _DETAIL_BATCH_SIZE = 500
 
 
@@ -149,11 +142,9 @@ def export_orders_csv(
         row["party"] = " · ".join(
             part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
         )
-        # 注册表的 `business_mode` / `inventory_type` 列，前端由账号字段/订单类型
-        # 渲染函数合成；行数据只有 account_business_mode，导出前补齐同名派生列，
-        # 中文文案由静态列字典统一翻译。
+        # 导出列使用账号经营模式和服务端业务分类，文案由列字典翻译。
         row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
-        row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(row.get("order_type"))
+        row["inventory_type"] = row.get("business_type")
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
         db,
@@ -230,7 +221,7 @@ def export_orders_xlsx(
     main_value_labels = merge_static_value_labels(value_labels, scope_code="LEDGER")
     names = user_name_map(db)
     # 注册表的 `party` 列是前端由 party_name/party_source 合成的派生列，导出前补齐
-    for row, order in zip(rows, orders, strict=True):
+    for row, _order in zip(rows, orders, strict=True):
         if row.get("profit_rule") is None and row.get("sale_at"):
             row["profit_rule"] = "UNCONFIGURED"
         row["account_game_type"] = row.get("account_game_type_label") or row.get("account_game_type")
@@ -239,7 +230,7 @@ def export_orders_xlsx(
         )
         # `business_mode` / `inventory_type` 派生列：口径同 CSV 导出
         row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
-        row["inventory_type"] = _INVENTORY_TYPE_BY_ORDER_TYPE.get(order.order_type)
+        row["inventory_type"] = row.get("business_type")
     detail_rows: list[dict[str, object]] = []
     event_rows: list[dict[str, object]] = []
     cashflow_rows: list[dict[str, object]] = []

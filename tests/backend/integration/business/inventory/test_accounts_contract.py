@@ -78,6 +78,20 @@ def test_inventory_ledger_supplies_business_type_for_unclassified_stock(seeded_c
     assert rows[0]["order"]["business_type"] == business_type
 
 
+def test_inventory_filter_uses_shared_order_classification(seeded_db, monkeypatch):
+    from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+
+    account = _account(seeded_db, "classification-single-source")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+    account.inventory_type = None
+    seeded_db.flush()
+    monkeypatch.setitem(BUSINESS_CLASSIFICATION, "HS", {**BUSINESS_CLASSIFICATION["HS"], "business_type": "PICKUP"})
+
+    result = inventory_ledger(seeded_db, inventory_type="PICKUP", keyword="classification-single-source")
+    assert [row.id for _account_row, row in result["items"]] == [order.id]
+    assert result["type_counts"] == {"PICKUP": 1}
+
+
 class TestCreateAccountGuards:
     def test_execution_detail_can_return_compressed_previews_without_changing_originals(self, seeded_client, seeded_db, headers):
         import base64

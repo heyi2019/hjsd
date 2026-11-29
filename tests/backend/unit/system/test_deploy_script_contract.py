@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import os
+import json
+import shlex
+import sys
 import shutil
 import stat
 import subprocess
@@ -13,6 +16,131 @@ import pytest
 PROJECT_ROOT = _repo.REPO_ROOT
 SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
+
+
+def test_0006_audit_rejects_changed_config_or_wrong_revision(monkeypatch):
+    import importlib.util
+    import json
+
+    path = PROJECT_ROOT / "scripts/ops/audit_0006_form_config.py"
+    spec = importlib.util.spec_from_file_location("audit_0006", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    result = {"digest": "a" * 64, "revision": ["0005"], "matches": True, "history_matches": False}
+    monkeypatch.setattr(module.subprocess, "check_output", lambda *args, **kwargs: json.dumps(result))
+    assert module.audit_0006_form_config("0005") == "a" * 64
+    result["matches"] = False
+    with pytest.raises(ValueError, match="配置"):
+        module.audit_0006_form_config("0005")
+    result["matches"] = True
+    result["history_matches"] = True
+    with pytest.raises(ValueError, match="历史"):
+        module.audit_0006_form_config("0005")
+    result["history_matches"] = False
+    result["revision"] = ["0004"]
+    with pytest.raises(ValueError, match="版本"):
+        module.audit_0006_form_config("0005")
+
+
+def test_local_release_requires_review_digest_only_when_crossing_0006():
+    import importlib.util
+    path = PROJECT_ROOT / "scripts/ops/local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_form_review", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.crosses_form_cleanup("0005") is True
+    assert module.crosses_form_cleanup("0006") is False
+    assert module.crosses_form_cleanup("0007") is False
+    with pytest.raises(ValueError):
+        module.crosses_form_cleanup("unknown")
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_form_review("0005", None)
+    module.validate_form_review("0005", "a" * 64)
+    module.validate_form_review("0007", None)
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_form_review("0005", "bad")
+
+
+def test_local_prepare_automatically_binds_audited_snapshot(monkeypatch, tmp_path):
+    import importlib.util
+    path = PROJECT_ROOT / "scripts/ops/local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_review_prepare", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    production = {"version": "1.0.0", "revision": "0005"}
+    events = []
+    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare"])
+    monkeypatch.setattr(module, "remote_state", lambda: production)
+    monkeypatch.setattr(module, "candidate_state", lambda _: ("a" * 40, "1.0.1"))
+    monkeypatch.setattr(module, "audit_production_form_cleanup", lambda rev: events.append(("audit", rev)) or "d" * 64)
+    monkeypatch.setattr(module, "run_gates", lambda *_: events.append(("gates",)) or ([], "b" * 64))
+    monkeypatch.setattr(module, "build_package", lambda *args: events.append(("package", args[-1])) or tmp_path)
+    assert module.main() == 0
+    assert events == [("audit", "0005"), ("gates",), ("package", "d" * 64)]
+
+
+def test_local_release_uses_locked_alembic_without_pythonpath():
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    code = """
+import importlib.util
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('local_release', 'scripts/ops/local_release.py')
+module=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+assert module.crosses_form_cleanup('0005')
+import alembic, sqlalchemy
+for package in (alembic, sqlalchemy):
+    assert Path(package.__file__).resolve().is_relative_to(Path('dependencies/python313-runtime').resolve())
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=PROJECT_ROOT, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_release_form_field_impact_tracks_only_crossed_migrations(tmp_path):
+    """迁移只允许声明范围内的字段删除，未来版本和重试均按真实迁移链判定。"""
+    import importlib.util
+    from alembic.config import Config
+
+    path = PROJECT_ROOT / "backend/scripts/release_form_field_impact.py"
+    spec = importlib.util.spec_from_file_location("release_form_field_impact", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    for rev, parent, declaration in [
+        ("a", None, ""),
+        ("b", "a", "RELEASE_FORM_FIELD_REMOVALS = (('RETIRED', None),)"),
+        ("c", "b", "RELEASE_FORM_FIELD_REMOVALS = (('LIVE', 'obsolete'),)"),
+    ]:
+        (versions / f"{rev}.py").write_text(
+            f"revision = {rev!r}\ndown_revision = {parent!r}\n{declaration}\n", encoding="utf-8"
+        )
+    config = Config()
+    config.set_main_option("script_location", str(tmp_path))
+    before = [(1, "LIVE", "keep"), (2, "RETIRED", "old"), (3, "LIVE", "obsolete")]
+    module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep")], config)
+    module.verify_migration_fields("b", "c", before, [(1, "LIVE", "keep"), (2, "RETIRED", "old")], config)
+    module.verify_migration_fields("c", "c", before, before, config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("c", "c", before, before[:1], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(4, "LIVE", "keep")], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (2, "RETIRED", "old")], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (4, "RETIRED", "old")], config)
+    with pytest.raises(ValueError):
+        module.verify_migration_fields("c", "a", before, before, config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "changed")], config)
+    with pytest.raises(ValueError, match="字段快照"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (1, "LIVE", "keep")], config)
+    (versions / "d.py").write_text("revision='d'\ndown_revision='c'\nRELEASE_FORM_FIELD_ADDITIONS=(('RETIRED', 'old'),)\n", encoding="utf-8")
+    module.verify_migration_fields("a", "d", before, [(1, "LIVE", "keep"), (4, "RETIRED", "old")], config)
+    (versions / "e.py").write_text("revision='e'\ndown_revision='d'\nRELEASE_FORM_FIELD_REMOVALS=[('*', None)]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="声明"):
+        module.verify_migration_fields("c", "e", before, before, config)
 
 
 def test_local_release_rejects_same_version_or_different_commit():
@@ -59,7 +187,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
 
     monkeypatch.setattr(module, "call", call_gate)
     monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare"])
-    monkeypatch.setattr(module, "remote_state", lambda: {"version": "1.0.0"})
+    monkeypatch.setattr(module, "remote_state", lambda: {"version": "1.0.0", "revision": "0007"})
+    monkeypatch.setattr(module, "crosses_form_cleanup", lambda _revision: False)
     monkeypatch.setattr(module, "candidate_state", lambda _production: (commit, "1.0.1"))
     bundles = []
 
@@ -76,7 +205,7 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         else:
             assert module.main() == 0
 
-    expected_bundle = (commit, "1.0.1", {"version": "1.0.0"}, module.required_gates()[:-1], "b" * 64)
+    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None)
     assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
 
     reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
@@ -328,14 +457,21 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
             data.addfile(entry, io.BytesIO(body))
     manifest = {
         "version": "1.0.1", "commit": "a" * 40,
-        "production": {"version": "1.0.0", "backend_image": "sha256:" + "b" * 64,
+        "production": {"version": "1.0.0", "revision": "0007", "backend_image": "sha256:" + "b" * 64,
                        "frontend_image": "sha256:" + "c" * 64},
         "images": ["heijin-local-backend:1.0.1-aaaaaaaaaaaa", "heijin-local-frontend:1.0.1-aaaaaaaaaaaa"],
-        "gates": module.required_gates(), "schema_sha256": "d" * 64,
+        "gates": module.required_gates(), "schema_sha256": "d" * 64, "form_config_sha256": None,
         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)},
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     assert module.validate_bundle(tmp_path)["commit"] == "a" * 40
+    manifest["production"]["revision"] = "0005"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_bundle(tmp_path)
+    manifest["form_config_sha256"] = "e" * 64
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert module.validate_bundle(tmp_path)["form_config_sha256"] == "e" * 64
     images.write_bytes(b"altered")
     with pytest.raises(ValueError, match="校验"):
         module.validate_bundle(tmp_path)
@@ -430,6 +566,7 @@ def test_server_drill_source_archive_rejects_sensitive_files_and_links(tmp_path)
     required = ["VERSION", "backend/alembic.ini", "backend/Dockerfile", "backend/requirements.lock.txt",
                 "backend/alembic/env.py", "backend/app/core/settings.py",
                 "backend/scripts/ensure_idempotency_records.py", "backend/scripts/split_sale_form_scopes.py",
+                "backend/scripts/release_form_field_impact.py",
                 "deploy/scripts/schema_diff.py"]
     archive = tmp_path / "source.tar"
 
@@ -532,7 +669,7 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
         files = {
             "VERSION": b"1.0.1\n",
             "deploy/docker-compose.yml": b"new compose\n",
-            "deploy/scripts/deploy.sh": b'#!/bin/sh\ntest -f "$MARK_BACKUP"\ntouch "$MARK_DEPLOY"\n',
+            "deploy/scripts/deploy.sh": b'#!/bin/sh\ntest -f "$MARK_BACKUP"\ntest "$ERP_FORM_CONFIG_EXPECTED_SHA256" = "$FORM_EXPECTED"\ntest "$ERP_EXPECTED_ALEMBIC_REVISION" = 0005\ntouch "$MARK_DEPLOY"\n',
             "deploy/scripts/backup_daily.sh": b"#!/bin/sh\nexit 0\n",
             "frontend/nginx.conf": b"new nginx\n",
         }
@@ -544,7 +681,8 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
                 data.addfile(entry, io.BytesIO(body))
         hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)]
         args = (stage, "1.0.1", "c" * 40, "1.0.0", backend_id, frontend_id,
-                *hashes, module.schema_digest_bytes(b"CREATE TABLE t (id int);\n"))
+                *hashes, module.schema_digest_bytes(b"CREATE TABLE t (id int);\n"), "d" * 64, "0005")
+        monkeypatch.setenv("FORM_EXPECTED", "d" * 64)
         if backup_fails:
             with pytest.raises(subprocess.CalledProcessError):
                 module.apply(*args)
@@ -612,6 +750,8 @@ def _release_tree(
         '  *"ps -q"*) printf "fakecid0123456789\\n"; exit 0 ;;\n'
         f'  *"public.users"*) printf "{schema_probe}\\n"; exit 0 ;;\n'
         '  *"to_regclass"*"public.policy_definitions"*) printf "NONE\\n"; exit 0 ;;\n'
+        '  *"FIELD_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+        f'  *"scripts/release_form_field_impact.py"*) cd {shlex.quote(str(PROJECT_ROOT / "backend"))}; exec {shlex.quote(sys.executable)} scripts/release_form_field_impact.py ;;\n'
         # schema_probe 需要 4 列；db_snapshot 单独查询旧策略表后读取 7 列状态。
         + (
             '  *"from option_sets"*) if [ -f "$FAKE_ADMIN_FILE" ]; then '
@@ -708,6 +848,65 @@ def test_deploy_accepts_internal_archive_but_detects_lost_dictionary(tmp_path, c
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("pre_version,post_version,before,after,allowed", [
+    ("0005", "0007", [[1,"HS","one"],[8,"ORDEREDIT","old"]], [[1,"HS","one"]], True),
+    ("0005", "0007", [[1,"HS","one"],[8,"ORDEREDIT","old"]], [[2,"HS","new"]], False),
+    ("0005", "0007", [[1,"HS","one"],[8,"ORDEREDIT","old"]], [[1,"HS","one"],[8,"ORDEREDIT","old"]], False),
+    ("0007", "0007", [[1,"HS","one"]], [[1,"HS","one"]], True),
+    ("0007", "0007", [[8,"ORDEREDIT","old"]], [], False),
+    ("0005", "0005", [[8,"ORDEREDIT","old"]], [], False),
+    ("0005", "0007", [["invalid","HS","one"]], [], False),
+])
+def test_deploy_preserves_field_identities_except_0006_cleanup(
+    tmp_path, pre_version, post_version, before, after, allowed
+):
+    """仅跨越 0006 时容许四项旧表单字段删除；其他原有字段不能被新增字段掩盖。"""
+    script, fake_bin = _release_tree(tmp_path)
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8")
+    original = '  *"from option_sets"*) printf "41|NONE|63|13|220|1|0001\\n"; exit 0 ;;\n'
+    assert original in contents
+    replacement = (
+        '  *"from option_sets"*) if [ -f "$FAKE_MIGRATED" ]; then '
+        f'printf "41|NONE|63|13|218|1|{post_version}\\n"; else '
+        f'printf "41|NONE|63|13|220|1|{pre_version}\\n"; fi; exit 0 ;;\n'
+        '  *"alembic upgrade head"*) touch "$FAKE_MIGRATED"; exit 0 ;;\n'
+    )
+    snapshot = (
+        '  *"FIELD_SNAPSHOT_JSON"*) if [ -f "$FAKE_MIGRATED" ]; then '
+        f'printf "%s\\n" {shlex.quote(json.dumps(after))}; else '
+        f'printf "%s\\n" {shlex.quote(json.dumps(before))}; fi; exit 0 ;;\n'
+    )
+    contents = contents.replace('  *"FIELD_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n', snapshot)
+    docker.write_text(contents.replace(original, replacement), encoding="utf-8")
+    result = _run(script, fake_bin, extra_env={"FAKE_MIGRATED": str(tmp_path / "migrated")})
+    assert (result.returncode == 0) is allowed, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("post_rows,allowed", [
+    ([[1, "HS", "one"], [2, "HS", "new"]], True),
+    ([[2, "HS", "new"]], False),
+    ([[1, "HS", "changed"]], False),
+])
+def test_deploy_checks_fields_again_after_start(tmp_path, post_rows, allowed):
+    """服务启动后允许新增字段，迁移后已有字段不得丢失或替换。"""
+    script, fake_bin = _release_tree(tmp_path)
+    docker = fake_bin / "docker"
+    original = '  *"FIELD_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+    before = [[1, "HS", "one"]]
+    replacement = (
+        '  *"FIELD_SNAPSHOT_JSON"*) if [ -f "$FAKE_STARTED" ]; then '
+        f'printf "%s\\n" {shlex.quote(json.dumps(post_rows))}; else '
+        f'printf "%s\\n" {shlex.quote(json.dumps(before))}; fi; exit 0 ;;\n'
+        '  "compose up -d") touch "$FAKE_STARTED"; exit 0 ;;\n'
+    )
+    contents = docker.read_text(encoding="utf-8")
+    assert original in contents
+    docker.write_text(contents.replace(original, replacement), encoding="utf-8")
+    result = _run(script, fake_bin, extra_env={"FAKE_STARTED": str(tmp_path / "started")})
+    assert (result.returncode == 0) is allowed, result.stdout + result.stderr
+
+
 def test_deploy_quiesces_backend_before_backup_and_migration(tmp_path):
     """版本化数据迁移前先停旧后端，避免备份之后产生旧编码写入。"""
     script, fake_bin = _release_tree(tmp_path)
@@ -718,8 +917,73 @@ def test_deploy_quiesces_backend_before_backup_and_migration(tmp_path):
     stop = calls.index("stop")
     backup = next(index for index, value in enumerate(calls) if value.startswith("pg_dump "))
     migrate = calls.index("alembic")
+    verify_fields = calls.index("scripts/release_form_field_impact.py")
+    start_services = calls.index("up", migrate)
     assert calls[stop + 1] == "backend"
-    assert stop < backup < migrate
+    assert stop < backup < migrate < verify_fields < start_services
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_deploy_checks_reviewed_config_after_backup_before_migration(tmp_path, matches):
+    """已核查配置变化时停止迁移并恢复旧服务，未变化时继续。"""
+    script, fake_bin = _release_tree(tmp_path)
+    with (script.parent.parent / ".env").open("a", encoding="utf-8") as env_file:
+        env_file.write("ERP_FORM_CONFIG_EXPECTED_SHA256=\n")
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8").replace(
+        'case "$args" in\n',
+        f'case "$args" in\n  *"scripts/release_form_config_guard.py"*) exit {0 if matches else 1} ;;\n',
+        1,
+    )
+    docker.write_text(contents, encoding="utf-8")
+    arguments = tmp_path / "docker-arguments"
+    result = _run(script, fake_bin, extra_env={
+        "FAKE_DOCKER_ARGUMENTS": str(arguments),
+        "ERP_FORM_CONFIG_EXPECTED_SHA256": "a" * 64,
+    })
+    calls = arguments.read_text(encoding="utf-8").splitlines()
+    guard = calls.index("scripts/release_form_config_guard.py")
+    backup = next(index for index, value in enumerate(calls) if value.startswith("pg_dump "))
+    assert calls[guard + 1] == "a" * 64
+    assert calls.index("stop") < backup < guard
+    if matches:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert guard < calls.index("alembic")
+    else:
+        assert result.returncode != 0
+        assert "alembic" not in calls
+        assert guard < calls.index("start")
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_deploy_checks_reviewed_revision_after_backup_before_migration(tmp_path, matches):
+    """停写后迁移版本变化时停止并恢复旧后端。"""
+    script, fake_bin = _release_tree(tmp_path)
+    with (script.parent.parent / ".env").open("a", encoding="utf-8") as env_file:
+        env_file.write("ERP_EXPECTED_ALEMBIC_REVISION=\n")
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8").replace(
+        'case "$args" in\n',
+        f'case "$args" in\n  *"RELEASE_REVISION_CHECK"*) printf "{("0005" if matches else "0004")}\\n"; exit 0 ;;\n',
+        1,
+    )
+    docker.write_text(contents, encoding="utf-8")
+    arguments = tmp_path / "docker-arguments"
+    result = _run(script, fake_bin, extra_env={
+        "FAKE_DOCKER_ARGUMENTS": str(arguments),
+        "ERP_EXPECTED_ALEMBIC_REVISION": "0005",
+    })
+    calls = arguments.read_text(encoding="utf-8").splitlines()
+    revision_check = next(i for i, value in enumerate(calls) if "RELEASE_REVISION_CHECK" in value)
+    backup = next(i for i, value in enumerate(calls) if value.startswith("pg_dump "))
+    assert calls.index("stop") < backup < revision_check
+    if matches:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert revision_check < calls.index("alembic")
+    else:
+        assert result.returncode != 0
+        assert "alembic" not in calls
+        assert revision_check < calls.index("start")
 
 
 def test_backup_failure_restarts_previously_running_backend(tmp_path):

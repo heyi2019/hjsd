@@ -881,3 +881,71 @@ def test_installment_status_options_hide_internal_pending(migration_db):
             "ACTIVE", "OVERDUE", "SETTLED", "DELIVERED", "DEFAULTED", "CLOSED", "CANCELLED"
         ]
         assert values[0]["label"] == "还款中"
+
+
+def test_production_drill_validates_migration_field_changes():
+    """生产副本须在迁移前后采样并验证字段变更，再报告结构演练通过。"""
+    script = (BACKEND_DIR.parent / "scripts/ops/production_drill_remote.sh").read_text(encoding="utf-8")
+    before = script.index("before_revision, before_rows = migration_field_snapshot(engine)")
+    migration = script.index("subprocess.run(['alembic', 'upgrade', 'head']")
+    after = script.index("after_revision, after_rows = migration_field_snapshot(engine)")
+    verification = script.index("verify_migration_fields(before_revision, after_revision, before_rows, after_rows, cfg)")
+    schema_check = script.index("subprocess.run(['python3', '/candidate/deploy/scripts/schema_diff.py'")
+    assert before < migration < after < verification < schema_check
+
+
+def test_release_guard_detects_retired_scope_field_and_section_changes(migration_db):
+    """已核查配置的字段及板块变化必须改变摘要；其他表单不会影响摘要。"""
+    from sqlalchemy.orm import Session
+    from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
+    from scripts.release_form_config_guard import form_config_digest, verify_form_config
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(OrderFormField(order_type_code="ORDEREDIT", field_key="legacy_note", label="旧字段"))
+        session.add(OrderFormField(order_type_code="FUNDFLOW", field_key="legacy_note", label="旧流水字段"))
+        session.add(OrderFormSectionLabel(order_type_code="FUNDFLOW", section_key="EXTRA", label="旧板块"))
+        session.commit()
+    original = form_config_digest(engine)
+    assert len(original) == 64
+    verify_form_config(engine, original)
+    result = subprocess.run([sys.executable, "scripts/release_form_config_guard.py", original],
+                            cwd=BACKEND_DIR, env={**os.environ, **env}, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE order_form_fields SET label='新字段' WHERE order_type_code='ORDEREDIT'"))
+    with pytest.raises(ValueError, match="配置"):
+        verify_form_config(engine, original)
+    changed_field = form_config_digest(engine)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE order_form_section_labels SET label='新板块' WHERE order_type_code='FUNDFLOW'"))
+    assert form_config_digest(engine) != changed_field
+    current = form_config_digest(engine)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE order_form_fields SET label=label || '变更' WHERE order_type_code='HS'"))
+    assert form_config_digest(engine) == current
+    with pytest.raises(ValueError, match="摘要"):
+        verify_form_config(engine, "invalid")
+    from datetime import date
+    from app.domain.trade import Order
+    from app.domain.foundation import Pool
+    from app.finance.cashflow.writes.create import create_cashflow
+    with Session(engine) as session:
+        session.add(Order(order_no="HS9987", order_type="HS", trade_date=date(2026, 1, 1),
+                          form_extra={"legacy_note": "历史值"}, created_by="pytest", updated_by="pytest"))
+        session.commit()
+    with pytest.raises(ValueError, match="配置"):
+        verify_form_config(engine, current)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE orders SET form_extra='{}' WHERE order_no='HS9987'"))
+    assert form_config_digest(engine) == current
+    with Session(engine) as session:
+        pool = Pool(code="guard_pool", name="测试账户", created_by="pytest", updated_by="pytest")
+        session.add(pool)
+        session.flush()
+        flow = create_cashflow(session, pool_id=pool.id, occurred_on=date(2026, 1, 1),
+                               direction="IN", category="OTHER", amount="12", actor="pytest")
+        flow.form_extra = {"legacy_note": "历史值"}
+        session.commit()
+    with pytest.raises(ValueError, match="配置"):
+        verify_form_config(engine, current)

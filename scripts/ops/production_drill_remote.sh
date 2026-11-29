@@ -90,6 +90,21 @@ from importlib.metadata import version
 from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+sys.path.insert(0, '/candidate/backend')
+from scripts.release_form_field_impact import verify_migration_fields
+
+def migration_field_snapshot(engine):
+    with engine.connect() as connection:
+        revisions = connection.execute(text('SELECT version_num FROM alembic_version')).scalars().all()
+        if len(revisions) != 1:
+            raise RuntimeError('演练库迁移版本不唯一')
+        fields = connection.execute(text(
+            'SELECT id, order_type_code, field_key FROM order_form_fields ORDER BY id'
+        )).all()
+        return revisions[0], [tuple(row) for row in fields]
 
 name = os.environ['DRILL_DATABASE']
 if not re.fullmatch(r'heijin_erp_drill_[0-9a-f]{20}', name):
@@ -114,17 +129,18 @@ engine = create_engine(env['DATABASE_URL'])
 with engine.connect() as connection:
     if connection.scalar(text('SELECT current_database()')) != name:
         raise SystemExit('incorrect temporary database')
-engine.dispose()
 if len(sys.argv) > 1 and sys.argv[1] == 'b4':
+    engine.dispose()
     subprocess.run(['python3', 'scripts/split_sale_form_scopes.py'], env=env, check=True)
     raise SystemExit(0)
+cfg = Config('/candidate/backend/alembic.ini')
+before_revision, before_rows = migration_field_snapshot(engine)
 subprocess.run(['alembic', 'upgrade', 'head'], env=env, check=True)
+after_revision, after_rows = migration_field_snapshot(engine)
+verify_migration_fields(before_revision, after_revision, before_rows, after_rows, cfg)
 subprocess.run(['python3', '-m', 'scripts.ensure_idempotency_records', '--apply'], env=env, check=True)
 subprocess.run(['python3', '/candidate/deploy/scripts/schema_diff.py', name], env=env, check=True)
-from alembic.config import Config
-from alembic.script import ScriptDirectory
-expected = ScriptDirectory.from_config(Config('/candidate/backend/alembic.ini')).get_current_head()
-engine = create_engine(env['DATABASE_URL'])
+expected = ScriptDirectory.from_config(cfg).get_current_head()
 with engine.connect() as connection:
     if connection.scalar(text('SELECT version_num FROM alembic_version')) != expected:
         raise SystemExit('临时库迁移编号与候选版本不一致')

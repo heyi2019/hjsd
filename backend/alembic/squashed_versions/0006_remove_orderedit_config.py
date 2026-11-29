@@ -6,12 +6,17 @@ revision = "0006"
 down_revision = "0005"
 branch_labels = None
 depends_on = None
+RELEASE_FORM_FIELD_REMOVALS = (
+    ("ORDEREDIT", None), ("FUNDFLOW", None),
+    ("FUNDREVERSE", None), ("FUNDREPAIR", None),
+)
 
 
 def upgrade() -> None:
-    scopes = "'ORDEREDIT', 'FUNDFLOW', 'FUNDREVERSE', 'FUNDREPAIR'"
-    op.execute(sa.text(f"DELETE FROM order_form_fields WHERE order_type_code IN ({scopes})"))
-    op.execute(sa.text(f"DELETE FROM order_form_section_labels WHERE order_type_code IN ({scopes})"))
+    scopes = [scope for scope, _ in RELEASE_FORM_FIELD_REMOVALS]
+    for table in ("order_form_fields", "order_form_section_labels"):
+        statement = sa.text(f"DELETE FROM {table} WHERE order_type_code IN :scopes")
+        op.execute(statement.bindparams(sa.bindparam("scopes", scopes, expanding=True)))
 
 
 def downgrade() -> None:

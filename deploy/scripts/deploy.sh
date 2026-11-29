@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 # CI/回滚可显式传入版本；先暂存，避免下面加载 ECS .env 时被遗留的
 # APP_VERSION 覆盖。未显式传入时，版本从项目根目录 VERSION 读取。
 requested_app_version="${APP_VERSION:-}"
+requested_form_config_sha256="${ERP_FORM_CONFIG_EXPECTED_SHA256:-}"
+requested_alembic_revision="${ERP_EXPECTED_ALEMBIC_REVISION:-}"
 
 if [ ! -f .env ]; then
   echo "✗ 缺少 deploy/.env"
@@ -18,6 +20,10 @@ fi
 set -a
 . ./.env
 set +a
+
+# 只接受发布调用者传入的核查摘要，禁止服务器旧 .env 覆盖或跳过核对。
+ERP_FORM_CONFIG_EXPECTED_SHA256="$requested_form_config_sha256"
+ERP_EXPECTED_ALEMBIC_REVISION="$requested_alembic_revision"
 
 if [ -n "$requested_app_version" ]; then
   APP_VERSION="$requested_app_version"
@@ -147,6 +153,25 @@ if ! bash scripts/backup_daily.sh; then
   exit 1
 fi
 
+if [ -n "$ERP_EXPECTED_ALEMBIC_REVISION" ]; then
+  if ! [[ "$ERP_EXPECTED_ALEMBIC_REVISION" =~ ^[A-Za-z0-9_]+$ ]]; then
+    echo "✗ 已核查迁移版本格式异常，已中止发布" >&2
+    exit 1
+  fi
+  actual_revision="$(docker compose exec -T db psql \
+    -U "${POSTGRES_USER:-erp_app}" -d "${POSTGRES_DB:-heijin_erp}" -v ON_ERROR_STOP=1 -qAtc \
+    'BEGIN TRANSACTION READ ONLY; select version_num from alembic_version /* RELEASE_REVISION_CHECK */; COMMIT;' </dev/null)"
+  if [ "$actual_revision" != "$ERP_EXPECTED_ALEMBIC_REVISION" ]; then
+    echo "✗ 已核查迁移版本发生变化，已中止发布" >&2
+    exit 1
+  fi
+fi
+
+if [ -n "${ERP_FORM_CONFIG_EXPECTED_SHA256:-}" ]; then
+  echo "==> 核对已审查的表单配置"
+  docker compose run --rm -T backend python scripts/release_form_config_guard.py "$ERP_FORM_CONFIG_EXPECTED_SHA256"
+fi
+
 # 全新数据库没有任何业务表，先运行活动迁移链建结构；
 # 若只残留 alembic_version 等元表、业务表完全不存在，清掉残留迁移标记再初始化。
 # 已有业务表仍走下面的正常迁移流程，不自动覆盖业务数据。
@@ -221,10 +246,18 @@ validate_state() {
   fi
 }
 
+# 字段快照只传递给候选镜像内的迁移校验器，不输出具体字段。
+field_snapshot() {
+  docker compose exec -T db psql \
+    -U "${POSTGRES_USER:-erp_app}" -d "${POSTGRES_DB:-heijin_erp}" -v ON_ERROR_STOP=1 -qAtc \
+    "BEGIN TRANSACTION READ ONLY; select coalesce(json_agg(json_build_array(id, order_type_code, field_key) order by id), '[]'::json) from order_form_fields /* FIELD_SNAPSHOT_JSON */; COMMIT;" </dev/null
+}
+
 echo "==> 采集发布前库状态基线（只读）"
 pre_state="$(db_snapshot)"
 validate_state "发布前" "$pre_state"
 IFS='|' read -r pre_tables pre_dbversion pre_policies pre_optionsets pre_sale_rows pre_fields pre_users pre_alembic <<< "$pre_state"
+pre_field_rows="$(field_snapshot)"
 echo "  ${pre_state}"
 
 echo "==> 执行数据库迁移"
@@ -236,6 +269,19 @@ if [ "${ERP_ROLLBACK:-0}" != "1" ]; then
 fi
 
 echo "==> 迁移完成（数据转换由版本化迁移管理）"
+
+echo "==> 核对迁移前后表单字段"
+migrated_state="$(db_snapshot)"
+validate_state "迁移后" "$migrated_state"
+IFS='|' read -r _tables _dbversion _policies _optionsets _sale_rows _fields _users migrated_alembic <<< "$migrated_state"
+post_field_rows="$(field_snapshot)"
+if ! [[ "$pre_alembic" =~ ^[A-Za-z0-9_]+$ && "$migrated_alembic" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "✗ 迁移版本格式异常，已中止发布" >&2
+  exit 1
+fi
+printf '{"before_revision":"%s","after_revision":"%s","before_rows":%s,"after_rows":%s}' \
+  "$pre_alembic" "$migrated_alembic" "$pre_field_rows" "$post_field_rows" |
+  docker compose run --rm -T backend python scripts/release_form_field_impact.py
 
 echo "==> 启动服务"
 if ! docker compose up -d; then
@@ -286,6 +332,14 @@ echo "==> 发布后不变量校验（只读）"
 post_state="$(db_snapshot)"
 validate_state "发布后" "$post_state"
 IFS='|' read -r post_tables post_dbversion post_policies post_optionsets post_sale_rows post_fields post_users post_alembic <<< "$post_state"
+if [ "$post_alembic" != "$migrated_alembic" ]; then
+  echo "✗ 服务启动后迁移版本发生变化，已中止发布" >&2
+  exit 1
+fi
+running_field_rows="$(field_snapshot)"
+printf '{"before_revision":"%s","after_revision":"%s","before_rows":%s,"after_rows":%s}' \
+  "$migrated_alembic" "$post_alembic" "$post_field_rows" "$running_field_rows" |
+  docker compose run --rm -T backend python scripts/release_form_field_impact.py
 echo "  ${post_state}"
 
 invariant_fail=0
@@ -316,12 +370,7 @@ else
   assert_unchanged "用户行数" "$pre_users" "$post_users"
 fi
 
-if [ "$post_fields" -lt "$pre_fields" ]; then
-  echo "  ✗ 字段总数倒退：${pre_fields} → ${post_fields}" >&2
-  invariant_fail=1
-else
-  echo "  ✓ 字段总数：${pre_fields} → ${post_fields}（只增不减）"
-fi
+echo "  字段总数：${pre_fields} → ${post_fields}（迁移前后已校验）"
 
 if [ "$invariant_fail" -ne 0 ]; then
   echo "✗ 发布后不变量校验失败，请按上线执行单回滚段处置" >&2

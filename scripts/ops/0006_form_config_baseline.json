@@ -1,0 +1,429 @@
+[
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "accounting_attribute",
+    "label": "核算属性",
+    "field_type": "SELECT",
+    "options": [
+      {
+        "value": "SELF_REVENUE",
+        "label": "自营收入"
+      },
+      {
+        "value": "SELF_DIRECT_COST",
+        "label": "自营直接成本"
+      },
+      {
+        "value": "TH_DIRECT_COST",
+        "label": "提号/代挂直接成本"
+      },
+      {
+        "value": "TH_REVENUE",
+        "label": "提号/代挂收入"
+      },
+      {
+        "value": "DFQ_PRINCIPAL",
+        "label": "代分期借款本金"
+      },
+      {
+        "value": "SERVICE_REVENUE",
+        "label": "增值服务收入"
+      },
+      {
+        "value": "REBATE_INCOME",
+        "label": "返点收入"
+      },
+      {
+        "value": "OPERATING_EXPENSE",
+        "label": "运营费用"
+      },
+      {
+        "value": "DEPOSIT",
+        "label": "押金/保证金"
+      },
+      {
+        "value": "EXTERNAL_FUNDING",
+        "label": "外部资金"
+      },
+      {
+        "value": "INTERNAL_TRANSFER",
+        "label": "内部调拨"
+      },
+      {
+        "value": "REVERSAL",
+        "label": "冲销"
+      },
+      {
+        "value": "REFUND",
+        "label": "退款"
+      }
+    ],
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 50,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "amount",
+    "label": "金额",
+    "field_type": "NUMBER",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 70,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "category",
+    "label": "类别",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 60,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "direction",
+    "label": "收支方向",
+    "field_type": "SELECT",
+    "options": [
+      {
+        "value": "IN",
+        "label": "收入"
+      },
+      {
+        "value": "OUT",
+        "label": "支出"
+      }
+    ],
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 30,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "fund_nature",
+    "label": "资金性质",
+    "field_type": "SELECT",
+    "options": [
+      {
+        "value": "BUSINESS",
+        "label": "本方经营"
+      },
+      {
+        "value": "EXTERNAL",
+        "label": "外部/受托"
+      },
+      {
+        "value": "INTERNAL",
+        "label": "内部调拨"
+      }
+    ],
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 40,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "note",
+    "label": "摘要",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 80,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "occurred_on",
+    "label": "发生日期",
+    "field_type": "DATE",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 20,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDFLOW",
+    "field_key": "pool_id",
+    "label": "资金池",
+    "field_type": "SELECT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 10,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDREPAIR",
+    "field_key": "counterpart_pool_id",
+    "label": "缺失对端资金池",
+    "field_type": "SELECT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 10,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDREPAIR",
+    "field_key": "reason",
+    "label": "修复原因",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 20,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDREVERSE",
+    "field_key": "reason",
+    "label": "冲销原因",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 20,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "FUNDREVERSE",
+    "field_key": "reversed_on",
+    "label": "冲销日期",
+    "field_type": "DATE",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 10,
+    "locked": false,
+    "is_custom": false,
+    "section": "FINANCE",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "note",
+    "label": "备注",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 20,
+    "locked": false,
+    "is_custom": false,
+    "section": "EXTRA",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_bound_phone",
+    "label": "绑定手机",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 70,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_channel_region",
+    "label": "区服",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 60,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_game_account",
+    "label": "账号标识",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": true,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 30,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_game_password",
+    "label": "账号密码",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 50,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_game_type",
+    "label": "产品",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 40,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_note",
+    "label": "快照备注",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 100,
+    "locked": false,
+    "is_custom": false,
+    "section": "ACCOUNT_PRODUCT",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_platform",
+    "label": "平台",
+    "field_type": "TEXT",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 80,
+    "locked": false,
+    "is_custom": false,
+    "section": "BUSINESS",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "snap_purchase_price",
+    "label": "号价",
+    "field_type": "NUMBER",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 90,
+    "locked": false,
+    "is_custom": false,
+    "section": "EXTRA",
+    "note": null
+  },
+  {
+    "order_type_code": "ORDEREDIT",
+    "field_key": "trade_date",
+    "label": "成交日期",
+    "field_type": "DATE",
+    "options": null,
+    "flow_direction": null,
+    "required": false,
+    "required_when": null,
+    "is_active": true,
+    "sort_order": 10,
+    "locked": false,
+    "is_custom": false,
+    "section": "BUSINESS",
+    "note": null
+  }
+]

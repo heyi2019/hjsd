@@ -88,13 +88,72 @@ test "$(docker image inspect --format '{{.Id}}' "heijin-frontend:$version")" = "
 test "$(docker image inspect --format '{{.Architecture}}' redis:7.4-alpine)" = amd64
 test "$(docker compose exec -T rate-limit redis-cli ping </dev/null)" = PONG
 curl -fsS --max-time 10 http://127.0.0.1/api/health | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="ok" and d.get("database_status")=="ok" and d.get("app_version")==sys.argv[1]' "$version"
-printf '%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image"
+revision=$(docker compose exec -T db sh -c 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "BEGIN TRANSACTION READ ONLY; SELECT version_num FROM alembic_version; COMMIT;"' </dev/null)
+printf '%s\n%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image" "$revision"
 '''
     lines = call(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, "bash", "-s"],
                  input_text=script, capture=True).splitlines()
-    if len(lines) != 3 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:]):
+    if (len(lines) != 4 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
+            or not re.fullmatch(r"[A-Za-z0-9_]+", lines[3])):
         raise ValueError("无法确认线上版本和可回滚镜像")
-    return {"version": lines[0], "backend_image": lines[1], "frontend_image": lines[2]}
+    return {"version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3]}
+
+
+def crosses_form_cleanup(revision: str) -> bool:
+    """只在当前线上版本到候选 head 实际跨越 0006 时要求现场审核。"""
+    runtime = (ROOT / "dependencies/python313-runtime").resolve()
+    if not runtime.is_dir():
+        raise ValueError("缺少锁定的 Python 3.13 测试依赖")
+    sys.path[:0] = [str(ROOT / "backend"), str(runtime)]
+    import alembic
+    import sqlalchemy
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from alembic.util.exc import CommandError
+
+    if not all(Path(package.__file__).resolve().is_relative_to(runtime) for package in (alembic, sqlalchemy)):
+        raise ValueError("迁移检查未加载锁定的 Python 依赖")
+
+    config = Config()
+    config.set_main_option("script_location", str(ROOT / "backend/alembic"))
+    config.set_main_option("version_locations", str(ROOT / "backend/alembic/squashed_versions"))
+    config.set_main_option("path_separator", "os")
+    scripts = ScriptDirectory.from_config(config)
+    current = scripts.get_revision(scripts.get_current_head())
+    try:
+        start = scripts.get_revision(revision)
+    except CommandError as exc:
+        raise ValueError("线上迁移版本不属于候选迁移链") from exc
+    if not start or start.revision != revision:
+        raise ValueError("线上迁移版本不属于候选迁移链")
+    crossed = False
+    while current and current.revision != start.revision:
+        crossed |= current.revision == "0006"
+        if not isinstance(current.down_revision, str):
+            raise ValueError("线上迁移版本不属于候选迁移链")
+        current = scripts.get_revision(current.down_revision)
+    if current is None:
+        raise ValueError("线上迁移版本不属于候选迁移链")
+    return crossed
+
+
+def validate_form_review(revision: str, digest: str | None) -> None:
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("已审查表单配置摘要无效")
+    if crosses_form_cleanup(revision) and digest is None:
+        raise ValueError("跨越 0006 前必须提供已审查表单配置摘要")
+
+
+def audit_production_form_cleanup(revision: str) -> str:
+    import importlib.util
+
+    path = ROOT / "scripts/ops/audit_0006_form_config.py"
+    spec = importlib.util.spec_from_file_location("audit_0006_form_config", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("表单配置审查程序不可用")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.audit_0006_form_config(revision)
 
 
 def candidate_state(production: dict[str, str]) -> tuple[str, str]:
@@ -141,6 +200,7 @@ def validate_bundle(directory: Path) -> dict:
         for key in ("backend_image", "frontend_image"):
             if not re.fullmatch(r"sha256:[0-9a-f]{64}", production[key]):
                 raise ValueError("旧镜像标识无效")
+        validate_form_review(production["revision"], manifest["form_config_sha256"])
         expected = [f"heijin-local-{part}:{version}-{commit[:12]}" for part in ("backend", "frontend")]
         if manifest["images"] != expected or manifest["gates"] != required_gates():
             raise ValueError("发布包缺少完整门禁或镜像标识不匹配")
@@ -204,12 +264,12 @@ def production_schema_digest() -> str:
 DRILL_SOURCE_PATHS = (
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app", "backend/alembic", "backend/scripts/ensure_idempotency_records.py",
-    "backend/scripts/split_sale_form_scopes.py", "deploy/scripts/schema_diff.py",
+    "backend/scripts/split_sale_form_scopes.py", "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 )
 DRILL_REQUIRED_FILES = {
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app/core/settings.py", "backend/alembic/env.py", "backend/scripts/ensure_idempotency_records.py",
-    "backend/scripts/split_sale_form_scopes.py", "deploy/scripts/schema_diff.py",
+    "backend/scripts/split_sale_form_scopes.py", "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 }
 
 
@@ -487,7 +547,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_package(commit: str, version: str, production: dict[str, str], gates: list[str], schema_digest: str) -> Path:
+def build_package(commit: str, version: str, production: dict[str, str], gates: list[str], schema_digest: str, form_digest: str | None) -> Path:
     out_root = ROOT / "outputs" / "local-release"
     out_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     output = out_root / f"{version}-{commit[:12]}-{secrets.token_hex(4)}"
@@ -540,7 +600,7 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
         manifest = {
             "version": version, "commit": commit, "production": production,
             "created_at": datetime.now(timezone.utc).isoformat(), "gates": [*gates, "镜像架构和内容"],
-            "images": tags, "schema_sha256": schema_digest,
+            "images": tags, "schema_sha256": schema_digest, "form_config_sha256": form_digest,
             "sha256": {images.name: sha256(images), deployment.name: sha256(deployment)},
         }
         (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
@@ -571,7 +631,8 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
                             f"umask 077; cat > {stage}/{name}"], stdin=stream, check=True)
     args = [stage, version, commit, production["version"], production["backend_image"],
             production["frontend_image"], manifest["sha256"]["images.tar.gz"],
-            manifest["sha256"]["deployment.tar.gz"], schema_digest]
+            manifest["sha256"]["deployment.tar.gz"], schema_digest, manifest["form_config_sha256"] or "-",
+            production["revision"]]
     command = "python3 - " + " ".join(shlex.quote(value) for value in args)
     script = subprocess.check_output(["git", "show", f"{commit}:scripts/ops/local_release_apply.py"], cwd=ROOT)
     print("==> 执行部署并核对健康状态", flush=True)
@@ -615,12 +676,14 @@ def main() -> int:
     if args.action == "check":
         print("候选版本与提交检查通过；尚未运行完整门禁，也未部署。")
         return 0
+    form_digest = audit_production_form_cleanup(production["revision"]) if crosses_form_cleanup(production["revision"]) else None
+    validate_form_review(production["revision"], form_digest)
     gates, schema_digest = run_gates(commit, version)
     if remote_state() != production:
         raise RuntimeError("线上状态在检查期间发生变化，已中止")
     if candidate_state(production) != (commit, version):
         raise RuntimeError("候选提交发生变化，已中止")
-    output = build_package(commit, version, production, gates, schema_digest)
+    output = build_package(commit, version, production, gates, schema_digest, form_digest)
     print(f"\n本地 CI 完成，待审核发布包：{output}\n尚未部署生产。")
     return 0
 

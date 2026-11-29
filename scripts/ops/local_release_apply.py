@@ -108,7 +108,8 @@ def update_env_version(version: str) -> None:
 
 
 def apply(stage: Path, version: str, commit: str, previous: str,
-          backend_id: str, frontend_id: str, images_hash: str, source_hash: str, schema_hash: str) -> None:
+          backend_id: str, frontend_id: str, images_hash: str, source_hash: str, schema_hash: str,
+          form_config_hash: str, expected_revision: str) -> None:
     if (not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", str(stage))
             or stage.is_symlink() or stage.resolve().parent != Path("/tmp").resolve()):
         raise ValueError("临时目录不安全")
@@ -121,6 +122,10 @@ def apply(stage: Path, version: str, commit: str, previous: str,
         raise ValueError("原镜像标识无效")
     if not all(re.fullmatch(r"[0-9a-f]{64}", x) for x in (images_hash, source_hash, schema_hash)):
         raise ValueError("发布包校验值无效")
+    if form_config_hash != "-" and not re.fullmatch(r"[0-9a-f]{64}", form_config_hash):
+        raise ValueError("已审查表单配置摘要无效")
+    if not re.fullmatch(r"[A-Za-z0-9_]+", expected_revision):
+        raise ValueError("线上迁移版本无效")
     images, source = stage / "images.tar.gz", stage / "deployment.tar.gz"
     if sha256(images) != images_hash or sha256(source) != source_hash:
         raise ValueError("发布包校验失败")
@@ -179,7 +184,12 @@ def apply(stage: Path, version: str, commit: str, previous: str,
         try:
             install_files(source)
             print("==> 执行原地增量部署", flush=True)
-            run(["bash", "scripts/deploy.sh"], env={**os.environ, "ERP_SKIP_BUILD": "1", "APP_VERSION": version})
+            deploy_env = {**os.environ, "ERP_SKIP_BUILD": "1", "APP_VERSION": version,
+                          "ERP_EXPECTED_ALEMBIC_REVISION": expected_revision}
+            deploy_env.pop("ERP_FORM_CONFIG_EXPECTED_SHA256", None)
+            if form_config_hash != "-":
+                deploy_env["ERP_FORM_CONFIG_EXPECTED_SHA256"] = form_config_hash
+            run(["bash", "scripts/deploy.sh"], env=deploy_env)
             health = json.loads(output(["curl", "-fsS", "--max-time", "10", "http://127.0.0.1/api/health"]))
             if health.get("status") != "ok" or health.get("database_status") != "ok" or health.get("app_version") != version:
                 raise RuntimeError("部署后的健康状态或版本不匹配")
@@ -205,12 +215,13 @@ def apply(stage: Path, version: str, commit: str, previous: str,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("stage", "version", "commit", "previous", "backend_id", "frontend_id", "images_hash", "source_hash", "schema_hash"):
+    for name in ("stage", "version", "commit", "previous", "backend_id", "frontend_id", "images_hash", "source_hash", "schema_hash", "form_config_hash", "expected_revision"):
         parser.add_argument(name)
     args = parser.parse_args()
     try:
         apply(Path(args.stage), args.version, args.commit, args.previous, args.backend_id,
-              args.frontend_id, args.images_hash, args.source_hash, args.schema_hash)
+              args.frontend_id, args.images_hash, args.source_hash, args.schema_hash, args.form_config_hash,
+              args.expected_revision)
     except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, tarfile.TarError) as exc:
         print(f"本地部署失败：{exc}", file=sys.stderr)
         raise SystemExit(1)

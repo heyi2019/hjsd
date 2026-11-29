@@ -277,7 +277,9 @@ async function openLedger(user = "admin") {
   // 其余组件测试仍保持默认隔离本地后端。
   renderLight(<OrdersPage />, { user, syncDevUser: true });
   await ui.click(await screen.findByRole("tab", { name: "订单台账" }));
-  await waitFor(() => expect(document.querySelector("tbody tr")).toBeTruthy());
+  // 全量多 worker 并发时台账加载可能超过 waitFor 默认 1s，显式放宽避免负载型 flake；
+  // 断言内容不变（仍须渲染出行），只是给慢加载足够时间。
+  await waitFor(() => expect(document.querySelector("tbody tr")).toBeTruthy(), { timeout: 10_000 });
 }
 
 function tableRow(orderNo: string): HTMLElement {

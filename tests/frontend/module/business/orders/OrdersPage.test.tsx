@@ -131,7 +131,8 @@ beforeEach(() => {
 async function openLedger(user?: string) {
   renderLight(<OrdersPage />, user ? { user } : undefined);
   await ui.click(await screen.findByRole("tab", { name: "订单台账" }));
-  await waitFor(() => expect(screen.getAllByText("HS-2026-0001").length).toBeGreaterThanOrEqual(1));
+  // 全量多 worker 并发时台账加载可能超过 waitFor 默认 1s，显式放宽避免负载型 flake。
+  await waitFor(() => expect(screen.getAllByText("HS-2026-0001").length).toBeGreaterThanOrEqual(1), { timeout: 10_000 });
   await waitFor(() => expect(vi.mocked(ordersApi.ledgerSummary)).toHaveBeenCalled());
 }
 

@@ -219,6 +219,50 @@ def test_order_edit_updates_event_flow_and_cost_without_changing_time(seeded_cli
     assert seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "inventory_event_edit", AuditLog.entity_id == str(event.id))) is not None
 
 
+@pytest.mark.parametrize("edit", ["amount", "time", "operator", "note"])
+@pytest.mark.parametrize("entry", ["event", "cashflow"])
+def test_multi_flow_event_edit_preserves_each_linked_flow(seeded_client, seeded_db, headers, edit, entry):
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account=f"multi-flow-{edit}-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    action, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
+    first = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
+    second = create_cashflow(seeded_db, pool_id=first.pool_id, occurred_on=day, direction="OUT", category=first.category,
+                             amount="30", actor="pytest", order_id=order.id, source_type="ORDER_EVENT", source_id=action.event_no)
+    event_id, order_id, first_id, second_id, flow_no = action.id, order.id, first.id, second.id, first.flow_no
+    original_event_time, original_flow_time = action.posted_at, first.created_at
+    seeded_db.commit()
+    change = {"amount": "120"} if edit == "amount" else ({"occurred_at": "2026-10-02T12:00:00"} if edit == "time" else ({"operator_user_ids": [1]} if edit == "operator" else {"note": "核对备注"}))
+    event_item = {"id": event_id, "expected_amount": "100", "amount": "100", **change}
+    flow_item = {"flow_no": flow_no, **change}
+    response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers,
+                                   json={"events": [event_item] if entry == "event" else [],
+                                         "cashflows": [flow_item] if entry == "cashflow" else []})
+    if edit == "note":
+        assert response.status_code == 200, response.text
+        seeded_db.expire_all()
+        target = seeded_db.get(OrderEvent, event_id) if entry == "event" else seeded_db.get(Cashflow, first_id)
+        assert target.note == "核对备注"
+        assert seeded_db.get(Cashflow, second_id).note != "核对备注"
+        return
+    # 普通流水的操作人只属于该流水，不会同步事件，因此可单独编辑。
+    if entry == "cashflow" and edit == "operator":
+        assert response.status_code == 200, response.text
+        seeded_db.expire_all()
+        assert seeded_db.get(Cashflow, first_id).operator_user_ids == [1]
+        assert not seeded_db.get(Cashflow, second_id).operator_user_ids
+        return
+    assert response.status_code == 422, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event_id).amount == Decimal("100")
+    assert seeded_db.get(OrderEvent, event_id).posted_at == original_event_time
+    assert seeded_db.get(Cashflow, first_id).amount == Decimal("100")
+    assert seeded_db.get(Cashflow, first_id).created_at == original_flow_time
+    assert seeded_db.get(Cashflow, second_id).amount == Decimal("30")
+
+
 def test_batch_amount_edits_check_financial_dependencies_in_two_queries_per_event(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="batch-edit-query-count", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

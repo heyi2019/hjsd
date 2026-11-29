@@ -204,6 +204,9 @@ def validate_event_edits(
             Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
             Cashflow.source_id == event.event_no,
         ).order_by(Cashflow.id).with_for_update().execution_options(populate_existing=True)).all()
+        if len(flows) > 1 and (item.amount != Decimal(str(event.amount))
+                               or item.occurred_at is not None or item.operator_user_ids is not None):
+            raise Validation("执行记录关联多笔流水，请先核对流水后再修改金额、时间或操作人")
         flow = flows[0] if flows else None
         if flow is not None and not user.can_see_pool(flow.pool_id):
             raise NotFound("关联资金流水不存在")

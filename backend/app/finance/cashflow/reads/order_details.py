@@ -5,7 +5,7 @@ from collections import defaultdict
 from typing import Literal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
@@ -80,10 +80,18 @@ def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | N
 
 
 def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: Literal["all", "manual"]) -> list[dict]:
-    editable = editable_rows(session, order_id, user)
     if scope == "manual":
-        return detail_outputs(session, [(flow, rebate) for flow, rebate in editable
-                                 if flow.source_type == "MANUAL" and flow.entry_source == "ORDER_CASHFLOW"])
+        get_order(session, order_id, user)
+        reversal = aliased(Cashflow)
+        reversed_flow = select(reversal.id).where(
+            reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
+        ).correlate(Cashflow).exists()
+        flows = session.scalars(select(Cashflow).where(
+            Cashflow.order_id == order_id, Cashflow.source_type == "MANUAL",
+            Cashflow.entry_source == "ORDER_CASHFLOW", ~reversed_flow,
+        ).order_by(Cashflow.id))
+        return detail_outputs(session, [(flow, None) for flow in flows if user.can_see_pool(flow.pool_id)])
+    editable = editable_rows(session, order_id, user)
     editable_by_id = {flow.id: rebate for flow, rebate in editable}
     flows = session.scalars(select(Cashflow).where(Cashflow.order_id == order_id, business_cashflow_filter()).order_by(Cashflow.id)).all()
     rows = [(flow, editable_by_id.get(flow.id)) for flow in flows if user.can_see_pool(flow.pool_id)]

@@ -1170,6 +1170,26 @@ def test_order_cashflow_details_requires_supported_scope(seeded_client, seeded_d
         assert response.status_code == 422
 
 
+def test_manual_cashflow_details_do_not_read_rebate_relations(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                             direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest")
+    manual.entry_source = "ORDER_CASHFLOW"
+    create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50", collected_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    statements = []
+    def track(_conn, _cursor, statement, _params, _context, _many):
+        statements.append(statement.lower())
+    event.listen(seeded_db.bind, "before_cursor_execute", track)
+    try:
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
+    finally:
+        event.remove(seeded_db.bind, "before_cursor_execute", track)
+    assert response.status_code == 200, response.text
+    assert [row["flow_no"] for row in response.json()] == [manual.flow_no]
+    assert not any("rebate_records" in sql or "order_events" in sql or "audit_logs" in sql for sql in statements)
+
+
 def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_db, headers):
     from datetime import datetime
     from app.domain.trade_models.order import OrderEvent

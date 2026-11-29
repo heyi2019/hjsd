@@ -58,6 +58,41 @@ def test_baseline_check_does_not_cleanup_when_database_creation_fails(tmp_path):
     assert result.returncode != 0
     assert marker.read_text().splitlines() == ["called"]
 
+
+@pytest.mark.parametrize("failed_step", ["pg_dump", "psql"])
+def test_perf_probe_cleans_temporary_database_if_copy_fails(monkeypatch, failed_step):
+    import sys
+    from scripts import perf_probe
+
+    commands = []
+    monkeypatch.setattr(sys, "argv", ["perf_probe.py", "--source-url", "postgresql://user@localhost/source"])
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user@localhost/source")
+    monkeypatch.setattr(perf_probe, "_docker_psql", lambda command: commands.append(command))
+
+    def run_copy(args, **kwargs):
+        if failed_step in args:
+            if failed_step == "psql":
+                assert "ON_ERROR_STOP=1" in args
+            raise subprocess.CalledProcessError(1, args)
+        return SimpleNamespace(stdout="dump")
+
+    monkeypatch.setattr(perf_probe.subprocess, "run", run_copy)
+    with pytest.raises(subprocess.CalledProcessError):
+        perf_probe.main()
+    assert len(commands) == 2
+    assert commands[0].startswith("CREATE DATABASE heijin_erp_perf_probe_")
+    assert commands[1].startswith("DROP DATABASE heijin_erp_perf_probe_")
+
+
+def test_perf_probe_sql_commands_stop_on_database_errors(monkeypatch):
+    from scripts import perf_probe
+
+    commands = []
+    monkeypatch.setattr(perf_probe.subprocess, "run", lambda args, **kwargs: commands.append((args, kwargs)))
+    perf_probe._docker_psql("CREATE DATABASE test_probe")
+    assert "ON_ERROR_STOP=1" in commands[0][0]
+    assert commands[0][1]["check"] is True
+
 # 允许在模块级手工声明 db 的文件。派生机制覆盖不到的只能是「自建引擎并连接」这类，
 # 每新增一个都必须在这里登记——否则「手工标记」就成了绕过守卫的后门。
 DECLARED_DB_FILES = {

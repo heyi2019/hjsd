@@ -75,7 +75,7 @@ def _normalize(statement: str) -> str:
 def _docker_psql(*sql: str) -> None:
     """在容器内以 erp_app 执行 DDL/DCL（CREATE/DROP DATABASE 必须在 postgres 库执行）。"""
     subprocess.run(
-        ["docker", "exec", CONTAINER, "psql", "-U", PGUSER, "-d", "postgres", "-c", " ".join(sql)],
+        ["docker", "exec", CONTAINER, "psql", "-v", "ON_ERROR_STOP=1", "-U", PGUSER, "-d", "postgres", "-c", " ".join(sql)],
         check=True,
     )
 
@@ -138,18 +138,18 @@ def main() -> int:
 
     # 1) 建临时库（与源库同版本，空库）
     _docker_psql(f"CREATE DATABASE {temp_dbname} OWNER {PGUSER};")
-    # 2) 源库只读 dump → 临时库（--no-owner 避免还原出不属于 erp_app 的对象）
-    dump = subprocess.run(
-        ["docker", "exec", CONTAINER, "pg_dump", "-U", PGUSER, "-d", source_dbname,
-         "--no-owner", "--no-privileges", "--no-comments"],
-        capture_output=True, text=True, check=True,
-    )
-    subprocess.run(
-        ["docker", "exec", "-i", CONTAINER, "psql", "-U", PGUSER, "-d", temp_dbname],
-        input=dump.stdout, text=True, check=True,
-    )
-
     try:
+        # 2) 源库只读 dump → 临时库（--no-owner 避免还原出不属于 erp_app 的对象）
+        dump = subprocess.run(
+            ["docker", "exec", CONTAINER, "pg_dump", "-U", PGUSER, "-d", source_dbname,
+             "--no-owner", "--no-privileges", "--no-comments"],
+            capture_output=True, text=True, check=True,
+        )
+        subprocess.run(
+            ["docker", "exec", "-i", CONTAINER, "psql", "-v", "ON_ERROR_STOP=1", "-U", PGUSER, "-d", temp_dbname],
+            input=dump.stdout, text=True, check=True,
+        )
+
         app = create_app()
         engine = get_engine()
         counter = {"sql": 0, "stmts": []}

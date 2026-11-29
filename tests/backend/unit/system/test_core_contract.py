@@ -16,7 +16,7 @@ from app import api
 from app.core.errors import AppError, ErrorCode, TokenExpired, Validation
 from app.core.money import Amount, to_money
 from app.core.ratelimit import RateLimiter
-from app.shared.numbering import peek_number
+from app.shared.numbering import allocate_number
 from app.core.security import ROLE_ADMIN, ROLE_OPERATOR, AuthError, CurrentUser, user_from_payload
 from app.core.tokens import decode_token, hash_password, verify_password
 from app.shared.scope import (
@@ -68,16 +68,18 @@ class TestNumberingGuards:
             seeded_db.flush()
         seeded_db.rollback()
 
-    def test_peek_uninitialized_sequence_rejected(self, seeded_db):
+    def test_allocation_uninitialized_sequence_rejected(self, seeded_db):
         with pytest.raises(Validation) as exc:
-            peek_number(seeded_db, "NO_SUCH_KEY")
+            allocate_number(seeded_db, "NO_SUCH_KEY")
         assert "尚未初始化" in str(exc.value)
 
-    def test_peek_and_format_expand_past_padding(self, seeded_db):
+    def test_sequence_api_and_format_expand_past_padding(self, seeded_db, seeded_client, headers):
         from app.shared.numbering import format_next_number
         seeded_db.add(DocumentSequence(sequence_key="FULL_KEY", prefix="FK", padding=4, current_value=9999))
         seeded_db.flush()
-        assert peek_number(seeded_db, "FULL_KEY") == "FK10000"
+        response = seeded_client.get("/api/sequences", headers=headers)
+        assert response.status_code == 200
+        assert next(item["next_number"] for item in response.json() if item["sequence_key"] == "FULL_KEY") == "FK10000"
         assert format_next_number(sequence_key="CASHFLOW_OUT", prefix="ZC", padding=5, current_value=99999) == "ZC100000"
 
     def test_like_contains_escapes_wildcards(self):

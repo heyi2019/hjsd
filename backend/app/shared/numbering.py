@@ -128,30 +128,11 @@ def format_next_number(
 ) -> str:
     """按序列行字段拼出下一个编号（不碰数据库，纯函数）。
 
-    `peek_number` 与列表页共用同一份格式化口径：调用方若已持有序列行，
-    直接用本函数即可，无需再逐行回查数据库。
+    列表页持有序列行时直接格式化，无需逐行回查数据库。
     """
     if sequence_key == SequenceKey.NOTIFICATION.value and current_value >= NOTIFICATION_MAX:
         return "已用尽"
     return f"{prefix}{current_value + 1:0{padding}d}"
-
-
-def peek_number(session: Session, key: str | SequenceKey) -> str:
-    """预览下一个编号（不消耗序列），用于前端占位提示。"""
-    key_value = key.value if isinstance(key, SequenceKey) else key
-    row = session.scalar(
-        select(DocumentSequence).where(DocumentSequence.sequence_key == key_value)
-    )
-    if row is None:
-        raise Validation(
-            f"编号序列 {key_value} 尚未初始化", details={"sequence_key": key_value}
-        )
-    return format_next_number(
-        sequence_key=key_value,
-        prefix=row.prefix,
-        padding=row.padding,
-        current_value=row.current_value,
-    )
 
 
 def allocate_flow_no(session: Session, direction: str) -> str:
@@ -176,5 +157,4 @@ __all__ = [
     "allocate_numbers",
     "ensure_sequence",
     "format_next_number",
-    "peek_number",
 ]

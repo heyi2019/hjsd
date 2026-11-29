@@ -28,7 +28,7 @@ from app.settings.field_definitions.pools import (
     set_pool_status,
     update_pool,
 )
-from app.shared.numbering import ensure_sequence, peek_number
+from app.shared.numbering import ensure_sequence
 
 
 def _pool(seeded_db, code: str, **kwargs):
@@ -261,11 +261,13 @@ class TestOrderTypeGuards:
 
 
 class TestNumberingHelpers:
-    def test_ensure_and_preview_order_no(self, seeded_db):
+    def test_ensure_and_preview_order_no(self, seeded_db, seeded_client, headers):
         definition = get_order_type_by_code(seeded_db, "HS")
         sequence = ensure_sequence(seeded_db, definition.sequence_key, definition.sequence_prefix, 4)
         assert sequence.sequence_key == definition.sequence_key
-        assert peek_number(seeded_db, definition.sequence_key).startswith("HS")
+        response = seeded_client.get("/api/sequences", headers=headers)
+        assert response.status_code == 200
+        assert next(item["next_number"] for item in response.json() if item["sequence_key"] == definition.sequence_key).startswith("HS")
 
 
 class TestSeedGuards:

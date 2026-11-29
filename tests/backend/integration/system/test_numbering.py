@@ -10,13 +10,19 @@ from sqlalchemy.orm import sessionmaker
 
 from app.shared import numbering
 from app.core.errors import AppError, ErrorCode, Validation
-from app.shared.numbering import allocate_flow_no, allocate_number, ensure_sequence, peek_number
+from app.shared.numbering import allocate_flow_no, allocate_number, ensure_sequence
 from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence
 
 # 本文件含自建临时探针库的并发用例（create_engine + connect），不依赖 v1_engine 夹具，
 # db 标记无法派生，故在模块级声明。守卫 test_db_channel.py 会核对此声明与代码是否一致。
 pytestmark = pytest.mark.db
+
+
+def _preview(client, headers, key):
+    response = client.get("/api/sequences", headers=headers)
+    assert response.status_code == 200, response.text
+    return next(item["next_number"] for item in response.json() if item["sequence_key"] == key.value)
 
 
 def test_allocate_increments_within_sequence(db):
@@ -54,15 +60,17 @@ def test_number_is_not_reused_after_rollback(db):
     assert allocate_number(db, SequenceKey.ORDER_HS) == "HS0001"  # 空洞：HS0001 未被回收
 
 
-def test_sequence_automatically_expands_beyond_padding(db):
+def test_sequence_automatically_expands_beyond_padding(seeded_db, seeded_client, headers):
+    db = seeded_db
     sequence = ensure_sequence(db, SequenceKey.CUSTOMER, "CUS", 4)
     sequence.current_value = 9999
     db.commit()
-    assert peek_number(db, SequenceKey.CUSTOMER) == "CUS10000"
+    assert _preview(seeded_client, headers, SequenceKey.CUSTOMER) == "CUS10000"
     assert allocate_number(db, SequenceKey.CUSTOMER) == "CUS10000"
 
 
-def test_notification_number_cap_applies_to_single_and_batch_allocations(db):
+def test_notification_number_cap_applies_to_single_and_batch_allocations(seeded_db, seeded_client, headers):
+    db = seeded_db
     sequence = ensure_sequence(db, SequenceKey.NOTIFICATION, "NTF", 4)
     sequence.current_value = 9998
     db.commit()
@@ -71,7 +79,7 @@ def test_notification_number_cap_applies_to_single_and_batch_allocations(db):
     db.refresh(sequence)
     assert sequence.current_value == 9998
     assert allocate_number(db, SequenceKey.NOTIFICATION) == "NTF9999"
-    assert peek_number(db, SequenceKey.NOTIFICATION) == "已用尽"
+    assert _preview(seeded_client, headers, SequenceKey.NOTIFICATION) == "已用尽"
     with pytest.raises(Validation, match="通知编号已用尽"):
         allocate_number(db, SequenceKey.NOTIFICATION)
     with pytest.raises(Validation, match="通知编号已用尽"):
@@ -103,11 +111,12 @@ def test_five_digit_sequence_allocates_past_9999(db):
     db.commit()
 
 
-def test_five_digit_sequence_expands_past_99999(db):
+def test_five_digit_sequence_expands_past_99999(seeded_db, seeded_client, headers):
+    db = seeded_db
     sequence = ensure_sequence(db, SequenceKey.CASHFLOW_IN, "SR", 5)
     sequence.current_value = 99999
     db.commit()
-    assert peek_number(db, SequenceKey.CASHFLOW_IN) == "SR100000"
+    assert _preview(seeded_client, headers, SequenceKey.CASHFLOW_IN) == "SR100000"
     assert allocate_number(db, SequenceKey.CASHFLOW_IN) == "SR100000"
 
 
@@ -118,11 +127,12 @@ def test_sequence_grows_beyond_32bit_value(db):
     assert allocate_number(db, SequenceKey.ORDER_HS) == "HS2147483648"
 
 
-def test_peek_does_not_consume(db):
+def test_peek_does_not_consume(seeded_db, seeded_client, headers):
+    db = seeded_db
     ensure_sequence(db, SequenceKey.COUNTERPARTY, "CP", 4)
     db.commit()
-    assert peek_number(db, SequenceKey.COUNTERPARTY) == "CP0001"
-    assert peek_number(db, SequenceKey.COUNTERPARTY) == "CP0001"
+    assert _preview(seeded_client, headers, SequenceKey.COUNTERPARTY) == "CP0001"
+    assert _preview(seeded_client, headers, SequenceKey.COUNTERPARTY) == "CP0001"
     assert allocate_number(db, SequenceKey.COUNTERPARTY) == "CP0001"
 
 

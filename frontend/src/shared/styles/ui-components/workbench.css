@@ -79,7 +79,7 @@
 }
 .workbench-page .ui-entry-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workbench-page .ui-entry-card {
-  border-radius: 20px;
+  border-radius: var(--radius-20);
 }
 /* 工作台入口组：所有业务复用相同的标题、内容与卡片高度。 */
 .workbench-entry-group {

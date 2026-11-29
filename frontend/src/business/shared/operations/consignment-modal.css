@@ -21,7 +21,7 @@
 
 .inventory-consignment-records-table .ant-table-thead > tr > th,
 .inventory-consignment-records-table .ant-table-tbody > tr > td {
-  padding: 6px 10px;
+  padding: var(--space-1-half) var(--space-2-half);
   line-height: 1.35;
 }
 

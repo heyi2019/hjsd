@@ -239,7 +239,7 @@
 }
 .order-finance-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .order-finance-summary { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.order-finance-summary__item { display: grid; min-width: 0; gap: 2px; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-secondary); font: var(--font-caption-2); }
+.order-finance-summary__item { display: grid; min-width: 0; gap: var(--space-half); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-secondary); font: var(--font-caption-2); }
 .order-finance-summary__item--expense { border-inline-start: var(--border-w-3) solid var(--color-error); }
 .order-finance-summary__item--income { border-inline-start: var(--border-w-3) solid var(--color-success); }
 .order-finance-summary__item strong, .order-finance-summary__item--amount .ui-money { color: var(--color-text-primary); font-size: var(--fs-body); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -313,7 +313,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(255 255 255 / 75%);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: #fff;
   background: rgb(0 0 0 / 42%);
   cursor: pointer;
@@ -347,7 +347,7 @@
 }
 
 .order-detail__party-editor { width: 100%; }
-.order-detail__party-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; }
+.order-detail__party-row { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; }
 .order-detail__party-label { flex: 0 0 64px; padding-top: 6px; color: var(--color-text-secondary); }
 .order-detail__party-row .ant-select { flex: 1; min-width: 0; }
-.order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: 4px 8px; }
+.order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: var(--space-1) var(--space-2); }

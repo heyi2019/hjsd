@@ -87,7 +87,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: var(--space-half);
     font: var(--font-caption-2);
   }
   .mobile-more-button:focus-visible { outline: var(--border-w-2) solid var(--color-primary); outline-offset: -3px; }
@@ -98,7 +98,7 @@
     padding: var(--space-1) var(--space-1);
     flex-direction: column;
     justify-content: center;
-    gap: 2px;
+    gap: var(--space-half);
     font-size: var(--fs-caption-1);
     line-height: 1.2;
   }

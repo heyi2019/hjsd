@@ -1,7 +1,7 @@
 .cashflow-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 20px;
+  gap: var(--space-3) var(--space-px20);
 }
 
 .cashflow-form-grid > .ant-form-item {
@@ -21,7 +21,7 @@
 }
 
 .cashflow-details-table .ant-table-cell {
-  padding-inline: 8px !important;
+  padding-inline: var(--space-2) !important;
 }
 
 @media (max-width: 520px) {

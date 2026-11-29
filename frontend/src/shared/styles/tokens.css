@@ -120,6 +120,18 @@
   --space-1-half: 6px;
   --space-2-half: 10px;
   --space-compact: 3px;
+  /* 像素精确档（2026-11-29 令牌化）：登录页/视觉稿里的非 --space-* 整数包裹值，
+     按「命名=像素值」入表（同 --sz-*/--col-w-* 惯例），零视觉变化，双主题同值。
+     新代码应优先用上方标准档，仅维护既有视觉时引用这些。 */
+  --space-px5: 5px;
+  --space-px9: 9px;
+  --space-px14: 14px;
+  --space-px18: 18px;
+  --space-px20: 20px;
+  --space-px22: 22px;
+  --space-px28: 28px;
+  --space-px36: 36px;
+  --space-px40: 40px;
   --shadow-hairline: 0 1px 3px rgba(28, 28, 30, 0.18);
   --shadow-soft: 0 2px 8px rgba(28, 28, 30, 0.08);
   --shadow-raised: 0 4px 12px rgba(28, 28, 30, 0.10);
@@ -170,6 +182,13 @@
   --col-w-190: 190px;
   --col-w-220: 220px;
   --col-w-260: 260px;
+  /* 非标准圆角收口（2026-11-29 令牌化）：这些值是既有视觉稿/共享卡片的既定档位，
+     非新设计决策；为消除页面私有字面量而入表，双主题同值。 */
+  --radius-13: 13px;
+  --radius-14: 14px;
+  --radius-15: 15px;
+  --radius-20: 20px;
+  --radius-26: 26px;
   --radius-compact-bar-end: 2px;
   /* 中性一次性尺寸令牌（2026-09-17 收口，消除各 CSS 散落几何 px，零视觉变化；
      维度值双主题同值，不加 dark 覆盖）。命名=value 即可读性，专供图标/装饰 blob/卡片

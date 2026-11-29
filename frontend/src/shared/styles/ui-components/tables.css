@@ -35,6 +35,6 @@
   border-radius: var(--radius-pill);
 }
 .page-content .page-enter > .ui-stack > .ant-tabs .ant-card {
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   box-shadow: var(--shadow-soft);
 }

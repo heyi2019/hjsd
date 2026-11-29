@@ -11,7 +11,7 @@
 
 .business-dictionary__entry {
   display: block;
-  padding: 3px 0;
+  padding: var(--space-compact) 0;
   line-height: 1.6;
 }
 
@@ -77,7 +77,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-compact);
 }
 
 .business-dictionary__category-name {
@@ -111,7 +111,7 @@
 }
 
 .business-dictionary__group--stacked .business-dictionary__entry {
-  padding: 9px 0;
+  padding: var(--space-px9) 0;
 }
 
 .business-dictionary__group--stacked .business-dictionary__entry:first-child {

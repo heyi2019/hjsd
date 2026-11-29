@@ -15,7 +15,7 @@
 }
 
 :where(.ui-select-pop .ant-select-item-option) {
-  margin: 2px 8px;
+  margin: var(--space-half) var(--space-2);
   border-radius: var(--radius-sm);
 }
 

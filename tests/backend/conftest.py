@@ -226,7 +226,8 @@ os.environ.setdefault("APP_ENV", "development")
 from app.api import create_app  # noqa: E402
 from app.core.database import get_db  # noqa: E402
 from app.domain.base import Base
-from app.core.security import CurrentUser, DEV_USERS, build_access_token  # noqa: E402
+from app.core.security import CurrentUser, DEV_USERS
+from app.core.tokens import build_access_token  # noqa: E402
 from app.core.settings import get_settings  # noqa: E402
 from app.domain import attachments, foundation, notifications, options, parties, trade_models, users  # noqa: E402  注册全部 v1 表
 from app.settings.field_definitions.seeds import seed_foundation  # noqa: E402

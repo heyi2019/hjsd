@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.shared.user_identity import user_id_for_actor
 from app.core.errors import AuthError, Conflict, Validation
-from app.core.security import ALL_ROLES, OWNER_SCOPES, hash_password, verify_password
+from app.core.security import ALL_ROLES, OWNER_SCOPES
+from app.core.tokens import hash_password, verify_password
 from app.domain.enums import AuditAction, OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.order import Order

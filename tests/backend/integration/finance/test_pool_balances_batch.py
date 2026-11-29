@@ -229,7 +229,8 @@ def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, head
 
 
 def test_finance_overview_transfer_matches_balances_and_visible_scope(seeded_client, seeded_db, headers):
-    from app.core.security import CurrentUser, build_access_token
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
     from app.finance.transfers import create_transfer
 
     source = get_pool_by_code(seeded_db, "pool_01")

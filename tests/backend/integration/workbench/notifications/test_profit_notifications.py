@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Validation
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent

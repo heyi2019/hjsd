@@ -9,9 +9,8 @@ from app.core.database import get_db
 from app.core.errors import AuthError, PermissionDenied, RateLimited
 from app.core.ratelimit import login_limiter
 from app.core.schemas import RequestModel
-from app.core.security import (
-    PERM_ORDER_CREATE, PERM_REPORT_READ, CurrentUser, build_access_token, decode_token, verify_password,
-)
+from app.core.security import PERM_ORDER_CREATE, PERM_REPORT_READ, CurrentUser
+from app.core.tokens import build_access_token, decode_token, verify_password
 from app.settings.auth.session import get_current_user
 from app.core.settings import get_settings
 from app.domain.users import Team, User

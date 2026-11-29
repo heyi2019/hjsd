@@ -9,7 +9,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.shared.audit import record_audit
-from app.core.security import CurrentUser, DEV_USERS, build_access_token
+from app.core.security import CurrentUser, DEV_USERS
+from app.core.tokens import build_access_token
 from app.domain.enums import (
     AuditAction)
 from app.business.inventory.profile import create_account

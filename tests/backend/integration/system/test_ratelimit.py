@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.ratelimit import RateLimiter, login_limiter
 from app.core.errors import RateLimitUnavailable
-from app.core.security import hash_password
+from app.core.tokens import hash_password
 from app.core.settings import get_settings
 from app.domain.users import User
 

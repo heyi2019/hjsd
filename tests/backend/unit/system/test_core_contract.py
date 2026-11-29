@@ -17,16 +17,8 @@ from app.core.errors import AppError, ErrorCode, TokenExpired, Validation
 from app.core.money import Amount, to_money
 from app.core.ratelimit import RateLimiter
 from app.shared.numbering import peek_number
-from app.core.security import (
-    ROLE_ADMIN,
-    ROLE_OPERATOR,
-    AuthError,
-    CurrentUser,
-    decode_token,
-    user_from_payload,
-    hash_password,
-    verify_password,
-)
+from app.core.security import ROLE_ADMIN, ROLE_OPERATOR, AuthError, CurrentUser, user_from_payload
+from app.core.tokens import decode_token, hash_password, verify_password
 from app.shared.scope import (
     owner_scope_filter,
     owner_scope_ids,
@@ -264,7 +256,7 @@ class TestTokenGuards:
         assert "登录凭证格式无效" in str(exc.value)
 
     def test_bad_signature_rejected(self):
-        from app.core.security import build_access_token
+        from app.core.tokens import build_access_token
 
         token = build_access_token(
             CurrentUser.build(id=1, username="admin", roles=[ROLE_ADMIN])

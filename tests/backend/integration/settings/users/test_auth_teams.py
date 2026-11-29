@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.settings.users import teams as service
 from app.core.errors import Validation
-from app.core.security import hash_password
+from app.core.tokens import hash_password
 from app.core.security import CurrentUser
 from app.core.settings import Settings
 from app.domain.enums import AuditAction

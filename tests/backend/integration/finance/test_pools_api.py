@@ -164,7 +164,8 @@ def test_jwt_bearer_flow_works(client, admin_token_headers, seeded_db):
 
 
 def test_expired_token_returns_token_expired(client):
-    from app.core.security import DEV_USERS, encode_token
+    from app.core.security import DEV_USERS
+    from app.core.tokens import encode_token
 
     expired = encode_token(
         {

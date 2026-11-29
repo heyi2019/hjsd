@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import Conflict, ErrorCode, Validation
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,

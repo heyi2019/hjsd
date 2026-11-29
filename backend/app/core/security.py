@@ -17,13 +17,6 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Sequence
 
 from app.core.errors import AuthError
-from app.core.tokens import (
-    build_access_token,
-    decode_token,
-    encode_token,
-    hash_password,
-    verify_password,
-)
 
 # ------------------------------------------------------------------ 角色与权限点
 ROLE_ADMIN = "ADMIN"
@@ -264,10 +257,5 @@ __all__ = [
     "OWNER_SCOPES",
     "PERM_FINANCE_ORDER_EVENT_POST",
     "PERM_REPORT_EXPORT",
-    "build_access_token",
-    "decode_token",
-    "encode_token",
-    "hash_password",
     "user_from_payload",
-    "verify_password",
 ]

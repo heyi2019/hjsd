@@ -436,7 +436,8 @@ def test_get_lead_endpoint_returns_lead(seeded_client, seeded_db, headers):
 
 
 def test_update_lead_rejects_owner_transfer_for_scoped_user(seeded_client, seeded_db, headers):
-    from app.core.security import CurrentUser, build_access_token
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
 
     customer = create_customer(
         seeded_db, display_name="转交需求客户", owner_id=9, actor="pytest"

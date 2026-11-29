@@ -436,7 +436,8 @@ def test_cashflow_concurrent_retries_commit_once(committed_finance_client, heade
 
 
 def test_cashflow_idempotency_scopes_user_and_rechecks_current_pool_access(seeded_client, seeded_db):
-    from app.core.security import CurrentUser, build_access_token
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
 
     def token(user_id, pools):
         user = CurrentUser.build(id=user_id, username=f"test-idem-{user_id}", roles=["FINANCE"],

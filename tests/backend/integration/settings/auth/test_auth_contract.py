@@ -12,7 +12,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.core.security import CurrentUser, build_access_token, AuthError
+from app.core.security import CurrentUser, AuthError
+from app.core.tokens import build_access_token
 from app.settings.auth.session import get_current_user
 from app.core.settings import Settings
 from app.domain.trade_models.account import Account
@@ -186,7 +187,7 @@ def test_production_bearer_token_requires_database_user(db: Session):
     assert "账号" in str(exc.value)
 
 def test_malformed_bearer_identity_claim_is_auth_error(client: TestClient):
-    from app.core.security import encode_token
+    from app.core.tokens import encode_token
 
     token = encode_token({"sub": "not-an-id", "username": "broken", "roles": []})
     response = client.get(
@@ -196,7 +197,7 @@ def test_malformed_bearer_identity_claim_is_auth_error(client: TestClient):
     assert response.json()["message"] == "登录凭证内容无效"
 
 def test_malformed_bearer_jti_claim_is_auth_error(client: TestClient):
-    from app.core.security import encode_token
+    from app.core.tokens import encode_token
 
     token = encode_token(
         {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}
@@ -335,7 +336,7 @@ def test_logout_revokes_token(client: TestClient, db: Session):
     assert replay.json()["code"] == "AUTH_REQUIRED"
 
 def test_logout_rejects_malformed_jti_claim(client: TestClient):
-    from app.core.security import encode_token
+    from app.core.tokens import encode_token
 
     token = encode_token(
         {"sub": "1", "username": "admin", "roles": ["ADMIN"], "jti": {"bad": True}}

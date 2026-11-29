@@ -14,7 +14,8 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import NotFound, Validation
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.enums import AccountStatus, AuditAction
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.account import Account

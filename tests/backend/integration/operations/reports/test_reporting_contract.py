@@ -16,7 +16,8 @@ from sqlalchemy import select
 from app.business.inventory.profile import create_account
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.enums import (
     OrderStatus,
 )

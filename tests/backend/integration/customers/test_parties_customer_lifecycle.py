@@ -16,7 +16,8 @@ from sqlalchemy import select
 
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, Validation
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.enums import (
     AuditAction,
     CustomerStatus,

@@ -5,7 +5,8 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.business.orders.create import create_order
-from app.core.security import CurrentUser, build_access_token
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.notifications import Notification
 from app.domain.options import OptionSet
 from app.domain.trade_models.installment import Installment, InstallmentSchedule

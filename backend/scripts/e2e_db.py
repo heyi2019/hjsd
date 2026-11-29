@@ -47,7 +47,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app.core.database import get_engine  # noqa: E402
 from app.domain.base import Base
-from app.core.security import hash_password  # noqa: E402
+from app.core.tokens import hash_password  # noqa: E402
 from app.core.settings import get_settings  # noqa: E402
 # 这些模块只为「导入即注册 ORM 表」：Base.metadata.create_all 只会建已 import 的
 # 模型，少导一个就会静默漏表（曾经表现为建单用例全部 500，报「表不存在」）。

@@ -14,7 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.core.database import get_engine, get_session_factory  # noqa: E402
 from app.domain.base import Base
-from app.core.security import hash_password  # noqa: E402
+from app.core.tokens import hash_password  # noqa: E402
 from app.domain import foundation, parties, trade_models, users  # noqa: E402
 from app.domain.users import User  # noqa: E402
 from app.shared.user_identity import user_id_for_actor  # noqa: E402

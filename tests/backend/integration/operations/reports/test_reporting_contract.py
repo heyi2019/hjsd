@@ -29,7 +29,7 @@ from app.finance.deposits.lifecycle import lose_deposit
 from app.finance.deposits.writes import create_deposit
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.profit_allocation import service as policy_allocations
+from app.business.profit_allocation import write as policy_allocations
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation

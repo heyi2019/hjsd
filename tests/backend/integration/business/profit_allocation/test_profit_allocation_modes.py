@@ -23,7 +23,8 @@ from app.domain.foundation import AuditLog
 from app.domain.trade import Installment, Order, OrderEvent, OrderProfitAllocation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.profit_allocation import service as policy_allocations
+from app.business.profit_allocation import write as policy_allocations
+from app.business.profit_allocation.view import get_allocations_view
 from app.business.profit_allocation.terms import allocation_terms, convert_action_allocation
 from app.operations.reports.commission import commission_reconciliation
 
@@ -111,7 +112,7 @@ def test_grouped_remainder_goes_to_last_selected_person(
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", field: sell_share},
         {"allocation_type": "OPERATION", "employee_ids": [1, 2], "role": "SERVICE", field: "0"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     rows = {(row["allocation_type"], row["user_id"]): Decimal(row["allocation_amount"]) for row in view["items"]}
     assert rows[("OPERATION", 1)] == Decimal("0.00")
     assert rows[("OPERATION", 2)] == Decimal(expected_last)
@@ -125,7 +126,7 @@ def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
         {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
         {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     rows = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
     assert rows == {1: Decimal("50.00"), 2: Decimal("250.00"), None: Decimal("200.00")}
 
@@ -203,7 +204,7 @@ def test_rule_one_completes_remainder_with_per_order_company_rate(seeded_db, buy
         {"user_id": 2, "role": "OWNER", "allocation_rate": "0"},
         {"user_id": None, "role": "OWNER", "allocation_rate": "40"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     rows = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
     assert rows == {1: Decimal(first), 2: Decimal(last), None: Decimal(company)}
     assert view["company_rate_editable"] is True
@@ -239,7 +240,7 @@ def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db,
     ])
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
                     amount="1000", actor="pytest", order_id=order_id)
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     assert view["needs_adjustment"] is True
     stored = seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id).order_by(OrderProfitAllocation.id)).all()
     assert stored[0].allocation_rate == Decimal("55")
@@ -280,7 +281,7 @@ def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db,
         {"user_id": 1, "role": "OWNER", "allocation_rate": "40"},
         {"user_id": 2, "role": "OWNER", "allocation_rate": "10"},
     ])
-    assert policy_allocations.get_allocations_view(seeded_db, order_id)["needs_adjustment"] is False
+    assert get_allocations_view(seeded_db, order_id)["needs_adjustment"] is False
     report = commission_reconciliation(seeded_db, order_id=order_id)
     assert report["order_groups"][0]["needs_adjustment"] is False
     assert report["total"]["profit_base"] == Decimal("-500")
@@ -294,7 +295,7 @@ def test_fixed_amounts_over_new_personnel_pool_require_adjustment(seeded_db):
         {"user_id": 2, "role": "OWNER", "allocation_amount": "150"},
     ])
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="300", actor="pytest", order_id=order_id)
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     assert view["needs_adjustment"] is True
     report = commission_reconciliation(seeded_db, order_id=order_id)
     assert report["order_groups"][0]["profit_base"] is None
@@ -306,7 +307,7 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
         {"user_id": 1, "role": "OWNER", "allocation_amount": "0.02"},
         {"user_id": 2, "role": "OWNER", "allocation_amount": "0"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     assert view["needs_adjustment"] is False
     assert {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]} == {
         1: Decimal("0.02"), 2: Decimal("0.00"), None: Decimal("0.01"),
@@ -350,7 +351,7 @@ def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db
     ])
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
                     amount="1000", actor="pytest", order_id=order_id)
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     amounts = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
     assert amounts == {1: Decimal("-50.00"), 2: Decimal("-200.00"), None: Decimal("-250.00")}
     group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order_id)
@@ -367,7 +368,7 @@ def test_remainder_preserves_earlier_amounts_when_profit_decreases(seeded_db):
     ])
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
                     amount="100", actor="pytest", order_id=order_id)
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     amounts = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
     assert amounts == {1: Decimal("50.00"), 2: Decimal("100.00"), 3: Decimal("90.00"), None: Decimal("160.00")}
 
@@ -483,7 +484,7 @@ def test_grouped_remainder_does_not_require_an_unselected_operation_person(
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", field: sell_share},
         {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", **operation},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     rows = {(row["allocation_type"], row["user_id"]): Decimal(row["allocation_amount"]) for row in view["items"]}
     assert rows[("BUY", 1)] == Decimal("50.00")
     assert rows[("SELL", 1)] == Decimal("250.00")
@@ -508,7 +509,7 @@ def test_existing_partial_allocations_use_sale_date_for_remainder(seeded_db, tra
     ]
     seeded_db.add_all(rows)
     seeded_db.flush()
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     last = next(row for row in view["items"] if row["allocation_type"] == "OPERATION")
     assert Decimal(last["allocation_amount"]) == Decimal(last_amount)
     assert Decimal(rows[2].allocation_amount) == Decimal("0.00")
@@ -521,7 +522,7 @@ def test_zero_profit_remainder_still_allocates_one_hundred_percent(seeded_db):
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "20"},
         {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_rate": "0"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     rates = {(row["allocation_type"], row["user_id"]): Decimal(row["allocation_rate"]) for row in view["items"]}
     assert rates[("COMPANY", None)] == Decimal("40.00")
     assert rates[("OPERATION", 2)] == Decimal("30.00")
@@ -535,7 +536,7 @@ def test_small_profit_keeps_company_rate_and_grouped_rates_total_one_hundred(see
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "20"},
         {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_rate": "0"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     totals = view["totals_by_type"]
     assert {kind: totals[kind]["allocation_rate"] for kind in totals} == {
         "BUY": Decimal("10.00"), "SELL": Decimal("20.00"),
@@ -555,7 +556,7 @@ def test_rule_one_company_rate_is_configured_per_order(seeded_db, buy, sell, com
         {"user_id": 1, "role": "OWNER", "allocation_rate": staff_rate},
         {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     company = next(row for row in view["items"] if row["user_id"] is None)
     assert view["company_rate"] == Decimal(company_rate)
     assert Decimal(company["allocation_amount"]) == Decimal(expected_company)
@@ -573,7 +574,7 @@ def test_rule_one_can_allocate_one_hundred_percent_to_company(seeded_db, buy, se
         {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE"},
         {"allocation_type": "COMPANY", "employee_ids": [], "role": "OWNER", "allocation_rate": "100"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     company = next(row for row in view["items"] if row["allocation_type"] == "COMPANY")
     assert Decimal(company["allocation_amount"]) == Decimal(sell) - Decimal(buy)
     assert view["company_rate"] == Decimal("100")
@@ -665,7 +666,7 @@ def test_allocation_view_returns_grouped_rates_for_display(seeded_db, buy, sell,
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": sell_share},
         {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
     ])
-    view = policy_allocations.get_allocations_view(seeded_db, order_id)
+    view = get_allocations_view(seeded_db, order_id)
     assert view["totals_by_type"]["BUY"]["allocation_amount"] == Decimal(buy_share)
     assert view["totals_by_type"]["BUY"]["allocation_rate"] == Decimal("20.00")
     assert view["totals_by_type"]["SELL"]["allocation_rate"] == Decimal(sell_rate)
@@ -700,19 +701,19 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     order.form_extra = {"business_responsible_ids": [1, 1], "sell_delivery_responsible_ids": [1]}
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    candidates = policy_allocations.get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
+    candidates = get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
     assert candidates == {"BUY": [1], "SELL": [1], "OPERATION": [1], "COMPANY": []}
     response = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["action_candidates"] == candidates
     order.form_extra = {}
-    candidates = policy_allocations.get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
+    candidates = get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
     assert candidates == {"BUY": [2], "SELL": [2], "OPERATION": [], "COMPANY": []}
     sell.operator_user_ids = []
     seeded_db.flush()
     # 没有操作人时，候选应与保存校验一样回退到事件创建人。
     from app.business.profit_allocation.candidates import resolve_action_actor_ids
-    assert policy_allocations.get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"]
+    assert get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"]
 
 
 def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):
@@ -798,12 +799,12 @@ def test_zero_profit_grouped_rates_survive_resaving(seeded_db):
         {"allocation_type": "COMPANY", "role": "OWNER", "allocation_rate": "40"},
     ]
     policy_allocations.set_allocations(seeded_db, order_id, items=items)
-    before = policy_allocations.get_allocations_view(seeded_db, order_id)["totals_by_type"]
+    before = get_allocations_view(seeded_db, order_id)["totals_by_type"]
     for item in items:
         item["allocation_rate"] = str(before[item["allocation_type"]]["allocation_rate"])
         item["allocation_amount"] = None
     policy_allocations.set_allocations(seeded_db, order_id, items=items)
-    assert policy_allocations.get_allocations_view(seeded_db, order_id)["totals_by_type"] == before
+    assert get_allocations_view(seeded_db, order_id)["totals_by_type"] == before
 
 
 def test_convert_on_loss_order_keeps_negative_direction(seeded_db):

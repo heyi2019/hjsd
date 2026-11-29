@@ -7,7 +7,7 @@ from decimal import Decimal
 from app.business.orders import events
 from app.business.orders.create import create_order
 from app.business.inventory.profile import create_account
-from app.business.profit_allocation.service import set_allocations
+from app.business.profit_allocation.write import set_allocations
 from app.operations.data_center import data_center_summary
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.business_pnl import business_pnl_report

@@ -38,7 +38,7 @@ from app.shared.order_amounts import (
 )
 from app.operations._shared import cashflow_totals_by_order
 from app.business.orders.router_outputs.list_payload import _order_list_payload
-from app.business.profit_allocation import service as policy_allocations
+from app.business.profit_allocation import write as policy_allocations
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation

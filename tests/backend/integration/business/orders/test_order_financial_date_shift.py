@@ -136,7 +136,7 @@ def test_shifted_sale_date_rematches_profit_rule(seeded_db):
     order, _account = _recovery_order(seeded_db, trade_date=D1)
     post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
     post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D1, actor="pytest")
-    from app.business.profit_allocation.service import get_allocations_view
+    from app.business.profit_allocation.view import get_allocations_view
     assert get_allocations_view(seeded_db, order.id)["profit_rule"] == "profit_allocation_rule_01"
     update_order(seeded_db, order.id, actor="pytest", trade_date=D2)
     assert get_allocations_view(seeded_db, order.id)["profit_rule"] == "profit_allocation_rule_02"

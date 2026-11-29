@@ -1,26 +1,8 @@
-"""利润分配主体服务（BAS-06-03）——分润域唯一编排入口与总调度。
-
-本模块是外部调用本域的**唯一主体服务**，对外提供三个主编排入口：
-
-- set_allocations()    写路径：整单保存、售出守卫、两种录入口径分流、
-                       form_extra 回滚与利润接收人通知
-- prepare_form_allocations() 按服务端利润确定表单保存口径
-- get_allocations_view() 读路径：明细 + 口径 + 按动作汇总的响应组装
-- convert_value()      比例↔金额换算
-
-其余模块为被本服务调动的职责单元，不对外暴露入口：
-
-- terms.py       公司比例与口径换算（含比例↔金额 convert）
-- action_rows.py 按动作表单行展开与校验（纯函数）
-- person.py      按人分润写路径
-- action.py      按动作分润写路径
-- listing.py     查询与按动作汇总（读路径）
-
-"""
+"""订单分润写入与表单金额口径。"""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
@@ -37,20 +19,15 @@ from app.business.profit_allocation.schemas import ProfitAllocationItem
 from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
-from .calculation import distribution_needs_adjustment, effective_distribution
-from .candidates import allocation_candidates, resolve_action_actor_ids
-from app.domain.trade import OrderProfitAllocation
+from .candidates import resolve_action_actor_ids
 from .action import set_action_allocations
 from .action_rows import expand_action_form_rows
 from .listing import collect_allocations
-from .listing import allocation_form_rows, summarize_allocations_by_type
 from .person import set_person_allocations
 from .remainder import complete_allocations
 from .rules import assign_sale_rule, rules_for_orders
 from .terms import (
-    allocation_terms,
     company_rate_for_order,
-    convert_action_allocation,
     order_profit_of,
 )
 
@@ -235,73 +212,3 @@ def prepare_form_allocations(
          "allocation_amount": None if preserve_rates or str(item.get("allocation_type") or "").upper() == "COMPANY" else item.get("allocation_amount")}
         for item in items
     ]
-
-
-def get_allocations_view(
-    session: Session,
-    order_id: int,
-    *,
-    user: CurrentUser | None = None,
-) -> dict[str, Any]:
-    """读路径主编排：分润明细 + 口径 + 按动作汇总，一次性组好响应数据。
-
-    HTTP 层只负责把结果映射到响应契约；查询、口径与汇总的编排都在此主体服务。
-    """
-    order = get_order(session, order_id, user)
-    terms = allocation_terms(session, order)
-    sale_date = order_sale_dates(session, [order.id]).get(order.id)
-    rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
-    use_remainder = rule is not None
-    stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
-    needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"])
-    rows, amounts, rates = effective_distribution(
-        stored, terms["order_profit"], terms["company_rate"],
-    )
-    zero_profit = terms["order_profit"] == 0
-    items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
-              "allocation_type": row.allocation_type, "allocation_rate": str(rates[row.id] if zero_profit else 0),
-              "allocation_amount": str(amounts[row.id]), "total_rate": "0", "total_amount": "0"} for row in rows]
-    total_rate = sum((rates[row.id] for row in rows), 0) if zero_profit else 0
-    total_amount = sum(amounts.values(), 0)
-    for item in items:
-        item.update(total_rate=str(total_rate), total_amount=str(total_amount))
-    totals_by_type = summarize_allocations_by_type(items)
-    if not zero_profit:
-        if use_remainder:
-            for row in rows:
-                if row.allocation_type in totals_by_type:
-                    totals_by_type[row.allocation_type]["allocation_rate"] += rates[row.id]
-        else:
-            for total in totals_by_type.values():
-                total["allocation_rate"] = (total["allocation_amount"] * Decimal("100") / terms["order_profit"]).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP,
-                )
-    candidates = allocation_candidates(session, order)
-    configured_staff = [row for row in stored if row.user_id is not None and row.allocation_type in {"BUY", "SELL", "OPERATION"}]
-    last = max(configured_staff, key=lambda row: row.id) if use_remainder and configured_staff else None
-    block_reason = order_allocation_block_reason(session, order)
-    return {"items": items, "total": len(items), "totals_by_type": totals_by_type,
-            "action_candidates": candidates,
-            "company_rate_editable": rule is not None and rule.rule_type == "profit_allocation_rule_01", "sale_date": sale_date,
-            "rule_configured": rule is not None, "profit_rule": rule.rule_type if rule else None,
-            "allocation_allowed": block_reason is None, "allocation_block_reason": block_reason,
-            "needs_adjustment": needs_adjustment,
-            "remainder_recipient": {"allocation_type": last.allocation_type, "user_id": last.user_id} if last else None,
-            "form_rows": allocation_form_rows(items, candidates, totals_by_type, terms["company_rate"]), **terms}
-
-
-def convert_value(
-    session: Session,
-    order_id: int,
-    *,
-    direction: str,
-    value: Any,
-    user: CurrentUser | None = None,
-) -> Any:
-    """换算主编排：比例↔金额换算统一从本主体服务进出。"""
-    return convert_action_allocation(
-        session, order_id, direction=direction, value=value, user=user
-    )
-
-
-__all__ = ["set_allocations", "prepare_form_allocations", "get_allocations_view", "convert_value"]

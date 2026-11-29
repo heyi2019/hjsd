@@ -1,7 +1,6 @@
 """订单分润配置 HTTP 接口（薄壳）。
 
-接口只保存利润归属配置，不创建资金流水。所有业务编排收敛在主体服务
-:mod:`app.business.profit_allocation.service`；本模块只做鉴权、入参/响应契约映射。
+接口只保存利润归属配置，不创建资金流水；读取、写入和换算由对应模块负责。
 """
 from __future__ import annotations
 
@@ -13,7 +12,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import PERM_ORDER_CREATE, PERM_POLICY_MANAGE, CurrentUser
 from app.settings.auth.session import require_permissions
-from . import schemas, service
+from . import schemas
+from .write import prepare_form_allocations, set_allocations as save_allocations
+from .view import get_allocations_view
+from .terms import convert_action_allocation
 from .rules import list_rules, save_rule
 
 router = APIRouter(tags=["profit-allocation"])
@@ -64,7 +66,7 @@ def list_allocations(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
 ) -> schemas.ProfitAllocationListOut:
-    view = service.get_allocations_view(db, order_id, user=user)
+    view = get_allocations_view(db, order_id, user=user)
     return _allocation_response(view)
 
 
@@ -78,7 +80,7 @@ def convert_allocation_value(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = manage_access,
 ) -> schemas.ProfitAllocationConvertOut:
-    converted = service.convert_value(
+    converted = convert_action_allocation(
         db,
         order_id,
         direction=payload.direction,
@@ -97,11 +99,11 @@ def set_allocations(
 ) -> schemas.ProfitAllocationListOut:
     items = [item.model_dump() for item in payload.items]
     if payload.amounts_changed is not None:
-        items = service.prepare_form_allocations(
+        items = prepare_form_allocations(
             db, order_id, items=items, amounts_changed=payload.amounts_changed,
             rates_changed=payload.rates_changed, expected_order_profit=payload.expected_order_profit, user=user,
         )
-    service.set_allocations(
+    save_allocations(
         db,
         order_id,
         items=items,
@@ -110,7 +112,7 @@ def set_allocations(
         remainder_recipient=payload.remainder_recipient.model_dump() if payload.remainder_recipient else None,
         user=user,
     )
-    view = service.get_allocations_view(db, order_id, user=user)
+    view = get_allocations_view(db, order_id, user=user)
     return _allocation_response(view)
 
 

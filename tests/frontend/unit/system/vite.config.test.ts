@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,5 +39,42 @@ describe("响应式断点", () => {
     });
     const invalid = cssFiles(root).filter((file) => /@media\s*\(\s*--[\w-]+\s*\)/.test(readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
     expect(invalid.map((file) => path.relative(root, file))).toEqual([]);
+  });
+});
+
+
+describe("只读按钮守卫", () => {
+  it("只放行查看和重试按钮，仍提示同页新增的写操作按钮", () => {
+    const temp = mkdtempSync(path.join(tmpdir(), "ui-guard-test-"));
+    try {
+      const frontend = path.join(temp, "frontend");
+      cpSync(path.join(REPO, "frontend/src"), path.join(frontend, "src"), { recursive: true });
+      const domain = path.join(temp, "backend/app/domain");
+      mkdirSync(domain, { recursive: true });
+      cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
+      const files = [
+        "src/operations/reports/CommissionReport.tsx",
+        "src/operations/reports/OrderProfitReport.tsx",
+        "src/settings/panels/BusinessDictionaryPanel.tsx",
+      ];
+      const runGuard = () => {
+        const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout + result.stderr;
+      };
+      const before = runGuard();
+      for (const file of files) expect(before).not.toContain(`[no-raw-button] ${file}`);
+      for (const file of files) appendFileSync(path.join(frontend, file), "\n<Button\n onClick={save}>保存</Button>\n");
+      const after = runGuard();
+      for (const file of files) expect(after).toContain(`[no-raw-button] ${file}`);
+      for (const file of files) {
+        const target = path.join(frontend, file);
+        writeFileSync(target, readFileSync(target, "utf8").replace("<Button\n onClick={save}>", "<Button onClick={save}>"));
+      }
+      const singleLine = runGuard();
+      for (const file of files) expect(singleLine).toContain(`[no-raw-button] ${file}`);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
   });
 });

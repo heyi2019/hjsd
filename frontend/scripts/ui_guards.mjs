@@ -72,7 +72,7 @@ for (const file of pages()) {
 const BANNED = [
   ["no-antd-statistic", (t) => t.includes("<Statistic"), "须用 StatCard / StatRow"],
   ["no-antd-tag", (t) => /<Tag[ >]/.test(t), "须用 StatusTag"],
-  ["no-raw-button", (t) => /<Button[ >]/.test(t), "写操作须用 PermissionButton 权限门控"],
+  ["no-raw-button", (t) => /<Button(?![\w.])/.test(t), "写操作须用 PermissionButton 权限门控"],
   // 禁止裸 <Table>：注意「标签后紧跟空格/尖括号」的写法会被 JSX 多行排版绕过
   // （`<Table` 换行接属性时其后是换行符，旧正则 `[ >]` 不匹配）——2026-11 实测
   // 三处裸表因此从未被本规则拦到。改用「标签名后不得紧跟标识符字符」判定。
@@ -80,6 +80,16 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
+  ["src/operations/reports/CommissionReport.tsx", [
+    '<Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button>',
+  ]],
+  ["src/operations/reports/OrderProfitReport.tsx", [
+    '<Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button>',
+  ]],
+  ["src/settings/panels/BusinessDictionaryPanel.tsx", [
+    '<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>',
+    '<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>',
+  ]],
   ["src/workbench/notifications/ProfitNotificationModal.tsx", [
     '<Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>',
     '<Button type="primary" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>',

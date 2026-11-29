@@ -38,6 +38,7 @@
 - **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 6 条契约必须全绿（core↛domain、shared↛业务域、business↛finance、settings↛business、settings↛workbench、customers↛business；以文件内 `[importlinter:contract:*]` 段为准）；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
 - **拆分纪律**：拆测试文件须同步 4 处元数据（`tests/manifest.json`、`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。
+- 前端异步竞态：弹窗目标/开关变化后旧请求不得回写新表单——用 `useRequestSession(key)`（11 处在用，含 hook 透传），且**必须在每个 async 回写前检查 `session.isCurrent(token)`**；只建会话不检查等于没防。卸载/切目标由 hook 失效，调用方负责守卫回写。新建弹窗若漏配会导致"切目标后旧响应覆盖新数据"，测试难捕获。
 - 提交：先 `git status --short`；只 pathspec 暂存；禁 `git add -A` / `--no-verify`；不 push 除非明确要求。
 
 ## 3. GitHub CI 闭环（验收场）

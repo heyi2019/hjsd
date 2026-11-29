@@ -16,7 +16,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.notifications import Notification
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.scope import owner_scope_filter
 from app.workbench.notifications.profit_details import profit_details_for_notifications

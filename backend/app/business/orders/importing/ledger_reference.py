@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.business.orders.router_outputs.list_payload import _order_list_payload
 from app.core.report_csv import report_csv, restore_spreadsheet_csv_text
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.settings.lists.export import merge_static_value_labels
 from app.settings.lists.scopes import SCOPE_MAP
 from app.settings.lists.services.labels import get_value_labels

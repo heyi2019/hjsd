@@ -8,7 +8,7 @@ from app.shared.audit import record_audit
 from app.shared.option_snapshots import update_option_label_snapshot
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.business.orders.mutations import _shift_accounting_dates
 from app.shared.form_field_rules import validate_business_responsible
 from ..timestamps import business_timestamp

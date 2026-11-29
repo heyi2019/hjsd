@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.shared.order_sale import order_sale_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 from app.finance.deposits.reads import deposit_held_total

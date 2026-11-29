@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from sqlalchemy import event
 
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import pool_balances
 from app.finance.cashflow.writes.create import create_cashflow
 from app.settings.field_definitions.pools import get_pool_by_code

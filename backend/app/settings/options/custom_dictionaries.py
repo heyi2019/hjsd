@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
 from app.domain.form_scopes import FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet, custom_dictionary_bindings
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 
 

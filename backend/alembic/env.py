@@ -22,7 +22,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.domain.base import Base  # noqa: E402
 from app.core.settings import get_settings  # noqa: E402
-from app.domain import attachments, foundation, lists, notifications, options, parties, trade, users  # noqa: E402,F401  注册全部 v1 模型
+from app.domain import attachments, foundation, lists, notifications, options, parties, trade_models, users  # noqa: E402,F401  注册全部 v1 模型
+
+_DOMAIN_MODULES = (attachments, foundation, lists, notifications, options, parties, trade_models, users)
 
 config = context.config
 if config.config_file_name is not None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_DOWN
 
 from app.core.money import to_money_or_zero
-from app.domain.trade import OrderProfitAllocation
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 
 def allocation_bases(rows: list[OrderProfitAllocation], profit: Decimal) -> dict[int, Decimal]:

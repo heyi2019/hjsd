@@ -15,7 +15,7 @@ from app.domain.enums import (
     InventoryType,
     WalletRealName,
 )
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from .visibility import account_visibility_filter
 
 # 只按独立库存状态统计；分期状态属于 installments，不再占用库存口径。

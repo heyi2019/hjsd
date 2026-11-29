@@ -17,7 +17,8 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
-from app.domain.trade import Cashflow, Installment, InstallmentSchedule
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.business.installments import _shared as inst__shared
 from app.shared.installment_amounts import total_receivable
 from app.business.installments import create as inst_create

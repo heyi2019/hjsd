@@ -207,7 +207,7 @@ def test_encoding_migration_preserves_consignment_listing_state(seeded_db):
     from app.business.orders.create import create_order
     from app.business.shared.listing_state import active_listings
     from app.domain.options import OptionSet
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from scripts.test_example_seed import seed_example_catalog
     migrate_codes = _dictionary_migration().migrate_codes

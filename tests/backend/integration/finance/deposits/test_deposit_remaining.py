@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.domain.trade import Deposit
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits.writes import create_deposit
 
 TODAY = date(2026, 10, 4)

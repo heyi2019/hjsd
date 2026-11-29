@@ -13,7 +13,8 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow, Deposit
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_amounts import business_cashflow_filter
 
 

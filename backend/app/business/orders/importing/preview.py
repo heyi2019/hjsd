@@ -14,7 +14,8 @@ from app.business.orders.export_fields import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
-from app.domain.trade import Account, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 from app.shared.form_field_rules import validate_business_responsible
 from app.shared.order_amounts import order_cashflow_profit_by_order

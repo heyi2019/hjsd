@@ -18,7 +18,8 @@ from sqlalchemy import select
 
 from app.domain.enums import Direction, EventType
 from app.domain.foundation import Pool
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.operations.reports.profit import order_profit_detail
 

@@ -21,7 +21,9 @@ from app.core.security import (
     ROLE_ADMIN,
 )
 from app.domain.attachments import Attachment
-from app.domain.trade import Cashflow, Installment, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import OrderEvent
 from app.business.orders.create import create_order
 
 

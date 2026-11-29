@@ -12,8 +12,12 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
-from app.domain.trade import Installment, InstallmentSchedule, OrderEvent
-from app.domain.trade import Cashflow, Account, Order, OrderFormField
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.foundation import Pool
 from app.domain.parties import Customer, OrderCustomerRole
 from app.core.database import get_db
@@ -1161,7 +1165,7 @@ class TestInstallmentsApi:
         _buy(seeded_db, order.id, amount="800")
         contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
                              principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
-        from app.domain.trade import OrderProfitAllocation
+        from app.domain.trade_models.cashflow import OrderProfitAllocation
         allocation = OrderProfitAllocation(order_id=order.id, user_id=1, role="OWNER", allocation_rate=Decimal("25"), allocation_amount=Decimal("123"))
         seeded_db.add(allocation)
         inst_recovery.mark_overdue(seeded_db, as_of=TODAY)

@@ -16,7 +16,7 @@ from app.settings.users import users as service
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 
 def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",

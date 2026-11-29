@@ -12,7 +12,8 @@ from app.core.errors import Validation
 from app.business.orders.export_fields import ORDER_DETAIL_EXPORT_COLUMNS
 from app.domain.enums import OrderType
 from app.domain.lists import ListCustomColumn
-from app.domain.trade import Order, OrderFormField
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.settings.lists.scopes import SCOPE_MAP
 from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
 

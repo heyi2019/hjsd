@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.domain.trade import OrderEvent, OrderProfitAllocation
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.profit_allocation import write as policy_allocations

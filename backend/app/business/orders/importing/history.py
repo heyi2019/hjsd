@@ -18,7 +18,10 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog, Pool
 from app.domain.notifications import Notification
 from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
-from app.domain.trade import Account, BalanceSnapshot, Cashflow, Order, OrderEvent, OrderProfitAllocation, RebateRecord
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, OrderProfitAllocation
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.audit import record_audit
 from app.shared.order_access import get_order
 

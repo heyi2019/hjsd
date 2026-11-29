@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from app.core.money import to_money
-from app.domain.trade import Cashflow, Order, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.business.orders import schemas
 from app.business.orders.output_labels import _selected_operator_label

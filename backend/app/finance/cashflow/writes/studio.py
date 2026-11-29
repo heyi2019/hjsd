@@ -13,7 +13,7 @@ from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CashflowLedgerType, CashflowSourceType, Direction
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES,
     STUDIO_EXPENSE_ATTRIBUTE,

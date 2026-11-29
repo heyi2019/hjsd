@@ -13,7 +13,8 @@ from app.domain.parties import (
     OrderCounterpartyRole,
     OrderCustomerRole,
 )
-from app.domain.trade import Account, Installment
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.shared.option_snapshots import option_label_maps
 from app.business.inventory.collaboration import register_order_list_payload_builder

@@ -20,7 +20,7 @@ from app.core.security import CurrentUser
 from app.settings.field_definitions.classification import classification_for_order_type
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.shared.order_sale import order_sale_date_expression
 
 from .._shared import (

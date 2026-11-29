@@ -77,7 +77,7 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
 
 def test_preview_rejects_ambiguous_custom_column_names(seeded_client, seeded_db, headers):
     from app.domain.lists import ListCustomColumn
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
 
     for key in ("first_flag", "second_flag"):
         seeded_db.add(OrderFormField(order_type_code="DG", field_key=key, label="标记", field_type="TEXT",
@@ -133,7 +133,7 @@ def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seed
     from datetime import date
     from sqlalchemy import func, select
     from app.business.orders.create import create_order
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
@@ -203,7 +203,7 @@ def test_preview_rejects_selected_detail_without_corresponding_data(seeded_clien
 
 def test_preview_reports_unsupported_detail_and_event_before_any_write(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -232,7 +232,8 @@ def test_preview_reports_unsupported_detail_and_event_before_any_write(seeded_cl
 
 def test_historical_finance_preview_rejects_invalid_rows_without_writes(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="核验默认账户", actor="pytest", is_default=True)
@@ -425,7 +426,7 @@ def test_inventory_preview_reuses_game_lookup_and_refreshes_between_requests(see
 
 def test_operator_lookup_is_refreshed_for_each_import(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.domain.users import User
 
     employee = User(username="import-active", display_name="导入员工", password_hash="unused", role="OPERATOR")
@@ -507,7 +508,7 @@ def test_update_preview_only_loads_ledger_for_filled_readonly_fields(seeded_clie
 
 def test_new_order_import_preview_rejects_unconfigured_game(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型\n"
                "DG0956,2026-10-17,代挂,导入账号,未配置游戏\n").encode()

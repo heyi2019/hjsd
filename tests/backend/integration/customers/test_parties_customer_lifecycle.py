@@ -24,7 +24,8 @@ from app.domain.enums import (
 from app.domain.foundation import AuditLog
 from app.domain.parties import (
     OrderCustomerRole)
-from app.domain.trade import InstallmentSchedule, OrderFormField
+from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.form_config import OrderFormField
 from app.business.installments import create as inst_create
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event

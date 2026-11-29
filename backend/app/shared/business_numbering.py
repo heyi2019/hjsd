@@ -6,12 +6,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.trade import (
-    Order,
-    OrderEvent,
-    Installment,
-    RebateRecord,
-)
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.deposit_rebate import RebateRecord
 
 
 def _lock_row(session: Session, model: type[Any], row_id: int) -> None:

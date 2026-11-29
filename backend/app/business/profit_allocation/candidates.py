@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.enums import OrderType
 from app.shared.user_identity import user_id_for_actor
-from app.domain.trade import Installment, Order, OrderEvent
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 
 

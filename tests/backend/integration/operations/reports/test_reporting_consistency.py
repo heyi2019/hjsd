@@ -86,7 +86,7 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
 
 def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client, headers):
     from app.business.installments.recovery import mark_overdue, recover_account
-    from app.domain.trade import Installment
+    from app.domain.trade_models.installment import Installment
 
     account = create_account(seeded_db, game_account="closed-installment-profit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")

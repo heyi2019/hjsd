@@ -8,7 +8,9 @@ from sqlalchemy import select
 from app.business.inventory.profile import create_account
 from app.core.errors import ErrorCode
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account, Cashflow, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order

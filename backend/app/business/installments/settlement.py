@@ -25,10 +25,7 @@ from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
 )
-from app.domain.trade import (
-    Installment,
-    InstallmentSchedule,
-)
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from .repayments.pay import pay
 

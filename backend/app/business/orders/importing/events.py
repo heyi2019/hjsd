@@ -13,7 +13,7 @@ from app.business.shared.operations.consignment import post_consignment_operatio
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
-from app.domain.trade import Order, OrderEvent
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.shared.user_identity import user_id_for_actor
 

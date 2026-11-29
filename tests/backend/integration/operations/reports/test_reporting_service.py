@@ -24,11 +24,8 @@ from app.domain.enums import (
     InstallmentDispositionAction,
     InstallmentStatus,
 )
-from app.domain.trade import (
-    Installment,
-    InstallmentDisposition,
-    OrderEvent,
-)
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.order import OrderEvent
 from app.shared.order_amounts import (
     ZERO,
     event_contribution,

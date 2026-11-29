@@ -10,7 +10,9 @@ from sqlalchemy import select
 from app.core.errors import Validation
 from app.core.security import CurrentUser, build_access_token
 from app.domain.notifications import Notification
-from app.domain.trade import Account, Order, OrderEvent, OrderProfitAllocation
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 from app.workbench.notifications import triggers
 from app.workbench.notifications import service as notification_service
@@ -160,7 +162,7 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app)
     from app.domain.base import Base
     from app.domain.enums import SequenceKey
     from app.domain.foundation import DocumentSequence
-    from app.domain.trade import Cashflow
+    from app.domain.trade_models.cashflow import Cashflow
     from app.settings.field_definitions.seeds import seed_foundation
 
     schema = f"notification_limit_{uuid4().hex[:12]}"

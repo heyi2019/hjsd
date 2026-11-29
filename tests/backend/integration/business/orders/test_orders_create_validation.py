@@ -17,7 +17,8 @@ from app.domain.enums import (
 from app.business.inventory.profile import create_account
 from app.customers.counterparties import create_counterparty
 from app.customers.customer_ops.writes import create_customer, set_customer_status
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code, set_order_type_active
 from app.business.orders.create import create_order

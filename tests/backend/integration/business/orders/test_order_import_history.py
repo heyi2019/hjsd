@@ -11,7 +11,9 @@ pytestmark = pytest.mark.db
 
 def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Account, Cashflow, Order, OrderEvent
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="导入撤回账户", actor="pytest", is_default=True)
@@ -39,7 +41,7 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
 
 def test_import_revert_rejects_later_business_changes_without_partial_deletion(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     content = ("订单号,业务类型,入库时间,订单备注\n"
                "DG0957,代挂,2026-07-30,导入备注\nDG0958,代挂,2026-07-30,导入备注\n").encode()
@@ -61,7 +63,7 @@ def test_import_revert_rejects_later_business_changes_without_partial_deletion(s
 def test_import_revert_checks_reconciliation_date_boundary(seeded_client, seeded_db, headers, reconciled_on, can_revert):
     from datetime import date
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.finance.reconciliation.service import create_reconciliation
     from app.settings.field_definitions.pools import create_pool
 
@@ -92,7 +94,8 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
     from app.business.orders.importing.history import revert_import
     from app.core.security import CurrentUser
     from app.domain.base import Base
-    from app.domain.trade import BalanceSnapshot, Order
+    from app.domain.trade_models.cashflow import BalanceSnapshot
+    from app.domain.trade_models.order import Order
     from app.domain.users import User
     from app.finance.reconciliation.service import create_reconciliation
     from app.settings.field_definitions.catalog_seed import seed_catalog
@@ -165,7 +168,8 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
 def test_import_revert_restores_updated_order_without_changing_prior_cashflows(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import select
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="撤回更新账户", actor="pytest", is_default=True)
@@ -191,7 +195,8 @@ def test_import_revert_preserves_later_linked_deposit(seeded_client, seeded_db, 
     from datetime import date
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import Deposit, Order
+    from app.domain.trade_models.deposit_rebate import Deposit
+    from app.domain.trade_models.order import Order
 
     content = "订单号,业务类型,入库时间\nDG0956,代挂,2026-07-30\n".encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
@@ -212,7 +217,7 @@ def test_import_revert_preserves_later_linked_deposit(seeded_client, seeded_db, 
 def test_import_history_never_deletes_recorded_rebates(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import RebateRecord
+    from app.domain.trade_models.deposit_rebate import RebateRecord
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     workbook = Workbook()
@@ -239,7 +244,9 @@ def test_import_history_never_deletes_recorded_rebates(seeded_client, seeded_db,
 def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_client, seeded_db, headers):
     import time
     from sqlalchemy import func, select
-    from app.domain.trade import Account, Cashflow, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="补库存撤回账户", actor="pytest", is_default=True)
@@ -268,7 +275,7 @@ def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_
 def test_revert_does_not_leave_later_order_notification_orphaned(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.notifications import Notification
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     content = "订单号,业务类型,入库时间\nDG0958,代挂,2026-07-30\n".encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},

@@ -13,7 +13,7 @@ from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
-from app.domain.trade import InstallmentSchedule
+from app.domain.trade_models.installment import InstallmentSchedule
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _positive, _required_text, _restore_when_overdue_cleared, get_installment
 from app.shared.installment_amounts import total_receivable
 

@@ -15,7 +15,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.domain.foundation import DocumentSequence
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 from app.shared.game_references import game_reference_labels

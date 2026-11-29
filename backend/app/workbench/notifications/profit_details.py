@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.business.orders.amount_summaries import order_amount_summaries
 from app.core.security import CurrentUser
 from app.domain.notifications import Notification
-from app.domain.trade import Order, OrderProfitAllocation
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.profit_allocation.terms import allocatable_profit_for, company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.calculation import distribution_needs_adjustment

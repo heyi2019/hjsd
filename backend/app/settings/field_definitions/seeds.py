@@ -24,7 +24,7 @@ from app.domain.enums import (
     SequenceKey,
 )
 from app.settings.field_definitions.order_types import create_order_type, get_order_type_by_code
-from app.domain.trade import ProfitAllocationRule
+from app.domain.trade_models.profit_rule import ProfitAllocationRule
 
 SEED_ACTOR = "system"
 

@@ -12,7 +12,8 @@ from app.business.inventory.profile import create_account
 from app.core.errors import Validation
 from app.domain.enums import AccountStatus, AuditAction, SequenceKey
 from app.domain.foundation import DocumentSequence
-from app.domain.trade import Account, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import classification_for_order_type
 from app.shared.audit import record_audit
 

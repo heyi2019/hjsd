@@ -11,7 +11,10 @@ from app.business.inventory.profile import create_account
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AccountStatus, EventType
 from app.domain.foundation import Pool
-from app.domain.trade import Account, Cashflow, Installment, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.pay import pay as inst_pay

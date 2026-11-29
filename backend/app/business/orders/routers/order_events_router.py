@@ -19,7 +19,9 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.trade import Account, Cashflow, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.form_field_rules import validate_form_extra

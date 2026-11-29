@@ -13,7 +13,8 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.core.errors import AppError
 from app.domain.base import Base
-from app.domain.trade import Cashflow, Installment
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.business.installments.create import create_installment
 from app.business.installments.repayments.cancel import cancel_installment

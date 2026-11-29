@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.foundation import Pool
 from app.domain.users import User

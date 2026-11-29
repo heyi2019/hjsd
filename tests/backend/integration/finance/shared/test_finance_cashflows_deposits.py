@@ -13,7 +13,7 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import update_cashflow
 from app.finance.cashflow.reads.list import list_cashflows

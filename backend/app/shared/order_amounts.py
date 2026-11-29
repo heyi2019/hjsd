@@ -37,12 +37,10 @@ from app.domain.enums import (
     Direction,
     EventType,
 )
-from app.domain.trade import (
-    Cashflow,
-    Installment,
-    OrderEvent,
-    RebateRecord,
-)
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.rebate_links import rebate_audit_evidence
 
 ZERO = Decimal("0.00")

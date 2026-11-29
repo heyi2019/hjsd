@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money, to_money_or_zero
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
-from app.domain.trade import Cashflow, Order, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.order_amounts import ZERO, event_totals, order_cashflow_profit_by_order
 
 

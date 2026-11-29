@@ -13,7 +13,9 @@ from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.enums import AccountingAttribute, SequenceKey
 from app.domain.foundation import DocumentSequence
-from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 

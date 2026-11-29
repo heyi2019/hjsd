@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Validation
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, OrderFormFieldUpdate
 

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter, owner_scope_ids
 from app.core.errors import Validation
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.form_values import get_extra_values_bulk
 

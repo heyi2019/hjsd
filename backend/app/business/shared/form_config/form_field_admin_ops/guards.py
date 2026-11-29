@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 
 # 系统统一术语字段：显示名由业务口径固定（如 payment_pool_id 全站统一「资金账户」），
 # 配置中心只读展示；此集合是最终裁决，防止绕过界面直接调接口改名。

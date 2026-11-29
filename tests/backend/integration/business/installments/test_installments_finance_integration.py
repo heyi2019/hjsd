@@ -20,7 +20,9 @@ from app.domain.enums import (
     ScheduleStatus,
 )
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow, Installment, InstallmentSchedule, Order
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import return_deposit
 from app.finance.rebates import create_rebate

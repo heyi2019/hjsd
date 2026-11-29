@@ -27,11 +27,9 @@ from app.domain.enums import (
     CashflowSourceType,
     Direction,
 )
-from app.domain.trade import (
-    Cashflow,
-    Order,
-    RebateRecord,
-)
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.order_sale import order_sale_date_expression
 from app.shared.rebate_links import active_rebate_filter
 from app.finance.cashflow.reads.studio import studio_totals_by_date

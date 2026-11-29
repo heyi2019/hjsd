@@ -23,7 +23,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.notifications import Notification
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response

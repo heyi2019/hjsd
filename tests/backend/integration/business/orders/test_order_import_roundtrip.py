@@ -14,7 +14,7 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow
+    from app.domain.trade_models.cashflow import Cashflow
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
@@ -83,7 +83,7 @@ def test_unbound_order_export_keeps_business_operator_when_inventory_operator_is
     import csv
     from io import StringIO
     from sqlalchemy import select
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
     from app.domain.users import User
     from app.settings.field_definitions.catalog_seed import seed_business_responsible_fields
 
@@ -124,7 +124,8 @@ def test_exported_ledger_updates_existing_order_without_rewriting_derived_column
     from sqlalchemy import func, select
     from app.business.inventory.profile import update_account_profile
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import OrderEvent
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "台账回流", "game_type": "手游"})
@@ -313,7 +314,8 @@ def test_order_export_uses_current_linked_account_details(seeded_client, seeded_
 
 def test_selected_order_details_imports_snapshot_and_note_without_binding_stock(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.game_types import create_game_type
     game = create_game_type(seeded_db, name="手游", channel_regions=[{"label": "一区"}], actor="pytest")
     book = Workbook()
@@ -382,7 +384,7 @@ def test_exported_details_can_update_the_same_order_without_rewriting_readonly_f
     from io import StringIO
     from app.business.inventory.profile import update_account_profile
     from app.business.orders.create import create_order
-    from app.domain.trade import Account
+    from app.domain.trade_models.account import Account
 
     order = create_order(
         seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
@@ -485,7 +487,9 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebates import create_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
@@ -557,7 +561,9 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, Order, OrderEvent, RebateRecord
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebates import create_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
@@ -597,7 +603,8 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     from sqlalchemy import select
     from app.business.orders.create import create_order
     from app.business.orders.events import post_event
-    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
@@ -640,7 +647,7 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     from sqlalchemy import select
     from app.business.orders.create import create_order
     from app.business.orders.events import post_event
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "delivery-source"})
@@ -678,7 +685,9 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, Order, RebateRecord
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebates import create_rebate, delete_rebate, list_rebates, update_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
@@ -686,7 +695,7 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
     update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 18, 14, 32), actor="pytest")
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     source_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
     source_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == source_event.event_no))
     source_flow.created_at = datetime(2026, 10, 18, 14, 33)
@@ -728,7 +737,7 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0986"))
     assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
     assert list_rebates(seeded_db, source_order_id=order.id) == []
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "REBATE"))
     assert event.posted_at == datetime(2026, 10, 18, 14, 32)
     assert {flow.direction for flow in seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()} == {"IN", "OUT"}
@@ -744,7 +753,7 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.finance.rebates import create_rebate, delete_rebate, list_rebates
     from app.shared.order_amounts import order_cashflow_profit
 
@@ -786,7 +795,8 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
     from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
     from app.shared.order_amounts import order_cashflow_profit
 
@@ -850,7 +860,8 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
     from app.shared.order_amounts import order_cashflow_profit
 
@@ -901,7 +912,8 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Cashflow, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import OrderEvent
     from app.finance.rebates import create_rebate
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")

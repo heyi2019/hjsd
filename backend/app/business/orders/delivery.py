@@ -13,7 +13,9 @@ from app.core.errors import ErrorCode, Validation
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.core.time import now_second
 from app.domain.enums import AccountStatus, AuditAction, EventType, OrderStatus
-from app.domain.trade import Account, Installment, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.business_numbering import event_no as next_event_no
 

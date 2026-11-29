@@ -21,7 +21,12 @@ from app.domain.foundation import GameTypeOption, Pool
 from app.domain.lists import ListCustomColumn
 from app.domain.options import OptionSet
 from app.domain.parties import Counterparty, Customer, CustomerLead, OrderCounterpartyRole, OrderCustomerRole
-from app.domain.trade import Account, Cashflow, Deposit, Installment, Order, OrderEvent, OrderFormField, RebateRecord, Reconciliation
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.users import Team
 from app.shared.audit import record_audit
 from app.shared.game_references import archive_game_references

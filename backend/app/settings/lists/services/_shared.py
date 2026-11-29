@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.domain.lists import ListColumnConfig, ListCustomColumn
 from app.domain.parties import Customer
-from app.domain.trade import Order, OrderFormField
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.form_scopes import FORM_SCOPES
 from app.settings.lists.scopes import ListScope
 

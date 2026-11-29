@@ -23,11 +23,8 @@ from app.core.money import (
     to_money,
 )
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
-from app.domain.trade import (
-    Installment,
-    InstallmentSchedule,
-    Order,
-)
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.domain.enums import InstallmentStatus
 
 SCHEDULE_CLOSED_STATUSES = frozenset({

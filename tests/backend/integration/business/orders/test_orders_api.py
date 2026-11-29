@@ -18,7 +18,9 @@ from app.finance.rebates import create_rebate, update_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.orders.router_outputs.detail import _order_detail_output, _order_details_output
-from app.domain.trade import Cashflow, Installment, InstallmentSchedule, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import OrderEvent
 from app.domain.attachments import Attachment
 
 D = date(2026, 10, 4)
@@ -395,7 +397,7 @@ def test_order_cashflow_idempotency_is_per_order(seeded_client, seeded_db, heade
 
 
 def test_order_event_retry_replays_and_different_key_is_new_operation(seeded_client, seeded_db, headers):
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order = _order(seeded_db)
     payload = {"event_type": "BUY", "amount": "100", "occurred_on": D.isoformat(), "note": "事件幂等"}

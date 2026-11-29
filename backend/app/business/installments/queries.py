@@ -16,9 +16,10 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
-from app.domain.trade import Installment, InstallmentDisposition, InstallmentSchedule, Order
+from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 
 
 def _apply_installment_filters(

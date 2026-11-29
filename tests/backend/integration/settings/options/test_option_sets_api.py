@@ -7,7 +7,7 @@ from _repo import REPO_ROOT
 from app.settings.field_definitions.catalog_seed import seed_catalog
 from app.domain.options import OptionSet
 from sqlalchemy import event, select
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 
 OPTION_SETS = "/api/option-sets"
 

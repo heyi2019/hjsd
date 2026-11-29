@@ -1,1 +1,5 @@
-"""trade_models：订单域 ORM 模型分包，统一由 `app.domain.trade` 再导出。"""
+"""订单领域模型注册；具体模型从所属模块导入。"""
+
+from . import account, cashflow, deposit_rebate, form_config, installment, order, profit_rule
+
+__all__ = ["account", "cashflow", "deposit_rebate", "form_config", "installment", "order", "profit_rule"]

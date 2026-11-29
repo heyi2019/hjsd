@@ -14,7 +14,7 @@ from app.domain.enums import (
     InstallmentStatus,
     ScheduleStatus)
 from app.domain.foundation import AuditLog
-from app.domain.trade import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.shared.installment_amounts import total_receivable
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery

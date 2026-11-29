@@ -10,7 +10,9 @@ from app.core.errors import Validation
 from app.domain.enums import AccountStatus
 from app.domain.foundation import Pool
 from app.domain.parties import OrderCustomerRole
-from app.domain.trade import Account, Cashflow, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order

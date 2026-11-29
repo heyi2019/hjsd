@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
-from app.domain.trade import BalanceSnapshot
+from app.domain.trade_models.cashflow import BalanceSnapshot
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.reconciliation.service import (

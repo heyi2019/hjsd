@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.domain.enums import AuditAction
-from app.domain.trade import Order, ProfitAllocationRule
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.audit import record_audit
 from app.shared.order_sale import order_sale_date_expression, order_sale_dates
 

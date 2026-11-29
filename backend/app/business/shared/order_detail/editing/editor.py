@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.business.inventory.profile import update_account_profile
 
 from .schemas import ExecutionEditRequest

@@ -12,7 +12,7 @@ from app.core.errors import Conflict, NotFound, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, DepositStatus
-from app.domain.trade import Deposit
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_access import lock_order_reference
 
 

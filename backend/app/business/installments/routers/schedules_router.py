@@ -19,7 +19,8 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AuditAction, CashflowSourceType
-from app.domain.trade import Cashflow, InstallmentSchedule
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments import schemas
 from app.business.installments import _shared as inst__shared
 from app.business.installments.repayments.waive import waive_schedule as inst_waive

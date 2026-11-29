@@ -16,7 +16,8 @@ import pytest
 from sqlalchemy import select, text
 
 from app.business.inventory.profile import create_account
-from app.domain.trade import Account, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import OrderEvent
 from app.business.orders import events as order_events
 
 KU_PATTERN = re.compile(r"^KU_\d{5}$")

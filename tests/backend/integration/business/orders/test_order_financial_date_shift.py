@@ -32,17 +32,11 @@ from app.domain.enums import (
     InstallmentStatus,
     RebateType,
 )
-from app.domain.trade import (
-    Account,
-    BalanceSnapshot,
-    Cashflow,
-    Deposit,
-    Installment,
-    InstallmentDisposition,
-    Order,
-    OrderEvent,
-    RebateRecord,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.orders.mutations import update_order

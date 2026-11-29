@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
 from app.domain.enums import AuditAction, InstallmentDispositionAction
-from app.domain.trade import Installment, InstallmentDisposition, Order
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.order import Order
 
 def link_recovered_sale(
     session: Session,

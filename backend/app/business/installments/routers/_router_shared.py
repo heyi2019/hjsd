@@ -8,7 +8,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.trade import Installment, InstallmentSchedule, Order
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.business.installments import schemas
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions

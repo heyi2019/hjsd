@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser, build_access_token
 from app.domain.notifications import Notification
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.workbench.notifications import query as notification_query
 from app.workbench.notifications import service as notification_service

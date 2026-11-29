@@ -28,7 +28,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AuditAction, OrderType
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.business.installments import schemas
 from app.business.installments import create as inst_create
 from app.business.installments.create_details.plan import sale_installment_plan

@@ -28,7 +28,9 @@ from app.domain.enums import (
     RebateType,
     SaleMode,
 )
-from app.domain.trade import Account, Installment, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 from app.shared.operation_operators import validate_optional_operator_ids

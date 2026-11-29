@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 
 
 def _elapsed_label(

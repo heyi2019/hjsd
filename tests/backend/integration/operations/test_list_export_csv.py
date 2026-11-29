@@ -20,7 +20,9 @@ from sqlalchemy import event as sqlalchemy_event, select
 
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
-from app.domain.trade import Order, OrderFormField, RebateRecord
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.users import User
 from app.settings.lists.export import build_list_csv
 from app.business.orders.export_fields import (
@@ -370,7 +372,7 @@ def test_orders_export_follows_ledger_sort(seeded_client, headers, seeded_db, de
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_orders_export_batches_detail_queries(seeded_client, headers, seeded_db, extension):
-    from app.domain.trade import RebateRecord
+    from app.domain.trade_models.deposit_rebate import RebateRecord
 
     def seed_with_rebate(index: int) -> None:
         order = _seed_order(seeded_db, order_no=f"HS-BATCH-{index}")

@@ -11,7 +11,8 @@ from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.enums import AllocationRole, AuditAction
-from app.domain.trade import Order, OrderProfitAllocation
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
 from .listing import collect_allocations

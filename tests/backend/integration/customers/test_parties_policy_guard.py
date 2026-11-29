@@ -18,7 +18,7 @@ from app.domain.parties import (
     CustomerLead,
     OrderCustomerRole,
 )
-from app.domain.trade import Order, OrderEvent
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.business.orders.create import create_order
 from app.customers.customer_detail import get_customer_activity_summary

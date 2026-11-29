@@ -330,7 +330,7 @@ def test_router_delete_cashflow_endpoint(seeded_db):
 
 
 # ----------------------------------------------------- 查询层与零头端点补口
-from app.domain.trade import Deposit  # noqa: E402
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.balances import pool_balances  # noqa: E402
 from app.finance.cashflow.reads.totals import cashflow_totals
 from app.finance.cashflow.reads.studio import studio_summary

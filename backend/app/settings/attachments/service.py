@@ -32,7 +32,9 @@ from app.settings.auth.session import (
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
 from app.domain.enums import AuditAction
-from app.domain.trade import Cashflow, Installment, Order, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.attachments.storage import track_file
 
 

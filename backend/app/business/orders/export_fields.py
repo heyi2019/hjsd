@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.domain.foundation import Pool
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.settings.lists.services import labels as list_labels
 from app.settings.lists.export import detail_json

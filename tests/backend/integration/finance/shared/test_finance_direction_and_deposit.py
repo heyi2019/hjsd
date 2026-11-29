@@ -29,7 +29,7 @@ from uuid import uuid4
 from app.core.money import to_money
 from app.domain.enums import CashflowSourceType
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.balances import pool_balance

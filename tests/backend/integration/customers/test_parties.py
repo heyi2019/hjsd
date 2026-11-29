@@ -10,7 +10,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, OrderCustomerRole
-from app.domain.trade import Order, OrderFormField
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.customers._common import to_customer_out
 from app.customers.counterparties import assert_counterparty_usable, create_counterparty, set_counterparty_status
 from app.customers.customer_merge import assert_customer_usable, duplicate_candidates, merge_customers

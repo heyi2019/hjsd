@@ -11,7 +11,8 @@ from ..timestamps import business_timestamp, historical_sale_timestamp
 
 from app.domain.enums import CashflowSourceType, EventType
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.shared.order_amounts import is_deposit_loss_flow
 from app.business.orders.router_outputs._shared import cancellable_by_event

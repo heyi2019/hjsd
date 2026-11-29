@@ -10,7 +10,8 @@ from app.business.orders.importing.parser import parse_order_import
 def test_import_derives_order_date_from_inventory_entry_without_shifting_financial_dates(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import select
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="自动业务日期账户", actor="pytest", is_default=True)
@@ -35,7 +36,8 @@ def test_import_derives_order_date_from_inventory_entry_without_shifting_financi
 
 def test_import_without_inventory_entry_uses_order_creation_date(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
 
     content = (
         "库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价\n"
@@ -65,7 +67,8 @@ def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_c
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
     from app.domain.lists import ListCustomColumn
-    from app.domain.trade import Order, OrderFormField
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.form_config import OrderFormField
 
     for key, label, kind, options, section in (
         ("priority_note", "备注级别", "TEXT", [], "BUSINESS"),
@@ -121,7 +124,8 @@ def test_ledger_custom_account_field_uses_current_inventory_value(seeded_client,
     from datetime import date
     from app.business.orders.create import create_order
     from app.domain.lists import ListCustomColumn
-    from app.domain.trade import Account, OrderFormField
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.form_config import OrderFormField
 
     seeded_db.add(OrderFormField(order_type_code="DG", field_key="account_tag", label="账号标签",
                                  field_type="TEXT", options=[], section="ACCOUNT_PRODUCT",
@@ -191,7 +195,7 @@ def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.mutations import update_order
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0981"))
     update_order(seeded_db, order.id, actor="pytest", trade_date=date(2026, 10, 2))
@@ -202,7 +206,7 @@ def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded
 
 def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="修改售卖时间账户", actor="pytest", is_default=True)
@@ -227,7 +231,8 @@ def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, se
 
 def test_import_preserves_required_business_operator_instead_of_guessing(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order, OrderFormField
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.form_config import OrderFormField
     from app.domain.users import User
     from app.settings.field_definitions.catalog_seed import seed_business_responsible_fields
     seed_business_responsible_fields(seeded_db, actor="pytest")
@@ -253,7 +258,7 @@ def test_import_preserves_required_business_operator_instead_of_guessing(seeded_
 
 def test_import_maps_inventory_operators_to_each_order_type(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.domain.users import User
     from app.settings.field_definitions.catalog_seed import seed_business_responsible_fields
 
@@ -308,7 +313,8 @@ def test_import_rejects_legacy_elapsed_time_column(seeded_client, headers, value
 def test_historical_import_handles_zero_cost_and_unsold_orders(seeded_client, seeded_db, headers):
     from decimal import Decimal
     from sqlalchemy import select
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
     from app.shared.order_amounts import order_cashflow_profit_by_order
 
@@ -334,7 +340,7 @@ def test_historical_import_handles_zero_cost_and_unsold_orders(seeded_client, se
 
 def test_historical_import_verifies_order_status_against_sale(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="状态核验默认账户", actor="pytest", is_default=True)
@@ -358,7 +364,8 @@ def test_historical_import_verifies_order_status_against_sale(seeded_client, see
 def test_historical_inventory_is_created_and_business_references_are_audited(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="历史业务核验账户", actor="pytest", is_default=True)
@@ -403,7 +410,8 @@ def test_historical_inventory_is_created_and_business_references_are_audited(see
 def test_historical_inventory_state_is_derived_from_sale_and_preserves_entry_time(seeded_client, seeded_db, headers):
     from datetime import datetime
     from sqlalchemy import select
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="库存状态测试账户", actor="pytest", is_default=True)
@@ -426,7 +434,9 @@ def test_historical_inventory_state_is_derived_from_sale_and_preserves_entry_tim
 def test_add_inventory_to_existing_orders_without_recreating_financial_records(seeded_client, seeded_db, headers):
     from decimal import Decimal
     from sqlalchemy import func, select
-    from app.domain.trade import Account, Cashflow, Order, OrderEvent
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
     from app.shared.order_amounts import order_cashflow_profit_by_order
 
@@ -467,7 +477,7 @@ def test_add_inventory_to_existing_orders_without_recreating_financial_records(s
 
 def test_inventory_import_rejects_duplicate_stock_numbers_before_any_writes(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Account
+    from app.domain.trade_models.account import Account
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="库存编号冲突账户", actor="pytest", is_default=True)
@@ -515,7 +525,7 @@ def test_inventory_import_rejects_an_account_already_in_stock(seeded_client, see
 
 def test_new_order_import_resolves_game_and_channel_labels_to_codes(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="导入游戏", channel_regions=[{"label": "安卓一区"}], actor="pytest")
@@ -536,7 +546,8 @@ def test_execute_creates_unbound_orders_reserves_numbers_and_is_idempotent_on_sk
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="手游", actor="pytest")
@@ -563,7 +574,8 @@ def test_execute_creates_unbound_orders_reserves_numbers_and_is_idempotent_on_sk
 
 def test_import_without_game_account_preserves_game_type(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Account, Order
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="缺少账号的历史游戏", actor="pytest")
@@ -610,7 +622,7 @@ def test_execute_updates_only_supplied_fields_and_rolls_back_whole_invalid_file(
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     existing = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", note="旧备注")
     seeded_db.commit()
@@ -628,7 +640,7 @@ def test_execute_updates_only_supplied_fields_and_rolls_back_whole_invalid_file(
 
 
 def test_order_creation_keeps_account_description_on_inventory_and_enforces_scope(seeded_client, seeded_db, headers):
-    from app.domain.trade import Account
+    from app.domain.trade_models.account import Account
 
     payload = {"order_type": "DG", "trade_date": "2026-10-17",
                "account_snapshot": {"game_account": "普通建单-描述", "account_description": "代挂介绍"}}
@@ -648,7 +660,7 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     from sqlalchemy import select
     from app.business.orders.create import create_order
     from app.business.orders.events import post_event
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
     original = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": f"cancel-{order_type}-{resell}"})
     post_event(seeded_db, original.id, event_type="BUY", amount="30", occurred_on=date(2026, 10, 17), actor="pytest")

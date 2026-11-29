@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.form_scopes import FORM_SCOPES
 from app.domain.options import OptionSet
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 from app.shared.numbering import allocate_number
 from app.shared.option_codes import normalize_option_prefix, option_sequence_key
 from app.domain.foundation import DocumentSequence, OrderTypeDef

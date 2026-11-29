@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import InstallmentStatus, OrderStatus
-from app.domain.trade import Installment, Order
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order
 
 
 def allocation_block_reason(order_status: str, installment_status: str | None) -> str | None:

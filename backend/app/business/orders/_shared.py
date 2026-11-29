@@ -19,9 +19,7 @@ from app.core.errors import (
     ErrorCode,
     Validation,
 )
-from app.domain.trade import (
-    Account,
-)
+from app.domain.trade_models.account import Account
 from app.domain.enums import (
     BusinessMode,
     CounterpartyRole,

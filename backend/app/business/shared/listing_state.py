@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.domain.trade import OrderEvent
+from app.domain.trade_models.order import OrderEvent
 
 
 def validate_unique_platforms(platforms: object) -> None:

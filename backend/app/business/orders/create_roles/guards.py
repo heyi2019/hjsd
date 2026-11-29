@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ErrorCode, Validation
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 
 def _assert_no_duplicate_inventory_account(
     session: Session,

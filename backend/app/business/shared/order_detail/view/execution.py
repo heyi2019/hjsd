@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.domain.foundation import AuditLog
-from app.domain.trade import Account, Cashflow, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.order_access import get_order
 from app.shared.scope import owner_scope_filter

@@ -10,7 +10,8 @@ from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
 from app.domain.enums import InstallmentContractType, InstallmentStatus
 from app.domain.notifications import Notification
-from app.domain.trade import Installment, InstallmentSchedule, Order
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_OVERDUE

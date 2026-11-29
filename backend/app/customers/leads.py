@@ -22,7 +22,7 @@ from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
 from app.domain.parties import Customer, CustomerLead
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 
 from ._common import _UNSET, _normalize_extra_values, _required_text, _validate_owner_id, apply_created_range
 from .customer_merge import assert_customer_usable

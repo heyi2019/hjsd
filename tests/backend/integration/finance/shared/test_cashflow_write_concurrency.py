@@ -14,7 +14,9 @@ from app.core.errors import AppError, Validation
 from app.domain.base import Base
 from app.domain.enums import AccountingAttribute, Direction
 from app.domain.foundation import AuditLog, Pool
-from app.domain.trade import BalanceSnapshot, Cashflow, Deposit, OrderEvent, RebateRecord, Reconciliation
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.finance.balances import pool_balance
 from app.finance.transfers import create_transfer, repair_transfer
@@ -63,7 +65,7 @@ def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine,
     from sqlalchemy import text
     from app.business.orders.events import post_event
     from app.business.profit_allocation.rules import assign_sale_rule, list_rules, save_rule
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     database = f"heijin_profit_rule_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -1336,7 +1338,7 @@ def test_order_date_shift_and_cashflow_reversal_do_not_deadlock(v1_engine, concu
 
 @pytest.mark.parametrize("kind", ["manual", "deposit"])
 def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, concurrency_schema_template, kind):
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import assert_pool_usable, set_pool_status
 
     database = f"heijin_order_pool_test_{uuid4().hex}"
@@ -1518,7 +1520,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
                     assert time.monotonic() < deadline, "汇总查询未进入暂停状态"
                     time.sleep(0.02)
             with factory() as writer:
-                from app.domain.trade import Account
+                from app.domain.trade_models.account import Account
                 writer.get(Account, stock_id).inventory_status = "OUT_OF_STOCK"
                 create_cashflow(writer, pool_id=pool_id, occurred_on=date(2026, 10, 4), direction="IN", category="OPERATING", amount=Decimal("100.00"), actor="pytest")
                 writer.commit()

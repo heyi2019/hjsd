@@ -21,7 +21,8 @@ from app.domain.enums import (
     OrderStatus,
 )
 from app.domain.foundation import Pool
-from app.domain.trade import Account, RebateRecord
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.users import User
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow

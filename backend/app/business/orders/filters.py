@@ -13,7 +13,9 @@ from app.core.security import CurrentUser
 from app.domain.enums import OrderStatus
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
-from app.domain.trade import Account, Cashflow, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
 from app.shared.game_references import matching_game_references

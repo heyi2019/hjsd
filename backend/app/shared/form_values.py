@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
 from app.domain.enums import OrderType
 from app.domain.parties import Counterparty, Customer, CustomerLead
-from app.domain.trade import Account, OrderFormField
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.form_config import OrderFormField
 from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value
 
 # 客户字段定义来自 CUSTOMER 作用域；建单账号字段由订单字段配置筛选后写入账号扩展 JSON。

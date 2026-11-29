@@ -9,7 +9,7 @@ from app.core.errors import ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.shared.form_values import set_extra_values
 from app.shared.option_codes import allocate_option_code
 from ._common import _UNSET, _get_pool_or_404, _normalize_pool_code, _required_name, _required_pool_type, _snapshot

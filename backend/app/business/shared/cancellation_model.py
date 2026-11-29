@@ -29,7 +29,8 @@ from app.domain.enums import (
     Direction,
     EventType,
 )
-from app.domain.trade import Account, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.form_field_rules import validate_form_extra
 
 from .validation import _required_text

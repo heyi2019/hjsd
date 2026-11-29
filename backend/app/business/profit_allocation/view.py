@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.domain.trade import OrderProfitAllocation
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason

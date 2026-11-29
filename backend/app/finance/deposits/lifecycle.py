@@ -21,7 +21,8 @@ from app.domain.enums import (
     DepositStatus,
     Direction,
 )
-from app.domain.trade import Cashflow, Deposit
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.form_field_rules import validate_form_extra
 
 from .._common import _positive, _text

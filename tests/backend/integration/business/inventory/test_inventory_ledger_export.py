@@ -17,7 +17,9 @@ from app.business.inventory.profile import create_account
 from app.business.inventory import collaboration
 from app.business.inventory import export as inventory_export
 from app.core.security import CurrentUser
-from app.domain.trade import Cashflow, Installment, InstallmentDisposition, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.audit import record_audit
 
 

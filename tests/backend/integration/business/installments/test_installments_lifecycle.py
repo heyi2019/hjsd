@@ -12,7 +12,8 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
-from app.domain.trade import Installment, InstallmentSchedule, Order
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.domain.foundation import AuditLog
 from app.business.installments import _shared as inst__shared
 from app.business.installments import create as inst_create

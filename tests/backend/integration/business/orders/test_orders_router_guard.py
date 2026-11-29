@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.domain.enums import AccountStatus
 from app.business.orders import schemas
 from app.business.orders.create import create_order

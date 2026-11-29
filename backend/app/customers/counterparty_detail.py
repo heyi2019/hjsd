@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCounterpartyRole
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.shared.order_amounts import order_cashflow_profit_by_order
 
 from .counterparties import get_counterparty

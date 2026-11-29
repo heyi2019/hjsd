@@ -10,7 +10,10 @@ from app.core.errors import ErrorCode, Validation
 from app.domain.enums import AccountStatus, Direction, OrderStatus
 from app.domain.foundation import Pool
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.domain.trade import Account, Cashflow, Installment, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.pay import pay as inst_pay

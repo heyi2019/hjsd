@@ -14,7 +14,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.trade import Deposit
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance import schemas
 from app.finance.deposits.lifecycle import (
     cancel_deposit as finance_cancel_deposit,

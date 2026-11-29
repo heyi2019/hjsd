@@ -10,7 +10,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import (
     AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction,
 )
-from app.domain.trade import Cashflow, Order
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )

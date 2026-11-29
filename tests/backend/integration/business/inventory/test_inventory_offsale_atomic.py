@@ -14,7 +14,10 @@ from app.business.orders.routers.order_events_router import inventory_offsale
 from app.core.errors import Validation
 from app.core.database import get_db
 from app.core.security import DEV_USERS
-from app.domain.trade import Account, Cashflow, Order, OrderEvent, OrderFormField
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.form_config import OrderFormField
 
 
 def _conditional_receipt(seeded_db, scope, dependency):

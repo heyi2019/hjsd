@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_ids
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 
 
 def get_order(session: Session, order_id: int, user: CurrentUser | None = None) -> Order:

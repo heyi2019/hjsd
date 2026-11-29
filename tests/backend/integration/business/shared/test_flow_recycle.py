@@ -23,7 +23,7 @@ from sqlalchemy import select
 from app.domain.enums import Direction, EventType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 
 TODAY = date(2026, 10, 4)
 

@@ -13,7 +13,7 @@ from app.business.inventory.profile import create_account
 from app.core.errors import Validation
 from app.shared.operation_operators import list_operation_operators
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.reconciliation.service import create_reconciliation, resolve_reconciliation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event

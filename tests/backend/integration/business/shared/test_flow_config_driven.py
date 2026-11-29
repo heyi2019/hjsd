@@ -77,7 +77,7 @@ def test_order_custom_field_condition_uses_account_snapshot(seeded_db):
     order = create_order(
         seeded_db, **common, account_snapshot=snapshot, form_extra={"account_receipt": "凭据A"},
     )
-    from app.domain.trade import Account
+    from app.domain.trade_models.account import Account
     assert seeded_db.get(Account, order.account_id).form_extra["account_receipt"] == "凭据A"
     create_order(
         seeded_db, **common, account_snapshot={"game_account": "conditional-optional", "game_type": "其他"},

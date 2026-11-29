@@ -34,14 +34,9 @@ from app.domain.enums import (
     InstallmentStatus,
     ScheduleStatus,
 )
-from app.domain.trade import (
-    Account,
-    Installment,
-    InstallmentDisposition,
-    InstallmentSchedule,
-    Order,
-    OrderEvent,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
+from app.domain.trade_models.order import Order, OrderEvent
 
 from ._shared import (
     _merge_form_extra,

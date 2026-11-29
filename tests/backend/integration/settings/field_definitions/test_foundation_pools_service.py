@@ -69,7 +69,7 @@ class TestPools:
 
     def test_delete_blocked_when_pool_has_cashflow(self, db):
         from datetime import date
-        from app.domain.trade import Cashflow
+        from app.domain.trade_models.cashflow import Cashflow
 
         pool = create_pool(db, name="带流水池", actor="pytest")
         db.add(Cashflow(flow_no="SR-POOL-TEST", pool_id=pool.id, occurred_on=date(2026, 10, 17),

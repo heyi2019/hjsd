@@ -13,7 +13,7 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
-from app.domain.trade import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.users import User
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery

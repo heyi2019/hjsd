@@ -44,7 +44,9 @@ from app.core.errors import Conflict, NotFound, Validation
 from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus)
-from app.domain.trade import Cashflow, InstallmentSchedule, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.order import OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType
 from app.domain.enums import IN_STOCK_ORDER_TYPES
-from app.domain.trade import Order, OrderEvent
+from app.domain.trade_models.order import Order, OrderEvent
 
 
 def order_sale_date_expression():

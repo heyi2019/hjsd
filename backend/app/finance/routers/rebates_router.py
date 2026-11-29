@@ -16,7 +16,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.finance import schemas
-from app.domain.trade import RebateRecord
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.rebates import (
     create_rebate as finance_create_rebate,
     get_rebate as finance_get_rebate,

@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.domain.trade import Order, OrderProfitAllocation
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 def collect_allocations(session: Session, order: Order) -> list[dict[str, Any]]:
     rows = session.scalars(

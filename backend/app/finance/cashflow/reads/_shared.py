@@ -15,7 +15,8 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import CashflowLedgerType
-from app.domain.trade import Cashflow, Order
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
 from app.shared.form_values import get_extra_values_bulk
 from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword

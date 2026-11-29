@@ -12,7 +12,7 @@ from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.domain.enums import AuditAction, ScheduleStatus
-from app.domain.trade import InstallmentSchedule
+from app.domain.trade_models.installment import InstallmentSchedule
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _required_text, _restore_when_overdue_cleared, get_installment
 
 def extend_schedule(

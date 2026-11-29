@@ -15,7 +15,8 @@ from sqlalchemy import event, select
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer
-from app.domain.trade import Order, OrderFormField
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.settings.lists.services import configs, custom_columns, labels as list_labels
 
 

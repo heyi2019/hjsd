@@ -13,7 +13,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Validation
-from app.domain.trade import Account, Cashflow, Order, OrderEvent, OrderFormField
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.catalog_seed import seed_catalog
 from app.domain.form_scopes import FORM_SCOPES
 from app.shared.form_field_rules import validate_business_responsible, validate_form_extra

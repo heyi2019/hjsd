@@ -9,7 +9,7 @@ from functools import partial
 import pytest
 
 from app.core.errors import NotFound, Validation
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 from app.shared import form_values as fields_module
 from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
 from app.customers.customer_ops.writes import create_customer, update_customer

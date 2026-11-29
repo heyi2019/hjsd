@@ -14,7 +14,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import (
     AccountStatus, AuditAction, InstallmentContractType, InventoryType, OrderType, SequenceKey,
 )
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.shared.form_values import _validate_required_extras, set_extra_values
 from app.shared.form_field_rules import validate_form_extra
 from ._common import (

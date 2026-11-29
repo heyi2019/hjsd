@@ -17,16 +17,11 @@ from app.shared.order_access import get_order
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
-from app.domain.trade import (
-    Account,
-    Cashflow,
-    Deposit,
-    Installment,
-    InstallmentDisposition,
-    Order,
-    OrderEvent,
-    RebateRecord,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.enums import (
     AuditAction,
     IN_STOCK_ORDER_TYPES,

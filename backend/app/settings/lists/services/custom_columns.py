@@ -11,7 +11,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
 from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.lists import ListColumnConfig, ListCustomColumn
-from app.domain.trade import OrderFormField
+from app.domain.trade_models.form_config import OrderFormField
 from app.settings.lists.scopes import get_scope
 from app.settings.lists.services._shared import (
     _DATA_KEY_RE,

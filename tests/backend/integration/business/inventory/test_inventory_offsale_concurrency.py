@@ -17,7 +17,8 @@ from app.business.orders.routers.order_events_router import inventory_offsale
 from app.core.errors import AppError
 from app.core.security import DEV_USERS
 from app.domain.base import Base
-from app.domain.trade import Account, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import OrderEvent
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db
@@ -220,7 +221,7 @@ def test_ten_plain_cancellations_only_one_succeeds(v1_engine):
 def test_ten_concurrent_order_note_edits_preserve_first_save(v1_engine):
     from app.business.shared.order_detail.editing.editor import edit_execution_detail
     from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     name = f"heijin_edit_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     engine = None
@@ -264,7 +265,7 @@ def test_ten_concurrent_order_note_edits_preserve_first_save(v1_engine):
 def test_ten_rebate_retries_with_same_key_create_one_record(v1_engine):
     from app.finance.routers.rebates_router import create_rebate
     from app.finance.schemas import RebateCreate
-    from app.domain.trade import RebateRecord
+    from app.domain.trade_models.deposit_rebate import RebateRecord
     from sqlalchemy import func
     name = f"heijin_rebate_retry_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -303,7 +304,7 @@ def test_ten_rebate_retries_with_same_key_create_one_record(v1_engine):
 
 def test_ten_users_sell_one_stock_only_once(v1_engine):
     from app.business.orders.routers.order_events_router import stock_sale
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     from sqlalchemy import func
     name = f"heijin_sale_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -348,7 +349,7 @@ def test_ten_users_sell_one_stock_only_once(v1_engine):
 def test_sale_and_cancel_compete_on_same_order(v1_engine):
     from app.business.orders.routers.order_events_router import stock_sale
     from app.business.shared.cancellation_model import cancel_order
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
     name = f"heijin_sale_cancel_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     engine = None
@@ -396,7 +397,7 @@ def test_sale_and_cancel_compete_on_same_order(v1_engine):
 def test_ten_users_edit_same_record_without_overwrite(v1_engine, kind):
     from app.business.shared.order_detail.editing.editor import edit_execution_detail
     from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
-    from app.domain.trade import Cashflow
+    from app.domain.trade_models.cashflow import Cashflow
     name = f"heijin_edit_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     engine = None
@@ -447,7 +448,7 @@ def test_ten_installment_sale_retries_create_one_contract(v1_engine):
     from app.business.installments.routers.contracts_router import create_stock_sale
     from app.business.installments.schemas import StockSaleIn
     from app.domain.foundation import Pool
-    from app.domain.trade import Installment
+    from app.domain.trade_models.installment import Installment
     from app.domain.users import User
     from sqlalchemy import func
     name = f"heijin_installment_retry_test_{uuid4().hex}"
@@ -492,7 +493,7 @@ def test_ten_installment_sale_retries_create_one_contract(v1_engine):
 def test_sale_and_inventory_offsale_compete_on_same_order(v1_engine):
     from datetime import datetime
     from app.business.orders.routers.order_events_router import stock_sale
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
     name = f"heijin_sale_offsale_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     engine = None

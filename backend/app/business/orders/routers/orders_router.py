@@ -21,7 +21,7 @@ from app.settings.auth.session import (
 )
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.enums import IN_STOCK_ORDER_TYPES
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.settings.field_definitions.pools import require_default_pool
 from app.business.orders import schemas
 from app.shared.order_access import get_order as orders_get_order

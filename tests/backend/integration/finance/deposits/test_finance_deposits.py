@@ -16,7 +16,8 @@ from app.business.inventory.profile import create_account
 from app.core.errors import NotFound, Validation
 from app.domain.foundation import Pool
 from app.domain.enums import CashflowSourceType
-from app.domain.trade import Cashflow, Deposit, Reconciliation
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit

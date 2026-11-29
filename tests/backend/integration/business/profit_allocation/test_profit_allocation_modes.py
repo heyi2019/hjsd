@@ -20,7 +20,9 @@ from app.business.inventory.profile import create_account
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
-from app.domain.trade import Installment, Order, OrderEvent, OrderProfitAllocation
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.profit_allocation import write as policy_allocations
@@ -711,7 +713,7 @@ def test_allocation_form_rows_preserve_totals_and_existing_people_when_no_candid
 
 def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, seeded_client, headers):
     from app.core.security import CurrentUser
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order_id = _order_with_profit(seeded_db)
     order = seeded_db.get(Order, order_id)
@@ -804,7 +806,7 @@ def test_rate_edited_form_preserves_rates_when_amounts_round_to_zero(seeded_clie
         "items": items, "amounts_changed": False, "rates_changed": True, "expected_order_profit": "0.01",
     })
     assert response.status_code == 200, response.text
-    from app.domain.trade import OrderProfitAllocation
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
     saved = seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id)).all()
     assert sum((row.allocation_rate for row in saved), Decimal(0)) == Decimal("100.00")
     assert all(row.allocation_amount == 0 for row in saved)

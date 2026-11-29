@@ -44,7 +44,8 @@ from app.domain.enums import (
     EventType,
     InstallmentContractType,
     InstallmentStatus)
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.pay import pay as inst_pay

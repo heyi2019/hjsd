@@ -8,7 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.foundation import AuditLog
-from app.domain.trade import Cashflow, OrderEvent, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 
 REBATE_CORRECTION_REASON = "返点误登记撤销"
 

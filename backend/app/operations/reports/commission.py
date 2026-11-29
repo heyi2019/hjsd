@@ -10,11 +10,9 @@ from app.core.security import CurrentUser
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.enums import OrderStatus
-from app.domain.trade import (
-    Account,
-    Order,
-    OrderProfitAllocation,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
 from app.core.errors import PermissionDenied

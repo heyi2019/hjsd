@@ -11,7 +11,8 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow, OrderFormField
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.form_config import OrderFormField
 from app.finance import transfers
 from app.finance.balances import pool_balance
 

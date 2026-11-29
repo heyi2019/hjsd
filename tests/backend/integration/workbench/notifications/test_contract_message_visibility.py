@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from app.business.orders.create import create_order
 from app.core.security import CurrentUser, build_access_token
-from app.domain.trade import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.users import User
 from app.workbench.notifications import query, service
 

@@ -21,10 +21,8 @@ from app.shared.rebate_links import active_rebate_filter
 from app.shared.order_sale import order_sale_date_expression
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from app.domain.trade import (
-    Order,
-    RebateRecord,
-)
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.deposit_rebate import RebateRecord
 
 from app.core.money import to_money_or_zero
 from .._shared import (

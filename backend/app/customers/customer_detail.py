@@ -14,7 +14,8 @@ from app.shared.scope import owner_scope_filter
 from app.domain.enums import OrderStatus, ScheduleStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
-from app.domain.trade import Installment, InstallmentSchedule, Order, OrderEvent
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.installment_amounts import total_receivable
 

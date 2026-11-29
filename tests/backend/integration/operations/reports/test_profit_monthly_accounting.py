@@ -21,7 +21,8 @@ from app.core.money import to_money
 from app.domain.enums import (
     RebateType,
 )
-from app.domain.trade import Cashflow, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.business.orders.create import create_order

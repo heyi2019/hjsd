@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.trade import Order, OrderProfitAllocation, ProfitAllocationRule
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.profit_rule import ProfitAllocationRule
 
 from app.shared.order_access import get_order
 def validate_amount_directions(amounts: list[Decimal], profit: Decimal) -> None:

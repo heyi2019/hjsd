@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Validation
-from app.domain.trade import OrderFormField, OrderFormSectionLabel
+from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
 import app.business.shared.form_config.form_field_admin_ops.list as field_list
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
 import app.business.shared.form_config.section_labels as sections

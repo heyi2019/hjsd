@@ -14,7 +14,8 @@ from sqlalchemy import delete, select
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account, ProfitAllocationRule
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.domain.notifications import Notification
 from app.domain.users import User
 from app.business.shared.cancellation_model import cancel_order

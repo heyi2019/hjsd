@@ -11,7 +11,8 @@ from app.core.errors import Validation
 def test_import_update_keeps_existing_order_date_and_cashflow_dates(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import select
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="更新导入日期账户", actor="pytest", is_default=True)
@@ -47,7 +48,7 @@ def test_new_order_import_rejects_legacy_profit_column(seeded_client, headers, v
 
 def test_consignment_profit_column_rejects_non_consignment_rows(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="代挂利润测试账户", actor="pytest", is_default=True)
@@ -71,7 +72,8 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
     from datetime import date
     from decimal import Decimal
     from sqlalchemy import func, select
-    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
     from app.shared.order_amounts import order_cashflow_profit_by_order
 
@@ -157,7 +159,7 @@ def test_historical_main_amounts_cannot_be_imported_with_cashflow_details(seeded
 ])
 def test_historical_import_checks_posting_and_pool_permissions(seeded_client, seeded_db, actor, message):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="权限校验默认账户", actor="pytest", is_default=True)
@@ -177,7 +179,9 @@ def test_historical_import_checks_posting_and_pool_permissions(seeded_client, se
 def test_rebate_import_is_idempotent_and_updates_the_linked_cashflow(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order, RebateRecord
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.deposit_rebate import RebateRecord
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     def workbook(amount):
@@ -215,7 +219,7 @@ def test_rebate_import_is_idempotent_and_updates_the_linked_cashflow(seeded_clie
 
 def test_rebate_import_requires_a_real_target_pool_and_rolls_back(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -237,7 +241,8 @@ def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client,
     from sqlalchemy import select
     from app.domain.enums import AuditAction
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
     from app.shared.audit import record_audit
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
@@ -314,7 +319,7 @@ def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
     from app.business.orders.importing.cashflows import import_cashflows
     from app.core.security import CurrentUser, ROLE_OPERATOR
     from app.domain.foundation import Pool
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     seeded_db.add(Order(order_no="DG0969", order_type="DG", trade_date=date(2026, 1, 1)))
@@ -330,7 +335,8 @@ def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
 def test_manual_cashflow_import_preserves_accounting_and_does_not_duplicate(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     book = Workbook()
@@ -360,7 +366,7 @@ def test_manual_cashflow_import_preserves_accounting_and_does_not_duplicate(seed
 def test_event_derived_cashflow_cannot_be_imported_without_its_business_source(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     book = Workbook()
     main = book.active
@@ -381,7 +387,7 @@ def test_event_derived_cashflow_cannot_be_imported_without_its_business_source(s
 def test_operational_events_import_with_stable_unlisting_reference(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.business.shared.listing_state import active_listings
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -413,7 +419,8 @@ def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client,
     from decimal import Decimal
     from sqlalchemy import select
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.shared.order_amounts import order_cashflow_profit
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     book = Workbook()
@@ -451,7 +458,8 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     from app.business.orders.create import create_order
     from app.business.orders.events import post_event
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order, OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
     from app.finance.cashflow.writes.create import create_cashflow
     from app.shared.order_amounts import order_cashflow_profit
     other_pool = Pool(code="split-import", name="分账测试", created_by="pytest", updated_by="pytest")

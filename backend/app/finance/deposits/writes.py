@@ -23,7 +23,8 @@ from app.domain.enums import (
     DepositStatus,
     Direction,
 )
-from app.domain.trade import Cashflow, Deposit
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra

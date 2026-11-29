@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.trade import Deposit
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.pool_scope import visible_pool_ids
 
 

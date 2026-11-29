@@ -5,7 +5,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_ids
 from app.shared.user_identity import actor_names
 

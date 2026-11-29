@@ -17,7 +17,8 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser, build_access_token
 from app.domain.foundation import Pool
 from app.domain.enums import CashflowSourceType
-from app.domain.trade import Cashflow, OrderFormField
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
@@ -180,7 +181,7 @@ def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seede
     order_id = _active_order(seeded_db)
     rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
                            amount="50", collected_on=TODAY, actor="pytest")
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
 
@@ -1170,7 +1171,7 @@ def test_order_cashflow_details_requires_supported_scope(seeded_client, seeded_d
 
 def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_db, headers):
     from datetime import datetime
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
     manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
@@ -1233,7 +1234,8 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
 def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, seeded_db, headers, kind):
     from datetime import datetime
     from app.domain.foundation import AuditLog
-    from app.domain.trade import OrderEvent, RebateRecord
+    from app.domain.trade_models.order import OrderEvent
+    from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.shared.order_amounts import order_cashflow_profit
 
     order_id = _active_order(seeded_db)
@@ -1289,7 +1291,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
 
 def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_client, seeded_db, headers):
     from datetime import datetime
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
     rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
@@ -1328,7 +1330,7 @@ def test_order_cashflow_details_requires_finance_permission(seeded_client, seede
 
 def test_order_cashflow_all_scope_honors_pool_permissions(seeded_client, seeded_db):
     from app.core.security import CurrentUser
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.auth.session import get_current_user
 
     order_id = _active_order(seeded_db)
@@ -1353,7 +1355,7 @@ def test_order_cashflow_all_scope_honors_pool_permissions(seeded_client, seeded_
 @pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
 def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_client, seeded_db, headers, kind):
     from app.domain.users import User
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
     if kind == "MANUAL":
@@ -1407,7 +1409,7 @@ def test_order_cashflow_details_cannot_change_another_orders_record(seeded_clien
 @pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
 def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(seeded_client, seeded_db, headers, kind):
     from datetime import datetime
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
 
     order_id = _active_order(seeded_db)
     if kind == "MANUAL":

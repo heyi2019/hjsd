@@ -96,7 +96,7 @@ def seed_example_catalog(session: Session) -> None:
     """仅向临时测试库填入示例词典，供测试真实交互。"""
     from sqlalchemy import select
     from app.domain.options import OptionSet
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
 
     for code, options in _EXAMPLE_OPTION_SETS.items():
         row = session.scalar(select(OptionSet).where(OptionSet.code == code))

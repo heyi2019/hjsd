@@ -12,7 +12,9 @@ from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction
-from app.domain.trade import Cashflow, OrderEvent, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.users import User
 from app.finance._common import _positive
 from app.finance.cashflow.writes._shared import _get_cashflow

@@ -13,7 +13,8 @@ from app.core.errors import NotFound, Validation
 from app.shared.numbering import allocate_flow_no
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
-from app.domain.trade import Cashflow, OrderFormField
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow

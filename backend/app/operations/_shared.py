@@ -14,7 +14,7 @@ from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from sqlalchemy import Select
 from sqlalchemy.orm import Session
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.shared.order_amounts import cashflow_buckets_by_order
 
 ZERO = Decimal("0")

@@ -10,7 +10,8 @@ from app.shared.order_access import register_order_customer_ids
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.domain.parties import Customer, OrderCustomerRole
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from .filters import mine_order_condition, order_list_statement
 
 def list_orders(

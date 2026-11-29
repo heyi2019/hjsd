@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
 from app.domain.notifications import Notification
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.workbench.notifications import service
 from ._writes import add_numbered_notifications, lock_recipient
 

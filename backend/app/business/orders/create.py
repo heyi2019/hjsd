@@ -28,7 +28,9 @@ from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
-from app.domain.trade import Account, Order, OrderFormField
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.enums import AuditAction, InventoryType, OrderStatus, OrderType
 
 from app.business.orders._shared import (

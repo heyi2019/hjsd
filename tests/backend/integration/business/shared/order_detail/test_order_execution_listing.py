@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.business.inventory.profile import create_account
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.domain.trade import OrderEvent
+from app.domain.trade_models.order import OrderEvent
 
 def test_new_unlisting_requires_valid_active_listing_and_stores_event_id(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="select-active-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")

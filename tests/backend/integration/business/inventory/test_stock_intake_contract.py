@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 
 from app.core.errors import ErrorCode
 from app.domain.enums import AccountStatus
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.business.orders.create import create_order
 
 TODAY = date(2026, 10, 4)

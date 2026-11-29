@@ -21,7 +21,9 @@ from app.domain.enums import (
     RebateType,
 )
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow, OrderEvent, RebateRecord
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
 from app.shared.order_access import get_order, lock_order_reference
 from app.shared.operation_operators import validate_optional_operator_ids
@@ -170,7 +172,7 @@ def list_rebates(
     source_order_id: int | None = None,
     user: CurrentUser | None = None,
 ) -> list[RebateRecord]:
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
 
     stmt = select(RebateRecord).where(active_rebate_filter())
     if source_order_id is not None:
@@ -192,7 +194,7 @@ def get_rebate(
     if record is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
     if user is not None:
-        from app.domain.trade import Order
+        from app.domain.trade_models.order import Order
 
         scope = owner_scope_filter(Order.owner_id, user, session)
         if scope is not None:

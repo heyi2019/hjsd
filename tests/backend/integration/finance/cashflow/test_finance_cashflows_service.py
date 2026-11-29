@@ -13,7 +13,8 @@ from app.core.errors import NotFound, Validation
 from app.shared.operation_operators import list_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
-from app.domain.trade import Cashflow, Deposit
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
@@ -367,7 +368,7 @@ def test_order_cashflow_allows_non_cost_attributes_on_dg(seeded_db):
 def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
     from sqlalchemy import select
 
-    from app.domain.trade import Cashflow
+    from app.domain.trade_models.cashflow import Cashflow
 
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"

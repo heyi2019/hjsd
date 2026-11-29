@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.trade import Account, Cashflow, Installment, OrderEvent, RebateRecord
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.users import User
 from app.shared.order_access import get_order

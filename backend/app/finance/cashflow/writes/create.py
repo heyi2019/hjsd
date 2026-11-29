@@ -19,7 +19,8 @@ from app.domain.enums import (
     CashflowSourceType,
     Direction,
 )
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.finance.attributes import (
     accounting_attribute_for_manual_cashflow,
     assert_order_cost_attribute,

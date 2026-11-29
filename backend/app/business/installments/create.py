@@ -26,9 +26,10 @@ from app.domain.enums import (
     AccountStatus, AuditAction, EventType,
     InstallmentContractType, InstallmentStatus, ScheduleStatus,
 )
-from app.domain.trade import (
-    Account, Installment, InstallmentSchedule, Order, OrderEvent, OrderProfitAllocation,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.installments._shared import _add_months, _non_negative
 from app.shared.installment_amounts import total_receivable
 

@@ -8,7 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.operation_operators import list_operation_operators
-from app.domain.trade import Cashflow, Deposit, Order, RebateRecord, Reconciliation
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
+from app.domain.trade_models.order import Order
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.users import User
 from app.domain.enums import CashflowSourceType

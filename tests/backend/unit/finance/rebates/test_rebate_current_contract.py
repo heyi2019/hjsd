@@ -8,7 +8,7 @@ import importlib.util
 
 from app.shared import business_numbering
 from app.domain.base import Base
-from app.domain import trade
+from app.domain.trade_models import deposit_rebate
 from app.finance import rebates, router, schemas
 
 
@@ -45,7 +45,7 @@ def test_rebate_settlement_model_layer_is_removed():
     """
     assert "rebate_records" in Base.metadata.tables  # 前置：trade 模型已加载
     assert "rebate_settlements" not in Base.metadata.tables
-    assert not hasattr(trade, "RebateSettlement")
+    assert not hasattr(deposit_rebate, "RebateSettlement")
     assert not hasattr(business_numbering, "rebate_settlement_no")
     assert "rebate_settlement_no" not in business_numbering.__all__
 

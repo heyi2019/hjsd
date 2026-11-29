@@ -18,7 +18,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
-from app.domain.trade import BalanceSnapshot, Cashflow, Reconciliation
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.shared.form_field_rules import validate_form_extra
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.finance.pool_scope import visible_pool_ids

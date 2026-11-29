@@ -7,7 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.core.security import CurrentUser
 from app.domain.enums import Direction
-from app.domain.trade import Cashflow, Order
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import Order
 from ._shared import _apply_cashflow_filters, _direction_sums
 
 def cashflow_totals(

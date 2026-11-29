@@ -17,7 +17,8 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser, build_access_token
 from app.domain.enums import AccountStatus, AuditAction
 from app.domain.foundation import AuditLog, Pool
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.business.inventory.inventory import inventory, inventory_ledger, inventory_ledger_query, list_accounts, total_inventory_cost
 from app.business.inventory.visibility import account_visibility_filter

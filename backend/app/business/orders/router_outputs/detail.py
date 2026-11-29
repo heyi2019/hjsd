@@ -13,14 +13,10 @@ from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.rebate_links import REBATE_CORRECTION_REASON, rebate_timestamps
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
-from app.domain.trade import (
-    Cashflow,
-    Installment,
-    Order,
-    InstallmentSchedule,
-    OrderEvent,
-    RebateRecord,
-)
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders import schemas
 from app.business.orders.output_labels import _selected_operator_label
 from app.business.orders.router_outputs._shared import (

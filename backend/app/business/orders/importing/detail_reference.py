@@ -15,7 +15,7 @@ from app.business.orders.export_fields import (
 )
 from app.business.orders.router_outputs.detail import _order_details_output
 from app.core.security import CurrentUser, PERM_ORDER_UPDATE
-from app.domain.trade import Order
+from app.domain.trade_models.order import Order
 from app.settings.lists.export import merge_static_value_labels
 from app.settings.lists.services.labels import get_value_labels
 from app.shared.scope import owner_scope_filter

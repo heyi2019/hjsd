@@ -12,7 +12,9 @@ from app.core.errors import Validation
 from app.domain.notifications import Notification
 from app.workbench.notifications.service import INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_REPORT_READ
-from app.domain.trade import Account, Installment, InstallmentSchedule, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 
 

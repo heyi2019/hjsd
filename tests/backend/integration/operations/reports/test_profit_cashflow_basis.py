@@ -21,14 +21,10 @@ from app.domain.enums import (
     InstallmentStatus,
     RebateType,
 )
-from app.domain.trade import (
-    Cashflow,
-    Installment,
-    InstallmentDisposition,
-    Order,
-    OrderEvent,
-    RebateRecord,
-)
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.shared.order_amounts import (
@@ -254,7 +250,7 @@ def test_commission_rate_allocation_uses_cashflow_profit(seeded_db):
 
 
 def test_future_company_rate_preserves_existing_order_allocations(seeded_client, seeded_db):
-    from app.domain.trade import OrderProfitAllocation
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
     order_id = _order_with_events(seeded_db)
     _add_flow(seeded_db, order_id, "OUT", "200")
     policy_allocations.set_allocations(seeded_db, order_id, items=[

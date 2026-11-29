@@ -18,7 +18,8 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.business.shared.cancellation_model import apply_installment_cancellation_account_effect
 from app.domain.enums import AuditAction, InstallmentStatus
-from app.domain.trade import Order, Cashflow
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import Cashflow
 from .._shared import _merge_form_extra, _required_text, get_installment
 
 def cancel_installment(

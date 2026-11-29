@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
-from app.domain.trade import OrderFormField, OrderFormSectionLabel
+from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
 
 from app.shared.form_field_rules import (
     FIELD_SECTIONS,

@@ -30,12 +30,9 @@ from app.domain.enums import (
     OrderStatus,
     OrderType,
 )
-from app.domain.trade import (
-    Account,
-    Installment,
-    Order,
-    OrderEvent,
-)
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 
 def _assert_sellable_order(session: Session, order: Order, *, allow_unbound_import: bool = False) -> None:
     """库存账号售出必须建立在已采购入库之上。"""

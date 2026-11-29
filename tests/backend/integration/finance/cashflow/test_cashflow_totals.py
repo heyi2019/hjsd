@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.domain.base import Base
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.users import User
 from app.settings.field_definitions.seeds import seed_foundation
 

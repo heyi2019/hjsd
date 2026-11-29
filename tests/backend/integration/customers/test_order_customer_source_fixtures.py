@@ -16,7 +16,8 @@ from datetime import date
 from sqlalchemy import select
 
 from app.domain.parties import Counterparty, Customer
-from app.domain.trade import Account, Order
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
 from app.customers.customer_ops.writes import create_customer
 from app.customers.counterparties import create_counterparty
 

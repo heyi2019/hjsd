@@ -17,7 +17,9 @@ from app.business.inventory.profile import create_account
 from app.customers.customer_ops.queries import list_customers, count_customers
 from app.customers.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
-from app.domain.trade import Account, Cashflow, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.shared.order_access import get_order
 from app.business.shared.cancellation_model import cancel_order

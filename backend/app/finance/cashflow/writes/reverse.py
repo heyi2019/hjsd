@@ -21,7 +21,8 @@ from app.domain.enums import (
     CashflowSourceType,
     Direction,
 )
-from app.domain.trade import Cashflow, OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.order import OrderEvent
 from app.shared.form_field_rules import validate_form_extra
 from app.finance._common import _text
 from app.finance.cashflow.writes._shared import _get_cashflow

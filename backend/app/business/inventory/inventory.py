@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
-from app.domain.trade import Account, Order, OrderEvent
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.form_values import get_extra_values_bulk
 from app.shared.amount_search import amount_keyword
 from app.shared.game_references import matching_game_references

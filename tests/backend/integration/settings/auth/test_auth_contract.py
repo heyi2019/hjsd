@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.security import CurrentUser, build_access_token, AuthError
 from app.settings.auth.session import get_current_user
 from app.core.settings import Settings
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.domain.users import RevokedToken, User
 from app.business.inventory.visibility import account_visibility_filter
 from app.shared.user_identity import actor_names, user_id_for_actor

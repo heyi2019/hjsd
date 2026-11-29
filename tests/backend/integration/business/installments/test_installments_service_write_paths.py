@@ -44,7 +44,8 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus,
     ScheduleStatus)
-from app.domain.trade import InstallmentSchedule, OrderEvent
+from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.order import OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.waive import waive_schedule as inst_waive

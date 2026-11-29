@@ -512,7 +512,7 @@ def test_rebate_idempotency_upgrade_refuses_invalid_time(migration_db):
 
 def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):
     from sqlalchemy.orm import Session
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
     engine, _target, env = migration_db
     with Session(engine) as session:
         field = OrderFormField(order_type_code="HS", field_key="migration_option", label="旧选项", field_type="SELECT",
@@ -532,7 +532,7 @@ def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):
 
 def test_form_option_upgrade_refuses_ambiguous_duplicate(migration_db):
     from sqlalchemy.orm import Session
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
     engine, _target, env = migration_db
     options = ["旧值", {"value": "旧值", "label": "另一个名称"}]
     with Session(engine) as session:
@@ -553,7 +553,7 @@ def test_form_option_upgrade_refuses_ambiguous_duplicate(migration_db):
 def test_date_field_upgrade_refuses_historical_time_suffix_without_rewriting(migration_db):
     from sqlalchemy.orm import Session
     from app.domain.parties import Customer
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
     engine, _target, env = migration_db
     with Session(engine) as session:
         session.add(OrderFormField(order_type_code="CUSTOMER", field_key="legacy_date", label="日期", field_type="DATE",
@@ -574,7 +574,7 @@ def test_date_field_upgrade_refuses_historical_time_suffix_without_rewriting(mig
 def test_multiselect_upgrade_refuses_duplicate_history_without_rewriting(migration_db):
     from sqlalchemy.orm import Session
     from app.domain.parties import Customer
-    from app.domain.trade import OrderFormField
+    from app.domain.trade_models.form_config import OrderFormField
     engine, _target, env = migration_db
     with Session(engine) as session:
         session.add(OrderFormField(order_type_code="CUSTOMER", field_key="legacy_choices", label="多选", field_type="MULTI_SELECT",
@@ -640,7 +640,8 @@ def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
 def test_upgrade_0006_removes_only_retired_order_edit_configuration(migration_db):
     from datetime import date
     from sqlalchemy.orm import Session
-    from app.domain.trade import Order, OrderFormField
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.form_config import OrderFormField
     from app.domain.trade_models.form_config import OrderFormSectionLabel
 
     engine, _target, env = migration_db
@@ -677,7 +678,7 @@ def test_upgrade_0005_classifies_unsettled_losses_without_changing_amounts(migra
     from decimal import Decimal
     from sqlalchemy import select
     from sqlalchemy.orm import Session
-    from app.domain.trade import Deposit
+    from app.domain.trade_models.deposit_rebate import Deposit
     from app.domain.foundation import Pool
     from app.domain.options import OptionSet
 
@@ -711,7 +712,7 @@ def test_upgrade_0003_preserves_existing_company_rates_and_matches_sales(migrati
     from datetime import date
     from sqlalchemy.orm import Session
     from app.domain.options import OptionSet
-    from app.domain.trade import Order, OrderEvent
+    from app.domain.trade_models.order import Order, OrderEvent
 
     engine, env = migration_0001_db
     assert _alembic(env, "upgrade", "0002").returncode == 0
@@ -745,7 +746,8 @@ def test_upgrade_0004_converts_legacy_rule_codes_without_changing_orders(migrati
     from decimal import Decimal
     from sqlalchemy import select
     from sqlalchemy.orm import Session
-    from app.domain.trade import Order, ProfitAllocationRule
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.profit_rule import ProfitAllocationRule
 
     engine, _target, env = migration_db
     with Session(engine) as session:
@@ -781,7 +783,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     from app.business.orders.create import create_order
     from app.domain.foundation import GameTypeOption, Pool
     from app.domain.options import OptionSet
-    from app.domain.trade import OrderEvent
+    from app.domain.trade_models.order import OrderEvent
     from app.domain.users import User
     from app.finance.cashflow.writes.create import create_cashflow
     from scripts.test_example_seed import seed_example_catalog, seed_example_data
@@ -848,7 +850,8 @@ def test_upgrade_0002_keeps_custom_option_names_in_detail_and_export(migration_0
     from app.business.shared.order_detail.view.derived import _extras
     from app.business.shared.order_detail.view.execution_schemas import AccountExecutionOrderOut
     from app.domain.lists import ListCustomColumn
-    from app.domain.trade import Order, OrderFormField
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.form_config import OrderFormField
     from app.settings.lists.export import build_list_csv
 
     engine, env = migration_0001_db
@@ -922,7 +925,8 @@ def test_upgrade_0002_finance_import_requires_current_pool_code(migration_0001_d
     from app.core.errors import Validation
     from app.core.security import CurrentUser, ROLE_ADMIN
     from app.domain.foundation import Pool
-    from app.domain.trade import Cashflow, Order
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
 
     engine, env = migration_0001_db
     with Session(engine) as session:
@@ -1136,7 +1140,7 @@ def test_release_guard_detects_retired_scope_field_and_section_changes(migration
     with pytest.raises(ValueError, match="摘要"):
         verify_form_config(engine, "invalid")
     from datetime import date
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.domain.foundation import Pool
     from app.finance.cashflow.writes.create import create_cashflow
     with Session(engine) as session:

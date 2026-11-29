@@ -12,7 +12,7 @@ import pytest
 pytestmark = pytest.mark.db
 
 from app.core.errors import ErrorCode, Validation
-from app.domain.trade import Account
+from app.domain.trade_models.account import Account
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -132,7 +132,7 @@ def test_ten_concurrent_orders_for_same_account_create_one_inventory(v1_engine):
     from sqlalchemy import create_engine, func, select
     from sqlalchemy.orm import sessionmaker
     from app.domain.base import Base
-    from app.domain.trade import Order
+    from app.domain.trade_models.order import Order
     from app.settings.field_definitions.seeds import seed_foundation
 
     name = f"heijin_order_duplicate_test_{uuid4().hex}"

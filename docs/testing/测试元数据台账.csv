@@ -1,4 +1,4 @@
-﻿﻿﻿记录类型,功能编号,模块,功能名称,代码域/路由,说明,风险等级,关联旧编号(BIZ),承诺编号,层级,负责端,承诺内容,失效后果,验证证据,覆盖状态,历史别名,备注
+记录类型,功能编号,模块,功能名称,代码域/路由,说明,风险等级,关联旧编号(BIZ),承诺编号,层级,负责端,承诺内容,失效后果,验证证据,覆盖状态,历史别名,备注
 FEATURE,A01,A,工作台看板与经营聚合,frontend/src/workbench; backend/app/workbench,首页指标、库存提醒与经营概览,中,,,,,,,,,,
 FEATURE,A02,A,经营数据可视化组件,frontend/src/workbench,工作台卡片与数据展示,低,,,,,,,,,,
 FEATURE,B01,B,订单创建(HS/TH/DG),backend/app/business/orders/create.py; backend/app/business/orders/routers/orders_router.py,创建 HS、TH、DG 订单并返回编号与状态,高,,,,,,,,,,

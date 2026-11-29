@@ -26,6 +26,7 @@ def build_finance_summary(
 ) -> ExecutionFinanceSummaryOut:
     """按详情明细计算收入、支出与净额。
 
+    收支与净额按整单计算，返点其中项只统计调用方可见的返点。
     押金损失流水不重复计入支出；非现金回收成本从订单利润口径取数；坏账不重复扣减。
     """
     zero = Decimal("0.00")

@@ -154,8 +154,11 @@ class TestGetAndListOrders:
         restricted = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({other.id}))
         assert [item.rebate_no for item in _order_detail_output(seeded_db, order, visible).rebates] == [rebate.rebate_no]
         assert not _order_detail_output(seeded_db, order, restricted).rebates
+        visible_detail = load_order_execution_detail(seeded_db, order.id, visible)
+        assert visible_detail.finance_summary.rebate_income == Decimal("12.00")
         detail = load_order_execution_detail(seeded_db, order.id, restricted)
         assert not detail.orders[0].rebates and not detail.detail_view.finance_rows
+        assert detail.finance_summary.rebate_income == Decimal("0.00")
         assert detail.finance_summary.net_amount == Decimal("12.00")
 
         app = seeded_client.app

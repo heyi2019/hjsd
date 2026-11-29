@@ -123,7 +123,7 @@ def assemble_order_execution_detail(
             event_cashflows={flow.flow_no: flow for event in all_events
                              for flow in context.event_cashflows.get(event.event_no, [])},
             order_cashflows={order.id: context.order_cashflows.get(order.id, [])},
-            order_rebates={order.id: relations.rebates_by_order.get(order.id, [])},
+            order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
             profit_flows_by_order=preloaded.profit_flows if preloaded is not None else None,
         ),

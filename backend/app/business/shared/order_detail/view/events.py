@@ -41,8 +41,8 @@ def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
     if isinstance(value, str):
         try:
             explicit = datetime.fromisoformat(value)
-            occurred_at = business_timestamp(event.occurred_on, explicit)
-            if occurred_at != explicit:
+            occurred_at = business_timestamp(event.occurred_on, explicit.replace(tzinfo=None))
+            if explicit.tzinfo is not None or occurred_at != explicit:
                 extra[key] = occurred_at.isoformat()
             return occurred_at, extra
         except ValueError:

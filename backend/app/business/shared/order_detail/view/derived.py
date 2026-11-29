@@ -88,21 +88,6 @@ def _event_platform(order: AccountExecutionOrderOut, event: Any, has_system_unli
     return _consignment_platform(order)
 
 
-def _operation_timestamp(event: Any) -> datetime | None:
-    if event is None:
-        return None
-    extra = event.form_extra
-    explicit = extra.get("listed_at") if event.operation_type == "CONSIGNMENT" else extra.get("platform_unlisted_at") if event.operation_type == "UNLIST" else None
-    if isinstance(explicit, datetime):
-        return explicit
-    if explicit:
-        try:
-            return datetime.fromisoformat(str(explicit).replace("Z", "+00:00"))
-        except ValueError:
-            pass
-    return event.occurred_at
-
-
 def _latest_operation(orders: Iterable[AccountExecutionOrderOut], operation_type: str) -> Any | None:
     events = [
         event
@@ -110,7 +95,7 @@ def _latest_operation(orders: Iterable[AccountExecutionOrderOut], operation_type
         for event in order.events
         if event.event_type == "OPERATE" and event.operation_type == operation_type
     ]
-    return max(events, key=lambda event: _operation_timestamp(event) or datetime.min, default=None)
+    return max(events, key=lambda event: event.occurred_at or datetime.min, default=None)
 
 
 def _operation_rows(
@@ -130,10 +115,10 @@ def _operation_rows(
         listed_content = f"{listed_content} / 寄售价 ¥{to_money(price):,.2f}" if listed_content else f"寄售价 ¥{to_money(price):,.2f}"
     unlisted_content = "本系统" if unlist and unlist.form_extra.get("platform_unlist_scope") == "SYSTEM" else (_platform_text(unlist.form_extra) if unlist else "")
     return [
-        DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=_operation_timestamp(consignment), operator=format_event_operator(consignment) if consignment else "-", event_id=consignment.id if consignment else None),
-        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=_operation_timestamp(unlist), operator=format_event_operator(unlist) if unlist else "-", event_id=unlist.id if unlist else None),
-        DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=_operation_timestamp(description), operator=format_event_operator(description) if description else "-", event_id=description.id if description else None),
-        DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=_operation_timestamp(image), operator=format_event_operator(image) if image else "-", event_id=image.id if image else None),
+        DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=format_event_operator(consignment) if consignment else "-", event_id=consignment.id if consignment else None),
+        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=format_event_operator(unlist) if unlist else "-", event_id=unlist.id if unlist else None),
+        DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=description.occurred_at if description else None, operator=format_event_operator(description) if description else "-", event_id=description.id if description else None),
+        DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=image.occurred_at if image else None, operator=format_event_operator(image) if image else "-", event_id=image.id if image else None),
     ]
 
 

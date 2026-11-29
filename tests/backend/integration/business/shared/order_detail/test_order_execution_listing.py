@@ -10,6 +10,26 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.domain.trade_models.order import OrderEvent
 
+def test_detail_normalizes_mixed_operation_timestamps_before_sorting(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="mixed-operation-times", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    first, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
+    second, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_platforms": ["平台乙"]})
+    first.form_extra = {**first.form_extra, "listed_at": "2026-10-01T10:00:00+08:00"}
+    second.form_extra = {**second.form_extra, "listed_at": "2026-10-02T11:00:00"}
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    rows = body["detail_view"]["operation_rows"]
+    listing = next(row for row in rows if row["key"] == "consignment")
+    assert listing["event_id"] == second.id
+    assert listing["occurred_at"] == "2026-10-02T11:00:00"
+    event = next(item for item in body["orders"][0]["events"] if item["id"] == first.id)
+    assert event["occurred_at"] == "2026-10-01T10:00:00"
+    assert event["form_extra"]["listed_at"] == "2026-10-01T10:00:00"
+
+
 def test_new_unlisting_requires_valid_active_listing_and_stores_event_id(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="select-active-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

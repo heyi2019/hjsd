@@ -6,9 +6,9 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import { normalizeError } from "../../../shared/api/client";
-import { consignmentRecords, type ActiveConsignment } from "../../shared/operations";
+import { consignmentListings, type ConsignmentListing } from "../../shared/operations/consignment-logic";
 import { type OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
-import { type OrderProfileTarget } from "../../shared/operations";
+import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
@@ -56,7 +56,7 @@ export function useInventoryActions(params: {
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
   const [detailTarget, setDetailTarget] = useState<Account | null>(null);
-  const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ActiveConsignment[] } | null>(null);
+  const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ConsignmentListing[] } | null>(null);
   const editIntent = useLatestRequest();
   const editRequestsRef = useRef<Record<string, Promise<AccountExecutionDetail | null>>>({});
   function openProfile(account: Account, mode: OrderProfileTarget["mode"]) {
@@ -181,7 +181,7 @@ export function useInventoryActions(params: {
     }
     try {
       await withActionDetail(account, request, Promise.resolve(), (detail) => {
-        const records = consignmentRecords(detail.orders);
+        const records = consignmentListings(detail.orders);
         if (!records.length && account.inventory_type !== "CONSIGNMENT") {
           appMessage.warning("当前账号没有仍在平台上的寄售记录");
           return;

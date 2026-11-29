@@ -3,7 +3,6 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders.api";
 import { employeesApi } from "../../../shared/api/org.api";
-import type { AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
@@ -11,14 +10,12 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem, CustomFieldSections, FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/ConfigurableField";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
-import { consignmentListings, type ConsignmentListing } from "./consignment-logic";
+import type { ConsignmentListing } from "./consignment-logic";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
-
-export type ActiveConsignment = ConsignmentListing;
 
 type SystemConsignment = {
   id: "SYSTEM";
@@ -29,15 +26,11 @@ type SystemConsignment = {
   price: null;
   listedAt: string;
 };
-type DisplayConsignment = ActiveConsignment | SystemConsignment;
-
-export function consignmentRecords(orders: AccountExecutionOrder[]): ActiveConsignment[] {
-  return consignmentListings(orders);
-}
+type DisplayConsignment = ConsignmentListing | SystemConsignment;
 
 export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
-  records: ActiveConsignment[];
+  records: ConsignmentListing[];
   onClose: () => void;
   onSystemOffsale: (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => void | Promise<void>;
   onChanged: () => void | Promise<void>;

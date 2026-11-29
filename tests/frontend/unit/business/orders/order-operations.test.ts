@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { authorizedOrderOperationItems, orderOperationMenuItems } from "@/business/shared/operations";
+import { authorizedOrderOperationItems, orderOperationMenuItems } from "@/business/shared/operations/menu";
 
 describe("订单运营菜单", () => {
   it("只具备事件权限时显示上架，需要编辑权限的动作保持隐藏", () => {

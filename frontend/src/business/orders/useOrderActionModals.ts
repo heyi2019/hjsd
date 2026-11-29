@@ -10,8 +10,8 @@ import type { EmployeeOption } from "../../shared/api/types/org";
 import type { Order } from "../../shared/api/types/orders";
 import { appMessage } from "../../shared/ui/appFeedback";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
-import { consignmentRecords, type ActiveConsignment } from "../shared/operations";
-import type { OrderProfileTarget } from "../shared/operations";
+import { consignmentListings, type ConsignmentListing } from "../shared/operations/consignment-logic";
+import type { OrderProfileTarget } from "../shared/operations/profile-modal";
 import { buildCashflowDisplayItems } from "../../finance/cashflow/cashflow-service";
 import { useProfitAllocation } from "../profit_allocation/useProfitAllocation";
 
@@ -39,7 +39,7 @@ export function useOrderActionModals({
   const [cashflowPools, setCashflowPools] = useState<Pool[]>([]);
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
-  const [orderOffsaleTarget, setOrderOffsaleTarget] = useState<{ account: Account; records: ActiveConsignment[]; orderId: number } | null>(null);
+  const [orderOffsaleTarget, setOrderOffsaleTarget] = useState<{ account: Account; records: ConsignmentListing[]; orderId: number } | null>(null);
   const allocation = useProfitAllocation(selectedOrder, actionRequest);
 
   const openRefund = async (sourceOrder?: Order) => {
@@ -136,7 +136,7 @@ export function useOrderActionModals({
       }
       const detail = await ordersApi.executionDetail(sourceOrder.id);
       if (!actionRequest.isCurrent(request)) return;
-      const records = consignmentRecords(detail.orders);
+      const records = consignmentListings(detail.orders);
       if (!records.length && detail.account.inventory_type !== "CONSIGNMENT") {
         appMessage.warning("当前账号没有仍在平台上的寄售记录");
         return;

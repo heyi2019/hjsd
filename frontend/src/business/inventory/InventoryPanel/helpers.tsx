@@ -1,5 +1,5 @@
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
-import { orderOperationMenuItems } from "../../shared/operations";
+import { orderOperationMenuItems } from "../../shared/operations/menu";
 import type { InventoryOrderRow } from "./types";
 
 export type InventoryActionKey = "void" | "description" | "images";

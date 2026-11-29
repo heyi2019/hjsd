@@ -5,7 +5,7 @@ import type { AccountExecutionDetail } from "../../shared/api/types/account-exec
 import type { Order } from "../../shared/api/types/orders";
 import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, money } from "../../shared/lib/format";
 import { PermissionButton, StatusTag } from "../../shared/ui";
-import { authorizedOrderOperationItems, orderOperationMenuItems } from "../shared/operations";
+import { authorizedOrderOperationItems, orderOperationMenuItems } from "../shared/operations/menu";
 import { inventoryTypeOfOrder } from "../inventory/InventoryPanel/types";
 import { BUSINESS_MODE_LABEL, INVENTORY_TYPE_LABEL } from "../shared/inventory/inventory-logic";
 import { formatOrderAmount } from "./helpers";

@@ -12,6 +12,3 @@ export function offsaleOperation(context: OrderOperationContext): OrderOperation
   const hasActiveConsignment = Boolean(context.detail?.orders.some(isActiveConsignmentListing));
   return canOffsale && (hasActiveConsignment || canSystemOffsale) ? OFFSALE_OPERATION : null;
 }
-
-export { OrderPlatformOffsaleModal, consignmentRecords } from "./offsale-modal";
-export type { ActiveConsignment } from "./offsale-modal";

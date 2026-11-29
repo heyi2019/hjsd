@@ -10,7 +10,7 @@ import { inventoryCellValue, operationMenuItems, type InventoryActionKey } from 
 import type { InventoryOrderRow } from "./types";
 import { type Dispatch, type SetStateAction } from "react";
 import { useSession } from "../../../shared/state/session";
-import { authorizedOrderOperationItems } from "../../shared/operations";
+import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
 export function useInventoryColumns(params: {

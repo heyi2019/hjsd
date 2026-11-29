@@ -8,7 +8,7 @@ import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
 import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
-import { OrderConsignmentModal } from "@/business/shared/operations/consignment";
+import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
 import { OrderDetailDeliverySection } from "@/business/shared/order_detail/OrderDetailDeliverySection";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";

@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { consignmentRecords } from "@/business/shared/operations/offsale";
-import { OrderPlatformOffsaleModal } from "@/business/shared/operations";
+import { consignmentListings } from "@/business/shared/operations/consignment-logic";
+import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi, ordersApi } from "@/shared/api/orders.api";
 import { employeesApi } from "@/shared/api/org.api";
@@ -191,7 +191,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("上一单下架完成后，不清空新订单的下架表单", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
     vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    const records = consignmentRecords(consignmentDetail.orders);
+    const records = consignmentListings(consignmentDetail.orders);
     const onClose = vi.fn();
     const onChanged = vi.fn();
     const onSystemOffsale = vi.fn();
@@ -431,7 +431,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("FE-129：无平台的初始代挂动作不生成空平台上架记录", () => {
-    const records = consignmentRecords([{
+    const records = consignmentListings([{
       order_id: 89,
       order_no: "DG-89-BASE",
       order_type: "DG",

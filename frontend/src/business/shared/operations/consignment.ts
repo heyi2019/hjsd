@@ -8,5 +8,3 @@ export const CONSIGNMENT_OPERATION: OrderOperationItem = {
 export function consignmentOperation(context: OrderOperationContext): OrderOperationItem | null {
   return context.row.status === "SOLD" ? null : CONSIGNMENT_OPERATION;
 }
-
-export { OrderConsignmentModal } from "./consignment-modal";

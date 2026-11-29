@@ -1,4 +1,11 @@
 .ui-period-shortcut {
+  /* WCAG 2.5.8 AA 触控目标：原先 padding:0 时命中区仅文字行高 22px（实测），
+     补到 24px 与表格行内按钮同档（--ui-control-height-sm）。inline-flex 居中
+     保持文字视觉位置不变，disabled 态同样保留命中区。 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ui-control-height-sm);
   padding: 0;
   border: 0;
   background: transparent;

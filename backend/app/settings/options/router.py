@@ -6,17 +6,14 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AppError, Conflict, ErrorCode, Validation
+from app.core.errors import AppError, ErrorCode, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
@@ -34,6 +31,11 @@ from app.shared.option_codes import allocate_option_code
 from app.shared.option_archive import archive_option_items
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
 from app.settings.options import schemas
+from app.settings.options.business_dictionary import (
+    BUSINESS_DICTIONARY_TEXT,
+    get_business_dictionary as load_business_dictionary,
+    update_business_dictionary as save_business_dictionary,
+)
 from app.settings.options.custom_dictionaries import (
     create_custom_dictionary,
     delete_custom_dictionary,
@@ -48,39 +50,17 @@ router = APIRouter(tags=["option-sets"])
 _read_access = Depends(get_current_user)
 _write_access = require_permissions(PERM_OPTION_SET_MANAGE)
 _custom_write_access = require_permissions(PERM_OPTION_SET_MANAGE, PERM_FIELD_DEFINITION_MANAGE)
-BUSINESS_DICTIONARY_TEXT = "BUSINESS_DICTIONARY_TEXT"
-
-
-def _dictionary_content(row: OptionSet | None) -> schemas.BusinessDictionaryOut:
-    overrides = {item["value"]: item["label"] for item in (row.options or [])} if row else {}
-    canonical = json.dumps(overrides, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return schemas.BusinessDictionaryOut(overrides=overrides, revision=hashlib.sha256(canonical.encode()).hexdigest())
-
-
 @router.get("/business-dictionary", response_model=schemas.BusinessDictionaryOut)
 def get_business_dictionary(db: Annotated[Session, Depends(get_db)], user: CurrentUser = _read_access) -> schemas.BusinessDictionaryOut:
     del user
-    return _dictionary_content(db.scalar(select(OptionSet).where(OptionSet.code == BUSINESS_DICTIONARY_TEXT)))
+    return schemas.BusinessDictionaryOut.model_validate(load_business_dictionary(db))
 
 
 @router.put("/business-dictionary", response_model=schemas.BusinessDictionaryOut)
 def update_business_dictionary(payload: schemas.BusinessDictionaryUpdate, db: Annotated[Session, Depends(get_db)], user: CurrentUser = _write_access) -> schemas.BusinessDictionaryOut:
-    actor = user.username
-    db.execute(pg_insert(OptionSet).values(code=BUSINESS_DICTIONARY_TEXT, label="业务字典说明", group="SYSTEM",
-                                          editable=False, options=[], created_by=actor, updated_by=actor)
-               .on_conflict_do_nothing(index_elements=["code"]))
-    row = db.scalar(select(OptionSet).where(OptionSet.code == BUSINESS_DICTIONARY_TEXT).with_for_update())
-    if row is None:
-        raise Validation("业务字典配置初始化失败")
-    before = _dictionary_content(row)
-    if payload.expected_revision != before.revision:
-        raise Conflict("业务字典已被修改，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
-    row.options = [{"value": key, "label": value} for key, value in sorted(payload.overrides.items())]
-    row.updated_by = actor
-    record_audit(db, action="OPTION_SET_UPDATE", entity_type="option_set", entity_id=row.code,
-                 actor=actor, before={"overrides": before.overrides}, after={"overrides": payload.overrides})
-    db.commit()
-    return _dictionary_content(row)
+    return schemas.BusinessDictionaryOut.model_validate(save_business_dictionary(
+        db, overrides=payload.overrides, expected_revision=payload.expected_revision, actor=user.username,
+    ))
 
 SPECIAL_OPTION_BEHAVIORS = {
     ("CUSTOMER_SOURCE", "其他"): "OTHER",

@@ -40,6 +40,74 @@ def test_business_dictionary_rejects_invalid_overrides(client, headers):
         assert response.status_code == 422, response.text
 
 
+def test_business_dictionary_write_does_not_commit_inside_request(db):
+    """调用方回滚时，配置和审计应随请求事务一同撤销。"""
+    from types import SimpleNamespace
+    from app.domain.foundation import AuditLog
+    from app.settings.options.router import get_business_dictionary, update_business_dictionary
+    from app.settings.options.schemas import BusinessDictionaryUpdate
+
+    actor = SimpleNamespace(username="admin")
+    revision = get_business_dictionary(db, actor).revision
+    commits = []
+    def after_commit(_session):
+        commits.append(True)
+    event.listen(db, "after_commit", after_commit)
+    try:
+        result = update_business_dictionary(BusinessDictionaryUpdate(overrides={"mode.self": "事务测试"}, expected_revision=revision), db, actor)
+        assert result.overrides == {"mode.self": "事务测试"}
+        assert commits == []
+        db.rollback()
+        assert db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_DICTIONARY_TEXT")) is None
+        assert db.scalar(select(AuditLog).where(AuditLog.entity_id == "BUSINESS_DICTIONARY_TEXT")) is None
+    finally:
+        event.remove(db, "after_commit", after_commit)
+
+
+def test_business_dictionary_first_concurrent_save_rejects_stale_revision(v1_engine):
+    """首次并发创建只能有一个版本成功，失败请求不产生审计。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from sqlalchemy import delete
+    from sqlalchemy.orm import Session
+    from app.core.errors import Conflict
+    from app.domain.foundation import AuditLog
+    from app.settings.options.business_dictionary import get_business_dictionary, update_business_dictionary
+
+    attempted = Event()
+    def second_save(revision):
+        with Session(v1_engine) as session:
+            def before_execute(_conn, _cursor, statement, _params, _context, _many):
+                if "insert into option_sets" in statement.lower():
+                    attempted.set()
+            event.listen(session.connection(), "before_cursor_execute", before_execute)
+            try:
+                update_business_dictionary(session, overrides={"mode.self": "第二次"}, expected_revision=revision, actor="second")
+                session.commit()
+                return "saved"
+            except Conflict:
+                session.rollback()
+                return "conflict"
+
+    try:
+        with Session(v1_engine) as first, ThreadPoolExecutor(max_workers=1) as executor:
+            revision = get_business_dictionary(first)["revision"]
+            update_business_dictionary(first, overrides={"mode.self": "第一次"}, expected_revision=revision, actor="first")
+            future = executor.submit(second_save, revision)
+            assert attempted.wait(10)
+            assert not future.done()
+            first.commit()
+            assert future.result(timeout=10) == "conflict"
+        with Session(v1_engine) as session:
+            assert get_business_dictionary(session)["overrides"] == {"mode.self": "第一次"}
+            audits = session.scalars(select(AuditLog).where(AuditLog.entity_id == "BUSINESS_DICTIONARY_TEXT")).all()
+            assert len(audits) == 1 and audits[0].actor == "first"
+    finally:
+        with v1_engine.begin() as connection:
+            connection.execute(delete(AuditLog).where(AuditLog.entity_id == "BUSINESS_DICTIONARY_TEXT"))
+            connection.execute(delete(OptionSet).where(OptionSet.code == "BUSINESS_DICTIONARY_TEXT"))
+
+
 def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

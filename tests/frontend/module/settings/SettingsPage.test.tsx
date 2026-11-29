@@ -33,11 +33,12 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
   checkBackendHealth: vi.fn(),
 }));
 import { renderLight } from "@fixtures/render";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listResponse, optionSetList } from "@fixtures/api-responses";
+import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/panels/businessDictionaryData";
 
 const orderTypes = [
   { id: 1, code: "HS", name: "回收", is_active: true },
@@ -106,10 +107,51 @@ it("业务字典编辑说明后保存并更新页面", async () => {
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
   expect(client.api.put).toHaveBeenCalledWith("/business-dictionary", expect.objectContaining({ expected_revision: "v1" }));
   const saved = vi.mocked(client.api.put).mock.calls[0][1] as { overrides: Record<string, string> };
+  expect(saved.overrides).toEqual({ "business_mode.self": "自营业务说明" });
   view.unmount();
   vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: saved.overrides, revision: "v2" } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
+});
+
+it("业务字典读取旧说明并保存为稳定标识，保留未知配置", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const overrides = {
+    text_binv9a_0: "旧版自营说明",
+    "business_mode.self": "新版自营说明",
+    text_19oxbha_0: "旧版下架说明",
+    unknown_future_key: "其他配置",
+  };
+  vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides, revision: "v1" } : [] }) as never);
+  vi.mocked(client.api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  expect(await screen.findByText("新版自营说明")).toBeInTheDocument();
+  expect(screen.getByText(/旧版下架说明/)).toBeInTheDocument();
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(client.api.put).toHaveBeenCalledWith("/business-dictionary", {
+    overrides: { "business_mode.self": "新版自营说明", "account_flow.unlist_platform": "旧版下架说明", unknown_future_key: "其他配置" },
+    expected_revision: "v1",
+  }));
+});
+
+it("业务字典每个说明均有唯一稳定标识和对应旧键", () => {
+  const entries = BUSINESS_DICTIONARY_ENTRIES;
+  expect(entries).toHaveLength(60);
+  expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
+  expect(new Set(entries.map((entry) => entry.legacyKey)).size).toBe(entries.length);
+  for (const entry of entries) {
+    let hash = 2166136261;
+    for (let i = 0; i < entry.label.length; i++) hash = Math.imul(hash ^ entry.label.charCodeAt(i), 16777619);
+    expect(entry.legacyKey).toBe(`text_${(hash >>> 0).toString(36)}_0`);
+  }
+});
+
+it("业务字典页面展示全部说明", () => {
+  const { container } = renderLight(<SettingsPage />, { user: "admin" });
+  for (const entry of BUSINESS_DICTIONARY_ENTRIES) {
+    expect(container.textContent).toContain(entry.defaultText);
+  }
 });
 
 it("业务字典在分润规则下方展示取消模型", async () => {

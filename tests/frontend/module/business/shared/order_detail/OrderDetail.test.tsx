@@ -1197,11 +1197,23 @@ describe("OrderDetail", () => {
 
   it("编辑旧订单时已归档渠道仍显示原名称", async () => {
     const oldAccount = { ...account, source_order_no: "HS0001", game_type: "game_01", channel_region: "channel_13" } as Account;
-    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", game_type_label: "王者荣耀", channel_region_label: "旧渠道", events: [] }] } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "game_01", channel_region_snapshot: "channel_13", game_type_label: "王者荣耀", channel_region_label: "旧渠道", events: [] }] } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={oldAccount} detail={detail} loading={false} editing={oldAccount} employees={[]} />);
     await settleFieldConfig();
     const selector = await screen.findByRole("combobox", { name: "编辑渠道区服" });
     expect(selector.closest(".ant-select")).toHaveTextContent("旧渠道");
+  });
+
+  it("账号资料变更后不再显示其他编码的历史名称", async () => {
+    const changed = { ...account, source_order_no: "HS0001", game_type: "NEW_GAME", channel_region: "NEW_REGION" } as Account;
+    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "OLD_GAME", channel_region_snapshot: "OLD_REGION", game_type_label: "原游戏", channel_region_label: "原渠道", events: [] }] } as unknown as AccountExecutionDetail;
+    renderApp(<OrderDetail row={changed} detail={detail} loading={false} employees={[]} />);
+    await settleFieldConfig();
+    const profile = document.querySelector(".order-detail__section--profile") as HTMLElement;
+    expect(within(profile).getByText("NEW_GAME")).toBeInTheDocument();
+    expect(within(profile).getByText("NEW_REGION")).toBeInTheDocument();
+    expect(within(profile).queryByText("原游戏")).toBeNull();
+    expect(within(profile).queryByText("原渠道")).toBeNull();
   });
 
   it("编辑态钱包实名可以下拉选择实名状态", async () => {

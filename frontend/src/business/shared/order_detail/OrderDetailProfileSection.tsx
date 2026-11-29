@@ -174,8 +174,8 @@ export function OrderDetailProfileSection({
   );
   const profileSource = useMemo(() => profileAccount ? ({ account: {
     ...profileAccount,
-    game_type: creationOrder?.game_type_label || (profileAccount.game_type ? gameLabel(profileAccount.game_type) : profileAccount.game_type),
-    channel_region: creationOrder?.channel_region_label || (profileAccount.channel_region ? channelLabel(profileAccount.channel_region) : profileAccount.channel_region),
+    game_type: (creationOrder?.game_type_snapshot === profileAccount.game_type ? creationOrder?.game_type_label : null) || (profileAccount.game_type ? gameLabel(profileAccount.game_type) : profileAccount.game_type),
+    channel_region: (creationOrder?.channel_region_snapshot === profileAccount.channel_region ? creationOrder?.channel_region_label : null) || (profileAccount.channel_region ? channelLabel(profileAccount.channel_region) : profileAccount.channel_region),
   } }) : null, [profileAccount, creationOrder, gameLabel, channelLabel]);
   const accountProfileFields = useMemo(
     () => profileSource ? buildAccountProfileFields(profileSource) : [],

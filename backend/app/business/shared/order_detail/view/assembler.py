@@ -52,6 +52,8 @@ def build_order_outputs(
                 order_id=order.id,
                 order_no=order.order_no,
                 order_type=order.order_type,
+                game_type_snapshot=(order.account_snapshot or {}).get("game_type"),
+                channel_region_snapshot=(order.account_snapshot or {}).get("channel_region"),
                 game_type_label=(order.account_snapshot or {}).get("game_type_label"),
                 channel_region_label=(order.account_snapshot or {}).get("channel_region_label"),
                 trade_date=order.trade_date,

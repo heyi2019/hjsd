@@ -72,6 +72,8 @@ export interface AccountExecutionOrder {
   order_id: number;
   order_no: string;
   order_type: string;
+  game_type_snapshot?: string | null;
+  channel_region_snapshot?: string | null;
   game_type_label?: string | null;
   channel_region_label?: string | null;
   option_label_snapshot?: Record<string, string | Record<string, string>> | null;

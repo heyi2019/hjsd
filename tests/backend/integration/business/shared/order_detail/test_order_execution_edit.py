@@ -504,6 +504,18 @@ def test_cannot_edit_event_of_another_account(seeded_client, seeded_db, headers)
     assert seeded_db.get(OrderEvent, event.id).amount == Decimal("100")
 
 
+def test_execution_detail_includes_snapshot_codes_with_labels(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="snapshot-code", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order.account_snapshot = {"game_type": "OLD_GAME", "game_type_label": "旧游戏", "channel_region": "OLD_REGION", "channel_region_label": "旧渠道"}
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert response.status_code == 200, response.text
+    item = next(item for item in response.json()["orders"] if item["order_id"] == order.id)
+    assert (item["game_type_snapshot"], item["game_type_label"]) == ("OLD_GAME", "旧游戏")
+    assert (item["channel_region_snapshot"], item["channel_region_label"]) == ("OLD_REGION", "旧渠道")
+
+
 def test_edit_execution_operator_preserves_time_and_records_actual_editor(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="operator-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

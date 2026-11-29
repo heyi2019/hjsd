@@ -85,6 +85,8 @@ class AccountExecutionOrderOut(BaseModel):
     order_id: int
     order_no: str
     order_type: str
+    game_type_snapshot: str | None = None
+    channel_region_snapshot: str | None = None
     game_type_label: str | None = None
     channel_region_label: str | None = None
     trade_date: date

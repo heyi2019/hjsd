@@ -47,11 +47,14 @@ fi
 [ -f "${DUMP}" ] || die "包不存在：${DUMP}"
 
 TS="$(date +%Y%m%d_%H%M%S)"
-DB="heijin_erp_drill_${TS}"
+DB="heijin_erp_drill_${TS}_$$"
+DB_CREATED=0
 
 cleanup() {
-  docker exec "${CONTAINER}" psql -U "${PGUSER}" -d postgres \
-    -c "DROP DATABASE IF EXISTS ${DB} WITH (FORCE);" >/dev/null 2>&1 || true
+  if [ "$DB_CREATED" = 1 ]; then
+    docker exec "${CONTAINER}" psql -v ON_ERROR_STOP=1 -U "${PGUSER}" -d postgres \
+      -c "DROP DATABASE IF EXISTS ${DB} WITH (FORCE);" >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
@@ -74,8 +77,9 @@ TOC_ALL=$(docker exec -i "${CONTAINER}" pg_restore -l < "${DUMP}" | grep -cE '^[
 TOC_DATA=$(docker exec -i "${CONTAINER}" pg_restore -l < "${DUMP}" | grep -c 'TABLE DATA' || true)
 echo "TOC  : 对象 ${TOC_ALL} 条 / TABLE DATA ${TOC_DATA} 条"
 
-docker exec "${CONTAINER}" psql -U "${PGUSER}" -d postgres \
+docker exec "${CONTAINER}" psql -v ON_ERROR_STOP=1 -U "${PGUSER}" -d postgres \
   -c "CREATE DATABASE ${DB} OWNER ${PGUSER};" >/dev/null 2>&1 || die "建临时库失败"
+DB_CREATED=1
 
 echo "恢复 : --no-owner --single-transaction → ${DB}"
 if ! docker exec -i "${CONTAINER}" pg_restore -U "${PGUSER}" -d "${DB}" \

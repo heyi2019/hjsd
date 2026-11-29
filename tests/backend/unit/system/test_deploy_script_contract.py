@@ -18,6 +18,35 @@ SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
 
 
+@pytest.mark.parametrize(("fail_create", "expect_drop"), [(True, False), (False, True)])
+def test_restore_drill_cleans_up_only_a_database_it_created(tmp_path, fail_create, expect_drop):
+    scripts = tmp_path / "deploy" / "scripts"
+    scripts.mkdir(parents=True)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    log = tmp_path / "docker.log"
+    docker = fake_bin / "docker"
+    docker.write_text(f'''#!/bin/sh
+echo "$*" >> {shlex.quote(str(log))}
+if [ "$1" = ps ]; then echo heijin-db-1; exit 0; fi
+case "$*" in *"CREATE DATABASE"*) exit {1 if fail_create else 0};; *"pg_restore -U"*) exit 1;; esac
+exit 0
+''', encoding="utf-8")
+    docker.chmod(0o755)
+    source = (PROJECT_ROOT / "deploy/scripts/restore_drill.sh").read_text(encoding="utf-8")
+    source = source.replace("export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", f'export PATH="{fake_bin}:/usr/bin:/bin"')
+    script = scripts / "restore_drill.sh"
+    script.write_text(source, encoding="utf-8")
+    dump = tmp_path / "backup.dump"
+    dump.write_bytes(b"test")
+    result = subprocess.run(["bash", str(script), str(dump)], capture_output=True, text=True)
+    assert result.returncode != 0
+    commands = log.read_text(encoding="utf-8")
+    assert "CREATE DATABASE" in commands
+    assert ("DROP DATABASE" in commands) is expect_drop
+    assert "ON_ERROR_STOP=1" in commands
+
+
 def test_0006_audit_rejects_changed_config_or_wrong_revision(monkeypatch):
     import importlib.util
     import json

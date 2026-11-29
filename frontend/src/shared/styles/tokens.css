@@ -288,7 +288,10 @@
   /* 语义色彩层：--color-* 是唯一权威名。 */
   --color-text-primary: #1c1c1e;
   --color-text-secondary: #48484a;
-  --color-text-tertiary: rgba(60, 60, 67, 0.38);
+  /* 三级文本：0.38 实测白底仅 2.05:1（WCAG AA 正文需 4.5:1），提至 0.72 后
+     白底 4.74:1、品牌浅底 #f6faff 4.63:1、合成玻璃底 4.68:1，全档达标。
+     与二级文本 #48484a（9.12:1）仍保持可见层级差。 */
+  --color-text-tertiary: rgba(60, 60, 67, 0.72);
   --code-badge-text: color-mix(in srgb, var(--color-info) 78%, #000);
   --warning-ink: color-mix(in srgb, var(--color-warning) 88%, #000); /* 警告文字墨：warning 本值对 Alert 底(12% mix)仅 4.25，深化 12% 达 5.16；背景/边框仍用 --color-warning */
   /* ui-code-badge 字色：info 对白仅 3.64，深化 22% 黑达 5.4+ */
@@ -424,7 +427,7 @@
   /* 语义色深色覆盖（映射到原 --ink/--muted/--line/--panel/--success/--warning/--error 深色值） */
   --color-text-primary: #eaf3ff;
   --color-text-secondary: #c3d2e4;
-  --color-text-tertiary: rgba(219, 234, 250, 0.3);
+  --color-text-tertiary: rgba(219, 234, 250, 0.55); /* 暗色 0.3 实测对 #14263e 仅 2.40:1，提至 0.55 = 4.78:1 达标 */
   --code-badge-text: var(--color-info);
   --warning-ink: var(--color-warning); /* 深色 warning 对暗面 11.6 已达标，不深化 */
   /* 深色 info(#64a8ff) 对暗面 6.79 已达标，不深化 */

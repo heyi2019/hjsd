@@ -277,6 +277,8 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "ORDER_CREATE": "新建订单",
         "ORDER_UPDATE": "编辑订单",
         "ORDER_CANCEL": "取消",
+        "ORDER_IMPORT": "导入订单",
+        "ORDER_IMPORT_REVERT": "撤回订单导入",
         "LIST_EXPORT": "导出列表",
         "EVENT_CREATE": "登记订单事件",
         "EVENT_POST": "过账订单事件",

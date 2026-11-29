@@ -252,21 +252,6 @@ _ORDER_EVENT_OPTIONS = [
     {"value": "OPERATE", "label": "运营"},
     {"value": "REBATE", "label": "返点"},
 ]
-_AUDIT_ACTION_ADDITIONS = {
-    "GAME_TYPE_DELETE": "删除游戏类型",
-    "ACCOUNT_DELETE": "删除",
-    "ORDER_DELETE": "删除",
-    "ORDER_IMPORT": "导入订单",
-    "ORDER_IMPORT_REVERT": "撤回订单导入",
-    "LIST_COLUMNS_UPDATE": "列表列显示配置变更",
-    "LIST_COLUMNS_RESET": "列表列配置恢复默认",
-    "LIST_COLUMN_ADD": "列表新增自定义列",
-    "LIST_COLUMN_REMOVE": "列表删除自定义列",
-    "LIST_EXPORT": "导出列表",
-    "REBATE_UPDATE": "编辑返点",
-    "REBATE_DELETE": "删除返点",
-}
-
 
 @lru_cache(maxsize=1)
 def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
@@ -298,15 +283,13 @@ def _normalized_option_set(values: dict) -> dict:
     if values.get("code") != "ORDER_EVENT_TYPE":
         if values.get("code") != "AUDIT_ACTION":
             return values
+        from app.settings.lists.export_labels import NESTED_VALUE_LABELS
+        labels = NESTED_VALUE_LABELS["action"]
         existing = {item.get("value"): item for item in (values.get("options") or [])}
         options = []
         for action in AuditAction:
-            options.append(
-                existing.get(
-                    action.value,
-                    {"value": action.value, "label": _AUDIT_ACTION_ADDITIONS.get(action.value, action.value)},
-                )
-            )
+            item = existing.get(action.value, {"value": action.value, "label": action.value})
+            options.append({**item, "label": labels.get(action.value, item["label"])})
         return {**values, "options": options}
     return {**values, "options": [*(_ORDER_EVENT_OPTIONS)]}
 

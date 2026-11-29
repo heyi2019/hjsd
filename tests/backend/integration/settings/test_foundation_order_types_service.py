@@ -11,6 +11,19 @@ from app.settings.field_definitions.catalog_seed import seed_catalog
 from app.settings.field_definitions.order_types import create_order_type
 
 
+def test_audit_action_labels_match_frontend():
+    import re
+    from pathlib import Path
+    from app.settings.lists.export_labels import NESTED_VALUE_LABELS
+
+    root = Path(__file__).resolve().parents[4]
+    source = (root / "frontend/src/shared/lib/labels.ts").read_text(encoding="utf-8")
+    section = source.split("export const AUDIT_ACTION_LABEL:", 1)[1].split("};", 1)[0]
+    labels = dict(re.findall(r'^\s*(\w+):\s*"([^\"]*)"', section, re.MULTILINE))
+    assert labels
+    assert labels == NESTED_VALUE_LABELS["action"]
+
+
 class TestOrderTypes:
     def test_catalog_seed_is_idempotent_and_sets_cancel_flow_direction(self, db):
         seed_catalog(db, actor="pytest")
@@ -48,12 +61,15 @@ class TestOrderTypes:
         ]
 
     def test_audit_action_dictionary_matches_runtime_enum(self, db):
+        from app.settings.lists.export_labels import NESTED_VALUE_LABELS
         seed_catalog(db, actor="pytest")
         db.commit()
 
         audit_actions = db.query(OptionSet).filter_by(code="AUDIT_ACTION").one()
         values = [item["value"] for item in audit_actions.options or []]
         assert values == [action.value for action in AuditAction]
+        labels = NESTED_VALUE_LABELS["action"]
+        assert all(item["label"] == labels[item["value"]] for item in audit_actions.options if item["value"] in labels)
 
     def test_new_business_needs_no_code_change(self, db):
         order_type = create_order_type(

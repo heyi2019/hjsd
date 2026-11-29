@@ -26,7 +26,7 @@ from app.shared.operation_operators import validate_optional_operator_ids
 from app.business.orders.events import post_event
 from app.shared.form_field_rules import validate_form_extra
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
-from app.finance.rebate_access import lock_rebate_links
+from app.finance.rebate_access import LockedRebate, lock_rebate_links
 from ._common import _positive
 
 # --------------------------------------------------------------------- 返点
@@ -176,7 +176,19 @@ def update_rebate(
     form_extra: dict[str, Any] | None = None,
     user: CurrentUser | None = None,
 ) -> RebateRecord:
-    record, action_event, flow = lock_rebate_links(session, rebate_id, user=user)
+    locked = lock_rebate_links(session, rebate_id, user=user)
+    return update_locked_rebate(session, locked, actor=actor, amount=amount, collected_on=collected_on,
+                                collected_at=collected_at, note=note, operator_user_ids=operator_user_ids, form_extra=form_extra)
+
+
+def update_locked_rebate(
+    session: Session, locked: LockedRebate, *, actor: str, amount: Any = None,
+    collected_on: date | None = None, collected_at: datetime | None = None,
+    note: str | None = None, operator_user_ids: list[int] | None = None,
+    form_extra: dict[str, Any] | None = None,
+) -> RebateRecord:
+    """更新已锁定并核验的返点、事件和流水。"""
+    record, action_event, flow = locked
     if collected_at is not None:
         if collected_at.tzinfo is not None:
             raise Validation("返点时间不能包含时区")
@@ -239,9 +251,16 @@ def update_rebate(
 def delete_rebate(session: Session, rebate_id: int, *, actor: str, user: CurrentUser | None = None,
                   reversed_on: date | None = None, operator_user_ids: list[int] | None = None) -> Cashflow:
     """撤销误登记，保留原凭证并冲销唯一关联的收入流水。"""
+    locked = lock_rebate_links(session, rebate_id, user=user)
+    return delete_locked_rebate(session, locked, actor=actor, user=user, reversed_on=reversed_on, operator_user_ids=operator_user_ids)
+
+
+def delete_locked_rebate(session: Session, locked: LockedRebate, *, actor: str, user: CurrentUser | None = None,
+                         reversed_on: date | None = None, operator_user_ids: list[int] | None = None) -> Cashflow:
+    """撤销已锁定并核验的返点流水。"""
     from app.finance.cashflow.writes.reverse import reverse_cashflow
 
-    record, event, flow = lock_rebate_links(session, rebate_id, user=user)
+    record, event, flow = locked
     # 经创建审计验证的历史缺失关联，在同一事务内修复后再撤销。
     event.source_type = CashflowSourceType.REBATE.value
     event.source_id = record.rebate_no

@@ -1,6 +1,8 @@
 """返点可见性查询及编辑前关联锁定。"""
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -58,12 +60,18 @@ def get_rebate(
     return record
 
 
+class LockedRebate(NamedTuple):
+    record: RebateRecord
+    event: OrderEvent
+    flow: Cashflow
+
+
 def lock_rebate_links(
     session: Session,
     rebate_id: int,
     *,
     user: CurrentUser | None = None,
-) -> tuple[RebateRecord, OrderEvent, Cashflow]:
+) -> LockedRebate:
     # 与订单日期平移和详情编辑统一锁顺序：订单 → 账户 → 返点 → 事件 → 流水。
     visible = get_rebate(session, rebate_id, user=user)
     source_order_id = visible.source_order_id
@@ -112,6 +120,6 @@ def lock_rebate_links(
         raise Validation("已冲销的返点不能编辑或删除", details={"rebate_record_id": rebate_id})
     if action_event.amount != record.amount or flow.amount != record.amount:
         raise Validation("返点金额与关联事件或流水不一致，请先核对", details={"rebate_record_id": rebate_id})
-    return record, action_event, flow
+    return LockedRebate(record, action_event, flow)
 
 

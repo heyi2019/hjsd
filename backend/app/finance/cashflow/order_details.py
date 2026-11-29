@@ -19,8 +19,8 @@ from app.domain.users import User
 from app.finance._common import _positive
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.finance.rebate_access import lock_rebate_links
-from app.finance.rebates import delete_rebate, update_rebate
+from app.finance.rebate_access import LockedRebate, lock_rebate_links
+from app.finance.rebates import delete_locked_rebate, update_locked_rebate
 from app.shared.audit import record_audit
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.order_access import get_order
@@ -101,16 +101,17 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
     return result
 
 
-def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) -> tuple[Cashflow, RebateRecord | None]:
+def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) -> tuple[Cashflow, LockedRebate | None]:
     candidates = {flow.id: rebate for flow, rebate in _rows(session, order_id, user)}
     if flow_id not in candidates:
         raise NotFound("资金明细不存在")
     rebate = candidates[flow_id]
     if rebate:
-        record, _, flow = lock_rebate_links(session, rebate.id, user=user)
+        locked = lock_rebate_links(session, rebate.id, user=user)
+        flow = locked.flow
         if flow.id != flow_id or flow.order_id != order_id:
             raise Conflict("资金明细关联已变化，请刷新后重试")
-        return flow, record
+        return flow, locked
     flow = _get_cashflow(session, flow_id, user, for_update=True)
     if flow.order_id != order_id or flow.source_type != "MANUAL":
         raise Conflict("资金明细关联已变化，请刷新后重试")
@@ -130,7 +131,8 @@ def _assert_expected(session: Session, flow: Cashflow, rebate: RebateRecord | No
 
 
 def update_detail(session: Session, order_id: int, flow_id: int, payload, actor: str, user: CurrentUser) -> dict:
-    flow, rebate = _locked(session, order_id, flow_id, user)
+    flow, locked = _locked(session, order_id, flow_id, user)
+    rebate = locked.record if locked else None
     before = _assert_expected(session, flow, rebate, payload.expected)
     if payload.created_at.tzinfo is not None:
         raise Validation("创建时间不能包含时区")
@@ -140,9 +142,9 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
     time_changed = payload.created_at.replace(microsecond=0) != before["created_at"]
     operators_changed = payload.operator_user_ids != (flow.operator_user_ids or [])
     operators = validate_optional_operator_ids(session, payload.operator_user_ids) if operators_changed else None
-    if rebate:
-        update_rebate(session, rebate.id, actor=actor, amount=amount,
-                      collected_at=payload.created_at if time_changed else None, operator_user_ids=operators, user=user)
+    if locked:
+        update_locked_rebate(session, locked, actor=actor, amount=amount,
+                             collected_at=payload.created_at if time_changed else None, operator_user_ids=operators)
     else:
         if payload.note is None or not payload.note.strip():
             raise Validation("请输入收支备注")
@@ -165,10 +167,10 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
 
 
 def remove_detail(session: Session, order_id: int, flow_id: int, expected, actor: str, user: CurrentUser) -> None:
-    flow, rebate = _locked(session, order_id, flow_id, user)
-    _assert_expected(session, flow, rebate, expected)
-    if rebate:
-        delete_rebate(session, rebate.id, actor=actor, user=user)
+    flow, locked = _locked(session, order_id, flow_id, user)
+    _assert_expected(session, flow, locked.record if locked else None, expected)
+    if locked:
+        delete_locked_rebate(session, locked, actor=actor, user=user)
     else:
         reverse_cashflow(session, flow.id, actor=actor, user=user, reversed_on=now_second().date(),
                          reason="资金收支误登记撤销", form_extra_scope=None)

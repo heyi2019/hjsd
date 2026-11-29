@@ -1290,6 +1290,38 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
 
 
+def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.order import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
+    flow_id = flow.id
+    seeded_db.commit()
+    row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow_id)
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    locks = []
+    def track(_conn, _cursor, statement, _params, _context, _many):
+        sql = statement.lower()
+        if "from rebate_records" in sql and "for update" in sql:
+            locks.append(sql)
+    event.listen(seeded_db.bind, "before_cursor_execute", track)
+    try:
+        response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers,
+                                       json={"amount": "35.50", "created_at": row["created_at"], "operator_user_ids": row["operator_user_ids"], "expected": expected})
+        assert response.status_code == 200, response.text
+        assert len(locks) == 1
+        locks.clear()
+        updated = response.json()
+        expected = {key: updated[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+        response = seeded_client.request("DELETE", f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json={"expected": expected})
+        assert response.status_code == 204, response.text
+        assert len(locks) == 1
+    finally:
+        event.remove(seeded_db.bind, "before_cursor_execute", track)
+
+
 def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_client, seeded_db, headers):
     from datetime import datetime
     from app.domain.trade_models.order import OrderEvent

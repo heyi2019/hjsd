@@ -24,7 +24,7 @@ from app.customers.customer_merge import assert_customer_usable
 from app.shared.form_values import set_extra_values
 from app.business.inventory._common import validate_account_profile_scope
 from app.business.inventory.profile import get_account
-from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
@@ -263,7 +263,7 @@ def create_order(
             extra_values=(account_snapshot or {}).get("extra_values"),
         ).id
 
-    if bind_inventory and definition.code == "DG" and account_id is None and game_account:
+    if bind_inventory and definition.code == CONSIGNMENT_ORDER_TYPE and account_id is None and game_account:
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
             game_type=game_type, game_password=game_password, channel_region=channel_region,

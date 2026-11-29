@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.business.orders.export_fields import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.domain.trade import Account, Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 from app.shared.form_field_rules import validate_business_responsible
@@ -240,7 +241,7 @@ def preview_order_import(
                             errors.append(pool_error)
                         else:
                             warnings.append(f"将使用默认资金账户 {pool_name} 生成历史订单事件和资金流水")
-                    if action != "inventory" and match.group(1) == "DG" and finance.sale_amount is not None:
+                    if action != "inventory" and match.group(1) == CONSIGNMENT_ORDER_TYPE and finance.sale_amount is not None:
                         warnings.append("代挂按代挂利润登记收入，售出金额只记录售出事件")
             if action == "inventory" and order:
                 try:

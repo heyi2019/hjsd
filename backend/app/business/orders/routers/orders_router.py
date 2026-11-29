@@ -143,9 +143,9 @@ def create_order(
     user: CurrentUser = create_orders,
 ) -> schemas.OrderOut:
     normalized_order_type = payload.order_type.strip().upper()
-    if payload.initial_buy is not None and normalized_order_type not in {"HS", "TH"}:
+    if payload.initial_buy is not None and normalized_order_type not in IN_STOCK_ORDER_TYPES:
         raise Validation("只有 HS 或 TH 订单可以在创建时提交初始买入")
-    if payload.initial_costs and (normalized_order_type not in {"HS", "TH"} or payload.initial_buy is None):
+    if payload.initial_costs and (normalized_order_type not in IN_STOCK_ORDER_TYPES or payload.initial_buy is None):
         raise Validation("初始费用仅适用于同时提交初始买入的回收或提号订单")
     if normalized_order_type in IN_STOCK_ORDER_TYPES and payload.initial_buy is not None:
         if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):

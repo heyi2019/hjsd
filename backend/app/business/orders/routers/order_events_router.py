@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
-from app.domain.enums import CONSIGNMENT_ORDER_TYPE
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -215,7 +215,7 @@ def post_event(
         latest_sell_id = db.scalar(select(OrderEvent.id).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
         ).order_by(OrderEvent.id.desc()).limit(1))
-        if order.order_type not in {"HS", "TH"} or event_type != "CANCEL" or offset is None or offset.order_id != order.id or offset.event_type != "SELL" or not offset.is_posted or offset.id != latest_sell_id or account is None or account.status != "SOLD" or order.status != "COMPLETED":
+        if order.order_type not in IN_STOCK_ORDER_TYPES or event_type != "CANCEL" or offset is None or offset.order_id != order.id or offset.event_type != "SELL" or not offset.is_posted or offset.id != latest_sell_id or account is None or account.status != "SOLD" or order.status != "COMPLETED":
             raise Validation("取消售出必须选择该订单已售出的流水")
     operation_type = (payload.operation_type or "").strip().upper()
     if event_type == "OPERATE" and operation_type == "UNLIST" and str((payload.form_extra or {}).get("platform_unlist_scope") or "").strip().upper() == "SYSTEM":

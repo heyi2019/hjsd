@@ -149,12 +149,13 @@ def test_editing_sale_date_rematches_profit_rule(seeded_client, seeded_db, heade
     sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=old_day, actor="pytest")
     assert seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()["profit_rule"] == "profit_allocation_rule_01"
     edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
-        "id": sale.id, "expected_amount": "160", "amount": "160", "occurred_at": "2026-10-01T12:00:00",
+        "id": sale.id, "expected_amount": "160", "amount": "160", "occurred_at": f"{new_day.isoformat()}T12:00:00",
     }]})
     assert edited.status_code == 200, edited.text
     detail = seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()
     assert detail["trade_date"] == old_day.isoformat()
     assert detail["profit_rule"] == "profit_allocation_rule_02"
+    assert seeded_db.get(OrderEvent, sale.id).occurred_on == new_day
 
 
 def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):

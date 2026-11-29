@@ -142,8 +142,8 @@ def export_orders_csv(
         row["party"] = " · ".join(
             part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
         )
-        # 导出列使用账号经营模式和服务端业务分类，文案由列字典翻译。
-        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
+        # 导出列优先使用订单业务分类，文案由列字典翻译。
+        row["business_mode"] = row.get("business_mode") or row.get("account_business_mode")
         row["inventory_type"] = row.get("business_type")
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
@@ -229,7 +229,7 @@ def export_orders_xlsx(
             part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
         )
         # `business_mode` / `inventory_type` 派生列：口径同 CSV 导出
-        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
+        row["business_mode"] = row.get("business_mode") or row.get("account_business_mode")
         row["inventory_type"] = row.get("business_type")
     detail_rows: list[dict[str, object]] = []
     event_rows: list[dict[str, object]] = []

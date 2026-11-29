@@ -33,7 +33,7 @@ def ledger_reference_values(session: Session, orders: list[Order]) -> dict[str, 
     for row in rows:
         if row.get("profit_rule") is None and row.get("sale_at"):
             row["profit_rule"] = "UNCONFIGURED"
-        row["business_mode"] = row.get("account_business_mode") or row.get("business_mode")
+        row["business_mode"] = row.get("business_mode") or row.get("account_business_mode")
     # 复用正式导出格式及字典，避免导入侧维护另一套状态与日期文案。
     text = report_csv({"items": rows}, columns=[("order_no", "订单号", True), *_COLUMNS],
                       value_labels=merge_static_value_labels(get_value_labels(session, "LEDGER"), scope_code="LEDGER"),

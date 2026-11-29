@@ -92,6 +92,35 @@ def test_inventory_filter_uses_shared_order_classification(seeded_db, monkeypatc
     assert result["type_counts"] == {"PICKUP": 1}
 
 
+@pytest.mark.parametrize("stock_mode", [None, "DISTRIBUTION"])
+def test_inventory_ledger_filters_and_exports_order_mode(seeded_client, seeded_db, headers, stock_mode):
+    import csv
+    from io import StringIO
+
+    account = _account(seeded_db, "order-mode-stock")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+    account.inventory_type = None
+    account.business_mode = stock_mode
+    seeded_db.commit()
+
+    params = {"keyword": "order-mode-stock", "business_mode": "SELF"}
+    response = seeded_client.get("/api/stocks/inventory/ledger", params=params, headers=headers)
+    assert response.status_code == 200, response.text
+    assert [item["order"]["id"] for item in response.json()["items"]] == [order.id]
+    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", params={**params, "mode": "visible"}, headers=headers)
+    assert exported.status_code == 200, exported.text
+    row = next(csv.DictReader(StringIO(exported.content.decode("utf-8-sig"))))
+    assert row["业务模式"] == "自营"
+    order_export = seeded_client.get("/api/orders/export.csv", params={"keyword": "order-mode-stock"}, headers=headers)
+    assert order_export.status_code == 200, order_export.text
+    order_row = next(csv.DictReader(StringIO(order_export.content.decode("utf-8-sig"))))
+    assert order_row["业务模式"] == "自营"
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
+                                 files={"file": ("订单.csv", order_export.content, "text/csv")})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["action"] == "update", preview.json()
+
+
 class TestCreateAccountGuards:
     def test_execution_detail_can_return_compressed_previews_without_changing_originals(self, seeded_client, seeded_db, headers):
         import base64

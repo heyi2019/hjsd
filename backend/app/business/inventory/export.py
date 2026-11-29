@@ -181,6 +181,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     for (_, order), account in zip(pairs, accounts, strict=True):
         classification = classification_for_order_type(order.order_type)
         inventory_type = account.inventory_type or (classification["business_type"] if classification else "")
+        business_mode = classification["business_mode"] if classification else account.business_mode
         status = "IN_STOCK" if account.status == "WAITING" else "OUT_OF_STOCK"
         values = {
             "stock_no": account.stock_no or "-",
@@ -190,7 +191,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
             "cost_amount": account.cost_amount,
             "account_game_type": _historical_label(order, "game_type", account.game_type, game_labels) or "-",
             "account_game_account": account.game_account or "-",
-            "business_mode": BUSINESS_MODE_LABEL.get(account.business_mode or "", account.business_mode or "-"),
+            "business_mode": BUSINESS_MODE_LABEL.get(business_mode or "", business_mode or "-"),
             "inventory_type": INVENTORY_TYPE_LABEL.get(inventory_type, inventory_type or "-"),
             "inventory_age": "-" if account.inventory_age_days is None else f"{account.inventory_age_days}天",
             "status": labels.get("status", {}).get(status, INVENTORY_STATUS_LABEL.get(status, status)),

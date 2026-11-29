@@ -108,6 +108,8 @@ def inventory_ledger(
     )
     game_type_expr = func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string())
     business_mode_expr = func.coalesce(
+        case({code: item["business_mode"] for code, item in BUSINESS_CLASSIFICATION.items()},
+             value=Order.order_type, else_=None),
         Account.business_mode,
         Order.account_snapshot["business_mode"].as_string(),
     )

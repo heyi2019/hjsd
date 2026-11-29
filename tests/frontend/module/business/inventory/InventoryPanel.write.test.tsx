@@ -66,6 +66,17 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each([null, "DISTRIBUTION"])("账号经营模式为 %s 时按订单展示业务模式", async (businessMode) => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
+      account: { ...accounts[0], business_mode: businessMode },
+      order: { id: 21, order_no: "HS-2026-0001", order_type: "HS", business_mode: "SELF",
+        business_type: "RECOVERY", trade_date: "2026-10-15", status: "ACTIVE", account_id: 1 },
+    }]) as never);
+    renderLight(<InventoryPanel />, { user: "admin" });
+    const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("自营")).toBeInTheDocument();
+  });
+
   it.each([["employee", false], ["operator", true], ["viewer", false]] as const)("%s 库存动作入口与事件及导出权限一致", async (role, allowed) => {
     renderLight(<InventoryPanel />, { user: role });
     const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;

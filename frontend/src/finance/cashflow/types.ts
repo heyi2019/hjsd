@@ -25,7 +25,6 @@ export type CashflowModalProps = {
   users?: EmployeeOption[];
   showOperator?: boolean;
   showDetails?: boolean;
-  currentOperator?: string;
   onClose: () => void;
   /** 回调始终收到实际写入的订单，便于刷新对应详情。 */
   onCreated: (target: CashflowTarget) => void | Promise<void>;

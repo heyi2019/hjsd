@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { Order } from "../../shared/api/types/orders";
-import { currentDevUser } from "../../shared/api/client";
 import type { BusinessOrderType } from "../shared/order-create/CreateBusinessModal";
 import { DEFAULT_BUSINESS_CENTER_TAB, type BusinessCenterEntryTab, type BusinessCenterTab } from "../businessCenter";
 import { useLedgerList } from "./useLedgerList";
@@ -23,7 +22,6 @@ export function useOrdersPageController(params: {
   initialAllocationNotificationId?: number;
 } = {}) {
   const { active = true, initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId } = params;
-  const currentOperator = currentDevUser();
   const { username } = useSession();
 
   const normalizedInitialTab: BusinessCenterTab = initialTab ?? DEFAULT_BUSINESS_CENTER_TAB;
@@ -118,7 +116,6 @@ export function useOrdersPageController(params: {
     ...cancellation,
     activeTab,
     createType,
-    currentOperator,
     load,
     loadLedgerDetail,
     refreshCachedLedgerDetail: inlineEdit.refreshCachedLedgerDetail,

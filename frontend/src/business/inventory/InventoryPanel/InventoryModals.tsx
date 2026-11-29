@@ -1,7 +1,7 @@
 import { BusinessActionModal } from "../../../shared/ui";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { currentDevUser, normalizeError } from "../../../shared/api/client";
+import { normalizeError } from "../../../shared/api/client";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { OrderConsignmentModal } from "../../shared/operations/consignment-modal";
@@ -99,7 +99,6 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         users={cashflowUsers}
         showOperator
         showDetails
-        currentOperator={currentDevUser()}
         onClose={closeCashflow}
         onCreated={async (createdTarget) => {
           const account = createdTarget.account;

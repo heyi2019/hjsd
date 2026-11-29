@@ -24,7 +24,6 @@ type OrderModalsController =
     | "closeOrderOffsale"
     | "closeOrderProfile"
     | "closeOrderRebate"
-    | "currentOperator"
     | "handleOrderOffsaleChanged"
     | "handleOrderSystemOffsale"
     | "load"
@@ -47,7 +46,6 @@ export function OrderModals({ controller, onNavigate }: { controller: OrderModal
         users={controller.cashflowUsers}
         showOperator
         showDetails
-        currentOperator={controller.currentOperator}
         onClose={controller.closeCashflow}
         onCreated={async (target) => {
           await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(target.orderId)]);

@@ -27,9 +27,6 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.settings.auth.session import (
-    require_role,
-)
 from app.shared.scope import (
     owner_scope_filter,
     owner_scope_ids,
@@ -426,17 +423,7 @@ def test_removed_passwordless_auth_settings_are_not_part_of_runtime_config():
     assert not hasattr(settings, "wechat_provider")
 
 
-class TestRequireRole:
-    def test_role_dependency_allows_matching_role(self, seeded_db):
-        # 依赖工厂直接调用：命中角色放行，未命中抛 PermissionDenied
-        dependency = require_role(ROLE_ADMIN).dependency
-        admin = CurrentUser.build(id=1, username="admin", roles=[ROLE_ADMIN])
-        assert dependency(user=admin).username == "admin"
-        viewer = CurrentUser.build(id=2, username="viewer", roles=["VIEWER"])
-        with pytest.raises(Exception) as exc:
-            dependency(user=viewer)
-        assert "无权访问" in str(exc.value)
-
+class TestPermissions:
     def test_endpoint_permission_denied_for_viewer(self, seeded_client):
         # 端点级：viewer 无 pool.manage → 403
         response = seeded_client.post(

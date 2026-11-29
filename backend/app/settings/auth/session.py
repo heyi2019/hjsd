@@ -28,7 +28,6 @@ from app.core.security import (
 from app.core.settings import Settings, get_settings
 from app.core.tokens import credential_stamp, decode_token
 from app.domain.users import RevokedToken, User
-from app.shared.scope import owner_scope_filter, owner_scope_ids
 
 
 def get_current_user(
@@ -108,23 +107,7 @@ def require_permissions(*codes: str, require_all: bool = True):
     return Depends(dependency)
 
 
-def require_role(*roles: str):
-    """角色依赖工厂：只要命中任一角色即通过。"""
-
-    def dependency(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
-        if not any(role in user.roles for role in roles):
-            raise PermissionDenied(
-                "当前角色无权访问该资源", details={"required_roles": list(roles)}
-            )
-        return user
-
-    return Depends(dependency)
-
-
 __all__ = [
     "get_current_user",
-    "owner_scope_filter",
-    "owner_scope_ids",
     "require_permissions",
-    "require_role",
 ]

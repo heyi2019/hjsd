@@ -26,9 +26,7 @@ from app.core.security import (
     PERM_TRANSFER_POST,
     CurrentUser,
 )
-from app.settings.auth.session import (
-    owner_scope_filter,
-)
+from app.shared.scope import owner_scope_filter
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
 from app.domain.enums import AuditAction

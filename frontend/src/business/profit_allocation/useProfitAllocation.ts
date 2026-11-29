@@ -48,7 +48,12 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
         employeesApi.list(),
       ]);
       if (!actionRequest.isCurrent(session)) return;
-      const hasRule = result.rule_configured !== false;
+      if ([result.allocation_allowed, result.rule_configured, result.company_rate_editable, result.needs_adjustment]
+        .some((value) => typeof value !== "boolean")) {
+        appMessage.error("分润数据不完整，请刷新后重试");
+        return;
+      }
+      const hasRule = result.rule_configured;
       const unconfiguredCompany = (result.company_rate_editable || !hasRule) && result.company_rate === null && result.allocatable_profit === null;
       if (typeof result.order_profit !== "string" || convertAllocationValue(result.order_profit, "RATE_TO_AMOUNT", "0") === null || (!unconfiguredCompany && (typeof result.company_rate !== "string" || typeof result.allocatable_profit !== "string")) || !result.totals_by_type || !Array.isArray(result.form_rows) || !result.action_candidates
         || !(["BUY", "SELL", "OPERATION", "COMPANY"] as const).every((key) => Array.isArray(result.action_candidates[key]))) {
@@ -66,11 +71,11 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       setAllocationCandidates(candidates);
       setAllocationProfit(result.allocatable_profit ?? "0");
       setAllocationOrderProfit(result.order_profit);
-      setCompanyRateEditable(Boolean(result.company_rate_editable));
+      setCompanyRateEditable(result.company_rate_editable);
       setCompanyRateConfigured(!unconfiguredCompany);
       setRuleConfigured(hasRule);
-      setNeedsAdjustment(result.needs_adjustment === true);
-      setAllocationBlockReason(result.allocation_allowed === false ? result.allocation_block_reason ?? "当前订单不能配置分润" : null);
+      setNeedsAdjustment(result.needs_adjustment);
+      setAllocationBlockReason(result.allocation_allowed ? null : result.allocation_block_reason ?? "当前订单不能配置分润");
       setSavedRemainderRecipient(result.remainder_recipient ?? null);
       setAllocationOpen(true);
     } catch (error) {

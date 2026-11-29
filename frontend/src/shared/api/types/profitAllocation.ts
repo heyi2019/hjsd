@@ -36,10 +36,10 @@ export interface ProfitAllocationList {
   total: number;
   order_profit: string;
   company_rate: string | null;
-  company_rate_editable?: boolean;
-  rule_configured?: boolean;
-  needs_adjustment?: boolean;
-  allocation_allowed?: boolean;
+  company_rate_editable: boolean;
+  rule_configured: boolean;
+  needs_adjustment: boolean;
+  allocation_allowed: boolean;
   allocation_block_reason?: string | null;
   profit_rule?: "profit_allocation_rule_01" | "profit_allocation_rule_02" | null;
   sale_date?: string | null;

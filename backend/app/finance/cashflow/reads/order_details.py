@@ -17,9 +17,11 @@ from app.shared.order_amounts import business_cashflow_filter
 from app.shared.rebate_links import rebate_audit_evidence, rebate_timestamps
 
 
-def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tuple[Cashflow, RebateRecord | None]]:
+def editable_rows(session: Session, order_id: int, user: CurrentUser, *,
+                  flows: list[Cashflow] | None = None) -> list[tuple[Cashflow, RebateRecord | None]]:
     get_order(session, order_id, user)
-    flows = list(session.scalars(select(Cashflow).where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all())
+    if flows is None:
+        flows = list(session.scalars(select(Cashflow).where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all())
     numbers = [flow.flow_no for flow in flows]
     reversed_numbers = set(session.scalars(select(Cashflow.source_id).where(
         Cashflow.source_type == "REVERSAL", Cashflow.source_id.in_(numbers)
@@ -91,10 +93,12 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
             Cashflow.entry_source == "ORDER_CASHFLOW", ~reversed_flow,
         ).order_by(Cashflow.id))
         return detail_outputs(session, [(flow, None) for flow in flows if user.can_see_pool(flow.pool_id)])
-    editable = editable_rows(session, order_id, user)
+    get_order(session, order_id, user)
+    flow_rows = session.execute(select(Cashflow, business_cashflow_filter().label("business_visible"))
+                                .where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all()
+    editable = editable_rows(session, order_id, user, flows=[flow for flow, _ in flow_rows])
     editable_by_id = {flow.id: rebate for flow, rebate in editable}
-    flows = session.scalars(select(Cashflow).where(Cashflow.order_id == order_id, business_cashflow_filter()).order_by(Cashflow.id)).all()
-    rows = [(flow, editable_by_id.get(flow.id)) for flow in flows if user.can_see_pool(flow.pool_id)]
+    rows = [(flow, editable_by_id.get(flow.id)) for flow, visible in flow_rows if visible and user.can_see_pool(flow.pool_id)]
     result = detail_outputs(session, rows)
     for row in result:
         if row["id"] not in editable_by_id:

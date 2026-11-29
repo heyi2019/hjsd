@@ -1170,6 +1170,26 @@ def test_order_cashflow_details_requires_supported_scope(seeded_client, seeded_d
         assert response.status_code == 422
 
 
+def test_all_cashflow_details_reads_order_flows_once(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                           direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest")
+    seeded_db.commit()
+    statements = []
+    def track(_conn, _cursor, statement, _params, _context, _many):
+        sql = statement.lower()
+        if "from cashflow \nwhere cashflow.order_id" in sql:
+            statements.append(sql)
+    event.listen(seeded_db.bind, "before_cursor_execute", track)
+    try:
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+    finally:
+        event.remove(seeded_db.bind, "before_cursor_execute", track)
+    assert response.status_code == 200, response.text
+    assert any(row["flow_no"] == flow.flow_no for row in response.json())
+    assert len(statements) == 1
+
+
 def test_manual_cashflow_details_do_not_read_rebate_relations(seeded_client, seeded_db, headers):
     order_id = _active_order(seeded_db)
     manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,

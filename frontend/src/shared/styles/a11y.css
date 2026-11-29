@@ -47,7 +47,11 @@
 /* antd 表格行展开/折叠图标默认 18×18，补到 24×24 满足触控目标（WCAG 2.5.8）。
    必须用 .ant-table 前缀提升到 (0,2,0)：antd v5 在运行时把组件样式注入到
    <head> 末尾，单类选择器 .ant-table-row-expand-icon 与其等特异性、晚写覆盖，
-   会导致 24px 规则被 18px 覆盖（后写覆盖陷阱）。 */
+   会导致 24px 规则被 18px 覆盖（后写覆盖陷阱）。
+   ⚠️ 还需覆盖 antd 的 transform:scale(0.947368)：CDP 实测其规则
+   `:where(...).ant-table-wrapper .ant-table-row-expand-icon` 把本已 24px 的图标
+   视觉缩到 22.7px（低于 24px 下限）。本选择器同特异性 (0,2,0) 且源码更晚，
+   transform:none 可胜出；箭头旋转由 antd 的 ::before/::after 伪元素承担，不受影响。 */
 .ant-table .ant-table-row-expand-icon {
   width: var(--ui-control-height-sm);
   height: var(--ui-control-height-sm);
@@ -55,6 +59,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transform: none;
 }
 
 /* ── 跳转到主内容（WCAG 2.4.1 Bypass Blocks）──

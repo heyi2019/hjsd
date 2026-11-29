@@ -386,26 +386,6 @@ def order_cashflow_profit_by_order(
     }
 
 
-def order_profit_flow_by_date(
-    session: Session,
-    *,
-    order_ids: Iterable[int] | None = None,
-    from_date: date | None = None,
-    to_date: date | None = None,
-) -> dict[date, tuple[Decimal, Decimal]]:
-    """按发生日汇总非现金收入和支出（月度损益 按月聚合用）。"""
-    ids = _resolved_ids(order_ids)
-    if ids is not None and not ids:
-        return {}
-    totals: dict[date, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
-    for _order_id, occurred_on, income, expense, _account_cost in _profit_flow_rows(
-        session, order_ids=ids, from_date=from_date, to_date=to_date
-    ):
-        totals[occurred_on][0] += income
-        totals[occurred_on][1] += expense
-    return {key: (value[0], value[1]) for key, value in totals.items()}
-
-
 def order_cashflow_profit(session: Session, order_id: int) -> Decimal:
     """订单利润：所有收入 − 所有支出（可正、可负、可为 0）。
 

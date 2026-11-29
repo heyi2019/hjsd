@@ -731,15 +731,16 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("未打开")).toBeInTheDocument();
   });
 
-  it("库存中心资金收支与订单台账展示同一订单的资金明细和操作人", async () => {
+  it("库存资金收支弹窗展示本入口明细和操作人", async () => {
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
 
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "资金收支" }));
 
     const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
-    expect(within(modal).getByText("资金明细")).toBeInTheDocument();
+    expect(within(modal).getByText("资金收支明细")).toBeInTheDocument();
     expect(await within(modal).findByText("手续费")).toBeInTheDocument();
+    expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(21, "manual");
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("支出");
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("100.00");
     expect(within(modal).getByRole("table", { name: "资金明细表" })).toHaveTextContent("admin");

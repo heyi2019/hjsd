@@ -38,7 +38,7 @@ test("已交付分期订单可从页面登记退款", async ({ page, request }) 
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   // 提交走订单资金明细接口（POST /orders/{id}/cashflows），不再 POST /orders/{id}/events。
   const response = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/cashflows`) && r.request().method() === "POST");
-  await modal.getByRole("button", { name: /确\s*定/ }).click();
+  await modal.getByRole("button", { name: "保存", exact: true }).click();
   expect((await response).status()).toBe(201);
   // 断言口径：订单下新增一笔支出（OUT）资金明细，金额 30、原因 OTHER（响应为 { items } 信封）。
   const flows = (await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json()) as {

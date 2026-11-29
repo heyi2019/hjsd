@@ -1,6 +1,6 @@
 """扩展字段「单值校验」的唯一纯函数（FORM-01 / BAS-04）。
 
-被两个域共用，二者只在三处**业务策略**上不同，其余 6 类字段校验完全同源：
+被两个域共用，二者只在两处**业务策略**上不同，其余 6 类字段校验完全同源：
 
 ============  ==========================  ================================
 策略          严格域（``strict=True``）     宽松域（``strict=False``）
@@ -10,7 +10,6 @@
 空选项        SELECT 无选项 → 拒绝         SELECT 无选项 → 放行（动态字段
                                           运行期由主数据填充，如付款方式）
 None          直接透传                     按字段类型校验（None 非合法值）
-重复多选      拒绝                         保留历史提交值
 ============  ==========================  ================================
 
 未知字段类型在传入非空值时两域均拒绝；数据库也约束字段类型闭集。
@@ -102,6 +101,8 @@ def validate_field_value_for_edit(definition: FieldDefinition, value: Any, previ
     if definition.field_type == "MULTI_SELECT" and isinstance(value, list) and isinstance(previous, list):
         if any(not isinstance(item, str) for item in value):
             return validate_field_value(definition, value, strict=False)
+        if len(set(value)) != len(value):
+            raise Validation(f"字段 {definition.label} 的取值必须在选项内", details={"field_key": definition.field_key})
         validate_field_value(definition, [item for item in value if item not in previous], strict=False)
         return value
     return validate_field_value(definition, value, strict=False)
@@ -110,7 +111,7 @@ def validate_field_value_for_edit(definition: FieldDefinition, value: Any, previ
 def validate_field_value(
     definition: FieldDefinition, value: Any, *, strict: bool
 ) -> Any:
-    """按字段类型校验单值；``strict`` 固化严格/宽松域的三处策略差异。
+    """按字段类型校验单值；``strict`` 固化严格/宽松域的策略差异。
 
     返回归一化后的值（严格域直接落库；宽松域调用方忽略返回值、保留原值）。
     """
@@ -177,8 +178,7 @@ def validate_field_value(
                 f"字段 {definition.label} 未配置有效选项",
                 details={"field_key": definition.field_key},
             )
-        # 重复检查仅严格域执行；宽松域历史允许重复选项值（避免改变既有表单行为）。
-        has_dup = strict and len(set(value)) != len(value)
+        has_dup = len(set(value)) != len(value)
         if has_dup or (options and any(item not in options for item in value)):
             raise Validation(
                 f"字段 {definition.label} 的取值必须在选项内",

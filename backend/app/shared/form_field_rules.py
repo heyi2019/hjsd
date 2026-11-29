@@ -215,8 +215,7 @@ def validate_form_extra(
         if definition is None:
             # 已删除/停用字段的历史键允许保留（宽松域契约）。
             continue
-        # 宽松口径：空选项放行（运行期动态字段）、未知类型原样返回，校验结果
-        # 不写回——本域保留提交原值。三处策略差异由 strict=False 固化。
+        # 运行期动态字段允许空选项；校验结果不写回，本域保留提交原值。
         if existing is not None and field_key in existing:
             validate_field_value_for_edit(definition, value, existing[field_key])
         else:

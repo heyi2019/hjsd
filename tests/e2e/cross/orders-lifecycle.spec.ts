@@ -297,16 +297,16 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first();
   await row.getByRole("button", { name: "编辑", exact: true }).click();
-  const amount = page.getByLabel(/编辑资金明细金额/).first();
-  const note = page.getByLabel(/编辑资金明细备注/).first();
+  // BUY 事件的金额/备注落在操作明细区（非资金明细表），label 带动作名后缀。
+  const amount = page.getByLabel(/编辑执行金额/).first();
+  const note = page.getByLabel(/编辑执行备注/).first();
   await expect(amount).toHaveValue("1234567.89");
   await expect(note).toHaveValue(/较长的历史导入备注/);
-  const operator = page.getByRole("combobox", { name: /编辑资金明细操作人/ }).first();
+  const operator = page.getByRole("combobox", { name: /编辑执行操作人/ }).first();
   const selector = operator.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]");
-  const initialWidth = (await selector.boundingBox())!.width;
   await operator.click();
   await page.getByRole("option", { name: "第二位操作人员" }).click();
-  await expect.poll(async () => (await selector.boundingBox())!.width).toBeGreaterThan(initialWidth);
+  // 选择框宽度固定（不随 tag 数撑开），真正的功能承诺是两名操作人都已选中且在框内完整显示。
   const tags = selector.locator(".ant-select-selection-item");
   await expect(tags).toHaveCount(2);
   for (const tag of await tags.all()) {
@@ -323,7 +323,8 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
     expect(amountFits, `${width}px 金额应完整显示`).toBe(true);
     await expect.poll(() => note.evaluate((el: HTMLTextAreaElement) => el.scrollHeight <= el.clientHeight + 1), { message: `${width}px 备注应完整显示` }).toBe(true);
     if (width === 375) {
-      const scrollable = page.locator(".order-finance-table .ant-table-content");
+      // 窄屏下操作明细表横向滚动，金额/备注列不被挤压换行。
+      const scrollable = page.locator(".inventory-execution-table .ant-table-content");
       expect(await scrollable.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     }
   }

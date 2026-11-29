@@ -68,12 +68,16 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).toBeHidden();
   await ledgerRow.getByRole("button", { name: "编辑", exact: true }).click();
-  const financeAmount = page.getByLabel(/编辑资金明细金额/).first();
+  // 资金明细已改为独立表格：返点行走「编辑」按钮进入行内编辑，金额 label 为「编辑金额」。
   await expect(page.locator(".inventory-execution-table").getByRole("row").filter({ hasText: "返点" })).toHaveCount(0);
+  const rebateRow = page.locator(".cashflow-details-table").getByRole("row").filter({ hasText: "买号返点" });
+  await expect(rebateRow).toHaveCount(1);
+  await rebateRow.getByRole("button", { name: "编辑" }).click();
+  const financeAmount = page.getByLabel("编辑金额", { exact: true }).first();
   await expect(financeAmount).toHaveValue("130.00");
   await financeAmount.fill("132.00");
-  const save = page.waitForResponse((response) => response.url().includes(`/orders/${order.id}/execution-edit`) && response.request().method() === "PATCH");
-  await page.getByRole("button", { name: "保存修改" }).click();
+  const save = page.waitForResponse((response) => response.url().includes(`/orders/${order.id}/cashflow-details/`) && response.request().method() === "PATCH");
+  await rebateRow.getByRole("button", { name: "保存", exact: true }).click();
   expect((await save).status()).toBe(200);
   const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
   expect(updatedRebates[0].amount).toBe("132.00");

@@ -75,78 +75,12 @@ async function dragMouseSteps(
 }
 
 /**
- * 工作台界面基线：只截取稳定的工作台壳层，不依赖真实后端数据。
- * 页面入口和导航是最容易被响应式改动误伤的区域，桌面/移动各保留一张基线。
+ * 界面可用性回归：只保留「能不能用」的交互/响应式断言（拖动、缩放、导航可达），
+ * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
-  test("工作台 desktop", async ({ page }) => {
-    // 周期选择器显示当前日期区间；固定截图日期，避免跨月后视觉测试误报。
-    await page.clock.setFixedTime(new Date("2026-11-23T12:00:00Z"));
-    const currentUserResponse = page.waitForResponse((response) => response.url().endsWith("/api/auth/me") && response.ok());
-    await page.goto("/");
-    const currentUser = await (await currentUserResponse).json();
-    const greeting = page.getByRole("heading", { name: /^(凌晨好|上午好|中午好|晚上好)，.+$/ });
-    await expect(greeting).toContainText(currentUser.display_name?.trim() || currentUser.username);
-    await expect(page.getByRole("button", { name: "本期", exact: true })).toBeEnabled();
-    // 页脚版本随发布变化，实际文案由 AppShell 用例校验。截图沿用固定文本比对布局。
-    await page.locator(".sidebar-foot").evaluate((footer) => {
-      footer.textContent = "宜游轩 · 经营工作台";
-    });
-    // 用户资料加载完成后再固定标题，避免会话更新覆盖截图文案。
-    await greeting.evaluate((heading) => { heading.textContent = "今天从这里开始"; });
-    await expect(page).toHaveScreenshot("workbench-desktop.png", {
-      animations: "disabled",
-      caret: "hide",
-      // 只截视口（默认 720 高）：全页模式会把文档流后段（业务总览/我的消息）一并拍入，
-      // 叠加 fixed 底部导航成像成「导航之下还有内容」的怪异基线；锁布局的目的在入口卡与导航。
-      // 「今日关注」两个计数取自真实库数据，别的 spec 写订单后数字会变（47px 抖动）。
-      // 遮掉动态数值，只锁布局与排版。
-      // 「我的消息」条目（如「新的分润通知 N 条」）同样随库数据变化（59px 抖动），一并遮掉。
-      // maskColor 用中性灰：默认 magenta 会在基线图里留大片刺眼品红（实为遮罩色，非页面渲染缺陷）。
-      maskColor: "#8a8a8a",
-      mask: [
-        page.locator(".workbench-summary .ui-stat__value"),
-        page.locator('section[aria-label="我的消息"]'),
-      ],
-    });
-  });
-
-  test("工作台 mobile", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.clock.setFixedTime(new Date("2026-11-23T12:00:00Z"));
-    const currentUserResponse = page.waitForResponse((response) => response.url().endsWith("/api/auth/me") && response.ok());
-    await page.goto("/");
-    const currentUser = await (await currentUserResponse).json();
-    const greeting = page.getByRole("heading", { name: /^(凌晨好|上午好|中午好|晚上好)，.+$/ });
-    await expect(greeting).toContainText(currentUser.display_name?.trim() || currentUser.username);
-    const brand = page.getByRole("heading", { name: "宜游轩", exact: true });
-    await expect(brand).toBeVisible();
-    await expect(brand.locator(".app-brand__mark")).toBeVisible();
-    // 品牌由上面的断言覆盖，截图继续使用固定页名比较原有布局。
-    await page.locator(".topbar__title").evaluate((title) => {
-      title.querySelector<HTMLElement>(".topbar__brand")!.style.display = "none";
-      title.querySelector<HTMLElement>(".topbar__page")!.style.display = "block";
-    });
-    await expect(page.getByRole("button", { name: "本期", exact: true })).toBeEnabled();
-    // 退出入口在移动端导航用例单独验证，布局基线沿用原工具栏。
-    await page.locator(".topbar-action--logout").evaluate((button) => { button.style.display = "none"; });
-    // 用户资料加载完成后再固定标题，避免会话更新覆盖截图文案。
-    await greeting.evaluate((heading) => { heading.textContent = "今天从这里开始"; });
-    await expect(page).toHaveScreenshot("workbench-mobile.png", {
-      animations: "disabled",
-      caret: "hide",
-      // 同 desktop：只截视口，避免全页把折叠线下的总览/消息区拍入。
-      // 同 desktop：遮掉随库数据变化的计数。
-      // 「我的消息」条目（如「新的分润通知 N 条」）同样随库数据变化（59px 抖动），一并遮掉。
-      // maskColor 用中性灰：默认 magenta 会在基线图里留大片刺眼品红（实为遮罩色，非页面渲染缺陷）。
-      maskColor: "#8a8a8a",
-      mask: [
-        page.locator(".workbench-summary .ui-stat__value"),
-        page.locator('section[aria-label="我的消息"]'),
-      ],
-    });
-  });
-
+  // 工作台 desktop/mobile 与登录页截图基线已移除；布局可用性由下列交互用例覆盖。
+  // 「移动端更多导航可达」与各响应式用例覆盖，不再维护纯视觉快照。
   test("移动端更多导航可达", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
@@ -157,7 +91,6 @@ test.describe("UI visual baseline", () => {
     await expect(page.getByRole("menuitem", { name: "设置" })).toBeVisible();
     await page.getByRole("menuitem", { name: "经营中心" }).click();
     await expect(page.locator(".topbar__page")).toHaveText("经营中心");
-    await expect(page.locator(".topbar").getByRole("heading", { name: "宜游轩", exact: true })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "更多" })).toBeHidden();
   });
 

@@ -37,21 +37,22 @@ test.describe("real frontend<->backend integration", () => {
     await expect(page.getByText(customers[0].display_name).first()).toBeVisible();
   });
 
-  test("资金中心：真实 /pools 返回荷包且渲染到页面", async ({ page }) => {
-    const poolsResp = page.waitForResponse(
+  test("资金中心：真实 /finance/overview 返回荷包且渲染到页面", async ({ page }) => {
+    // 资金中心已改调总览接口（d3a839f3），一次拿到账户清单 + 余额汇总。
+    const overviewResp = page.waitForResponse(
       (r) =>
-        r.url().includes("/api/pools") && r.request().method() === "GET",
+        r.url().includes("/api/finance/overview") && r.request().method() === "GET",
     );
 
     await page.goto("/");
     await expect(navItem(page, "资金中心")).toBeVisible();
     await navItem(page, "资金中心").click();
 
-    const resp = await poolsResp;
+    const resp = await overviewResp;
     expect(resp.status()).toBe(200);
     const body = await resp.json();
-    expect(Array.isArray(body)).toBe(true);
-    expect(body.some((p: { name?: string }) => p.name === "投资款荷包")).toBe(
+    expect(Array.isArray(body.items)).toBe(true);
+    expect(body.items.some((p: { pool_name?: string }) => p.pool_name === "投资款荷包")).toBe(
       true,
     );
 

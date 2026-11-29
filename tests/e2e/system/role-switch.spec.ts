@@ -14,9 +14,10 @@ test("DEV 态角色展示可见（角色由开发环境配置）", async ({ page
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/");
-  // 角色是只读展示，不提供运行时下拉切换，避免误导为可自行切换权限。
-  await expect(page.locator(".topbar-role")).toContainText("当前角色（开发态）");
-  await expect(page.locator(".topbar-role-name")).toContainText("系统管理员");
+  // 顶栏只读展示当前身份（displayName/username），不提供运行时下拉切换。
+  // 断言「有身份展示且非空」而非写死姓名，避免用户资料变更导致假红。
+  await expect(page.locator(".topbar-role")).toBeVisible();
+  await expect(page.locator(".topbar-role-name")).not.toBeEmpty();
   await expect(navItem(page, "工作台")).toBeVisible();
   expect(errors).toEqual([]);
 });

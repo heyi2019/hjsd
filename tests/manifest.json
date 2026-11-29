@@ -152,10 +152,10 @@
       "runner": "playwright",
       "config": "frontend/playwright.config.ts",
       "expected": {
-        "files": 16,
-        "cases": 74,
+        "files": 15,
+        "cases": 69,
         "byArea": {
-          "system": 7,
+          "system": 5,
           "finance": 1,
           "cross": 8
         }

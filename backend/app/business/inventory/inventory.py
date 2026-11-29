@@ -1,7 +1,6 @@
 """库存中心查询与库存成本汇总。"""
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -192,10 +191,6 @@ def inventory_ledger(
             "game_types": game_types, "stats": stats}
 
 
-def total_inventory_cost(session: Session, *, user: CurrentUser | None = None) -> Decimal:
-    return inventory_cost_by_entry_date(session, user=user)
-
-
 def inventory_cost_query(
     session: Session,
     *,
@@ -233,38 +228,12 @@ def inventory_cost_by_entry_date(
     return to_money(session.scalar(stmt) or 0)
 
 
-def inventory_stats(
-    session: Session,
-    *,
-    account_ids: Sequence[int],
-    today: date | None = None,
-    user: CurrentUser | None = None,
-) -> dict[str, Any]:
-    """按给定账号集合汇总库存卡片指标。
-
-    集合由调用方（界面上当前可见的行）给出，避免筛选口径在前后端各写一份；
-    金额与库龄全部在此按后端口径算好，前端只负责展示。
-    """
-    ids = [int(item) for item in dict.fromkeys(account_ids)]
-    if not ids:
-        return {
-            "account_count": 0,
-            "occupied_cost": to_money(Decimal("0")),
-            "over_7d_count": 0,
-            "over_30d_count": 0,
-        }
-    return _inventory_stats_for_filter(session, ids, today=today, user=user)
-
-
 def _inventory_stats_for_filter(
     session: Session,
     account_filter: Any,
-    *,
-    today: date | None = None,
-    user: CurrentUser | None = None,
 ) -> dict[str, Any]:
     """在数据库中聚合账号数、成本与库龄，不加载账号实体行。"""
-    reference = today or date.today()
+    reference = date.today()
     cutoff_7 = datetime.combine(reference - timedelta(days=7), time.min)
     cutoff_30 = datetime.combine(reference - timedelta(days=30), time.min)
     stmt = select(
@@ -273,9 +242,6 @@ def _inventory_stats_for_filter(
         func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_7, 1), else_=0)), 0),
         func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_30, 1), else_=0)), 0),
     ).where(Account.id.in_(account_filter), Account.inventory_status.in_(INVENTORY_STATUSES))
-    scope = account_visibility_filter(session, user)
-    if scope is not None:
-        stmt = stmt.where(scope)
     account_count, occupied_cost, over_7d, over_30d = session.execute(stmt).one()
     return {
         "account_count": int(account_count or 0),
@@ -333,7 +299,5 @@ __all__ = [
     "inventory_cost_by_entry_date",
     "inventory_cost_query",
     "inventory_ledger",
-    "inventory_stats",
     "list_accounts",
-    "total_inventory_cost",
 ]

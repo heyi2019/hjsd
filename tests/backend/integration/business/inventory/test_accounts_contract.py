@@ -20,7 +20,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.business.inventory.inventory import inventory, inventory_ledger, inventory_ledger_query, list_accounts, total_inventory_cost
+from app.business.inventory.inventory import inventory, inventory_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
 from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.profile import create_account, get_account, update_account_profile
 from app.finance.cashflow.writes.create import create_cashflow
@@ -653,8 +653,7 @@ class TestAccountQueries:
         inv_rows = inventory(seeded_db)
         assert [row["account_id"] for row in inv_rows] == [stocked.id]
         assert inv_rows[0]["cost_amount"] == Decimal("500.00")
-        # total_inventory_cost 复用同一库存口径
-        assert total_inventory_cost(seeded_db) == Decimal("500.00")
+        assert inventory_cost_by_entry_date(seeded_db) == Decimal("500.00")
 
     def test_inventory_rejects_removed_for_sale_status(self, seeded_db):
         account = _account(seeded_db, "removed-for-sale-acc")
@@ -679,9 +678,9 @@ class TestAccountQueries:
 
         assert pickup in list_accounts(seeded_db)
         assert pickup.id in {row["account_id"] for row in inventory(seeded_db)}
-        assert total_inventory_cost(seeded_db) == Decimal("300.00")
+        assert inventory_cost_by_entry_date(seeded_db) == Decimal("300.00")
 
-    def test_total_inventory_cost_does_not_load_every_account(self, seeded_db):
+    def test_inventory_cost_does_not_load_every_account(self, seeded_db):
         account = _account(seeded_db, "aggregate-only")
         _buy(seeded_db, account, amount="42.00")
         seeded_db.flush()
@@ -692,7 +691,7 @@ class TestAccountQueries:
         connection = seeded_db.connection()
         event.listen(connection, "before_cursor_execute", track)
         try:
-            assert total_inventory_cost(seeded_db) == Decimal("42.00")
+            assert inventory_cost_by_entry_date(seeded_db) == Decimal("42.00")
         finally:
             event.remove(connection, "before_cursor_execute", track)
         assert len(statements) == 1 and "sum(" in statements[0]

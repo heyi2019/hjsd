@@ -35,7 +35,9 @@
       max(var(--space-5), env(safe-area-inset-bottom))
       max(var(--space-3), env(safe-area-inset-left));
   }
-  .topbar-action, .theme-switch button { min-height: var(--ui-control-height); }
+  .topbar-action { min-height: var(--ui-control-height); }
+  /* 主题分段按钮保持紧凑档 24px（与桌面一致），不随 .topbar-action 抬到 36px。 */
+  .theme-switch button { min-height: var(--ui-control-height-sm); }
   .workbench-page .ui-entry-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

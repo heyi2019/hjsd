@@ -14,12 +14,12 @@
   background: var(--soft);
 }
 
-/* 按钮高度取 --ui-control-height-md(32)：+2px 轨道内衬后整轨 36px，
-   与顶栏 antd 选择器（antd-adapter 全局托管 36px）严格同高，行基线不抖动。
+/* 按钮高度取 --ui-control-height-sm(24)：+2px 轨道内衬后整轨 28px（紧凑档）。
+   字号仍走 --font-nav-secondary(13px)，行高 18.2px，24px 高足够容纳不溢出。
    border 必须显式归零：UA 默认 2px outset 会叠在 soft 轨道上形成双重描边。 */
 .theme-switch button {
   min-width: var(--sz-40);
-  min-height: var(--ui-control-height-md);
+  min-height: var(--ui-control-height-sm);
   margin: 0;
   padding: 0 var(--space-2);
   border: 0;

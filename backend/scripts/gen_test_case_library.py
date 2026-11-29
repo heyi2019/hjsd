@@ -640,18 +640,9 @@ def main() -> None:
         if map_key in number_map:
             n = number_map[map_key]
         else:
-            # 兼容迁移：早期版本只记裸函数名（丢类名），历史 map 里存的是
-            # `...|test_x`。首次以 `...|TestX::test_x` 出现时继承旧号，
-            # 避免把 29% 的类内方法整体重编号、留下大量空洞与孤儿键。
-            # 同名跨类冲突时按排序先后，先声明者继承，其余照常新编。
-            inherited = f"{c['测试层级']}|{c['功能编号']}|{base}|{func_id.rsplit('::', 1)[-1]}"
-            inherited_no = number_map.pop(inherited, None) if inherited != map_key else None
-            if inherited_no is not None:
-                n = inherited_no
-            else:
-                counters[(c["测试层级"], c["功能编号"])] = counters.get(
-                    (c["测试层级"], c["功能编号"]), 0) + 1
-                n = counters[(c["测试层级"], c["功能编号"])]
+            counters[(c["测试层级"], c["功能编号"])] = counters.get(
+                (c["测试层级"], c["功能编号"]), 0) + 1
+            n = counters[(c["测试层级"], c["功能编号"])]
             number_map[map_key] = n
         case_no = f"{c['测试层级']}-{c['功能编号']}-{n:03d}"
         c["测试编号"] = case_no

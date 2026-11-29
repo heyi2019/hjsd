@@ -45,7 +45,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "CUSTOMER": "customers/useCustomerController.tsx",
     "COUNTERPARTY": "customers/CounterpartyPanel.tsx",
     "LEAD": "customers/CustomerLeadPanel.tsx",
-    "REBATE_DETAIL": "business/shared/rebate/RebateModal.tsx",
+    "REBATE_DETAIL": "business/shared/rebate/RebateDetails.tsx",
     # 资金中心各 Tab 按功能归位，锚点与列数组同处各自 Tab。
     "CASHFLOW": "finance/cashflow/CashflowTab.tsx",
     "FUND_POOLS": "finance/overview/OverviewTab.tsx",

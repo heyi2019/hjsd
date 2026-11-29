@@ -6,8 +6,8 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.business.orders.export_fields import (
-    ORDER_DETAIL_EXPORT_COLUMNS,
     _account_export_profiles,
     _detail_value_labels,
     _order_detail_export_fields,

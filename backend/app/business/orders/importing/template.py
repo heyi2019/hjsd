@@ -8,7 +8,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from app.business.orders.export_fields import (
+from app.business.orders.export_columns import (
     CASHFLOW_EXPORT_COLUMNS, DETAIL_COLUMNS_MOVED_TO_SHEETS,
     DETAIL_EXPORT_HEADER_GROUPS, DETAIL_EXPORT_SUB_GROUPS, ORDER_DETAIL_EXPORT_COLUMNS,
     ORDER_EVENT_EXPORT_COLUMNS, REBATE_EXPORT_COLUMNS,

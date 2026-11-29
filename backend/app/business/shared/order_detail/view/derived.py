@@ -224,7 +224,7 @@ def _finance_rows(
     rows: list[DetailFinanceRowOut] = []
     for order in orders:
         for event in order.events:
-            for flow in event.cashflows or ([event.cashflow] if event.cashflow else []):
+            for flow in event.cashflows:
                 rows.append(DetailFinanceRowOut(
                     key=f"flow-{flow.flow_no}", flow_no=flow.flow_no, type=_finance_type(event.event_type, flow.direction, flow.category, order_type=order.order_type),
                     direction="支出" if flow.direction == "OUT" else "收入", amount=flow.amount,

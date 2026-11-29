@@ -150,7 +150,7 @@ describe("OrderDetail", () => {
     expect(screen.getByLabelText("金额")).toHaveAttribute("aria-invalid", "false");
   });
   it("清空执行金额时在字段旁提示", () => {
-    const event = { id: 7, event_type: "BUY", amount: "100.00", cashflow: {} } as never;
+    const event = { id: 7, event_type: "BUY", amount: "100.00", cashflows: [{}] } as never;
     renderLight(<OrderDetailExecutionSection editing employees={[]} rows={[{ key: "event-7", orderId: 1, category: "INBOUND", action: "入库", occurredAt: "-", operator: "-", amount: "100.00", note: "-", platform: "-", event }]} eventDrafts={{ 7: { id: 7, amount: "", expected_amount: "100.00" } as never }} />);
     expect(screen.getByLabelText("编辑执行金额 入库")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("请输入金额")).toBeInTheDocument();
@@ -329,7 +329,7 @@ describe("OrderDetail", () => {
           occurred_at: "2026-10-15T10:20:00",
           operator: "admin",
           note: "回收登记",
-          cashflow: { flow_no: "CF0001", direction: "OUT", amount: "100.00" },
+          cashflows: [{ flow_no: "CF0001", direction: "OUT", amount: "100.00" }],
         }],
         rebates: [],
       }],
@@ -488,7 +488,7 @@ describe("OrderDetail", () => {
           operator: "admin",
           operator_user_ids: [7],
           note: "回收登记",
-          cashflow: { flow_no: "CF0001", direction: "OUT", amount: "100.00" },
+          cashflows: [{ flow_no: "CF0001", direction: "OUT", amount: "100.00" }],
         }],
         rebates: [],
       }],

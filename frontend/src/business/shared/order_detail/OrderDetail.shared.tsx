@@ -121,7 +121,7 @@ export type OrderEmployeeOption = EmployeeOption;
 const EDITABLE_CASHFLOW_EVENTS = new Set(["BUY", "SELL", "REBATE"]);
 
 export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
-  return Boolean(event.cashflow && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));
+  return Boolean(event.cashflows?.length && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));
 }
 
 /** 编辑态才出现的板块内标题。只读态标题由 Tab 标签承载，板块内不重复。 */

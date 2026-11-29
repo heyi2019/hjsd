@@ -117,7 +117,7 @@ class TestGetAndListOrders:
         ordinary = _order_detail_output(seeded_db, order, user)
         assert {flow.pool_id for flow in ordinary.cashflows} == {allowed.id}
         execution = load_order_execution_detail(seeded_db, order.id, user)
-        event_flows = [event.cashflow for event in execution.orders[0].events if event.cashflow is not None]
+        event_flows = [flow for event in execution.orders[0].events for flow in event.cashflows]
         assert {flow.pool_id for flow in event_flows} == {allowed.id}
         assert len(event_flows) == 2
         assert all(row.pool_id == allowed.id for row in execution.detail_view.finance_rows)
@@ -127,6 +127,9 @@ class TestGetAndListOrders:
 
         admin = load_order_execution_detail(seeded_db, order.id, DEV_USERS["admin"])
         assert len(admin.detail_view.finance_rows) == 3
+        sell_event = next(event for event in admin.orders[0].events if event.event_type == "SELL")
+        assert len(sell_event.cashflows) == 2
+        assert "cashflow" not in sell_event.model_dump()
         assert admin.finance_summary.net_amount == Decimal("130.00")
 
     def test_rebate_details_and_exports_follow_pool_scope_without_changing_whole_profit(self, seeded_db, seeded_client):

@@ -37,7 +37,6 @@ export interface AccountExecutionEvent {
   reason?: string | null;
   note?: string | null;
   form_extra?: Record<string, unknown>;
-  cashflow?: AccountExecutionCashflow | null;
   cashflows?: AccountExecutionCashflow[];
   operator: string;
   operator_user_ids?: number[] | null;

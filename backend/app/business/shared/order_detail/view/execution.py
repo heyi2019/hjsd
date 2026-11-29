@@ -62,7 +62,6 @@ def assemble_order_execution_detail(
         return flow is not None and user.has(PERM_FINANCE_READ) and flow.pool_id is not None and user.can_see_pool(flow.pool_id)
 
     events = {order.id: [event.model_copy(update={
-        "cashflow": next((flow for flow in event.cashflows if flow_visible(flow)), None),
         "cashflows": [flow for flow in event.cashflows if flow_visible(flow)],
         "pool_id": event.pool_id if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)) else None,
     }) for event in all_events]}

@@ -147,7 +147,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
                 reason=event.reason,
                 note=event.note,
                 form_extra=form_extra,
-                cashflow=next(iter(event_cashflows.get(event.event_no, [])), None),
                 cashflows=event_cashflows.get(event.event_no, []),
                 operator="、".join(selected_operator_names) or "-",
                 operator_user_ids=event.operator_user_ids,

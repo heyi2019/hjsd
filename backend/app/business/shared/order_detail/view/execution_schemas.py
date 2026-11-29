@@ -44,7 +44,6 @@ class ExecutionEventOut(BaseModel):
     reason: str | None = None
     note: str | None = None
     form_extra: dict[str, object] = Field(default_factory=dict)
-    cashflow: ExecutionCashflowOut | None = None
     cashflows: list[ExecutionCashflowOut] = Field(default_factory=list)
     operator: str
     operator_user_ids: list[int] | None = None

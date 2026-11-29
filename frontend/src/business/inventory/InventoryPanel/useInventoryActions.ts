@@ -161,7 +161,7 @@ export function useInventoryActions(params: {
           orderNo: sourceOrder.order_no,
           cashflows: buildCashflowDisplayItems(
             sourceOrder.cashflows ?? [],
-            sourceOrder.events.flatMap((event) => event.cashflow ? [event.cashflow] : []),
+            sourceOrder.events.flatMap((event) => event.cashflows ?? []),
           ),
         });
       });

@@ -746,6 +746,31 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("未打开")).toBeInTheDocument();
   });
 
+  it("库存资金收支包含同一事件的全部流水", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{
+      order_id: 21, order_no: "HS0001", cashflows: [], events: [{ cashflows: [
+        { flow_no: "SR00001", occurred_on: "2026-10-15", direction: "IN", amount: "100.00" },
+        { flow_no: "SR00002", occurred_on: "2026-10-15", direction: "IN", amount: "30.00" },
+      ] }],
+    }] } as never);
+    function Probe() {
+      const [, setError] = useState<{ message: string; code?: string } | null>(null);
+      const actions = useInventoryActions({
+        load: async () => undefined, setError, loadActionExecution: loadStandaloneActionExecution,
+        loadExecution: async () => undefined, loadOrderExecution: async () => null,
+        loadEditorExecution: async () => null, dropExecutionCache: () => undefined,
+        expandTo: () => undefined, editorOpenEditor: async () => true,
+        editorCancelInlineEdit: () => undefined, editorCancelPendingOpen: () => undefined,
+        editorIsSaving: () => false, editorSaveInline: async () => undefined, inlineEditId: null,
+      });
+      return <><button onClick={() => void actions.openCashflow(accounts[0] as Account)}>打开</button>
+        <span>{actions.cashflowTarget?.cashflows?.map((flow) => flow.flow_no).join(",")}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "打开" }));
+    expect(await screen.findByText("SR00001,SR00002")).toBeInTheDocument();
+  });
+
   it("库存资金收支弹窗展示本入口明细和操作人", async () => {
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");

@@ -45,17 +45,8 @@ def _all_custom_rows(session: Session) -> dict[str, dict[str, ListCustomColumn]]
 
 
 def _option_items(options: Any) -> list[dict[str, str]]:
-    """归一化字段选项：兼容纯字符串数组与 {value,label} 对象数组。"""
-    items: list[dict[str, str]] = []
-    for item in options or []:
-        if isinstance(item, str):
-            if item.strip():
-                items.append({"value": item.strip(), "label": item.strip()})
-        elif isinstance(item, Mapping):
-            value = str(item.get("value") or "").strip()
-            if value:
-                items.append({"value": value, "label": str(item.get("label") or value)})
-    return items
+    """读取标准字段选项，供列配置和导出使用。"""
+    return [{"value": item["value"], "label": item["label"]} for item in options or []]
 
 
 def _value_labels(options: Any) -> dict[str, str] | None:

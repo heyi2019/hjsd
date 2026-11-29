@@ -89,19 +89,15 @@ def normalize_date_value(value: Any, definition: FieldDefinition) -> str:
     return candidate
 
 
-def _option_values(definition: FieldDefinition, *, strict: bool) -> list[str]:
-    """读取规范化选项值；严格域要求对象结构，宽松域兼容旧的非对象项。"""
+def _option_values(definition: FieldDefinition) -> list[str]:
+    """读取规范化选项值；无效配置直接报错。"""
     values: list[str] = []
     for item in definition.options or []:
         if not isinstance(item, Mapping):
-            if strict:
-                raise Validation("字段选项须为对象", details={"field": "options"})
-            continue
+            raise Validation("字段选项须为对象", details={"field": "options"})
         text = str(item.get("value") or "").strip()
         if not text:
-            if strict:
-                raise Validation("字段选项 value 不能为空", details={"field": "options"})
-            continue
+            raise Validation("字段选项 value 不能为空", details={"field": "options"})
         values.append(text)
     return values
 
@@ -154,7 +150,7 @@ def validate_field_value(
         return normalize_date_value(value, definition)
 
     if kind in {"SELECT", "MULTI_SELECT"}:
-        options = _option_values(definition, strict=strict)
+        options = _option_values(definition)
         if kind == "SELECT":
             if not isinstance(value, str):
                 raise Validation(

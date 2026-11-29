@@ -397,11 +397,11 @@ def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0011 (head)"
+    assert result.stdout.strip() == "0012 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py"]
 
 
 def test_business_dictionary_legacy_keys_migrate_without_overwriting(migration_db):
@@ -508,6 +508,46 @@ def test_rebate_idempotency_upgrade_refuses_invalid_time(migration_db):
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT response FROM idempotency_records WHERE key='bad-rebate'")) == response
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+
+
+def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):
+    from sqlalchemy.orm import Session
+    from app.domain.trade import OrderFormField
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        field = OrderFormField(order_type_code="HS", field_key="migration_option", label="旧选项", field_type="SELECT",
+                               options=["旧值", {"value": "new_01", "label": "新名称"}], is_custom=True,
+                               created_by="pytest", updated_by="pytest")
+        session.add(field)
+        session.commit()
+        field_id = field.id
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        options = connection.scalar(text("SELECT options FROM order_form_fields WHERE id=:id"), {"id": field_id})
+    assert options == [{"value": "旧值", "label": "旧值"}, {"value": "new_01", "label": "新名称"}]
+
+
+def test_form_option_upgrade_refuses_ambiguous_duplicate(migration_db):
+    from sqlalchemy.orm import Session
+    from app.domain.trade import OrderFormField
+    engine, _target, env = migration_db
+    options = ["旧值", {"value": "旧值", "label": "另一个名称"}]
+    with Session(engine) as session:
+        field = OrderFormField(order_type_code="HS", field_key="ambiguous_option", label="重复选项", field_type="SELECT",
+                               options=options, is_custom=True, created_by="pytest", updated_by="pytest")
+        session.add(field)
+        session.commit()
+        field_id = field.id
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode != 0 and "重复选项" in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT options FROM order_form_fields WHERE id=:id"), {"id": field_id}) == options
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
 
 
 def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
@@ -719,7 +759,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -863,7 +903,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -895,7 +935,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0

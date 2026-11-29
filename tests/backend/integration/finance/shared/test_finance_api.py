@@ -1290,6 +1290,27 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
 
 
+@pytest.mark.parametrize("mismatch", ["event", "flow"])
+def test_rebate_with_inconsistent_amount_is_visible_but_not_editable(seeded_client, seeded_db, headers, mismatch):
+    from app.domain.trade_models.order import OrderEvent
+
+    order_id = _active_order(seeded_db)
+    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
+    action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
+    (action if mismatch == "event" else flow).amount = Decimal("30")
+    flow_id = flow.id
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+    assert response.status_code == 200
+    row = next(item for item in response.json() if item["id"] == flow_id)
+    assert row["kind"] == "OTHER"
+    expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
+    response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers,
+                                   json={"amount": "35.50", "created_at": row["created_at"], "operator_user_ids": row["operator_user_ids"], "expected": expected})
+    assert response.status_code == 404
+
+
 def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, headers):
     from app.domain.trade_models.order import OrderEvent
 

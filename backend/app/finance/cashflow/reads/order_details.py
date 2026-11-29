@@ -52,7 +52,8 @@ def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tu
             continue
         flow = linked[0] if linked else proof[1] if proof else None
         if (flow is None or flow.flow_no in reversed_numbers or not user.can_see_pool(flow.pool_id)
-                or flow.direction != "IN" or flow.category != "REBATE" or not event.is_posted):
+                or flow.direction != "IN" or flow.category != "REBATE" or not event.is_posted
+                or event.amount != record.amount or flow.amount != record.amount):
             continue
         result.append((flow, record))
     result.sort(key=lambda pair: pair[0].id)

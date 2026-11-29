@@ -18,7 +18,7 @@ from app.domain.enums import AccountStatus
 from app.business.orders import schemas
 from app.business.orders.create import create_order
 from app.business.orders.router_outputs._shared import _order_output
-from app.business.orders.router_outputs.list_payload import _order_list_payload
+from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.orders.routers.orders_router import create_order as create_order_endpoint
 from app.customers.counterparties import create_counterparty
 from app.customers.customer_ops.writes import create_customer
@@ -131,7 +131,7 @@ def test_order_output_keeps_game_password_for_detail_editing(seeded_db):
     assert out.account_snapshot is not None
     assert out.account_snapshot.get("game_password") == "secret"
 
-# ---- _order_list_payload：客户/对手方角色回写（249 / 255） ----
+# ---- order_list_payload：客户/对手方角色回写（249 / 255） ----
 
 def test_order_list_payload_includes_customer_role(seeded_db):
     from sqlalchemy import event
@@ -161,7 +161,7 @@ def test_order_list_payload_includes_customer_role(seeded_db):
     connection = seeded_db.connection()
     event.listen(connection, "after_cursor_execute", record_sql)
     try:
-        payloads = _order_list_payload(seeded_db, [order])
+        payloads = order_list_payload(seeded_db, [order])
     finally:
         event.remove(connection, "after_cursor_execute", record_sql)
     assert payloads[0]["party_name"] == "甲"
@@ -195,7 +195,7 @@ def test_order_list_payload_includes_counterparty_role(seeded_db):
         user=_admin(),
     )
     seeded_db.commit()
-    payloads = _order_list_payload(seeded_db, [order])
+    payloads = order_list_payload(seeded_db, [order])
     assert payloads[0]["party_name"] == "同行乙"
     assert payloads[0]["party_role"] == "PEER"
 

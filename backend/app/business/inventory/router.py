@@ -35,7 +35,7 @@ from .schemas import (
 from .router_output import (
     _account_outputs,
 )
-from app.business.inventory.collaboration import build_order_list_payload
+from app.business.orders.router_outputs.list_payload import order_list_payload
 
 router = APIRouter(tags=["ACC-01 账号台账"])
 
@@ -116,7 +116,7 @@ def inventory_ledger(
     accounts = [account for account, _order in pairs]
     orders = [order for _account, order in pairs]
     account_outputs = _account_outputs(db, accounts, user, loaded_orders=orders, include_images=include_images)
-    order_outputs = build_order_list_payload(db, orders, accounts=accounts)
+    order_outputs = order_list_payload(db, orders, accounts=accounts)
     return InventoryLedgerOut(
         items=[{"account": account, "order": order}
                for account, order in zip(account_outputs, order_outputs, strict=True)],

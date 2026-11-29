@@ -14,7 +14,6 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.order_detail.view import execution
 from app.business.inventory.profile import create_account
-from app.business.inventory import collaboration
 from app.business.inventory import export as inventory_export
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
@@ -95,14 +94,13 @@ def test_inventory_and_order_exports_require_export_permission(seeded_client, ro
         assert response.status_code == (200 if allowed else 403), (role, path, response.text[:200])
 
 
-def test_export_recovers_when_batch_loader_is_unavailable(seeded_client, headers, seeded_db, monkeypatch):
+def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded_db, monkeypatch):
     account = create_account(seeded_db, game_account="export-no-batch-loader", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
-    monkeypatch.setattr(collaboration, "_order_execution_batch_loader", None)
-    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    with pytest.raises(RuntimeError, match="批量加载器未注册"):
-        collaboration.load_order_execution_batch(seeded_db, [order.id], user)
+    def fail_batch(*_args):
+        raise RuntimeError("批量加载失败")
+    monkeypatch.setattr(inventory_export, "load_order_execution_batch", fail_batch)
 
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
     assert response.status_code == 200, response.text

@@ -33,7 +33,7 @@ from app.shared.order_amounts import (
     order_cashflow_profit_by_order,
 )
 from app.operations._shared import cashflow_totals_by_order
-from app.business.orders.router_outputs.list_payload import _order_list_payload
+from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.profit_allocation import write as policy_allocations
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
@@ -167,7 +167,7 @@ def test_order_ledger_profit_uses_cashflow_basis(seeded_db):
     _add_flow(seeded_db, order_id, "OUT", "200")
 
     order = seeded_db.get(Order, order_id)
-    row = _order_list_payload(seeded_db, [order])[0]
+    row = order_list_payload(seeded_db, [order])[0]
 
     assert row["profit_base"] == Decimal("300.00")
 
@@ -177,7 +177,7 @@ def test_order_ledger_sale_amount_uses_sell_events_only(seeded_db):
     order_id = _order_with_events(seeded_db, buy="1000", sell="1500")
 
     order = seeded_db.get(Order, order_id)
-    row = _order_list_payload(seeded_db, [order])[0]
+    row = order_list_payload(seeded_db, [order])[0]
 
     assert row["sale_amount"] == Decimal("1500.00")
     assert "event_total" not in row
@@ -190,7 +190,7 @@ def test_order_ledger_profit_includes_rebate_without_deducting_bad_debt(seeded_d
     _add_bad_debt(seeded_db, order_id, "400")
 
     order = seeded_db.get(Order, order_id)
-    row = _order_list_payload(seeded_db, [order])[0]
+    row = order_list_payload(seeded_db, [order])[0]
 
     assert row["profit_base"] == Decimal("600.00")
 

@@ -38,7 +38,7 @@ from app.business.orders.queries import (
 from app.core.actor import actor_name as _actor
 from ..router_outputs._shared import _order_output
 from ..router_outputs.detail import _order_detail_output
-from ..router_outputs.list_payload import _order_list_payload
+from ..router_outputs.list_payload import order_list_payload
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
 
@@ -89,7 +89,7 @@ def list_orders(
         user=_user,
     )
     return PageOut(
-        items=[schemas.OrderListOut.model_validate(item) for item in _order_list_payload(db, orders)],
+        items=[schemas.OrderListOut.model_validate(item) for item in order_list_payload(db, orders)],
         total=count_orders(
             db, order_type=order_type, status=status, trade_date_from=trade_date_from,
             trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,

@@ -27,7 +27,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.business.orders import schemas
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.orders.router_outputs.list_payload import _order_list_payload
+from app.business.orders.router_outputs.list_payload import order_list_payload
 
 D = date(2026, 10, 4)
 
@@ -160,7 +160,7 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
         assert expense is not None
         assert expense.direction == "OUT"
         assert expense.accounting_attribute in {"SELF_DIRECT_COST", "TH_DIRECT_COST"}
-        list_row = _order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])[0]
+        list_row = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])[0]
         assert list_row["cost_amount"] == Decimal("110.00")
 
 def test_order_success_time_is_inventory_entry_time(seeded_db):
@@ -214,7 +214,7 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     sale.created_at = datetime(2026, 10, 17, 16, 45, 0)
     seeded_db.flush()
 
-    row = _order_list_payload(seeded_db, [order])[0]
+    row = order_list_payload(seeded_db, [order])[0]
 
     assert row["inventory_entry_at"] == datetime(2026, 10, 1, 9, 30, 0)
     assert row["inventory_operator"] is None

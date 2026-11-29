@@ -17,7 +17,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.shared.option_snapshots import option_label_maps
-from app.business.inventory.collaboration import register_order_list_payload_builder
 from app.business.orders.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.rules import rules_for_orders
@@ -27,7 +26,7 @@ from app.business.shared.order_detail.timestamps import historical_sale_timestam
 from app.settings.field_definitions.classification import classification_for_order_type
 
 
-def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | None = None) -> list[dict]:
+def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | None = None) -> list[dict]:
     """组装工作台摘要，避免列表页为每一行再请求详情。"""
     order_ids = [item.id for item in orders]
     profit_rules = rules_for_orders(db, orders)
@@ -200,6 +199,3 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
             "profit_allocation_block_reason": block_reason,
         })
     return payloads
-
-
-register_order_list_payload_builder(_order_list_payload)

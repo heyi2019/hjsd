@@ -282,7 +282,7 @@ def test_cancelled_installment_can_be_replaced_without_losing_history(seeded_cli
 @pytest.mark.parametrize("order_type", ["HS", "TH"])
 def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db, headers, order_type):
     from sqlalchemy import event
-    from app.business.orders.router_outputs.list_payload import _order_list_payload
+    from app.business.orders.router_outputs.list_payload import order_list_payload
     from app.shared.order_amounts import order_cashflow_profit_by_order
     from app.business.inventory.profile import create_account
     account = create_account(seeded_db, game_account=f"repeat-installment-{order_type}", business_mode="SELF" if order_type == "HS" else "DISTRIBUTION", inventory_type="RECOVERY" if order_type == "HS" else "PICKUP", actor="pytest")
@@ -310,7 +310,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     connection = seeded_db.connection()
     event.listen(connection, "after_cursor_execute", record_rows)
     try:
-        ledger = _order_list_payload(seeded_db, [order])[0]
+        ledger = order_list_payload(seeded_db, [order])[0]
     finally:
         event.remove(connection, "after_cursor_execute", record_rows)
     assert contract_rows == [1]
@@ -321,7 +321,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     assert ledger["profit_base"] == Decimal("-50")
     other_order = _order(seeded_db)
     other_contract = _contract(seeded_db, other_order.id, principal="700", down_payment="100", periods=2, per_period="300")
-    both = {item["id"]: item for item in _order_list_payload(seeded_db, [order, other_order])}
+    both = {item["id"]: item for item in order_list_payload(seeded_db, [order, other_order])}
     assert both[order.id]["installment_principal"] == Decimal("250")
     assert both[other_order.id]["installment_principal"] == Decimal("700")
     assert both[other_order.id]["installment_status"] == other_contract.status

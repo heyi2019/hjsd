@@ -325,11 +325,11 @@ class TestCreateAccountGuards:
 
     def test_inventory_order_summary_reuses_loaded_accounts(self, seeded_db):
         from sqlalchemy import event
-        from app.business.orders.router_outputs.list_payload import _order_list_payload
+        from app.business.orders.router_outputs.list_payload import order_list_payload
 
         account = _account(seeded_db, "inventory-summary-reuse")
         order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
-        expected = _order_list_payload(seeded_db, [order])
+        expected = order_list_payload(seeded_db, [order])
         statements = []
 
         def record_sql(_conn, _cursor, statement, _params, _context, _many):
@@ -338,7 +338,7 @@ class TestCreateAccountGuards:
         connection = seeded_db.connection()
         event.listen(connection, "before_cursor_execute", record_sql)
         try:
-            actual = _order_list_payload(seeded_db, [order], accounts=[account])
+            actual = order_list_payload(seeded_db, [order], accounts=[account])
         finally:
             event.remove(connection, "before_cursor_execute", record_sql)
 

@@ -206,6 +206,22 @@ describe("AppShell：退出登录", () => {
     await ui.click(within(popconfirm).getByRole("button", { name: /退出/ }));
     expect(await screen.findByText("登录工作台")).toBeInTheDocument();
   });
+
+  it("重新登录后为新侧栏绑定滚动边缘效果", async () => {
+    await renderShell({ user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "退出登录" }));
+    const desc = await screen.findByText("退出后需要重新登录才能继续操作。");
+    await ui.click(within(desc.closest(".ant-popconfirm") as HTMLElement).getByRole("button", { name: /退出/ }));
+    await ui.type(await screen.findByPlaceholderText("请输入用户名"), "admin");
+    await ui.click(screen.getByRole("button", { name: "登录" }));
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    await waitFor(() => expect(nav.style.getPropertyValue("--edge-top")).toBe("0px"));
+    Object.defineProperty(nav, "scrollHeight", { configurable: true, value: 200 });
+    Object.defineProperty(nav, "clientHeight", { configurable: true, value: 100 });
+    nav.scrollTop = 10;
+    fireEvent.scroll(nav);
+    await waitFor(() => expect(nav.style.getPropertyValue("--edge-top")).toBe("10px"));
+  });
 });
 
 describe("AppShell：业务中心首页落点", () => {

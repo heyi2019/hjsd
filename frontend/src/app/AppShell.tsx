@@ -15,6 +15,7 @@ import type { InitialLedgerFilters } from "../business/orders/useLedgerList";
 import { ConfirmButton } from "../shared/ui";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
+import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
@@ -133,32 +134,7 @@ export function AppShell() {
     void el.offsetWidth; // 强制 reflow，使动画重新触发
     el.classList.add("page-enter");
   }, [active]);
-  // iOS 26 Scroll Edge Effect：按滚动位置写入上下渐隐距离，内容触边时才渐隐。
-  // 未溢出时两值均为 0，mask 退化为全不透明（见 navigation.css 的 .nav-list）。
-  const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return undefined;
-    const EDGE = 18;
-    let frame = 0;
-    const apply = () => {
-      frame = 0;
-      const max = nav.scrollHeight - nav.clientHeight;
-      nav.style.setProperty("--edge-top", `${Math.min(nav.scrollTop, EDGE)}px`);
-      nav.style.setProperty("--edge-bottom", `${Math.min(Math.max(max - nav.scrollTop, 0), EDGE)}px`);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(apply);
-    };
-    apply();
-    nav.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      nav.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, []);
+  const navRef = useNavigationScrollEdges(authenticated && !mustChangePassword);
   // DEV 与生产同一套退出语义：DEV 初始即已登录（session 内默认 true，X-Dev-User 直通），
   // 点「退出登录」后落登录页，刷新即恢复直通；生产态无 token 同样落登录页。
   if (!authenticated) return <LoginPage />;

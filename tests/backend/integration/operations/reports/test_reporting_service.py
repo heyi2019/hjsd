@@ -144,20 +144,19 @@ def test_event_contribution_cancel_offset_buy():
     assert event_contribution(ev, {1: EventType.BUY.value}) == (
         ZERO,
         -to_money("10"),
-        ZERO,
     )
 
 
 def test_event_contribution_cancel_offset_unknown():
     ev = _FakeEvent(EventType.CANCEL.value, 1, Decimal("10"))
-    assert event_contribution(ev, {}) == (ZERO, ZERO, ZERO)
+    assert event_contribution(ev, {}) == (ZERO, ZERO)
 
 
 # ----------------------------------------------------------- event_totals 未过账
 def test_event_totals_skips_unposted():
     ev = _FakeEvent(EventType.SELL.value, None, Decimal("100"))
     ev.is_posted = False
-    assert event_totals([ev]) == (ZERO, ZERO, ZERO)
+    assert event_totals([ev]) == (ZERO, ZERO)
 
 
 # ----------------------------------------------------------- 月度损益 坏账日期过滤

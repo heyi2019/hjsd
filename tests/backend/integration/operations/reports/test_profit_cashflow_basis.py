@@ -153,8 +153,8 @@ def test_profit_follows_cashflow_not_events(seeded_db):
     events = list(
         seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     )
-    income, buy, cost = event_totals(events)
-    assert income - buy - cost == Decimal("500.00")
+    income, buy = event_totals(events)
+    assert income - buy == Decimal("500.00")
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("500.00")
 
     _add_flow(seeded_db, order_id, "OUT", "200")

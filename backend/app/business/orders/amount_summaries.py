@@ -71,10 +71,10 @@ def order_amount_summaries(db: Session, orders: list[Order]) -> tuple[dict[int, 
     result = {}
     for order in orders:
         events = events_by_order.get(order.id, [])
-        _, event_cost, additional_cost = event_totals(events)
+        _, event_cost = event_totals(events)
         result[order.id] = OrderAmountSummary(
             sale_amount=sale_amount(order.order_type, events),
-            cost_amount=event_cost + additional_cost + unlinked_costs.get(order.id, ZERO),
+            cost_amount=event_cost + unlinked_costs.get(order.id, ZERO),
             profit_base=profits.get(order.id, ZERO),
         )
     return result, events_by_order

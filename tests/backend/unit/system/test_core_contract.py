@@ -384,6 +384,17 @@ class TestTokenGuards:
         with pytest.raises(TokenExpired):
             decode_token(token)
 
+    def test_token_expires_at_exact_second(self):
+        """exp 恰等于当前秒即失效（<= 边界，2026-11-29 用户裁决）。"""
+        import time
+
+        now = int(time.time())
+        token = self._signed_token(
+            {"alg": "HS256", "typ": "JWT"}, {"sub": "1", "exp": now}
+        )
+        with pytest.raises(TokenExpired):
+            decode_token(token)
+
     def test_authorization_header_must_be_bearer(self, seeded_client):
         response = seeded_client.get(
             "/api/orders", headers={"Authorization": "Basic abc"}

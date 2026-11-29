@@ -298,13 +298,9 @@ def test_backend_area_distribution_matches_manifest() -> None:
     assert actual == expected, f"区域分布不一致：磁盘 {actual} vs manifest {expected}"
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_kind_directories_match_manifest(kind: str) -> None:
-    """现行分层目录必须存在，每个区域的文件数与 manifest 一致。"""
+def _count_tests_by_area(kind: str) -> dict[str, int]:
+    """统计某分层目录下各区域的测试文件数（含下钻子模块），只算不判。"""
     kind_dir = BE_TESTS / kind
-    assert kind_dir.is_dir(), f"后端测试分层目录缺失：{kind_dir}"
-
-    expected = _manifest()["layers"]["backend"]["expected"]["kinds"][kind]["byArea"]
     actual: dict[str, int] = {}
     for area_dir in sorted(kind_dir.iterdir()):
         if not area_dir.is_dir():
@@ -312,7 +308,17 @@ def test_kind_directories_match_manifest(kind: str) -> None:
         n = len(list(area_dir.rglob("test_*.py")))
         if n:
             actual[area_dir.name] = n
+    return actual
 
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_kind_directories_match_manifest(kind: str) -> None:
+    """现行分层目录必须存在，每个区域的文件数与 manifest 一致。"""
+    kind_dir = BE_TESTS / kind
+    assert kind_dir.is_dir(), f"后端测试分层目录缺失：{kind_dir}"
+
+    expected = _manifest()["layers"]["backend"]["expected"]["kinds"][kind]["byArea"]
+    actual = _count_tests_by_area(kind)
     assert actual == expected, f"{kind}/ 区域分布 {actual} 与 manifest {expected} 不一致"
 
 
@@ -322,15 +328,9 @@ def test_kind_directories_count_nested_module_tests(tmp_path: Path, monkeypatch:
     nested.mkdir(parents=True)
     (nested / "test_cashflow.py").touch()
     monkeypatch.setattr(sys.modules[__name__], "BE_TESTS", tmp_path)
-    monkeypatch.setattr(
-        sys.modules[__name__],
-        "_manifest",
-        lambda: {"layers": {"backend": {"expected": {"kinds": {
-            "integration": {"byArea": {"finance": 1}},
-        }}}}},
-    )
 
-    test_kind_directories_match_manifest("integration")
+    actual = _count_tests_by_area("integration")
+    assert actual == {"finance": 1}, f"下钻一层后应按 rglob 统计到 1 个用例，实际 {actual}"
 
 
 def test_no_stray_backend_files() -> None:

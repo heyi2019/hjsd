@@ -75,7 +75,8 @@ def decode_token(token: str, *, settings: Settings | None = None) -> dict[str, A
         expires_at = int(payload.get("exp", 0))
     except (TypeError, ValueError) as error:
         raise AuthError("登录凭证内容无效") from error
-    if expires_at < int(time.time()):
+    # 到期秒即失效（<=）：exp 恰好等于当前秒时不再有效。
+    if expires_at <= int(time.time()):
         raise TokenExpired("登录已过期，请重新登录")
     return payload
 

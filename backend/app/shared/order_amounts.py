@@ -95,33 +95,32 @@ def is_deposit_loss_flow(
 
 def event_contribution(
     event: OrderEvent, event_types: dict[int, str]
-) -> tuple[Decimal, Decimal, Decimal]:
-    """返回单个事件的 (income, event_cost, additional_cost)。
+) -> tuple[Decimal, Decimal]:
+    """返回单个事件的 (income, event_cost)。
 
     注意：本函数不判断 is_posted，由调用方过滤（与既有行为保持一致）。
     """
     amount = to_money_or_zero(event.amount)
     if event.event_type == EventType.SELL.value:
-        return amount, ZERO, ZERO
+        return amount, ZERO
     if event.event_type == EventType.BUY.value:
-        return ZERO, amount, ZERO
+        return ZERO, amount
     if event.event_type == EventType.CANCEL.value and event.offset_event_id is not None:
         offset_type = event_types.get(event.offset_event_id)
         if offset_type == EventType.SELL.value:
-            return -amount, ZERO, ZERO
+            return -amount, ZERO
         if offset_type == EventType.BUY.value:
-            return ZERO, -amount, ZERO
-    return ZERO, ZERO, ZERO
+            return ZERO, -amount
+    return ZERO, ZERO
 
 
 def event_totals(
     events: list[OrderEvent], *, from_date: date | None = None, to_date: date | None = None
-) -> tuple[Decimal, Decimal, Decimal]:
-    """汇总一批事件的 (income, event_cost, additional_cost)。"""
+) -> tuple[Decimal, Decimal]:
+    """汇总一批事件的 (income, event_cost)。"""
     event_types = {event.id: event.event_type for event in events}
     income = ZERO
     event_cost = ZERO
-    additional_cost = ZERO
     for event in events:
         if not event.is_posted:
             continue
@@ -129,11 +128,10 @@ def event_totals(
             continue
         if to_date and event.occurred_on > to_date:
             continue
-        event_income, event_amount, event_extra_cost = event_contribution(event, event_types)
+        event_income, event_amount = event_contribution(event, event_types)
         income += event_income
         event_cost += event_amount
-        additional_cost += event_extra_cost
-    return income, event_cost, additional_cost
+    return income, event_cost
 
 
 def recovery_valuation_income_rows(
@@ -430,7 +428,7 @@ def order_amounts(session: Session, order_id: int) -> dict[str, Decimal]:
     events = list(
         session.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     )
-    income, cost, _ = event_totals(events)
+    income, cost = event_totals(events)
     return {
         "GROSS": income,
         "PRINCIPAL": cost,

@@ -6,7 +6,6 @@ import pytest
 from app.core.errors import AppError, ErrorCode
 from app.domain.enums import AuditAction, PoolStatus
 from app.domain.foundation import AuditLog
-from app.settings.field_definitions import pools as pools_service
 from app.settings.field_definitions.order_types import list_order_types
 from app.settings.field_definitions.pools import (
     assert_pool_usable,
@@ -68,13 +67,18 @@ class TestPools:
         assert updated.code == "pool_01"
         assert updated.name == "临时池改名"
 
-    def test_delete_blocked_when_pool_has_cashflow(self, db, monkeypatch):
+    def test_delete_blocked_when_pool_has_cashflow(self, db):
+        from datetime import date
+        from app.domain.trade import Cashflow
+
         pool = create_pool(db, name="带流水池", actor="pytest")
+        db.add(Cashflow(flow_no="SR-POOL-TEST", pool_id=pool.id, occurred_on=date(2026, 10, 17),
+                        direction="IN", amount="1", created_by="pytest", updated_by="pytest"))
         db.commit()
-        monkeypatch.setattr(pools_service, "_has_cashflow", lambda session, pool_id: True)
         with pytest.raises(AppError) as exc:
             delete_pool(db, pool.id, actor="pytest")
         assert exc.value.code == ErrorCode.POOL_HAS_TRANSACTIONS
+        assert get_pool_by_code(db, pool.code) is not None
 
     def test_delete_allowed_when_empty(self, db):
         pool = create_pool(db, name="空池", actor="pytest")
@@ -164,11 +168,3 @@ class TestDefaultPoolAndLookup:
 
         update_pool(seeded_db, profit.id, actor="pytest", is_default=False)
         assert profit.is_default is False
-
-    def test_has_cashflow_tolerates_missing_table(self):
-        """防御兜底：未建表的空库按「无流水」处理，不抛错。"""
-        from sqlalchemy import create_engine
-        from sqlalchemy.orm import sessionmaker
-
-        bare = sessionmaker(bind=create_engine("sqlite://"))()
-        assert pools_service._has_cashflow(bare, 1) is False

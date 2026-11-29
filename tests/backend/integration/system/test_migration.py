@@ -592,6 +592,27 @@ def test_multiselect_upgrade_refuses_duplicate_history_without_rewriting(migrati
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
 
 
+def test_delete_pool_fails_closed_when_cashflow_table_is_missing(migration_db):
+    from sqlalchemy.exc import ProgrammingError
+    from sqlalchemy.orm import Session
+    from app.domain.foundation import Pool
+    from app.settings.field_definitions.pools import delete_pool
+
+    engine, _target, _env = migration_db
+    with Session(engine) as session:
+        pool = Pool(code="pool_missing_flow", name="资金账户", created_by="pytest", updated_by="pytest")
+        session.add(pool)
+        session.commit()
+        pool_id = pool.id
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow RENAME TO temporarily_missing_cashflow"))
+    with Session(engine) as session:
+        with pytest.raises(ProgrammingError):
+            delete_pool(session, pool_id, actor="pytest")
+        session.rollback()
+        assert session.get(Pool, pool_id) is not None
+
+
 def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
     from datetime import date
     from sqlalchemy.orm import Session

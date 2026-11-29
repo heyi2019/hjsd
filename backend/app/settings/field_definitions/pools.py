@@ -2,13 +2,14 @@
 from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
-from sqlalchemy import func, inspect, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
+from app.domain.trade import Cashflow
 from app.shared.form_values import set_extra_values
 from app.shared.option_codes import allocate_option_code
 from ._common import _UNSET, _get_pool_or_404, _normalize_pool_code, _required_name, _required_pool_type, _snapshot
@@ -182,20 +183,8 @@ def set_pool_status(session: Session, pool_id: int, status: str, *, actor: str) 
     )
     return pool
 def _has_cashflow(session: Session, pool_id: int) -> bool:
-    """判断该池是否已产生资金流水；有流水则禁止物理删除（见 delete_pool）。
-
-    `has_table` 为防御性兜底：正常库 cashflow 表恒存在，但在尚未建表的空库
-    （如迁移前、极简测试会话）中直接查询会抛错，此时按「无流水」处理。
-    """
-    bind = session.get_bind()
-    if not inspect(bind).has_table("cashflow"):
-        return False
-    from sqlalchemy import func as sa_func
-    from app.domain.trade import Cashflow  # 局部导入：资金流水模型只在使用时加载
-    count = session.scalar(
-        select(sa_func.count()).select_from(Cashflow).where(Cashflow.pool_id == pool_id)
-    )
-    return bool(count)
+    """判断资金账户是否有流水；数据库异常必须阻止删除。"""
+    return bool(session.scalar(select(select(Cashflow.id).where(Cashflow.pool_id == pool_id).exists())))
 def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     """V17：有流水的池禁止物理删除，只能停用。"""
     pool = _get_pool_or_404(session, pool_id)

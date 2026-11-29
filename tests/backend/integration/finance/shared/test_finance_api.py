@@ -1411,7 +1411,8 @@ def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_cli
     assert seeded_db.get(Cashflow, flow.id).source_id == event.event_no
 
 
-def test_order_cashflow_details_requires_finance_permission(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("scope", ["all", "manual"])
+def test_order_cashflow_details_requires_finance_permission(seeded_client, seeded_db, headers, scope):
     from app.core.security import CurrentUser
     from app.settings.auth.session import get_current_user
 
@@ -1419,13 +1420,14 @@ def test_order_cashflow_details_requires_finance_permission(seeded_client, seede
     user = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user
     try:
-        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope={scope}", headers=headers)
         assert response.status_code == 403
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
 
 
-def test_order_cashflow_all_scope_honors_pool_permissions(seeded_client, seeded_db):
+@pytest.mark.parametrize("scope", ["all", "manual"])
+def test_order_cashflow_scopes_honor_order_and_pool_permissions(seeded_client, seeded_db, scope):
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
     from app.settings.auth.session import get_current_user
@@ -1436,15 +1438,19 @@ def test_order_cashflow_all_scope_honors_pool_permissions(seeded_client, seeded_
                               direction="IN", category="OTHER", amount="5", actor="pytest")
     hidden = create_cashflow(seeded_db, pool_id=2, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="7", actor="pytest")
+    visible.entry_source = hidden.entry_source = "ORDER_CASHFLOW"
+    other_order_id = _active_order(seeded_db)
+    seeded_db.get(Order, other_order_id).owner_id = 4
     seeded_db.commit()
     user = CurrentUser.build(id=3, username="scoped-finance", roles=["FINANCE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user
     try:
-        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all")
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope={scope}")
         assert response.status_code == 200, response.text
         numbers = {row["flow_no"] for row in response.json()}
         assert visible.flow_no in numbers
         assert hidden.flow_no not in numbers
+        assert seeded_client.get(f"/api/orders/{other_order_id}/cashflow-details?scope={scope}").status_code == 404
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
 

@@ -21,7 +21,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.business.inventory.inventory import inventory, inventory_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
+from app.business.inventory.inventory import inventory_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
 from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.profile import create_account, get_account, update_account_profile
 from app.finance.cashflow.writes.create import create_cashflow
@@ -651,9 +651,9 @@ class TestAccountQueries:
         stocked = _account(seeded_db, "stock-acc")
         _buy(seeded_db, stocked, amount="500")
 
-        inv_rows = inventory(seeded_db)
-        assert [row["account_id"] for row in inv_rows] == [stocked.id]
-        assert inv_rows[0]["cost_amount"] == Decimal("500.00")
+        inv_rows = list_accounts(seeded_db, inventory_status="IN_STOCK")
+        assert [row.id for row in inv_rows] == [stocked.id]
+        assert inv_rows[0].cost_amount == Decimal("500.00")
         assert inventory_cost_by_entry_date(seeded_db) == Decimal("500.00")
 
     def test_inventory_rejects_removed_for_sale_status(self, seeded_db):
@@ -678,7 +678,7 @@ class TestAccountQueries:
         seeded_db.flush()
 
         assert pickup in list_accounts(seeded_db)
-        assert pickup.id in {row["account_id"] for row in inventory(seeded_db)}
+        assert pickup.id in {row.id for row in list_accounts(seeded_db, inventory_status="IN_STOCK")}
         assert inventory_cost_by_entry_date(seeded_db) == Decimal("300.00")
 
     def test_inventory_cost_does_not_load_every_account(self, seeded_db):

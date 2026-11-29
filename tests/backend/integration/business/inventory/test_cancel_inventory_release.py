@@ -32,7 +32,7 @@ def _snapshot(game_account: str) -> dict[str, str]:
 
 
 def _inventory_ids(session) -> set[int]:
-    return {row["account_id"] for row in inventory_service.inventory(session)}
+    return {row.id for row in inventory_service.list_accounts(session, inventory_status="IN_STOCK")}
 
 
 @pytest.fixture

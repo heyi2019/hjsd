@@ -14,7 +14,6 @@ from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.form_values import get_extra_values_bulk
 from app.shared.amount_search import amount_keyword
 from app.shared.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
@@ -43,41 +42,6 @@ def list_accounts(
     if limit is not None:
         stmt = stmt.limit(limit).offset(offset)
     return list(session.scalars(stmt).all())
-
-
-def count_accounts(session: Session, *, status: str | None = None, user: CurrentUser | None = None) -> int:
-    stmt = select(Account)
-    if status:
-        stmt = stmt.where(Account.status == status)
-    scope = account_visibility_filter(session, user)
-    if scope is not None:
-        stmt = stmt.where(scope)
-    return int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
-
-
-def inventory(session: Session, *, user: CurrentUser | None = None) -> list[dict[str, Any]]:
-    """库存中心在库台账：只统计独立库存状态为在库的真实占用。"""
-    rows = list_accounts(session, inventory_status=next(iter(INVENTORY_STATUSES)), user=user)
-    extra_values = get_extra_values_bulk(
-        session, entity_type="account", entity_ids=[row.id for row in rows]
-    )
-    return [
-        {
-            "account_id": row.id,
-            "stock_no": row.stock_no,
-            "game_account": row.game_account,
-            "business_mode": row.business_mode,
-            "inventory_type": row.inventory_type,
-            "status": row.status,
-            "inventory_status": row.inventory_status,
-            "inventory_entry_at": row.inventory_entry_at,
-            "cost_amount": to_money(row.cost_amount),
-            "account_description": row.account_description,
-            "account_images": row.account_images or [],
-            "extra_values": extra_values.get(row.id, {}),
-        }
-        for row in rows
-    ]
 
 
 def inventory_ledger_query(session: Session, user: CurrentUser | None):
@@ -292,9 +256,7 @@ def inventory_age_days(row: Account, *, today: date | None = None) -> int | None
 
 
 __all__ = [
-    "count_accounts",
     "dashboard_inventory_summary",
-    "inventory",
     "inventory_age_days",
     "inventory_cost_by_entry_date",
     "inventory_cost_query",

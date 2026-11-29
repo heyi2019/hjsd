@@ -28,6 +28,7 @@ from app.domain.enums import (
     AccountStatus,
     EventType,
     OrderStatus,
+    OrderType,
 )
 from app.domain.trade import (
     Account,
@@ -39,7 +40,7 @@ from app.domain.trade import (
 def _assert_sellable_order(session: Session, order: Order, *, allow_unbound_import: bool = False) -> None:
     """库存账号售出必须建立在已采购入库之上。"""
     if order.order_type != "HS":
-        if order.order_type == "TH":
+        if order.order_type == OrderType.TH.value:
             # 提号订单的采购与售出都登记在同一来源订单。
             purchased = session.scalar(
                 select(OrderEvent.id)
@@ -115,7 +116,7 @@ def _assert_event_allowed(
     allow_unbound_import: bool = False,
 ) -> None:
     """按业务类型限制事件组合，避免只依赖资金账户解析间接拦截非法动作。"""
-    if order.order_type == "HS" and event_type == EventType.BUY.value and order.account_id is None and not allow_unbound_import:
+    if order.order_type == OrderType.HS.value and event_type == EventType.BUY.value and order.account_id is None and not allow_unbound_import:
         # 回收订单在建单时必须已完成账号绑定；事件登记不再补建库存账号。
         if not (order.account_snapshot or {}).get("game_account"):
             raise Validation(
@@ -123,7 +124,7 @@ def _assert_event_allowed(
                 details={"field": "game_account"},
             )
         raise Validation("回收订单 BUY 必须关联建单时绑定的库存账号")
-    if order.order_type == "DG" and event_type == EventType.BUY.value:
+    if order.order_type == OrderType.DG.value and event_type == EventType.BUY.value:
         raise Validation("代挂业务不允许 BUY 事件")
     if order.order_type in {"TH", "DG"} and event_type == EventType.SELL.value:
         installment = session.scalar(

@@ -6,6 +6,7 @@ from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade import Order, OrderEvent
 
 
@@ -19,7 +20,7 @@ def order_sale_date_expression():
             OrderEvent.is_posted.is_(True),
         )
         .order_by(
-            case((Order.order_type.in_(("HS", "TH")), OrderEvent.id), else_=None).desc().nullslast(),
+            case((Order.order_type.in_(IN_STOCK_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
             OrderEvent.occurred_on.desc(),
             OrderEvent.id.desc(),
         )

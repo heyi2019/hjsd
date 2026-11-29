@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from app.core.errors import Validation
 from app.core.money import to_money
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES, OrderType
 from app.settings.field_definitions.classification import classification_for_order_type
 
 PRICE_COLUMNS = frozenset({"回收价", "提号价"})
@@ -57,15 +58,15 @@ def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFin
     mode_values = {"自营": "SELF", "分销": "DISTRIBUTION", "SELF": "SELF", "DISTRIBUTION": "DISTRIBUTION"}
     if mode and (classification is None or mode_values.get(mode) != classification["business_mode"]):
         raise Validation("业务模式与业务类型不一致")
-    if order_type in {"HS", "TH"} and record.get("代挂利润", "").strip():
+    if order_type in IN_STOCK_ORDER_TYPES and record.get("代挂利润", "").strip():
         raise Validation("回收和提号订单不填写代挂利润")
-    finance_columns = FINANCE_COLUMNS if order_type == "DG" else FINANCE_COLUMNS - {"代挂利润"}
+    finance_columns = FINANCE_COLUMNS if order_type == CONSIGNMENT_ORDER_TYPE else FINANCE_COLUMNS - {"代挂利润"}
     if not any(record.get(key, "").strip() for key in finance_columns):
         return None
     recovery = _money(record, "回收价")
     pickup = _money(record, "提号价")
     sale = _money(record, "售出金额")
-    profit = _money(record, "代挂利润") if order_type == "DG" else None
+    profit = _money(record, "代挂利润") if order_type == CONSIGNMENT_ORDER_TYPE else None
     buy_on = _date(record, "入库时间")
     raw_sale_at = record.get("售卖时间", "").strip()
     try:
@@ -77,15 +78,15 @@ def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFin
     sale_on = sale_at.date() if sale_at else None
     if any(value is not None and value < 0 for value in (recovery, pickup, sale)):
         raise Validation("回收价、提号价和售出金额不能为负数")
-    if order_type == "HS":
+    if order_type == OrderType.HS.value:
         if recovery is None or pickup not in (None, 0):
             raise Validation("回收订单须填写回收价，提号价须为空或 0")
         buy = recovery
-    elif order_type == "TH":
+    elif order_type == OrderType.TH.value:
         if pickup is None or recovery not in (None, 0):
             raise Validation("提号订单须填写提号价，回收价须为空或 0")
         buy = pickup
-    elif order_type == "DG":
+    elif order_type == CONSIGNMENT_ORDER_TYPE:
         if recovery not in (None, 0) or pickup not in (None, 0):
             raise Validation("代挂订单的回收价和提号价须为空或 0")
         buy = None
@@ -101,7 +102,7 @@ def historical_finance(record: dict[str, str], order_type: str) -> HistoricalFin
         raise Validation("售卖时间不能早于入库时间")
     if profit is not None and sale is None:
         raise Validation("登记代挂利润须填写售出金额和售卖时间")
-    if order_type == "DG" and sale is not None and (profit is None or profit < 0):
+    if order_type == CONSIGNMENT_ORDER_TYPE and sale is not None and (profit is None or profit < 0):
         raise Validation("代挂售出须填写不小于 0 的代挂利润")
     status = record.get("订单状态", "").strip()
     status_sold = {"已完成": True, "COMPLETED": True, "进行中": False, "ACTIVE": False}

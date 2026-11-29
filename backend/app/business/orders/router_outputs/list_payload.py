@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -119,7 +120,7 @@ def _order_list_payload(db: Session, orders: list, *, accounts: list[Account] | 
         sale_events = [event for event in events if event.event_type == "SELL"]
         sale_event = (
             max(sale_events, key=lambda event: event.id)
-            if sale_events and order.order_type in {"HS", "TH"}
+            if sale_events and order.order_type in IN_STOCK_ORDER_TYPES
             else next(iter(sale_events), None)
         )
         party = parties.get(order.id)

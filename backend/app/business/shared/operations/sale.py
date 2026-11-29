@@ -1,6 +1,7 @@
 """售出时将买家与交付资料写入当前事务。"""
 from collections.abc import Mapping
 
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from sqlalchemy.orm import Session
 
 from app.core.errors import PermissionDenied, Validation
@@ -38,7 +39,7 @@ def apply_sale_details(
         raise PermissionDenied("当前角色无权更新订单参与方或交付资料")
     if customer_input:
         order = get_order(db, order_id, user)
-        expected_role = "CONSIGNOR" if order.order_type == "DG" else "BUYER"
+        expected_role = "CONSIGNOR" if order.order_type == CONSIGNMENT_ORDER_TYPE else "BUYER"
         if customer_input.role != expected_role:
             raise Validation("售出客户角色与订单业务类型不匹配")
         customer_id, role = resolve_customer_role(db, customer_input, user, require_create_permission=True)

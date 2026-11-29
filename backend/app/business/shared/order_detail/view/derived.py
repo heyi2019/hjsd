@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core.money import to_money
-from app.domain.enums import OrderType
+from app.domain.enums import IN_STOCK_ORDER_TYPES, OrderType
 from app.business.shared.delivery_fields import SELL_DELIVERY_FIELDS
 
 from .schemas import (
@@ -152,7 +152,7 @@ def _operation_rows(
 
 def _execution_rows(orders: list[AccountExecutionOrderOut]) -> list[DetailExecutionRowOut]:
     has_system_unlisted = any(
-        order.order_type == "DG" and order.extra_values.get("platform_unlist_scope") == "SYSTEM"
+        order.order_type == OrderType.DG.value and order.extra_values.get("platform_unlist_scope") == "SYSTEM"
         for order in orders
     )
     rows: list[DetailExecutionRowOut] = []
@@ -301,8 +301,8 @@ def build_detail_view(
 ) -> OrderDetailViewOut:
     sell = next(((event, order) for order in orders for event in order.events if event.event_type == "SELL"), None)
     cancel = next(((event, order) for order in orders for event in order.events if event.event_type == "CANCEL"), None)
-    recovery = sorted({platform for order in orders if order.order_type in {"HS", "TH"} for platform in _platform_values(order)})
-    sale = sorted({platform for order in orders if order.order_type == "DG" or any(event.event_type == "SELL" for event in order.events) for platform in _platform_values(order)})
+    recovery = sorted({platform for order in orders if order.order_type in IN_STOCK_ORDER_TYPES for platform in _platform_values(order)})
+    sale = sorted({platform for order in orders if order.order_type == OrderType.DG.value or any(event.event_type == "SELL" for event in order.events) for platform in _platform_values(order)})
     notes = next((order.note.strip() for order in orders if order.order_type != "DG" and order.note and order.note.strip()), "-")
     return OrderDetailViewOut(
         execution_rows=_execution_rows(orders),

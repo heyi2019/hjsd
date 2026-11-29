@@ -20,6 +20,7 @@ from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.domain.enums import (
     Direction,
     EventType,
+    IN_STOCK_ORDER_TYPES,
     OperationType,
     OrderStatus,
     OrderType,
@@ -90,7 +91,7 @@ def _assert_event_context(
     can_reopen_for_buy = (
         event_type == EventType.BUY.value
         and order.status == OrderStatus.COMPLETED.value
-        and order.order_type in {"HS", "TH"}
+        and order.order_type in IN_STOCK_ORDER_TYPES
         and session.scalar(
             select(Installment.id).where(Installment.order_id == order.id, Installment.status != "CANCELLED")
         )

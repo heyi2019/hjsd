@@ -13,6 +13,7 @@ from app.business.orders.mutations import update_order
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.domain.foundation import DocumentSequence
 from app.domain.trade import Account, Order
 from app.settings.field_definitions.order_types import get_order_type_by_code
@@ -56,12 +57,12 @@ def _create_historical_finance(
             occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",
             operator_user_ids=sale_operators, actor=user.username, user=user,
             note=f"历史导入：售卖时间 {record['售卖时间']}", historical_import=True,
-            historical_cashflows_supplied=order.order_type == "DG",
+            historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
             historical_sale_at=finance.sale_at,
         )
         event_count += 1
         flow_count += int(flow is not None)
-        if order.order_type == "DG" and finance.profit:
+        if order.order_type == CONSIGNMENT_ORDER_TYPE and finance.profit:
             create_cashflow(
                 session, pool_id=pool_id, occurred_on=finance.sale_on,
                 direction=Direction.IN.value, category="SELL", amount=finance.profit,

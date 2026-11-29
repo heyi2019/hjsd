@@ -8,6 +8,7 @@ from typing import Any
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.collaboration import reverse_cashflow
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -101,7 +102,7 @@ def cancel_installment(
             refund_amount += amount
             reversed_amount += amount
             direct_cashflows = [flow for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos]
-    action = "CANCEL_SELL" if order.account_id is not None and order.order_type in {"HS", "TH"} and order.status == "INSTALLMENT" else "CANCEL"
+    action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"
     order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
     installment.status = transition(
         INSTALLMENT_TRANSITIONS, installment.status, "CANCEL", entity="分期合约"

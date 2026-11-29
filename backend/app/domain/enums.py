@@ -269,6 +269,12 @@ class OrderType(StrEnum):
     DG = "DG"
 
 
+# 业务类型子集：回收 + 提号（有库存账号、走标准买号/售出流程）与代挂特化。
+# 供类型特化分支共用，避免 HS/TH/DG 字面量散落；集合只读。
+IN_STOCK_ORDER_TYPES = frozenset({OrderType.HS.value, OrderType.TH.value})
+CONSIGNMENT_ORDER_TYPE = OrderType.DG.value
+
+
 class InstallmentContractType(StrEnum):
     """各业务独立分期合约类型，避免把不同资金/资产口径混在一起。"""
 
@@ -450,6 +456,8 @@ __all__ = [
     "OperationType",
     "InstallmentContractType",
     "InstallmentDispositionAction",
+    "IN_STOCK_ORDER_TYPES",
+    "CONSIGNMENT_ORDER_TYPE",
     "InstallmentStatus",
     "InventoryAgeLevel",
     "InventoryStatus",

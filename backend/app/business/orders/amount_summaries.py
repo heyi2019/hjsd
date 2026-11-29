@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money, to_money_or_zero
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from app.domain.trade import Cashflow, Order, OrderEvent
 from app.shared.order_amounts import ZERO, event_totals, order_cashflow_profit_by_order
 
@@ -20,9 +21,9 @@ def sale_amount(order_type: str, events: list[OrderEvent]) -> Decimal | None:
         return None
     # 回收/提号可取消售出后重新售出；补录日期可能早于前次，按事件编号识别本次。
     # 历史资金流水仍单独参与利润计算。
-    if order_type in ("HS", "TH"):
+    if order_type in IN_STOCK_ORDER_TYPES:
         return to_money(max(sell_events, key=lambda event: event.id).amount)
-    if order_type == "DG":
+    if order_type == CONSIGNMENT_ORDER_TYPE:
         recorded = [
             to_money_or_zero((event.form_extra or {}).get("sale_amount"))
             for event in sell_events

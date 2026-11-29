@@ -25,6 +25,7 @@ from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, trans
 from app.domain.enums import (
     AccountStatus,
     AuditAction,
+    CONSIGNMENT_ORDER_TYPE,
     Direction,
     EventType,
 )
@@ -50,7 +51,7 @@ def _is_consignment_operation(event: OrderEvent) -> bool:
 
 def _can_cancel_after_consignment(order: Order, events: list[OrderEvent]) -> bool:
     """系统下架允许 DG 在寄售/下架运营事件后完成普通取消。"""
-    return order.order_type == "DG" and bool(events) and all(
+    return order.order_type == CONSIGNMENT_ORDER_TYPE and bool(events) and all(
         _is_consignment_operation(event) for event in events
     )
 
@@ -171,7 +172,7 @@ def _retire_account_on_plain_cancel(
     account = session.get(Account, order.account_id)
     if account is None:
         return
-    if order.order_type == "DG":
+    if order.order_type == CONSIGNMENT_ORDER_TYPE:
         if (form_extra or {}).get("platform_unlist_scope") != "SYSTEM":
             return
         if account.status == AccountStatus.WAITING.value:

@@ -29,6 +29,7 @@ from app.domain.trade import (
 )
 from app.domain.enums import (
     AuditAction,
+    IN_STOCK_ORDER_TYPES,
 )
 
 from ._shared import _audit_value
@@ -79,7 +80,7 @@ def _shift_accounting_dates(
     sale_events = [event for event in events if event.event_type == "SELL" and event.is_posted]
     if sale_events:
         from app.business.profit_allocation.rules import assign_sale_rule
-        latest_sale = max(sale_events, key=lambda event: event.id) if order.order_type in {"HS", "TH"} else max(
+        latest_sale = max(sale_events, key=lambda event: event.id) if order.order_type in IN_STOCK_ORDER_TYPES else max(
             sale_events, key=lambda event: (event.occurred_on, event.id)
         )
         assign_sale_rule(session, order, latest_sale.occurred_on)

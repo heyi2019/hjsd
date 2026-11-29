@@ -20,6 +20,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade import Account
 from app.settings.field_definitions.pools import require_default_pool
 from app.business.orders import schemas
@@ -146,7 +147,7 @@ def create_order(
         raise Validation("只有 HS 或 TH 订单可以在创建时提交初始买入")
     if payload.initial_costs and (normalized_order_type not in {"HS", "TH"} or payload.initial_buy is None):
         raise Validation("初始费用仅适用于同时提交初始买入的回收或提号订单")
-    if normalized_order_type in {"HS", "TH"} and payload.initial_buy is not None:
+    if normalized_order_type in IN_STOCK_ORDER_TYPES and payload.initial_buy is not None:
         if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
             raise PermissionDenied("无权登记买入事件")
         if payload.initial_costs and not user.has(PERM_ORDER_EVENT_POST):

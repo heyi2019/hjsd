@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -71,12 +72,12 @@ def inventory_offsale(
         raise Validation("取消必须填写原因")
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记库存下架事件")
-    form_scope = "INVOID" if order.order_type == "DG" else "INVREFUND"
+    form_scope = "INVOID" if order.order_type == CONSIGNMENT_ORDER_TYPE else "INVREFUND"
     field_context = {
         "reason": payload.reason, "amount": payload.amount, "pool_id": payload.pool_id,
         "offset_event_id": payload.offset_event_id, "operator_user_ids": payload.operator_user_ids,
         "occurred_on": payload.occurred_on, "unlisted_at": payload.unlisted_at,
-        "listing_id": "SYSTEM" if order.order_type == "DG" else None,
+        "listing_id": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else None,
     }
     checked_extra = validate_form_extra(
         db, order_type_code=form_scope, values=payload.form_extra, context=field_context,
@@ -118,8 +119,8 @@ def inventory_offsale(
             orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
                 occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
                 note="系统下架同步取消寄售平台上架", form_extra_scope=form_scope, form_extra_context=field_context,
-                form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == "DG" else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user)
-    if order.order_type == "DG":
+                form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user)
+    if order.order_type == CONSIGNMENT_ORDER_TYPE:
         orders_cancel_order(db, order.id, actor=_actor(user), reason=payload.reason,
             form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user)
     else:

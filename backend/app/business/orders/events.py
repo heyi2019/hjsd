@@ -22,6 +22,7 @@ from app.domain.enums import (
     CashflowSourceType,
     Direction,
     EventType,
+    IN_STOCK_ORDER_TYPES,
 )
 from app.domain.trade import Account, Cashflow, Order, OrderEvent
 from ..shared.validation import _non_negative_money, _positive_money
@@ -350,7 +351,7 @@ def post_event(
         (offset is None or cancel_fully_consumed)
     ):
         # 冲销事件闭环：订单进入 CANCELLED，此后不再接受任何新事件
-        action = "CANCEL_SELL" if offset is not None and offset.event_type == "SELL" and (order.account_id is not None or historical_import) and order.order_type in {"HS", "TH"} else "CANCEL"
+        action = "CANCEL_SELL" if offset is not None and offset.event_type == "SELL" and (order.account_id is not None or historical_import) and order.order_type in IN_STOCK_ORDER_TYPES else "CANCEL"
         order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
     session.flush()
 

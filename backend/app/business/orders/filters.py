@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
 from app.domain.enums import OrderStatus
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade import Account, Cashflow, Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
@@ -26,7 +27,7 @@ def _latest_sale_operator_matches(operator_ids: list[int]):
         select(sale.id)
         .where(sale.order_id == Order.id, sale.event_type == "SELL", sale.is_posted.is_(True))
         .order_by(
-            case((Order.order_type.in_(("HS", "TH")), None), else_=sale.occurred_on).desc(),
+            case((Order.order_type.in_(IN_STOCK_ORDER_TYPES), None), else_=sale.occurred_on).desc(),
             sale.id.desc(),
         )
         .limit(1)
@@ -74,8 +75,8 @@ def _order_price_matches(amount: Decimal):
         .correlate(Order).scalar_subquery()
     )
     sale_amount = case(
-        (Order.order_type.in_(("HS", "TH")), last_sale),
-        (Order.order_type == "DG", consignment_sale),
+        (Order.order_type.in_(IN_STOCK_ORDER_TYPES), last_sale),
+        (Order.order_type == CONSIGNMENT_ORDER_TYPE, consignment_sale),
         else_=summed_sale,
     )
     return or_(buy_match, sale_amount == amount)

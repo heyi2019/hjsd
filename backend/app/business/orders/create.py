@@ -24,6 +24,7 @@ from app.customers.customer_merge import assert_customer_usable
 from app.shared.form_values import set_extra_values
 from app.business.inventory._common import validate_account_profile_scope
 from app.business.inventory.profile import get_account
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
@@ -250,7 +251,7 @@ def create_order(
         )
 
     # 内联建库存账号：建单成功即生成库存编号，不再等 BUY 事件。
-    if bind_inventory and definition.code in {"HS", "TH"} and account_id is None and game_account:
+    if bind_inventory and definition.code in IN_STOCK_ORDER_TYPES and account_id is None and game_account:
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
             game_type=game_type, game_password=game_password, channel_region=channel_region,

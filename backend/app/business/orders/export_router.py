@@ -31,6 +31,7 @@ from app.settings.lists.export import (
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.business.orders.queries import list_orders as orders_list_orders
+from app.business.orders.ledger_export_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.list_payload import _order_list_payload
 from app.business.orders.router_outputs.detail import _order_details_output
 from app.business.orders.export_fields import (
@@ -134,17 +135,7 @@ def export_orders_csv(
         for row, order, detail_output in zip(rows, orders, details, strict=True):
             detail = detail_output.model_dump(mode="json")
             row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
-    for row in rows:
-        if row.get("profit_rule") is None and row.get("sale_at"):
-            row["profit_rule"] = "UNCONFIGURED"
-        row["account_game_type"] = row.get("account_game_type_label") or row.get("account_game_type")
-        # 注册表的 `party` 列是前端由 party_name/party_source 合成的派生列，导出前补齐
-        row["party"] = " · ".join(
-            part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
-        )
-        # 导出列优先使用订单业务分类，文案由列字典翻译。
-        row["business_mode"] = row.get("business_mode") or row.get("account_business_mode")
-        row["inventory_type"] = row.get("business_type")
+    prepare_ledger_export_rows(rows)
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
         db,
@@ -220,17 +211,7 @@ def export_orders_xlsx(
     )
     main_value_labels = merge_static_value_labels(value_labels, scope_code="LEDGER")
     names = user_name_map(db)
-    # 注册表的 `party` 列是前端由 party_name/party_source 合成的派生列，导出前补齐
-    for row, _order in zip(rows, orders, strict=True):
-        if row.get("profit_rule") is None and row.get("sale_at"):
-            row["profit_rule"] = "UNCONFIGURED"
-        row["account_game_type"] = row.get("account_game_type_label") or row.get("account_game_type")
-        row["party"] = " · ".join(
-            part for part in (row.get("party_name"), row.get("party_source_label") or row.get("party_source")) if part
-        )
-        # `business_mode` / `inventory_type` 派生列：口径同 CSV 导出
-        row["business_mode"] = row.get("business_mode") or row.get("account_business_mode")
-        row["inventory_type"] = row.get("business_type")
+    prepare_ledger_export_rows(rows)
     detail_rows: list[dict[str, object]] = []
     event_rows: list[dict[str, object]] = []
     cashflow_rows: list[dict[str, object]] = []

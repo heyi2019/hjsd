@@ -9,7 +9,7 @@ import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderD
 import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
 import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
 import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
-import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergeCustomerSearch } from "@/business/shared/order_detail/OrderDetailPartySection";
+import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergeCustomerSearch } from "@/business/shared/order_detail/party-selection";
 import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";

@@ -131,11 +131,14 @@ describe("AppShell：主题三态切换", () => {
 
     await ui.click(light());
     expect(localStorage.getItem("heijin-theme-mode")).toBe("light");
+    // 双轨同步：data-theme 驱动自定义 CSS，localStorage 只存选择；两者缺一则半边仍浅色。
+    expect(document.documentElement.dataset.theme).toBe("light");
     expect(light().className).toContain("is-active");
     expect(dark().className).not.toContain("is-active");
 
     await ui.click(dark());
     expect(localStorage.getItem("heijin-theme-mode")).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
     expect(dark().className).toContain("is-active");
     expect(light().className).not.toContain("is-active");
 
@@ -151,6 +154,7 @@ describe("AppShell：主题三态切换", () => {
     expect(screen.getByRole("radio", { name: "系统" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("radio", { name: "浅色" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });
 

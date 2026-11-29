@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { OrderConsignmentModal } from "../shared/operations";
-import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../shared/sale";
+import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../shared/sale/SaleModal";
 import { type OrdersPageModalsController } from "./useOrdersPageController";
 
 const CreateBusinessModal = lazy(() => import("../shared/order-create/CreateBusinessModal")

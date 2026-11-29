@@ -7,7 +7,8 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
-import { CashflowModal, type CashflowTarget } from "@/finance/cashflow";
+import { CashflowModal } from "@/finance/cashflow/cashflow-modal";
+import type { CashflowTarget } from "@/finance/cashflow/types";
 
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";

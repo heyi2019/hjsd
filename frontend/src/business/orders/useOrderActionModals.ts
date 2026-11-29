@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { normalizeError } from "../../shared/api/client";
-import type { CashflowTarget } from "../../finance/cashflow";
+import type { CashflowTarget } from "../../finance/cashflow/types";
 import { ordersApi } from "../../shared/api/orders.api";
 import { employeesApi } from "../../shared/api/org.api";
 import { poolsApi } from "../../shared/api/pools.api";
@@ -12,7 +12,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { consignmentRecords, type ActiveConsignment } from "../shared/operations";
 import type { OrderProfileTarget } from "../shared/operations";
-import { buildCashflowDisplayItems } from "../../finance/cashflow";
+import { buildCashflowDisplayItems } from "../../finance/cashflow/cashflow-service";
 import { useProfitAllocation } from "../profit_allocation/useProfitAllocation";
 
 /** 由主 controller 注入的跨域共享枢纽；子 hook 不自行持有这些状态。 */

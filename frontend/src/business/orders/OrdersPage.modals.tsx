@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { normalizeError } from "../../shared/api/client";
-import { CashflowModal } from "../../finance/cashflow";
-import { InventoryRebateModal } from "../shared/rebate";
+import { CashflowModal } from "../../finance/cashflow/cashflow-modal";
+import { InventoryRebateModal } from "../shared/rebate/RebateModal";
 import { OrderProfileModal, OrderPlatformOffsaleModal } from "../shared/operations";
 import { type OrdersPageModalsController } from "./useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";

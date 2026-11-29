@@ -76,28 +76,8 @@ export type OrderPartyLink = {
 };
 
 export type OrderDetailMeta = {
-  // 基本资料（来自 account 行）
   orderId?: number;
-  inventoryNo?: string;
-  status?: string;
-  statusLabel?: string;
-  gameType?: string | null;
-  gameAccount?: string | null;
-  campAccount?: string | null;
-  cost?: string | null;
-  businessMode?: string | null;
-  inventoryType?: string | null;
-  valueAddedService?: string | null;
-  // 注册与流转信息
-  orderNo: string;
   sourceOrderNo?: string | null;
-  createdBy: string;
-  registeredAt: string;
-  soldAt: string;
-  removedAt: string;
-  removedPlatform: string;
-  recoveryPlatform: string;
-  salePlatform: string;
   listedPlatform: string;
   listedAt: string;
   listedOperator: string;
@@ -108,21 +88,7 @@ export type OrderDetailMeta = {
   descriptionOperator: string;
   imagesAt: string;
   imagesOperator: string;
-  // 账号补充资料
-  password: string;
-  channelRegion: string;
-  boundPhone: string;
-  secondary: string;
-  walletRealname: string;
-  /** 钱包实名注销佐证图（data URL）。 */
-  walletRealnameImages: string[];
   accountDescription: string;
-  accountImages: string[];
-  /** 二次验证佐证图（data URL）。 */
-  secondaryImages: string[];
-  note: string;
-  // 订单补充
-  orderNotes: string;
   orderParties: ReactNode;
   orderExtras: Array<{ key: string; label: string; value: string; section: string }>;
 };

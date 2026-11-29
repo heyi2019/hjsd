@@ -35,14 +35,10 @@ const account = {
 } as unknown as Account;
 
 const emptyMeta: OrderDetailMeta = {
-  orderNo: "-", createdBy: "-", registeredAt: "-", soldAt: "-", removedAt: "-",
-  removedPlatform: "-", recoveryPlatform: "-", salePlatform: "-",
   listedPlatform: "-", listedAt: "-", listedOperator: "-",
   unlistedPlatform: "-", unlistedAt: "-", unlistedOperator: "-",
   descriptionAt: "-", descriptionOperator: "-", imagesAt: "-", imagesOperator: "-",
-  password: "-", channelRegion: "-", boundPhone: "-", secondary: "-", walletRealname: "-",
-  walletRealnameImages: [], accountDescription: "-", accountImages: [], secondaryImages: [],
-  note: "-", orderNotes: "-", orderParties: null, orderExtras: [],
+  accountDescription: "-", orderParties: null, orderExtras: [],
 };
 
 afterEach(async () => {

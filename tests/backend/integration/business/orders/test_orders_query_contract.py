@@ -175,6 +175,24 @@ class TestGetAndListOrders:
         finally:
             app.dependency_overrides.pop(get_current_user, None)
 
+    def test_execution_summary_counts_only_active_rebates_as_income_component(self, seeded_db):
+        from app.business.shared.order_detail.view.execution import load_order_execution_detail
+        from app.finance.rebates import create_rebate, delete_rebate
+
+        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
+                             account_snapshot={"game_account": "rebate-summary"})
+        create_rebate(seeded_db, source_order_id=order.id, amount="12", collected_on=D,
+                      actor="pytest", rebate_type="SELL")
+        mistaken = create_rebate(seeded_db, source_order_id=order.id, amount="7", collected_on=D,
+                                actor="pytest", rebate_type="SELL")
+        delete_rebate(seeded_db, mistaken.id, actor="pytest")
+        detail = load_order_execution_detail(seeded_db, order.id, DEV_USERS["admin"])
+        assert detail.finance_summary.rebate_income == Decimal("12.00")
+        assert detail.finance_summary.cashflow_income == Decimal("19.00")
+        assert detail.finance_summary.total_income == Decimal("19.00")
+        assert detail.finance_summary.total_expense == Decimal("7.00")
+        assert detail.finance_summary.net_amount == Decimal("12.00")
+
     def test_ledger_cards_are_aggregated_by_backend_and_respect_type_filter(self, seeded_client, seeded_db, headers):
         _order(seeded_db)
         installment = _order(seeded_db)

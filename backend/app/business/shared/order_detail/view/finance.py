@@ -21,7 +21,6 @@ def build_finance_summary(
     event_cashflows: dict[str, ExecutionCashflowOut],
     order_cashflows: dict[int, list[ExecutionCashflowOut]],
     order_rebates: dict[int, list[ExecutionRebateOut]],
-    action_model_rebate_nos: set[str],
     deposit_loss_flow_nos: set[str],
     profit_flows_by_order: dict[int, tuple[Decimal, Decimal]] | None = None,
 ) -> ExecutionFinanceSummaryOut:
@@ -45,7 +44,6 @@ def build_finance_summary(
             rebate.amount
             for rebates in order_rebates.values()
             for rebate in rebates
-            if rebate.rebate_no not in action_model_rebate_nos
         ),
         zero,
     )

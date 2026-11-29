@@ -1,6 +1,43 @@
-import { Card, Descriptions, Typography } from "antd";
+import { Alert, Button, Card, Descriptions, Input, Modal, Typography } from "antd";
 import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, normalizeError } from "../../shared/api/client";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { PermissionButton } from "../../shared/ui";
 import "./BusinessDictionaryPanel.css";
+
+type DictionaryDocument = { overrides: Record<string, string>; revision: string };
+type TextEntry = { key: string; label: string; original: string; node: Text };
+
+// 以所属板块和条目名称生成键，说明原文调整时仍能保留用户的修改。
+function textKey(value: string, occurrence: number): string {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return `text_${(hash >>> 0).toString(36)}_${occurrence}`;
+}
+
+function collectTextEntries(root: HTMLElement): TextEntry[] {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const occurrences = new Map<string, number>();
+  const entries: TextEntry[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const original = node.data.trim();
+    const parent = node.parentElement;
+    if (!original || /^[：:]+$/.test(original) || !parent || parent.closest("strong, .ant-descriptions-item-label, .business-dictionary__group-label, .business-dictionary__tertiary")) continue;
+    const section = parent.closest("tr")?.querySelector(".ant-descriptions-item-label")?.textContent?.trim();
+    const group = parent.closest(".business-dictionary__group")?.querySelector(".business-dictionary__group-label")?.textContent?.trim();
+    const entry = parent.closest(".business-dictionary__entry")?.querySelector("strong")?.textContent?.trim();
+    const actionLine = parent.closest(".business-dictionary__action-line");
+    const category = actionLine?.querySelector(".business-dictionary__tertiary strong")?.textContent?.trim();
+    const action = actionLine?.querySelector(".business-dictionary__action-detail strong")?.textContent?.trim();
+    const label = [section, group, category, action, entry].filter(Boolean).join(" · ") || "业务说明";
+    const count = occurrences.get(label) ?? 0;
+    occurrences.set(label, count + 1);
+    entries.push({ key: textKey(label, count), label, original, node });
+  }
+  return entries;
+}
 
 /** 二级条目行：一级条目占多行，每行「加粗名称 + 说明」，不用卡片。 */
 function EntryLine({ name, desc }: { name: string; desc: string }) {
@@ -43,8 +80,55 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 }
 
 export function BusinessDictionaryPanel() {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const entriesRef = useRef<TextEntry[]>([]);
+  const [entries, setEntries] = useState<TextEntry[]>([]);
+  const [documentState, setDocumentState] = useState<DictionaryDocument | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const write = useAsyncAction();
+
+  useLayoutEffect(() => {
+    if (!contentRef.current) return;
+    entriesRef.current = collectTextEntries(contentRef.current);
+    setEntries(entriesRef.current);
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    setLoadError(null);
+    api.get<DictionaryDocument>("/business-dictionary").then(({ data }) => {
+      if (!current) return;
+      if (typeof data?.revision !== "string") throw new Error("业务字典数据格式无效");
+      setDocumentState(data);
+    }).catch((error) => { if (current) setLoadError(normalizeError(error).message); });
+    return () => { current = false; };
+  }, [loadVersion]);
+
+  useLayoutEffect(() => {
+    for (const entry of entriesRef.current) entry.node.data = documentState?.overrides?.[entry.key] ?? entry.original;
+  }, [documentState]);
+
+  const save = () => void write.run(async () => {
+    if (!documentState) return;
+    const overrides = { ...documentState.overrides };
+    for (const entry of entries) {
+      const value = draft[entry.key] ?? entry.original;
+      if (!value.trim()) throw new Error("说明不能为空，请填写内容后保存");
+      if (value === entry.original) delete overrides[entry.key];
+      else overrides[entry.key] = value;
+    }
+    const { data } = await api.put<DictionaryDocument>("/business-dictionary", { overrides, expected_revision: documentState.revision });
+    setDocumentState(data);
+    setOpen(false);
+  });
+
   return (
-    <Card className="glass business-dictionary" title="业务分类口径">
+    <Card className="glass business-dictionary" title="业务分类口径" extra={<PermissionButton permission="option-set.manage" disabled={!documentState} onClick={() => { setDraft(Object.fromEntries(entries.map((entry) => [entry.key, documentState?.overrides?.[entry.key] ?? entry.original]))); write.clearError(); setOpen(true); }}>编辑</PermissionButton>}>
+      {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
+      <div ref={contentRef}>
       <Typography.Paragraph type="secondary">业务模式说明如何经营；业务类型说明经营什么。</Typography.Paragraph>
       <Descriptions bordered size="small" column={1} styles={{ label: { width: 96 } }}>
         <Descriptions.Item label="业务模式">
@@ -256,6 +340,14 @@ export function BusinessDictionaryPanel() {
           <EntryLine name="取消记录" desc="已取消账号不参与重复入库校验。" />
         </Descriptions.Item>
       </Descriptions>
+      </div>
+      <Modal title="编辑业务字典说明" open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={760} destroyOnClose>
+        {write.error && <Alert type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
+        <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>
+        <div className="business-dictionary__editor">
+          {entries.map((entry) => <label key={entry.key} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.key]: event.target.value }))} autoSize={{ minRows: 1, maxRows: 5 }} maxLength={2000} /></label>)}
+        </div>
+      </Modal>
     </Card>
   );
 }

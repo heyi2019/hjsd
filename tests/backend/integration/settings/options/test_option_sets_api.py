@@ -12,6 +12,34 @@ from app.domain.trade import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
+def test_business_dictionary_shared_overrides_and_stale_write(client, headers, viewer_headers, db):
+    url = "/api/business-dictionary"
+    initial = client.get(url, headers=viewer_headers)
+    assert initial.status_code == 200
+    assert initial.json()["overrides"] == {}
+    revision = initial.json()["revision"]
+    denied = client.put(url, headers=viewer_headers, json={"overrides": {"mode.self": "说明"}, "expected_revision": revision})
+    assert denied.status_code == 403
+    saved = client.put(url, headers=headers, json={"overrides": {"mode.self": "新说明"}, "expected_revision": revision})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["overrides"] == {"mode.self": "新说明"}
+    assert saved.json()["revision"] != revision
+    assert client.get(url, headers=viewer_headers).json() == saved.json()
+    stale = client.put(url, headers=headers, json={"overrides": {}, "expected_revision": revision})
+    assert stale.status_code == 409
+    assert client.get(url, headers=headers).json() == saved.json()
+    assert client.put("/api/option-sets/BUSINESS_DICTIONARY_TEXT", headers=headers, json={"options": []}).status_code == 422
+    assert client.delete("/api/option-sets/BUSINESS_DICTIONARY_TEXT", headers=headers).status_code == 422
+
+
+def test_business_dictionary_rejects_invalid_overrides(client, headers):
+    url = "/api/business-dictionary"
+    revision = client.get(url, headers=headers).json()["revision"]
+    for invalid in ({"": "内容"}, {"mode.self": "   "}, {"mode.self": "x" * 2001}, {str(i): "内容" for i in range(257)}):
+        response = client.put(url, headers=headers, json={"overrides": invalid, "expected_revision": revision})
+        assert response.status_code == 422, response.text
+
+
 def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, List, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
 
 class OptionItem(BaseModel):
@@ -21,6 +21,27 @@ class OptionItem(BaseModel):
         if result.get("behavior") is None:
             result.pop("behavior", None)
         return result
+
+
+class BusinessDictionaryOut(BaseModel):
+    overrides: dict[str, str]
+    revision: str
+
+
+class BusinessDictionaryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    overrides: dict[str, str] = Field(max_length=256)
+    expected_revision: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("overrides")
+    @classmethod
+    def validate_overrides(cls, values: dict[str, str]) -> dict[str, str]:
+        for key, value in values.items():
+            if not key.strip() or len(key) > 128 or any(ord(char) < 32 for char in key):
+                raise ValueError("说明字段键不合法")
+            if not value.strip() or len(value) > 2000:
+                raise ValueError("说明不能为空且不能超过 2000 字")
+        return values
 
 
 class OptionItemCreate(BaseModel):

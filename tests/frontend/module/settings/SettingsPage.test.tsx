@@ -93,6 +93,25 @@ it("业务字典按账号流转、资金动作和账务动作三层结构渲染"
   expect(document.querySelectorAll(".business-dictionary__action-line").length).toBeGreaterThan(10);
 });
 
+it("业务字典编辑说明后保存并更新页面", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
+  vi.mocked(client.api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
+  const view = renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const field = await screen.findByDisplayValue("本方承担资金、库存和利润。");
+  await ui.clear(field);
+  await ui.type(field, "自营业务说明");
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
+  expect(client.api.put).toHaveBeenCalledWith("/business-dictionary", expect.objectContaining({ expected_revision: "v1" }));
+  const saved = vi.mocked(client.api.put).mock.calls[0][1] as { overrides: Record<string, string> };
+  view.unmount();
+  vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: saved.overrides, revision: "v2" } : [] }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
+});
+
 it("业务字典在分润规则下方展示取消模型", async () => {
   renderLight(<SettingsPage />, { user: "admin" });
 

@@ -32,8 +32,11 @@ def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tu
     for event in events:
         if event.source_type == "REBATE" and event.source_id:
             direct_events[event.source_id].append(event)
-    for flow in flows:
-        if flow.source_type == "ORDER_EVENT" and flow.source_id:
+    event_numbers = {event.event_no for event in events} | {event.event_no for event, _ in audited.values()}
+    if event_numbers:
+        for flow in session.scalars(select(Cashflow).where(
+            Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id.in_(event_numbers),
+        )):
             direct_flows[flow.source_id].append(flow)
     result: list[tuple[Cashflow, RebateRecord | None]] = [
         (flow, None) for flow in flows if flow.source_type == "MANUAL"
@@ -52,7 +55,7 @@ def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tu
             continue
         flow = linked[0] if linked else proof[1] if proof else None
         if (flow is None or flow.flow_no in reversed_numbers or not user.can_see_pool(flow.pool_id)
-                or flow.direction != "IN" or flow.category != "REBATE" or not event.is_posted
+                or flow.order_id != order_id or flow.direction != "IN" or flow.category != "REBATE" or not event.is_posted
                 or event.amount != record.amount or flow.amount != record.amount):
             continue
         result.append((flow, record))

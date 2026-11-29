@@ -587,7 +587,7 @@ def test_server_drill_source_archive_rejects_sensitive_files_and_links(tmp_path)
     spec.loader.exec_module(module)
     required = ["VERSION", "backend/alembic.ini", "backend/Dockerfile", "backend/requirements.lock.txt",
                 "backend/alembic/env.py", "backend/app/core/settings.py",
-                "backend/scripts/ensure_idempotency_records.py", "backend/scripts/split_sale_form_scopes.py",
+                "backend/scripts/ensure_idempotency_records.py",
                 "backend/scripts/release_form_field_impact.py",
                 "deploy/scripts/schema_diff.py"]
     archive = tmp_path / "source.tar"

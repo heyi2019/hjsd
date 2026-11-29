@@ -129,10 +129,6 @@ engine = create_engine(env['DATABASE_URL'])
 with engine.connect() as connection:
     if connection.scalar(text('SELECT current_database()')) != name:
         raise SystemExit('incorrect temporary database')
-if len(sys.argv) > 1 and sys.argv[1] == 'b4':
-    engine.dispose()
-    subprocess.run(['python3', 'scripts/split_sale_form_scopes.py'], env=env, check=True)
-    raise SystemExit(0)
 cfg = Config('/candidate/backend/alembic.ini')
 before_revision, before_rows = migration_field_snapshot(engine)
 subprocess.run(['alembic', 'upgrade', 'head'], env=env, check=True)
@@ -192,33 +188,5 @@ fi
 sed -n '/ORM 表数/p' "$stage/migration.log"
 echo '迁移版本、主要记录数和配置名称摘要核验通过'
 
-echo '==> 在临时库演练售出表单配置补齐'
-options_sql="SELECT id, md5(coalesce(options::text,'')) FROM option_sets WHERE editable IS TRUE ORDER BY id"
-fields_sql="SELECT id, md5(json_build_object('label',label,'required',required,'is_active',is_active,'sort_order',sort_order,'field_type',field_type,'options',options,'required_when',required_when)::text) FROM order_form_fields ORDER BY id"
-query_database "$options_sql" >"$stage/options-before"
-query_database "$fields_sql" >"$stage/fields-before"
-if ! docker run --rm --network "$network" --env-file /opt/heijin/deploy/.env -e "DRILL_DATABASE=$database" \
-  -v "$stage/VERSION:/candidate/VERSION:ro" -v "$stage/backend:/candidate/backend:ro" -v "$stage/deploy:/candidate/deploy:ro" \
-  -v "$stage/run_migration.py:/candidate/run_migration.py:ro" -w /candidate/backend \
-  --entrypoint python3 "$backend_image" /candidate/run_migration.py b4 </dev/null >"$stage/b4.log" 2>&1; then
-  echo '售出表单配置补齐演练失败' >&2
-  exit 1
-fi
-query_database "$options_sql" >"$stage/options-after"
-query_database "$fields_sql" >"$stage/fields-after"
-python3 - "$stage" <<'PY'
-from pathlib import Path
-import sys
-stage = Path(sys.argv[1])
-for category in ('options', 'fields'):
-    def read(suffix):
-        return dict(line.split('|', 1) for line in (stage / f'{category}-{suffix}').read_text().splitlines())
-    before, after = read('before'), read('after')
-    changed = sum(after.get(key) != value for key, value in before.items())
-    added = len(after.keys() - before.keys())
-    print(f'{category}: 已有配置变化 {changed} 项，新增 {added} 项')
-    if changed:
-        raise SystemExit('已有可编辑配置在 B4 演练中变化，停止发布')
-PY
+echo '==> 售出表单配置已由版本迁移检查'
 query_database "SELECT order_type_code,count(*) FROM order_form_fields WHERE order_type_code IN ('SALEREC','SALETH','SALEDG') GROUP BY order_type_code ORDER BY order_type_code"
-echo '售出表单配置补齐演练通过'

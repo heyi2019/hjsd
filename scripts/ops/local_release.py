@@ -386,12 +386,12 @@ def production_schema_digest() -> str:
 DRILL_SOURCE_PATHS = (
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app", "backend/alembic", "backend/scripts/ensure_idempotency_records.py",
-    "backend/scripts/split_sale_form_scopes.py", "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
+    "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 )
 DRILL_REQUIRED_FILES = {
     "VERSION", "backend/Dockerfile", "backend/requirements.lock.txt", "backend/alembic.ini",
     "backend/app/core/settings.py", "backend/alembic/env.py", "backend/scripts/ensure_idempotency_records.py",
-    "backend/scripts/split_sale_form_scopes.py", "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
+    "backend/scripts/release_form_field_impact.py", "deploy/scripts/schema_diff.py",
 }
 
 

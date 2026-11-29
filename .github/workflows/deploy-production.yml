@@ -313,8 +313,7 @@ jobs:
           grep '^APP_VERSION=' .env
 
           # deploy.sh 内含发布前后的只读库状态不变量校验，任一校验失败即非零退出，
-          # CI 判红，不会静默上线。B4（售出表单三作用域补齐）不在 deploy.sh 内自动执行：
-          # 已有库升级须在 ECS 现场按当期执行单手动跑 backend/scripts/split_sale_form_scopes.py。
+          # CI 判红，不会静默上线；版本迁移会检查售出表单字段。
           ERP_SKIP_BUILD=1 APP_VERSION="$APP_VERSION" bash scripts/deploy.sh </dev/null
           curl -fsS http://127.0.0.1/api/health
           REMOTE
@@ -342,7 +341,7 @@ jobs:
             echo "- Target: ECS"
             echo "- Health check: passed"
             echo "- DB invariants: verified (deploy.sh)"
-            echo "- Sale form scopes: B4 is a manual ECS step (not auto backfilled)"
+            echo "- Sale form scopes: verified by database migration"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tag release

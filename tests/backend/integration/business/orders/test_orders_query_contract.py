@@ -497,6 +497,23 @@ class TestGetAndListOrders:
         assert order_customer_count(seeded_db, user=scoped_user, mine=True, trade_date_from=D, trade_date_to=D) == 1
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
 
+    def test_unbound_historical_order_counts_in_personal_customer_views(self, seeded_client, seeded_db, headers):
+        admin = DEV_USERS["admin"]
+        customer = create_customer(seeded_db, display_name="未绑定库存的客户", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", imported_order_no="HS0989",
+                             bind_inventory=False, form_extra={"business_responsible_ids": [admin.id]})
+        seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=customer.id, role="BUYER"))
+        seeded_db.flush()
+        assert order.account_id is None
+        dates = {"trade_date_from": D.isoformat(), "trade_date_to": D.isoformat()}
+        orders = seeded_client.get("/api/orders", params={**dates, "mine": "true"}, headers=headers)
+        customers = seeded_client.get("/api/customers", params={**dates, "mine_orders": "true"}, headers=headers)
+        workbench = seeded_client.get("/api/workbench/summary", params={"from": D.isoformat(), "to": D.isoformat()}, headers=headers)
+        assert orders.status_code == customers.status_code == workbench.status_code == 200
+        assert order.id in {item["id"] for item in orders.json()["items"]}
+        assert customer.id in {item["id"] for item in customers.json()["items"]}
+        assert workbench.json()["personal_customers"] == customers.json()["total"] == 1
+
     def test_workbench_customer_list_and_export_match_personal_order_count(self, seeded_client, seeded_db, headers):
         admin = DEV_USERS["admin"]
         customer = create_customer(seeded_db, display_name="当期客户", actor="pytest")

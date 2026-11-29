@@ -2,9 +2,7 @@
 
 设计背景（见 docs/testing/测试元数据台账.csv 的 PROMISE 记录与 tests/README.md）：
 - 承诺 ID 形如 ``MONEY-01`` / ``POOL-01``，与文件路径无关——搬目录、改文件名都不影响；
-- 测试文件在 docstring 头部声明 ``（MONEY-01 …）``；解析不到时回落到
-  ``catalog.BACKEND_FILE_TO_FUNC`` 的历史功能码，保证过渡期 110 个文件
-  既不空转也能被逐步补声明；
+- 测试文件在 docstring 头部直接声明已登记的承诺编号；
 - 本模块只做解析与校验，不参与测试运行；守卫见
   ``tests/backend/test_promise_declaration.py``。
 
@@ -43,18 +41,6 @@ def load_ledger(path: Path | str | None = None) -> dict[str, dict]:
         }
 
 
-def alias_index(ledger: dict[str, dict] | None = None) -> dict[str, str]:
-    """历史别名 -> 承诺编号。别名以 `;` 分隔，用于承接 docstring 里的旧功能码。"""
-    data = ledger if ledger is not None else load_ledger()
-    index: dict[str, str] = {}
-    for code, row in data.items():
-        for alias in re.split(r"[;,]", row.get("历史别名") or ""):
-            alias = alias.strip()
-            if alias:
-                index[alias] = code
-    return index
-
-
 def _docstring_head(path: Path) -> str:
     """取模块 docstring 前若干行；无 docstring 或语法错误时返回空串。"""
     try:
@@ -71,55 +57,31 @@ def declared_in_header(path: Path) -> str | None:
     return matched.group(1) if matched else None
 
 
-def promise_of(path: Path, ledger: dict[str, dict] | None = None,
-               aliases: dict[str, str] | None = None) -> tuple[str | None, str]:
-    """返回 (承诺编号或功能码, 来源)。
+def promise_of(path: Path, ledger: dict[str, dict] | None = None) -> tuple[str | None, str]:
+    """返回 (承诺编号, 来源)。
 
     来源取值：
       ``header``    文件头声明且已在清单登记（健康态）
-      ``alias``     文件头写的是历史功能码，经别名归一到承诺（过渡态）
-      ``func``      无声明，回落 ``BACKEND_FILE_TO_FUNC``（过渡态）
-      ``unregistered`` 有声明但既不在清单也无别名（需登记，守卫会失败）
-      ``none``      既无声明也不在历史表（新文件漏登记，守卫会失败）
+      ``unregistered`` 有声明但未登记（守卫会失败）
+      ``none``      没有声明（守卫会失败）
     """
     data = ledger if ledger is not None else load_ledger()
-    index = aliases if aliases is not None else alias_index(data)
-
     declared = declared_in_header(path)
     if declared:
         if declared in data:
             return declared, "header"
-        if declared in index:
-            return index[declared], "alias"
         return declared, "unregistered"
-
-    func = _func_code(path.name)
-    if func:
-        return func, "func"
     return None, "none"
-
-
-def _func_code(filename: str) -> str | None:
-    """历史手写表兜底。延迟导入，避免本模块作为脚本运行时反向依赖 pytest。"""
-    import sys
-
-    config = str(REPO / "tests" / "config")
-    if config not in sys.path:
-        sys.path.insert(0, config)
-    from catalog import BACKEND_FILE_TO_FUNC  # noqa: PLC0415
-
-    return BACKEND_FILE_TO_FUNC.get(filename)
 
 
 def scan_backend(ledger: dict[str, dict] | None = None) -> list[dict]:
     """扫描全部后端测试文件，返回每条的归属与来源。"""
     data = ledger if ledger is not None else load_ledger()
-    index = alias_index(data)
     rows: list[dict] = []
     # rglob：测试文件已按 unit|integration/<区域>/ 分层，glob 只认根目录会返回空，
     # 承诺守卫随即空转（文件名对不上、清单证据找不到，全是恒真断言）。
     for path in sorted(BACKEND_TESTS.rglob("test_*.py")):
-        code, source = promise_of(path, data, index)
+        code, source = promise_of(path, data)
         rows.append({"file": path.name, "code": code, "source": source})
     return rows
 
@@ -145,9 +107,9 @@ def main() -> int:
     print(f"承诺清单 {len(data)} 条　后端测试文件 {len(rows)} 个")
     print("来源分布：" + "　".join(f"{k}={v}" for k, v in sorted(by_source.items())))
 
-    pending = [r for r in rows if r["source"] in {"func", "unregistered", "none"}]
+    pending = [r for r in rows if r["source"] in {"unregistered", "none"}]
     if pending:
-        print(f"\n待补文件头声明（{len(pending)} 个，暂由历史功能码兜底）：")
+        print(f"\n待补文件头声明（{len(pending)} 个）：")
         for row in pending[:15]:
             print(f"  {row['file']:<46} {row['code'] or '-':<10} {row['source']}")
         if len(pending) > 15:

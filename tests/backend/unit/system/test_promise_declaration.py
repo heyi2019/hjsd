@@ -36,11 +36,10 @@ def promise_rows() -> list[dict]:
 
 
 def test_every_test_file_has_owner(promise_rows: list[dict]) -> None:
-    """不允许存在既无承诺声明、又不在历史映射表里的测试文件。"""
+    """每个测试文件必须声明承诺。"""
     orphans = [row["file"] for row in promise_rows if row["source"] == "none"]
     assert not orphans, (
-        "以下测试文件既没有文件头承诺声明，也不在 catalog.BACKEND_FILE_TO_FUNC 中，"
-        f"属于无归属测试：{orphans}"
+        f"以下测试文件没有文件头承诺声明：{orphans}"
     )
 
 
@@ -52,6 +51,17 @@ def test_unregistered_promise_budget(promise_rows: list[dict]) -> None:
         "新增测试请先把承诺写进 docs/testing/测试元数据台账.csv（PROMISE 记录），再改基线。\n"
         f"当前未登记：{pending}"
     )
+
+
+def test_promise_requires_a_registered_header(tmp_path: Path) -> None:
+    path = tmp_path / "test_orders.py"
+    ledger = {"ORDER-01": {"历史别名": "OLD-01"}}
+    path.write_text('"""OLD-01 旧声明。"""', encoding="utf-8")
+    assert pc.promise_of(path, ledger) == ("OLD-01", "unregistered")
+    path.write_text("pass\n", encoding="utf-8")
+    assert pc.promise_of(path, ledger) == (None, "none")
+    path.write_text('"""ORDER-01 有效声明。"""', encoding="utf-8")
+    assert pc.promise_of(path, ledger) == ("ORDER-01", "header")
 
 
 def test_ledger_entries_are_well_formed() -> None:
@@ -82,8 +92,6 @@ def _evidence_path(name: str) -> Path:
     """
     if name.startswith("tests/"):
         return REPO / name
-    if name.startswith("frontend:"):  # 旧写法兼容：frontend:<仓库根相对路径>
-        return REPO / name[len("frontend:") :]
     direct = BE_TESTS / name
     if direct.exists():
         return direct
@@ -126,22 +134,3 @@ def test_missing_promises_state_a_reason() -> None:
         and not (row.get("备注") or "").strip()
     ]
     assert not silent, f"以下承诺标记缺失但未写原因：{silent}"
-
-
-def test_no_file_relies_on_legacy_fallback(promise_rows: list[dict]) -> None:
-    """每个测试文件都必须自己声明承诺码，不得靠历史功能码或别名兜底。
-
-    2026-11-04 已完成 112/112 全量改造：历史 ``func``（BACKEND_FILE_TO_FUNC 手写表）
-    与 ``alias``（清单历史别名字段）两条回落路径不再被任何文件使用。本断言把它锁死——
-    以后新增测试文件必须自己在 docstring 首行写承诺码，否则直接红。
-    """
-    legacy = [
-        f"{row['file']}（{row['code']} / {row['source']}）"
-        for row in promise_rows
-        if row["source"] in {"func", "alias", "unregistered", "none"}
-    ]
-    assert not legacy, (
-        "以下测试文件未在 docstring 首行声明已登记的承诺码，仍靠历史回落：\n"
-        + "\n".join(f"  - {item}" for item in legacy)
-        + "\n请在文件第一行写 `\"\"\"<承诺编号> <一句话说明>\"\"\"`，并在 docs/testing/测试元数据台账.csv 登记 PROMISE 记录。"
-    )

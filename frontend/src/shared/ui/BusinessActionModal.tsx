@@ -14,6 +14,21 @@ import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
 const NESTED_OVERLAY_SELECTOR =
   ".ant-select-open, .ant-picker-open, .ant-cascader-open, .ant-dropdown:not(.ant-dropdown-hidden), .ant-popover:not(.ant-popover-hidden)";
 
+/** 焦点归还：最近聚焦的「稳定」元素（不在临时浮层内）。
+ *  下拉菜单项触发弹窗时，打开瞬间焦点停在菜单项，但菜单卸载后该节点消失，
+ *  rc-dialog 的 focusTriggerAfterClose 因此失效、焦点落 body。
+ *  此追踪器记录链路上的触发按钮（如「新建订单」），供弹窗关闭后补还。 */
+let lastStableFocusedElement: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (event) => {
+    const el = event.target;
+    if (!(el instanceof HTMLElement)) return;
+    // 弹层/下拉内的焦点是临时的，不作为归还目标。
+    if (el.closest(".ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, .ant-modal")) return;
+    lastStableFocusedElement = el;
+  }, true);
+}
+
 /**
  * 把弹窗自身的 onCancel 下发给内部子组件（CompactActions 渲染「取消」用）。
  * 否则每个紧凑弹窗都得把 onCancel 手动透传一遍——既冗余又易漏。
@@ -100,6 +115,24 @@ export function BusinessActionModal({
   ));
 
   const open = props.open;
+  // 焦点归还兜底：rc-dialog 自带 focusTriggerAfterClose 记录「打开瞬间焦点」，但由下拉菜单项
+  // 触发时焦点在菜单项上，菜单卸载后该节点消失 → 归还失败、焦点留 body（实测）。
+  // 修法：模块级追踪「最近聚焦的非浮层元素」（菜单链路里是触发按钮，稳定不卸载）；
+  // 本组件多为条件渲染（关闭即卸载），故在 unmount cleanup 里归还——此时目标仍在 DOM。
+  // 延时一帧让 antd 自身的归还先执行，避免抢焦点。
+  useEffect(() => {
+    const target = lastStableFocusedElement;
+    return () => {
+      if (!target?.isConnected) return;
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        // 仅焦点确实丢失（body / 空）时补还；antd 正常归还成功则不抢。
+        if (active === document.body || active === null) {
+          target.focus({ preventScroll: true });
+        }
+      }, 0);
+    };
+  }, []);
   const contentRoot = useRef<HTMLDivElement | null>(null);
   const resetLayout = useCallback((content: HTMLDivElement | null) => {
     const modal = content?.closest<HTMLElement>(".ant-modal");

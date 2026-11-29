@@ -301,9 +301,10 @@ describe("OrderDetail", () => {
     expect(screen.getByText(/平台甲.*平台停售/)).toBeInTheDocument();
   });
 
-  it("加载中没有明细时显示加载状态", () => {
+  it("加载中没有明细时显示加载状态", async () => {
     renderLight(<OrderDetail row={account} loading />);
     expect(document.querySelector(".ant-spin")).toBeTruthy();
+    await settleFieldConfig();
   });
 
   it("资金明细加载失败时合计显示不可用", async () => {
@@ -361,15 +362,16 @@ describe("OrderDetail", () => {
     expect(within(panel).getByText("总支出")).toBeInTheDocument();
   });
 
-  it("详情态展示账号密码明文并支持复制", () => {
+  it("详情态展示账号密码明文并支持复制", async () => {
     const accountWithPassword = { ...account, game_password: "secret-password", game_type: "原神" } as unknown as Account;
     renderLight(<OrderDetail row={accountWithPassword} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} />);
     const panel = document.querySelector(".order-detail") as HTMLElement;
     expect(within(panel).getByText("secret-password")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "复制账号密码" })).toBeInTheDocument();
+    await settleFieldConfig();
   });
 
-  it("参与方按角色与名称展示，并可打开客户中心卡片", () => {
+  it("参与方按角色与名称展示，并可打开客户中心卡片", async () => {
     const onPartyClick = vi.fn();
     const detail = {
       orders: [{
@@ -406,9 +408,10 @@ describe("OrderDetail", () => {
     expect(screen.getByRole("link", { name: "合作方_平台：平台A" })).toBeInTheDocument();
     fireEvent.click(buyer);
     expect(onPartyClick).toHaveBeenCalledWith({ id: 7, display_name: "买家A", role: "BUYER", entity_type: "customer", entityType: "customer" });
+    await settleFieldConfig();
   });
 
-  it("展开详情按基础/执行/资金分区，并保留信息表与四个运营动作", () => {
+  it("展开详情按基础/执行/资金分区，并保留信息表与四个运营动作", async () => {
     renderLight(<OrderDetail row={account} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} />);
     const panel = document.querySelector(".order-detail") as HTMLElement;
     // 已移除的冗余分组不应再出现
@@ -434,6 +437,7 @@ describe("OrderDetail", () => {
     expect(within(operationSection).getByText("描述")).toBeInTheDocument();
     expect(within(operationSection).getByText("作图")).toBeInTheDocument();
     expect(within(operationSection).queryByText("当前运营状态")).toBeNull();
+    await settleFieldConfig();
   });
 
   it.each([
@@ -1235,7 +1239,7 @@ describe("OrderDetail", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("67.89");
   });
 
-  it("无寄售平台的初始代挂单只显示未登记的运营动作", () => {
+  it("无寄售平台的初始代挂单只显示未登记的运营动作", async () => {
     const consignmentAccount = { ...account, inventory_type: "CONSIGNMENT" } as unknown as Account;
     const detail = {
       orders: [{
@@ -1255,9 +1259,10 @@ describe("OrderDetail", () => {
     const operation = document.querySelector(".order-detail__section--operation") as HTMLElement;
     expect(within(operation).getByText("上架平台")).toBeInTheDocument();
     expect(within(operation).queryByText("寄售中")).toBeNull();
+    await settleFieldConfig();
   });
 
-  it("明确平台的代挂动作在运营信息中展示平台", () => {
+  it("明确平台的代挂动作在运营信息中展示平台", async () => {
     const consignmentAccount = { ...account, inventory_type: "CONSIGNMENT" } as unknown as Account;
     const detail = {
       orders: [{
@@ -1290,6 +1295,7 @@ describe("OrderDetail", () => {
     const operation = document.querySelector(".order-detail__section--operation") as HTMLElement;
     expect(within(operation).getByText("盼之")).toBeInTheDocument();
     expect(within(operation).queryByText("寄售中")).toBeNull();
+    await settleFieldConfig();
   });
 });
 

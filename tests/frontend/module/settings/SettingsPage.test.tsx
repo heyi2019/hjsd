@@ -36,7 +36,7 @@ import { renderLight } from "@fixtures/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SettingsPage } from "@/settings/SettingsPage";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { listResponse, optionSetList } from "@fixtures/api-responses";
 import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/panels/businessDictionaryData";
 
@@ -48,6 +48,14 @@ const pools = [
   { id: 1, code: "HJ_CUSTODY", name: "托管池", pool_type: "OTHER", status: "ACTIVE" },
 ] as unknown as import("@/shared/api/types/finance").Pool[];
 
+function setUpTextareaLayout() {
+  // jsdom 不加载 Ant Design 的布局样式，为自动高度计算提供可测量的边框和内边距。
+  const style = document.createElement("style");
+  style.textContent = "textarea { box-sizing: border-box; padding: 4px 11px; border: 1px solid; }";
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(orderTypesApi.list).mockResolvedValue(orderTypes);
@@ -55,7 +63,7 @@ beforeEach(() => {
   vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList());
   vi.mocked(gameTypesApi.list).mockResolvedValue([]);
   vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-  vi.mocked(client.api).get.mockResolvedValue({ data: [] });
+  vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
 });
 
 it("订单导入记录展示批次并在撤回后更新状态", async () => {
@@ -87,6 +95,7 @@ it("订单导入记录展示批次并在撤回后更新状态", async () => {
 
 it("业务字典按账号流转、资金动作和账务动作三层结构渲染", async () => {
   renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
 
   // 三层分组结构渲染（结构断言，不锁具体文案）
   expect(document.querySelectorAll(".business-dictionary__group").length).toBeGreaterThanOrEqual(3);
@@ -96,6 +105,7 @@ it("业务字典按账号流转、资金动作和账务动作三层结构渲染"
 
 it("业务字典编辑说明后保存并更新页面", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setUpTextareaLayout();
   vi.mocked(client.api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
   vi.mocked(client.api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
   const view = renderLight(<SettingsPage />, { user: "admin" });
@@ -116,6 +126,7 @@ it("业务字典编辑说明后保存并更新页面", async () => {
 
 it("业务字典读取旧说明并保存为稳定标识，保留未知配置", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setUpTextareaLayout();
   const overrides = {
     text_binv9a_0: "旧版自营说明",
     "business_mode.self": "新版自营说明",
@@ -147,8 +158,9 @@ it("业务字典每个说明均有唯一稳定标识和对应旧键", () => {
   }
 });
 
-it("业务字典页面展示全部说明", () => {
+it("业务字典页面展示全部说明", async () => {
   const { container } = renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
   for (const entry of BUSINESS_DICTIONARY_ENTRIES) {
     expect(container.textContent).toContain(entry.defaultText);
   }
@@ -164,8 +176,9 @@ it("业务字典在分润规则下方展示取消模型", async () => {
   expect(screen.getByText("已售出")).toBeInTheDocument();
 });
 
-it("业务字典展示账号入库规则：未售出禁止重复，已售出允许回流复购", () => {
+it("业务字典展示账号入库规则：未售出禁止重复，已售出允许回流复购", async () => {
   renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
 
   expect(screen.getByText("入库规则")).toBeInTheDocument();
   expect(screen.getByText(/只要历史账号仍未售出，就禁止重复入库/)).toBeInTheDocument();

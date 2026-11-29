@@ -29,8 +29,6 @@ BUSINESS_RESPONSIBLE_FIELD_SEEDS = (
 
 # 系统表单的内置字段；配置编辑器自身也保留字段定义，关键控件由前端强制保留。
 SYSTEM_FORM_FIELDS = {
-    "ORDDELETE": [("reason", "删除原因", "TEXT", True)],
-    "INVDELETE": [("reason", "删除原因", "TEXT", True)],
     "SYSREMIND": [("inventoryAgingDays", "库存订单超过多少天提醒", "NUMBER", True), ("profitNotificationsEnabled", "新的分润通知", "BOOLEAN", False), ("overdueInstallmentsEnabled", "逾期合约提醒", "BOOLEAN", False)],
     "SYSGAME": [("game_type_name", "游戏类型", "TEXT", True), ("sort_order", "排序", "NUMBER", False), ("channel_regions", "渠道／区服", "MULTI_SELECT", False), ("is_default", "默认类型", "BOOLEAN", False)],
     "SYSDICT": [("option", "字典项", "TEXT", True)],

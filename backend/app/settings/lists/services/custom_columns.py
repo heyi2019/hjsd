@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
+from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.lists import ListColumnConfig, ListCustomColumn
 from app.domain.trade import OrderFormField
 from app.settings.lists.scopes import get_scope
@@ -41,6 +42,7 @@ def list_custom_field_options(session: Session) -> list[dict[str, Any]]:
         .where(
             OrderFormField.is_custom.is_(True),
             OrderFormField.is_active.is_(True),
+            OrderFormField.order_type_code.not_in(RETIRED_FORM_SCOPES),
         )
         .order_by(OrderFormField.order_type_code, OrderFormField.sort_order, OrderFormField.id)
     ).all()
@@ -100,6 +102,7 @@ def add_custom_column(
         .where(
             OrderFormField.is_custom.is_(True),
             OrderFormField.is_active.is_(True),
+            OrderFormField.order_type_code.not_in(RETIRED_FORM_SCOPES),
             OrderFormField.field_key == key,
         )
         .order_by(OrderFormField.sort_order, OrderFormField.id)

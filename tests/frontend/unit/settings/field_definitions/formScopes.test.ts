@@ -18,21 +18,11 @@ it("不为缺失的后端作用域制造本地兼容清单", () => {
   expect(buildGroupedScopeOptions([])).toEqual([]);
 });
 
-it("表单配置不展示已下线的业务入口，仍保留现役表单", () => {
+it("表单配置按后端提供的现役作用域分组", () => {
   const groups = buildGroupedScopeOptions([
-    { code: "ORDDELETE", label: "删除订单确认", group: "SYSTEM" },
-    { code: "INVDELETE", label: "删除库存确认", group: "SYSTEM" },
-    { code: "ORDERLINK", label: "订单关联", group: "ORDEROP" },
-    { code: "FUNDREJECT", label: "拒绝", group: "FUND" },
-    { code: "STUDIOREJ", label: "工作室拒绝", group: "STUDIO" },
     { code: "REFUND", label: "资金收支", group: "ORDEROP" },
-    { code: "ORDEREDIT", label: "编辑订单", group: "ORDEROP" },
-    { code: "FUNDFLOW", label: "录入流水", group: "FUND" },
-    { code: "FUNDREVERSE", label: "资金冲销", group: "FUND" },
-    { code: "FUNDREPAIR", label: "划转修复", group: "FUND" },
     { code: "FUNDTRANSFER", label: "资金划转", group: "FUND" },
   ]);
-
   expect(groups.flatMap((group) => group.options.map((option) => option.value))).toEqual(["REFUND", "FUNDTRANSFER"]);
 });
 

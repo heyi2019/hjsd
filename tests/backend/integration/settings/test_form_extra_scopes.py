@@ -74,7 +74,7 @@ def test_scopes_endpoint_lists_all_scopes(seeded_client, headers):
     assert by_code["STUDIOEXP"]["group"] == "STUDIO"
     # 既有作用域仍在清单中
     assert by_code["HS"]["label"] == "回收建单"
-    for code in ("ORDDELETE", "INVDELETE", "SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
+    for code in ("SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
         assert by_code[code]["group"] == "SYSTEM"
 
 
@@ -96,6 +96,31 @@ def test_all_registered_long_scopes_can_configure_fields_and_labels(seeded_clien
                                    params={"order_type_code": scope.code})
         assert loaded.status_code == 200, f"{scope.code}: {loaded.text}"
         assert loaded.json()["EXTRA"] == "扩展信息"
+
+
+def test_retired_scopes_are_not_exposed_but_saved_fields_remain(seeded_client, seeded_db, headers):
+    from datetime import date
+    retired = {"ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ", "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"}
+    historic = OrderFormField(order_type_code="ORDERLINK", field_key="old_extra", label="旧字段", field_type="TEXT",
+                              options=[], is_custom=True, is_active=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(historic)
+    seeded_db.commit()
+    scopes = seeded_client.get("/api/order-form-fields/scopes", headers=headers).json()
+    assert not retired.intersection(item["code"] for item in scopes)
+    assert seeded_client.get("/api/order-form-fields", params={"order_type_code": "ORDERLINK"}, headers=headers).status_code == 422
+    candidates = seeded_client.get("/api/list-columns/custom-fields", headers=headers).json()
+    assert not any(item["field_key"] == "old_extra" for item in candidates)
+    created = seeded_client.post("/api/list-columns/LEDGER/custom", json={"field_key": "old_extra"}, headers=headers)
+    assert created.status_code == 422
+    seeded_db.add(Order(order_no="DG-OLD-EXTRA", order_type="DG", trade_date=date.fromisoformat(D),
+                        form_extra={"old_extra": "历史值"}, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    candidates = seeded_client.get("/api/list-columns/custom-fields", headers=headers).json()
+    assert any(item["field_key"] == "old_extra" and item["data_only"] for item in candidates)
+    assert seeded_client.post("/api/list-columns/LEDGER/custom", json={"field_key": "old_extra"}, headers=headers).status_code == 200
+    seed_catalog(seeded_db)
+    seeded_db.commit()
+    assert seeded_db.get(OrderFormField, historic.id) is not None
 
 
 @pytest.mark.parametrize(("order_type", "value", "other_value"), [("HS", "文字", 12), ("TH", 12, "文字")])
@@ -131,25 +156,25 @@ def test_operation_scope_seeds_match_registry(seeded_db):
     registry_codes = {s.code for s in form_scopes.FORM_SCOPES}
     # 当前基线的操作类种子必须覆盖所有可配置操作作用域。
     operation_codes = {
-        "ORDERCANC", "ORDERLINK", "REFUND",
+        "ORDERCANC", "REFUND",
         "INVREFUND", "INVOID", "INVCANCEL",
-        "STUDIOEXP", "STUDIOREJ", "STUDIOREV",
+        "STUDIOEXP", "STUDIOREV",
     }
     assert operation_codes <= seeded_codes
     assert "ORDEREDIT" not in seeded_codes
     assert not {"FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"} & seeded_codes
     assert operation_codes | {"ALLOCATION", "INVEDIT"} <= registry_codes
-    for code in ("ORDDELETE", "INVDELETE", "SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
+    for code in ("SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
         assert code in seeded_codes
     from app.business.shared.form_config.form_fields import create_order_form_field, set_order_form_field_active, update_order_form_field
-    reason = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "ORDDELETE", OrderFormField.field_key == "reason"))
+    reason = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSPOOL", OrderFormField.field_key == "name"))
     assert reason.required and reason.locked
     with pytest.raises(Validation, match="不可停用"):
         set_order_form_field_active(seeded_db, reason.id, False, actor="pytest")
     with pytest.raises(Validation, match="不可改为选填"):
         update_order_form_field(seeded_db, reason.id, required=False, actor="pytest")
     with pytest.raises(Validation, match="不能新增自定义字段"):
-        create_order_form_field(seeded_db, order_type_code="ORDDELETE", field_key="extra", label="附加字段", actor="pytest")
+        create_order_form_field(seeded_db, order_type_code="SYSPOOL", field_key="extra", label="附加字段", actor="pytest")
     optional = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSREMIND", OrderFormField.field_key == "profitNotificationsEnabled"))
     set_order_form_field_active(seeded_db, optional.id, False, actor="pytest")
     assert not optional.is_active

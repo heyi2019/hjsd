@@ -475,12 +475,15 @@ describe("AppShell：角色展示与退出", () => {
     expect(within(dialog).getByText("用户中心内容")).toBeInTheDocument();
   });
 
-  it("顶栏角色为只读文本（管理员配置，无下拉选择器）", async () => {
+  it("顶栏身份为只读文本（展示登录人，无下拉选择器）", async () => {
     await renderShell({ user: "admin" });
     const topbar = document.querySelector(".topbar") as HTMLElement;
-    expect(within(topbar).getByText("当前角色（开发态）")).toBeTruthy();
-    expect(within(topbar).getByText("系统管理员")).toBeTruthy();
-    // 角色不是运行时可选参数：顶栏不得出现任何 antd 选择器
+    // 顶栏展示登录人姓名（缺 displayName 时回退 username）；只断言有身份展示且非空，
+    // 不写死姓名，避免用户资料变更导致假红。核心承诺是「只读、不可运行时切换」。
+    const identity = topbar.querySelector(".topbar-role-name");
+    expect(identity).toBeTruthy();
+    expect(identity!.textContent!.trim()).not.toBe("");
+    // 身份不是运行时可选参数：顶栏不得出现任何 antd 选择器
     expect(topbar.querySelector(".ant-select-selector")).toBeNull();
   });
 

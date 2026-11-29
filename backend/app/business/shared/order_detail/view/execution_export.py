@@ -1,0 +1,122 @@
+"""库存导出的订单详情批量预取与逐条失败隔离。"""
+from __future__ import annotations
+
+from sqlalchemy import select, tuple_
+from sqlalchemy.orm import Session
+
+from app.core.security import CurrentUser, PERM_AUDIT_READ
+from app.domain.foundation import AuditLog
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.domain.users import User
+from app.shared.order_amounts import order_profit_flow_by_order
+from app.shared.scope import owner_scope_filter
+from app.business.inventory.router_output import _account_outputs
+from .events import load_event_context
+from .relations import load_relations
+from .execution import ExecutionPreloaded, assemble_order_execution_detail, load_order_execution_detail
+from .execution_schemas import AccountExecutionDetailOut
+
+
+def _visible_order_accounts(db: Session, order_ids: list[int], user: CurrentUser) -> dict[int, tuple[Order, Account]]:
+    # 可见订单本身就是账号可见范围的依据，批量查询避免每条额外检查账号。
+    stmt = select(Order, Account).join(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))
+    scope = owner_scope_filter(Order.owner_id, user, db)
+    if scope is not None:
+        stmt = stmt.where(scope)
+    return {order.id: (order, account) for order, account in db.execute(stmt).all()}
+
+
+def load_order_execution_details_for_export(
+    db: Session, order_ids: list[int], user: CurrentUser,
+) -> list[AccountExecutionDetailOut | None]:
+    """分块预取只读关系；失败时逐行回退，保留库存导出的错误隔离。"""
+    if not order_ids:
+        return []
+    if len(order_ids) > 500:
+        return [
+            item
+            for start in range(0, len(order_ids), 500)
+            for item in load_order_execution_details_for_export(db, order_ids[start:start + 500], user)
+        ]
+    try:
+        # 任一查询失败时只回滚保存点，不污染调用方事务。
+        with db.begin_nested():
+            visible: list[Order] = []
+            accounts: list[Account] = []
+            validated_rows: list[tuple[Order, Account] | None] = []
+            pairs = _visible_order_accounts(db, order_ids, user)
+            for order_id in order_ids:
+                pair = pairs.get(order_id)
+                validated_rows.append(pair)
+                if pair is not None:
+                    order, account = pair
+                    visible.append(order)
+                    accounts.append(account)
+            ids = [order.id for order in visible]
+            relations = load_relations(db, visible)
+            context = load_event_context(db, ids)
+            account_outputs = {
+                account.id: output for account, output in zip(
+                    accounts, _account_outputs(db, accounts, user, loaded_orders=visible), strict=True,
+                )
+            }
+            responsible_ids = {
+                uid for values in relations.order_extra_values.values()
+                for uid in (values.get("business_responsible_ids") or [])
+                if isinstance(uid, int) and uid > 0
+            }
+            names = {item.id: item.display_name or item.username for item in db.scalars(
+                select(User).where(User.id.in_(responsible_ids))
+            ).all()} if responsible_ids else {}
+            audit_by_order = {}
+            if user.has(PERM_AUDIT_READ):
+                refs_by_order = {}
+                for order, account in zip(visible, accounts, strict=True):
+                    refs = {
+                        ("account", str(account.id)), ("account", account.stock_no),
+                        ("order", order.order_no), ("inventory_order_edit", str(order.id)),
+                        ("inventory_order_edit", order.order_no),
+                    }
+                    refs.update(("inventory_event_edit", str(event.id)) for event in context.events_by_order.get(order.id, []))
+                    refs.update(("inventory_cashflow_edit", flow.flow_no) for flow in context.order_cashflows.get(order.id, []))
+                    refs_by_order[order.id] = refs
+                refs = list(set().union(*refs_by_order.values())) if refs_by_order else []
+                audit_by_ref = {}
+                for start in range(0, len(refs), 5000):
+                    query = select(AuditLog).where(
+                        tuple_(AuditLog.entity_type, AuditLog.entity_id).in_(refs[start:start + 5000])
+                    )
+                    for row in db.scalars(query).all():
+                        audit_by_ref.setdefault((row.entity_type, row.entity_id), []).append(row)
+                for order_id, keys in refs_by_order.items():
+                    rows = {row.id: row for key in keys for row in audit_by_ref.get(key, [])}
+                    audit_by_order[order_id] = sorted(rows.values(), key=lambda row: (row.occurred_at, row.id), reverse=True)
+            preloaded = ExecutionPreloaded(
+                relations, context, order_profit_flow_by_order(db, order_ids=ids),
+                account_outputs, audit_by_order, names,
+            )
+            results = []
+            for order_id, validated in zip(order_ids, validated_rows, strict=True):
+                if validated is None:
+                    results.append(None)
+                    continue
+                # 同一事件可有多笔流水，原单笔查询没有排序；回退以保留其选择行为。
+                duplicates = context.duplicate_event_cashflow_sources
+                use_batch = not any(event.event_no in duplicates for event in context.events_by_order.get(order_id, []))
+                order, account = validated
+                results.append(assemble_order_execution_detail(
+                    db, order, account, user, preloaded=preloaded if use_batch else None,
+                ))
+            return results
+    except Exception:
+        # 批量阶段异常只回退到原逐行读取；每行保存点隔离真实 SQL 错误。
+        results = []
+        for order_id in order_ids:
+            try:
+                with db.begin_nested():
+                    detail = load_order_execution_detail(db, order_id, user)
+                results.append(detail)
+            except Exception:
+                results.append(None)
+        return results

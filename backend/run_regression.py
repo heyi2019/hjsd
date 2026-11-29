@@ -469,6 +469,12 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
         selected.add("reporting")
+    if path in (
+        "backend/app/business/inventory/export.py",
+        "backend/app/business/shared/order_detail/view/execution.py",
+        "backend/app/business/shared/order_detail/view/execution_export.py",
+    ):
+        selected.add("platform")
     if any(t in path for t in ("customers", "parties", "leads")):
         selected.add("parties")
     if "report" in path:

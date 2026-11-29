@@ -10,10 +10,8 @@ from app.core.security import CurrentUser
 from app.core.report_csv import spreadsheet_csv_cell
 from app.settings.field_definitions.classification import classification_for_order_type
 from app.shared.game_references import game_reference_labels
-from app.business.shared.order_detail.view.execution import (
-    load_order_execution_detail as load_order_execution,
-    load_order_execution_details_for_export as load_order_execution_batch,
-)
+from app.business.shared.order_detail.view.execution import load_order_execution_detail as load_order_execution
+from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import readable_value

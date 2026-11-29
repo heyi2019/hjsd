@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from sqlalchemy import event as sqlalchemy_event, text
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.shared.order_detail.view import execution
+from app.business.shared.order_detail.view import execution, execution_export
 from app.business.inventory.profile import create_account
 from app.business.inventory import export as inventory_export
 from app.core.security import CurrentUser
@@ -279,7 +279,7 @@ def test_restricted_inventory_batch_does_not_query_account_scope_per_row(seeded_
     user = CurrentUser.build(id=1, username="restricted", roles=["EMPLOYEE"], owner_scope="SELF")
     sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
-        details = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
+        details = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
     finally:
         sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
     assert all(detail is not None for detail in details)
@@ -306,13 +306,13 @@ def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(se
     seeded_db.flush()
     admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     expected = [execution.load_order_execution_detail(seeded_db, order.id, admin).model_dump(mode="json") for order in orders]
-    actual = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], admin)
+    actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], admin)
     assert [item.model_dump(mode="json") for item in actual] == expected
     # 坏账只是未收应收，不额外构造支出；当前仅有 100 的买入流水。
     assert actual[0].finance_summary.total_expense == Decimal("100")
     assert actual[1].finance_summary.total_expense == Decimal("150")
     restricted = CurrentUser.build(id=1, username="restricted", roles=["EMPLOYEE"], owner_scope="SELF")
-    restricted_results = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], restricted)
+    restricted_results = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], restricted)
     assert restricted_results[0] is not None
     assert restricted_results[0].model_dump(mode="json") == execution.load_order_execution_detail(seeded_db, orders[0].id, restricted).model_dump(mode="json")
     assert restricted_results[1] is None
@@ -329,7 +329,7 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     post_event(seeded_db, orders[1].id, event_type="REBATE", rebate_type="BUY", amount="50", occurred_on=date(2026, 10, 1), actor="pytest", source_type="REBATE", source_id=rebate.rebate_no)
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     expected = execution.load_order_execution_detail(seeded_db, orders[0].id, user)
-    actual = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)[0]
+    actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)[0]
     assert expected.finance_summary.rebate_income == Decimal("50")
     assert actual.finance_summary == expected.finance_summary
     assert actual.detail_view == expected.detail_view
@@ -351,37 +351,37 @@ def test_batch_detail_reuses_single_order_loader_for_duplicate_event_cashflows(s
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     expected = [execution.load_order_execution_detail(seeded_db, order.id, user).model_dump(mode="json") for order in orders]
-    original = execution._assemble_order_execution_detail
+    original = execution.assemble_order_execution_detail
     calls = []
 
     def spy(db, order, account, user, **kwargs):
         calls.append((order.id, kwargs.get("preloaded") is None))
         return original(db, order, account, user, **kwargs)
 
-    monkeypatch.setattr(execution, "_assemble_order_execution_detail", spy)
-    actual = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
+    monkeypatch.setattr(execution_export, "assemble_order_execution_detail", spy)
+    actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
     assert [item.model_dump(mode="json") for item in actual] == expected
     assert calls == [(orders[0].id, True), (orders[1].id, False)]
 
 
 def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_db, monkeypatch):
     calls = []
-    monkeypatch.setattr(execution, "_visible_order_accounts", lambda db, ids, user: {
+    monkeypatch.setattr(execution_export, "_visible_order_accounts", lambda db, ids, user: {
         item: (SimpleNamespace(id=item, account_id=item), SimpleNamespace(id=item)) for item in ids
     })
-    monkeypatch.setattr(execution, "load_relations", lambda db, orders: SimpleNamespace(order_extra_values={}))
+    monkeypatch.setattr(execution_export, "load_relations", lambda db, orders: SimpleNamespace(order_extra_values={}))
     def load_context(db, ids):
         calls.append(len(ids))
         return SimpleNamespace(events_by_order={}, duplicate_event_cashflow_sources=set())
-    monkeypatch.setattr(execution, "load_event_context", load_context)
-    monkeypatch.setattr(execution, "_account_outputs", lambda db, accounts, user, **kwargs: accounts)
-    monkeypatch.setattr(execution, "order_profit_flow_by_order", lambda db, **kwargs: {})
-    monkeypatch.setattr(execution, "_assemble_order_execution_detail", lambda db, order, account, user, **kwargs: order.id)
+    monkeypatch.setattr(execution_export, "load_event_context", load_context)
+    monkeypatch.setattr(execution_export, "_account_outputs", lambda db, accounts, user, **kwargs: accounts)
+    monkeypatch.setattr(execution_export, "order_profit_flow_by_order", lambda db, **kwargs: {})
+    monkeypatch.setattr(execution_export, "assemble_order_execution_detail", lambda db, order, account, user, **kwargs: order.id)
     user = CurrentUser.build(id=1, username="test", roles=["EMPLOYEE"])
-    assert execution.load_order_execution_details_for_export(seeded_db, [], user) == []
+    assert execution_export.load_order_execution_details_for_export(seeded_db, [], user) == []
     assert calls == []
     order_ids = list(range(1, 502))
-    assert execution.load_order_execution_details_for_export(seeded_db, order_ids, user) == order_ids
+    assert execution_export.load_order_execution_details_for_export(seeded_db, order_ids, user) == order_ids
     assert calls == [500, 1]
 
 
@@ -399,7 +399,7 @@ def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_cl
             db.execute(text("SELECT 1/0"))
         return original(db, order_ids)
 
-    monkeypatch.setattr(execution, "load_event_context", fail_once)
+    monkeypatch.setattr(execution_export, "load_event_context", fail_once)
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "0"
@@ -413,14 +413,15 @@ def test_inventory_export_preserves_single_row_failure(seeded_client, headers, s
         order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
         orders.append(order)
-    original = execution._assemble_order_execution_detail
+    original = execution.assemble_order_execution_detail
 
     def fail_one(db, order, account, user, **kwargs):
         if order.id == orders[0].id:
             db.execute(text("SELECT 1/0"))
         return original(db, order, account, user, **kwargs)
 
-    monkeypatch.setattr(execution, "_assemble_order_execution_detail", fail_one)
+    monkeypatch.setattr(execution, "assemble_order_execution_detail", fail_one)
+    monkeypatch.setattr(execution_export, "assemble_order_execution_detail", fail_one)
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "1"
@@ -434,16 +435,16 @@ def test_batch_only_assembly_failure_retries_original_single_order(seeded_db, mo
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-batch-retry-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
         orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
-    original = execution._assemble_order_execution_detail
+    original = execution.assemble_order_execution_detail
 
     def fail_batch_only(db, order, account, user, **kwargs):
         if order.id == orders[0].id and kwargs.get("preloaded") is not None:
             db.execute(text("SELECT 1/0"))
         return original(db, order, account, user, **kwargs)
 
-    monkeypatch.setattr(execution, "_assemble_order_execution_detail", fail_batch_only)
+    monkeypatch.setattr(execution_export, "assemble_order_execution_detail", fail_batch_only)
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    results = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
+    results = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
     assert all(result is not None for result in results)
     assert seeded_db.execute(text("SELECT 1")).scalar_one() == 1
 
@@ -457,7 +458,7 @@ def test_batch_does_not_retry_invisible_order(seeded_db, monkeypatch):
         calls.append(True)
         raise AssertionError("不可见订单不得走逐条回退")
     monkeypatch.setattr(execution, "get_order", reject_fallback)
-    assert execution.load_order_execution_details_for_export(seeded_db, [order.id], restricted) == [None]
+    assert execution_export.load_order_execution_details_for_export(seeded_db, [order.id], restricted) == [None]
     assert calls == []
 
 
@@ -471,7 +472,7 @@ def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkey
 
     def fail_batch(db, _order_ids, _user):
         db.execute(text("SELECT 1/0"))
-    monkeypatch.setattr(execution, "_visible_order_accounts", fail_batch)
+    monkeypatch.setattr(execution_export, "_visible_order_accounts", fail_batch)
 
     def fail_one(db, order_id, user):
         if order_id == orders[1].id:
@@ -479,7 +480,7 @@ def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkey
         return original(db, order_id, user)
 
     monkeypatch.setattr(execution, "get_order", fail_one)
-    results = execution.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], admin)
+    results = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], admin)
     assert results[0] is not None
     assert results[1] is None
     assert seeded_db.execute(text("SELECT 1")).scalar_one() == 1

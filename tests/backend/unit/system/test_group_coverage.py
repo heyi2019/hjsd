@@ -500,6 +500,15 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
     assert {"finance", "reporting"}.issubset(rr.groups_for_changes(["backend/app/finance/cashflow/reads/studio.py"]))
 
 
+@pytest.mark.parametrize("path", [
+    "backend/app/business/inventory/export.py",
+    "backend/app/business/shared/order_detail/view/execution.py",
+    "backend/app/business/shared/order_detail/view/execution_export.py",
+])
+def test_inventory_export_changes_select_export_regressions(path):
+    assert "platform" in rr.groups_for_changes([path])
+
+
 def test_shared_order_amounts_are_structural_for_test_selection():
     assert rr.is_structural_change(["backend/app/shared/order_amounts.py"])
 

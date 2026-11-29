@@ -1,34 +1,25 @@
-import { Alert, Button, Form, Input } from "antd";
+import { Alert, Button, Form } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import "./OrderAllocationModal.css";
-import type { FormInstance } from "antd";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import {
-  AdaptiveFormGrid,
   BusinessActionModal,
   BusinessRegistrationForm,
-  MoneyInput,
   MoneyText,
 } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { normalizeError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
-import { moneyRules, percentRules } from "../../shared/lib/validators";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
-import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSelect";
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
 import type { useProfitAllocation } from "./useProfitAllocation";
+import { AllocationFields } from "./AllocationFields";
 import {
-  ALLOCATION_TYPE_LABEL,
-  buildAllocationOptionGroups,
-  convertAllocationValue,
-  type ActionAllocationCandidates,
   type AllocationFormRow,
-  type AllocationType,
 } from "./allocationHelpers";
 
 type AllocationController = ReturnType<typeof useProfitAllocation> & {
@@ -40,131 +31,6 @@ type AllocationFormValues = {
   allocations: AllocationFormRow[];
   form_extra?: Record<string, unknown>;
 };
-
-type AllocationEmployeeOption = AllocationController["employeeOptions"][number];
-
-function AllocationFields({
-  allocationCandidates,
-  allocationForm,
-  companyRateEditable,
-  employeeOptions,
-  orderProfit,
-  onEdited,
-  onPeopleChanged,
-  watchedRows,
-}: {
-  allocationCandidates: ActionAllocationCandidates;
-  allocationForm: FormInstance;
-  companyRateEditable: boolean;
-  employeeOptions: AllocationEmployeeOption[];
-  orderProfit: string;
-  onEdited: (row: number, input: "rate" | "amount") => void;
-  onPeopleChanged: (row: number, employeeIds: number[]) => void;
-  watchedRows: AllocationFormRow[];
-}) {
-  const optionGroups = buildAllocationOptionGroups(allocationCandidates, employeeOptions);
-  const convertValue = (row: number, direction: "RATE_TO_AMOUNT" | "AMOUNT_TO_RATE", value: string, target: "allocation_rate" | "allocation_amount") => {
-    allocationForm.setFieldValue(["allocations", row, target], convertAllocationValue(orderProfit, direction, value) ?? "");
-  };
-  return (
-    <Form.List name="allocations">
-      {(fields) => (
-        <>
-          {fields.map((field) => {
-            const row = watchedRows[field.name] ?? {};
-            const kind = (row.allocation_type || undefined) as AllocationType | undefined;
-            const company = kind === "COMPANY";
-            const employeeRequired = !company && Boolean(kind && allocationCandidates[kind].length);
-            const kindLabel = kind ? ALLOCATION_TYPE_LABEL[kind] : "姓名";
-
-            if (company && !companyRateEditable) {
-              return (
-                <div key={field.key} hidden>
-                  <Form.Item name={[field.name, "allocation_type"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "employee_ids"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "allocation_rate"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "allocation_amount"]} hidden><Input /></Form.Item>
-                </div>
-              );
-            }
-
-            if (company) {
-              return (
-                <div key={field.key}>
-                  <Form.Item name={[field.name, "allocation_type"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "employee_ids"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "allocation_amount"]} hidden><Input /></Form.Item>
-                  <Form.Item name={[field.name, "allocation_rate"]} label="公司分润比例"
-                    rules={[{ required: true, message: "请填写公司分润比例" }, ...percentRules()]}>
-                    <Input suffix="%" className="ui-control-width-120" inputMode="decimal" placeholder="请填写"
-                      onChange={() => onEdited(field.name, "rate")} />
-                  </Form.Item>
-                </div>
-              );
-            }
-
-            return (
-              <AdaptiveFormGrid key={field.key} className="orders-allocation-row is-action">
-                <Form.Item name={[field.name, "allocation_type"]} hidden><Input /></Form.Item>
-                {company ? (
-                  <Form.Item
-                    className="responsible-employee-select"
-                    name={[field.name, "employee"]}
-                    label={kindLabel}
-                  >
-                    <EmployeeSelectControl
-                      placeholder="公司归属"
-                      options={[{ value: "COMPANY", label: "公司（不绑定人员）" }]}
-                      disabled
-                    />
-                  </Form.Item>
-                ) : (
-                  <Form.Item
-                    className="responsible-employee-select"
-                    name={[field.name, "employee_ids"]}
-                    label={kindLabel}
-                    rules={employeeRequired ? [{ required: true, message: "请选择姓名" }] : []}
-                  >
-                    <EmployeeSelectControl
-                      mode="multiple"
-                      placeholder="选择动作操作人"
-                      options={kind === "BUY" || kind === "SELL" ? optionGroups[kind] : optionGroups.other}
-                      onChange={(value) => onPeopleChanged(field.name, Array.isArray(value) ? value : [])}
-                    />
-                  </Form.Item>
-                )}
-                <Form.Item
-                  name={[field.name, "allocation_rate"]}
-                  label="比例"
-                  rules={percentRules()}
-                >
-                  <Input
-                    suffix="%"
-                    className="ui-control-width-120"
-                    inputMode="decimal"
-                    onChange={(event) => { onEdited(field.name, "rate"); convertValue(field.name, "RATE_TO_AMOUNT", event.target.value, "allocation_amount"); }}
-                  />
-                </Form.Item>
-                <Form.Item
-                  name={[field.name, "allocation_amount"]}
-                  label="金额"
-                  rules={moneyRules("金额", { allowNegative: true })}
-                >
-                  <MoneyInput
-                    prefix="¥"
-                    suffix=""
-                    className="ui-control-width-140"
-                    onChange={(event) => { onEdited(field.name, "amount"); convertValue(field.name, "AMOUNT_TO_RATE", event.target.value, "allocation_rate"); }}
-                  />
-                </Form.Item>
-              </AdaptiveFormGrid>
-            );
-          })}
-        </>
-      )}
-    </Form.List>
-  );
-}
 
 export function AllocationModal({ controller, onNavigate }: { controller: AllocationController; onNavigate?: (key: string) => void }) {
   const {

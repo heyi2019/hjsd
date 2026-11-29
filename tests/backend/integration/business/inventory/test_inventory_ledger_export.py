@@ -98,7 +98,7 @@ def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded
     account = create_account(seeded_db, game_account="export-no-batch-loader", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
-    def fail_batch(*_args):
+    def fail_batch(*_args, **_kwargs):
         raise RuntimeError("批量加载失败")
     monkeypatch.setattr(inventory_export, "load_order_execution_batch", fail_batch)
 
@@ -146,7 +146,7 @@ def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch
                               has_secondary=None, account_description="", account_images=[], note="")
     pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(1001)]
     calls = []
-    def load_batch(_db, order_ids, _user):
+    def load_batch(_db, order_ids, _user, **_kwargs):
         calls.append(len(order_ids))
         return [None] * len(order_ids)
     monkeypatch.setattr(inventory_export, "load_order_execution_batch", load_batch)
@@ -162,7 +162,7 @@ def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
                               camp_account="", stock_no="KU", cost_amount=Decimal("-12.50"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="=1+1", account_images=[], note="@SUM(A1)")
-    monkeypatch.setattr(inventory_export, "load_order_execution_batch", lambda *_: [None])
+    monkeypatch.setattr(inventory_export, "load_order_execution_batch", lambda *_, **_kwargs: [None])
     monkeypatch.setattr(inventory_export, "game_reference_labels", lambda _db: ({}, {}))
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     db = SimpleNamespace(begin_nested=nullcontext)
@@ -181,7 +181,7 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
     pairs = [(None, SimpleNamespace(id=i, account_snapshot=None)) for i in range(501)]
     detail = SimpleNamespace(orders=[], detail_view=None,
                              finance_summary=SimpleNamespace(total_expense=Decimal("7"), total_income=Decimal("8")))
-    def load_batch(_db, ids, _user):
+    def load_batch(_db, ids, _user, **_kwargs):
         if ids[0] == 0:
             raise RuntimeError("批量读取失败")
         return [detail] * len(ids)
@@ -221,7 +221,7 @@ def test_inventory_export_counts_detail_as_failed_when_savepoint_release_fails(m
         yield
         if current == 2:
             raise RuntimeError("保存点释放失败")
-    def fail_batch(*_args):
+    def fail_batch(*_args, **_kwargs):
         raise RuntimeError("批量读取失败")
     monkeypatch.setattr(inventory_export, "load_order_execution_batch", fail_batch)
     monkeypatch.setattr(inventory_export, "load_order_execution", lambda *_: detail)
@@ -265,6 +265,45 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
     assert len(statements) <= 4
     assert len(audits) <= 1
     assert len(recoveries) <= 2
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_inventory_full_export_reuses_account_outputs(seeded_client, headers, seeded_db, monkeypatch, extension):
+    account = create_account(seeded_db, game_account="export-shared-account-output", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
+    original = execution_export._account_outputs
+    calls = []
+    def capture(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(execution_export, "_account_outputs", capture)
+    response = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.headers["X-Inventory-Detail-Failures"] == "0"
+    if extension == "csv":
+        rows = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+        assert next(row for row in rows if row["订单号"] == order.order_no)["支出笔数"] == "1"
+    else:
+        sheet = list(load_workbook(io.BytesIO(response.content), data_only=True)["资金明细"].values)
+        assert any(dict(zip(sheet[0], row))["订单号"] == order.order_no for row in sheet[1:])
+    assert calls == []
+
+
+def test_batch_detail_rejects_mismatched_preloaded_account(seeded_db):
+    accounts, orders = [], []
+    for i in range(2):
+        account = create_account(seeded_db, game_account=f"preloaded-account-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+        orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
+        accounts.append(account)
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    wrong = execution_export._account_outputs(seeded_db, [accounts[1]], user, loaded_orders=[orders[1]])[0]
+    detail = execution_export.load_order_execution_details_for_export(
+        seeded_db, [orders[0].id], user, account_outputs_by_order={orders[0].id: wrong},
+    )[0]
+    assert detail.account.id == accounts[0].id
+    assert detail.account.game_account == "preloaded-account-0"
+    assert detail.account.source_order_id == orders[0].id
 
 
 def test_batch_detail_loads_business_operator_names_once(seeded_db):

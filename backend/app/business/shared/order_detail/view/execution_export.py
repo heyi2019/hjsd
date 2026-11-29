@@ -15,6 +15,7 @@ from app.domain.users import User
 from app.shared.order_amounts import order_profit_flow_by_order, recovery_valuation_income_rows
 from app.shared.scope import owner_scope_filter
 from app.business.inventory.router_output import _account_outputs
+from app.business.inventory.schemas import AccountOut
 from .events import load_event_context
 from .relations import load_relations
 from .execution import ExecutionPreloaded, assemble_order_execution_detail, load_order_execution_detail
@@ -31,7 +32,8 @@ def _visible_order_accounts(db: Session, order_ids: list[int], user: CurrentUser
 
 
 def load_order_execution_details_for_export(
-    db: Session, order_ids: list[int], user: CurrentUser,
+    db: Session, order_ids: list[int], user: CurrentUser, *,
+    account_outputs_by_order: dict[int, AccountOut] | None = None,
 ) -> list[AccountExecutionDetailOut | None]:
     """分块预取只读关系；失败时逐行回退，保留库存导出的错误隔离。"""
     if not order_ids:
@@ -40,7 +42,9 @@ def load_order_execution_details_for_export(
         return [
             item
             for start in range(0, len(order_ids), 500)
-            for item in load_order_execution_details_for_export(db, order_ids[start:start + 500], user)
+            for item in load_order_execution_details_for_export(
+                db, order_ids[start:start + 500], user, account_outputs_by_order=account_outputs_by_order,
+            )
         ]
     try:
         # 任一查询失败时只回滚保存点，不污染调用方事务。
@@ -67,12 +71,22 @@ def load_order_execution_details_for_export(
             names = {item.id: item.display_name or item.username for item in db.scalars(
                 select(User).where(User.id.in_(responsible_ids))
             ).all()} if responsible_ids else {}
-            account_outputs = {
-                account.id: output for account, output in zip(
-                    accounts, _account_outputs(db, accounts, user, loaded_orders=visible,
-                                              responsible_names_by_id=names), strict=True,
-                )
-            }
+            account_outputs = {}
+            missing_orders, missing_accounts = [], []
+            for order, account in zip(visible, accounts, strict=True):
+                output = (account_outputs_by_order or {}).get(order.id)
+                if output is not None and output.id == account.id and output.source_order_id == order.id:
+                    account_outputs[account.id] = output
+                else:
+                    missing_orders.append(order)
+                    missing_accounts.append(account)
+            if missing_accounts:
+                account_outputs.update({
+                    account.id: output for account, output in zip(
+                        missing_accounts, _account_outputs(db, missing_accounts, user, loaded_orders=missing_orders,
+                                                          responsible_names_by_id=names), strict=True,
+                    )
+                })
             audit_by_order = {}
             if user.has(PERM_AUDIT_READ):
                 refs_by_order = {}

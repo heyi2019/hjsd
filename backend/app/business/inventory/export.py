@@ -131,11 +131,14 @@ def _row(account: AccountOut, detail_text: dict[str, Any], game_labels: dict[str
 
 
 
-def _load_export_details(db: Any, batch: Sequence[tuple[Any, Any]], user: CurrentUser) -> list[Any]:
+def _load_export_details(db: Any, batch: Sequence[tuple[Any, Any]], accounts: Sequence[AccountOut], user: CurrentUser) -> list[Any]:
     """批量读取失败时隔离逐单恢复，无法读取的明细保留空位。"""
     try:
         with db.begin_nested():
-            details = load_order_execution_batch(db, [order.id for _, order in batch], user)
+            details = load_order_execution_batch(
+                db, [order.id for _, order in batch], user,
+                account_outputs_by_order={order.id: account for (_, order), account in zip(batch, accounts, strict=True)},
+            )
             if len(details) != len(batch):
                 raise ValueError("订单详情数量不匹配")
             return details
@@ -167,7 +170,7 @@ def build_inventory_ledger_csv(
     failed_details = 0
     for start in range(0, len(pairs), 500):
         batch = pairs[start:start + 500]
-        details = _load_export_details(db, batch, user)
+        details = _load_export_details(db, batch, accounts[start:start + 500], user)
         for (_, order), account_out, detail in zip(batch, accounts[start:start + 500], details, strict=True):
             if detail is None:
                 failed_details += 1
@@ -238,7 +241,7 @@ def build_inventory_workbook(pairs: Sequence[tuple[Any, Any]], accounts: Sequenc
     failed = 0
     for start in range(0, len(pairs), 500):
         batch = pairs[start:start + 500]
-        details = _load_export_details(db, batch, user)
+        details = _load_export_details(db, batch, accounts[start:start + 500], user)
         for (_, order), account, detail in zip(batch, accounts[start:start + 500], details, strict=True):
             failed += detail is None
             item = dict(zip(INVENTORY_EXPORT_HEADERS, _row(account, _detail_text(detail, order.id), game_labels, channel_labels, order), strict=True))

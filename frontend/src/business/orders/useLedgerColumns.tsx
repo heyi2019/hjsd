@@ -7,7 +7,7 @@ import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, money } from "../../shared/
 import { PermissionButton, StatusTag } from "../../shared/ui";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../shared/operations/menu";
 import { inventoryTypeOfOrder } from "../inventory/InventoryPanel/types";
-import { BUSINESS_MODE_LABEL, INVENTORY_TYPE_LABEL } from "../shared/inventory/inventory-logic";
+import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatOrderAmount } from "./helpers";
 import { useSession } from "../../shared/state/session";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
@@ -60,7 +60,7 @@ export function useLedgerColumns(params: {
     } },
     { title: "业务类型", key: "inventory_type", width: "var(--col-w-70)", ellipsis: true, render: (_v, order) => {
       const inventoryType = inventoryTypeOfOrder(order);
-      return inventoryType ? INVENTORY_TYPE_LABEL[inventoryType] ?? inventoryType : "-";
+      return inventoryType ? BUSINESS_TYPE_LABEL[inventoryType] ?? inventoryType : "-";
     } },
     { title: "售卖时间", dataIndex: "sale_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "售卖操作人", dataIndex: "sale_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },

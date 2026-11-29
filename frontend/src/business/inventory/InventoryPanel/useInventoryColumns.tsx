@@ -4,7 +4,8 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { MoneyText, PermissionButton, StatusTag } from "../../../shared/ui";
-import { BUSINESS_MODE_LABEL, INVENTORY_AGE_COLOR, INVENTORY_TYPE_LABEL, isEditableAccountType } from "../../shared/inventory/inventory-logic";
+import { INVENTORY_AGE_COLOR, isEditableAccountType } from "../../shared/inventory/inventory-logic";
+import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { columnKey, useListViewColumns } from "../../../shared/lib/listColumns";
 import { inventoryCellValue, operationMenuItems, type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
@@ -49,7 +50,7 @@ export function useInventoryColumns(params: {
     { title: "游戏/产品类型", key: "account_game_type", width: 80, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_type ? gameLabel(row.account_game_type) : null) },
     { title: "游戏账号/产品", key: "account_game_account", width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
     { title: "业务模式", key: "business_mode", width: 80, ellipsis: true, render: (_v, row) => row.account_business_mode ? BUSINESS_MODE_LABEL[row.account_business_mode] ?? row.account_business_mode : inventoryCellValue(null)},
-    { title: "业务类型", dataIndex: "inventory_type", width: 68, ellipsis: true, render: (v: string | null) => v ? INVENTORY_TYPE_LABEL[v] ?? v : inventoryCellValue(v) },
+    { title: "业务类型", dataIndex: "inventory_type", width: 68, ellipsis: true, render: (v: string | null) => v ? BUSINESS_TYPE_LABEL[v] ?? v : inventoryCellValue(v) },
     {
       title: "在手时间",
       width: 68,

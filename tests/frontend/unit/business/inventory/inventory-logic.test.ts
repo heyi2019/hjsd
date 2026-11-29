@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { INVENTORY_AGE_COLOR, INVENTORY_TYPE_LABEL } from "@/business/shared/inventory/inventory-logic";
+import { INVENTORY_AGE_COLOR } from "@/business/shared/inventory/inventory-logic";
+import { BUSINESS_TYPE_LABEL } from "@/shared/lib/labels";
 import { applyOffsetEventSelection } from "@/business/shared/cancellation/InventoryCancellationDialog";
 
 describe("库存纯逻辑", () => {
   it("展示提号库存类型", () => {
-    expect(INVENTORY_TYPE_LABEL.PICKUP).toBe("提号");
+    expect(BUSINESS_TYPE_LABEL.PICKUP).toBe("提号");
   });
 
   // 库龄天数与 7/30 天档位由后端下发（见 tests/v1/test_account_inventory_age.py），

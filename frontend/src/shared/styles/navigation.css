@@ -190,7 +190,7 @@
 }
 .topbar-action:hover { background: var(--soft); color: var(--color-text-primary); }
 
-/* 顶栏角色展示：管理员配置的只读文本——无 chevron、无 hover、无指针手势，
+/* 顶栏登录人展示：姓名的只读文本——无 chevron、无 hover、无指针手势，
    与可操作的 .topbar-action 在视觉上明确区分（操作=幽灵按钮，状态=纯文本）。 */
 .topbar-role {
   display: inline-flex;

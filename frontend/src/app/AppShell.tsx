@@ -2,7 +2,7 @@ import { Modal, Space } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";
-import { DEV_ROLES, useSession } from "../shared/state/session";
+import { useSession } from "../shared/state/session";
 import { useTheme } from "../shared/state/theme";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { loadOptionSets } from "../shared/lib/optionSets";
@@ -84,7 +84,7 @@ export function AppShell() {
   const businessTab = active === "business" ? (rawBizTab ?? "inventory") : undefined;
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { role, dataOwnerKey, authenticated, mustChangePassword, logout, can } = useSession();
+  const { displayName, username, dataOwnerKey, authenticated, mustChangePassword, logout, can } = useSession();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);
@@ -262,11 +262,10 @@ export function AppShell() {
             <button type="button" className="topbar-action" data-user-center-open={userCenterOpen} onClick={() => setUserCenterOpen(true)}>
               用户中心
             </button>
-            {/* 当前角色只读展示：角色由管理员配置（生产态=登录账号角色，DEV 态=X-Dev-User 头），
-                不是运行时可选参数——故不放下拉选择器，避免误以为可自行切换权限。 */}
+            {/* 顶栏只展示登录人姓名（display_name，缺失时回退 username）：角色权限仍可在用户中心查看，
+                顶栏不再重复展示。纯文本状态，无 chevron/无 hover，和操作按钮区分。 */}
             <span className="topbar-role">
-              <span className="muted">当前角色{import.meta.env.DEV ? "（开发态）" : ""}</span>
-              <span className="topbar-role-name">{DEV_ROLES.find((r) => r.value === role)?.label ?? role}</span>
+              <span className="topbar-role-name">{displayName?.trim() || username}</span>
             </span>
             <ConfirmButton
               className="topbar-action topbar-action--logout"

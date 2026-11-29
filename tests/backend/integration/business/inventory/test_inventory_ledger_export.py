@@ -244,7 +244,7 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
         order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         order_numbers.append(order.order_no)
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
-    statements, audits = [], []
+    statements, audits, recoveries = [], [], []
 
     def capture(_conn, _cursor, statement, _parameters, _context, _many):
         sql = " ".join(statement.lower().split())
@@ -252,6 +252,8 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
             statements.append(sql)
         if sql.startswith("select") and "from audit_logs" in sql:
             audits.append(sql)
+        if sql.startswith("select") and "from installments join order_events" in sql:
+            recoveries.append(sql)
 
     sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
@@ -262,6 +264,7 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
     assert all(number in response.text for number in order_numbers)
     assert len(statements) <= 4
     assert len(audits) <= 1
+    assert len(recoveries) <= 2
 
 
 def test_restricted_inventory_batch_does_not_query_account_scope_per_row(seeded_db):

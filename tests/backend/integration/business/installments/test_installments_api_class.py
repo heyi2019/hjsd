@@ -1183,6 +1183,11 @@ class TestInstallmentsApi:
         assert original_detail.status_code == 200, original_detail.text
         assert Decimal(original_detail.json()["finance_summary"]["net_amount"]) == Decimal("-600.00")
         assert Decimal(original_detail.json()["finance_summary"]["recovery_income"]) == Decimal("200.00")
+        from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+        from app.core.security import DEV_USERS
+        batch = load_order_execution_details_for_export(seeded_db, [order.id], DEV_USERS["admin"])[0]
+        assert batch.finance_summary.recovery_income == Decimal("200.00")
+        assert batch.finance_summary.net_amount == Decimal("-600.00")
         seeded_db.refresh(allocation)
         assert allocation.allocation_rate == Decimal("25.00")
         assert allocation.allocation_amount == Decimal("123.00")

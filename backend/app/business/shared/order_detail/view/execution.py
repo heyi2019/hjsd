@@ -34,6 +34,7 @@ class ExecutionPreloaded:
     accounts: dict[int, AccountOut]
     audits: dict[int, list[AuditLog]]
     names: dict[int, str]
+    recovery_income: dict[int, Decimal]
 
 
 def load_order_execution_detail(
@@ -126,6 +127,7 @@ def assemble_order_execution_detail(
             order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
             profit_flows_by_order=preloaded.profit_flows if preloaded is not None else None,
+            recovery_income_by_order=preloaded.recovery_income if preloaded is not None else None,
         ),
         orders=outputs,
         detail_view=build_detail_view(

@@ -139,23 +139,6 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         ),
     ),
     ListScope(
-        code="REBATE",
-        label="返点明细",
-        columns=(
-            ListColumn("rebate_no", "返点单号"),
-            ListColumn("source_order", "来源订单"),
-            ListColumn("business", "业务"),
-            ListColumn("order_type", "类型"),
-            ListColumn("game", "游戏/产品类型"),
-            ListColumn("party", "对方"),
-            ListColumn("amount", "返点金额"),
-            ListColumn("remaining", "可退余额"),
-            ListColumn("rate", "费率"),
-            ListColumn("created_at", "返点时间"),
-            ListColumn("actions", "操作"),
-        ),
-    ),
-    ListScope(
         code="REBATE_DETAIL",
         label="返点明细",
         columns=(

@@ -50,23 +50,29 @@ def test_cashflow_settings_only_offer_columns_present_on_page(seeded_client, hea
     assert "actions" not in keys
 
 
-def test_rebate_page_column_changes_preserve_legacy_export_configuration(seeded_client, headers):
-    legacy = _scope(seeded_client, headers, "REBATE")
-    saved = _save(seeded_client, headers, "REBATE", [
-        {"column_key": column["key"], "is_visible": column["key"] != "amount", "sort_order": index * 10}
-        for index, column in enumerate(legacy["columns"])
-    ])
-    assert saved.status_code == 200, saved.text
-    export_columns = _scope(seeded_client, headers, "REBATE")["columns"]
+def test_retired_rebate_scope_is_not_exposed_and_historical_settings_remain(seeded_client, headers, seeded_db):
+    from app.domain.lists import ListColumnConfig, ListCustomColumn
 
+    historic = ListColumnConfig(scope="REBATE", column_key="amount", is_visible=False, sort_order=20,
+                                created_by="pytest", updated_by="pytest")
+    seeded_db.add(historic)
+    seeded_db.add(ListCustomColumn(scope="REBATE", column_key="extra:legacy", label="旧配置", source_key="legacy",
+                                   field_type="TEXT", created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    response = seeded_client.get("/api/list-columns", headers=headers)
+    assert response.status_code == 200
+    assert "REBATE" not in {scope["code"] for scope in response.json()}
+    assert _save(seeded_client, headers, "REBATE", []).status_code == 404
+    assert seeded_db.scalar(select(ListColumnConfig).where(ListColumnConfig.scope == "REBATE")).is_visible is False
+    assert seeded_db.scalar(select(ListCustomColumn).where(ListCustomColumn.scope == "REBATE")).label == "旧配置"
     page = _scope(seeded_client, headers, "REBATE_DETAIL")
     saved = _save(seeded_client, headers, "REBATE_DETAIL", [
         {"column_key": column["key"], "is_visible": column["key"] != "operator", "sort_order": index * 10}
         for index, column in enumerate(page["columns"])
     ])
     assert saved.status_code == 200, saved.text
-    assert _scope(seeded_client, headers, "REBATE")["columns"] == export_columns
     assert next(column for column in _scope(seeded_client, headers, "REBATE_DETAIL")["columns"] if column["key"] == "operator")["is_visible"] is False
+    assert seeded_db.scalar(select(ListColumnConfig).where(ListColumnConfig.scope == "REBATE")).is_visible is False
 
 
 def test_save_hides_column_and_reorders(seeded_client, headers, seeded_db):

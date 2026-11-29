@@ -25,10 +25,8 @@ export function useListColumnsController() {
   const dragKeyRef = useRef<string | null>(null);
 
   const applyScopes = useCallback((items: ListScopeConfig[], preferred?: string) => {
-    // 保留旧 REBATE 导出配置的历史记录；页面表格使用 REBATE_DETAIL。
-    const visibleItems = items.filter((item) => item.code !== "REBATE");
-    setScopes(visibleItems);
-    const target = visibleItems.some((item) => item.code === preferred) ? preferred! : visibleItems[0]?.code ?? "";
+    setScopes(items);
+    const target = items.some((item) => item.code === preferred) ? preferred! : items[0]?.code ?? "";
     setActiveScope(target);
   }, []);
 

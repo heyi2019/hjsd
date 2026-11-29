@@ -59,10 +59,9 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "RPT_ORDER_PROFIT": "operations/reports/OrderProfitReport.tsx",
 }
 
-# REBATE 是旧 CSV 导出配置，返点弹窗另用 REBATE_DETAIL。
 # RPT_COMMISSION 同时配置订单汇总、人员明细与导出，且人员 ID 仅用于导出；
-# 这两者不适合与单张页面表格逐列比较。
-NON_ONE_TO_ONE_SCOPES = {"REBATE", "RPT_COMMISSION"}
+# 该配置不适合与单张页面表格逐列比较。
+NON_ONE_TO_ONE_SCOPES = {"RPT_COMMISSION"}
 
 _ARRAY_DECL = re.compile(r"=\s*\[")
 

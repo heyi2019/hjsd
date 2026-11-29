@@ -71,14 +71,12 @@ function UncachedColumnProbe() {
 }
 
 describe("ListColumnsPanel", () => {
-  it("返点列表设置展示现役明细列，保留旧导出配置但不作为页面列表", async () => {
+  it("返点列表设置展示现役明细列", async () => {
     vi.mocked(listColumnsApi.all).mockResolvedValue([
-      { code: "REBATE", label: "旧返点导出", columns: [{ key: "old", label: "旧导出字段", locked: false, is_visible: true, sort_order: 0 }] },
       { code: "REBATE_DETAIL", label: "返点明细", columns: [{ key: "rebate_type", label: "返点类型", locked: false, is_visible: true, sort_order: 0 }] },
     ]);
     renderLight(<ListColumnsPanel />, { user: "admin" });
     expect(await screen.findByText("返点类型")).toBeInTheDocument();
-    expect(screen.queryByText("旧导出字段")).not.toBeInTheDocument();
   });
 
   it("分润人员 ID 标明仅用于导出", async () => {

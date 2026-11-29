@@ -82,11 +82,6 @@ def _execute_order_import(
     preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
         raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": preview})
-    actions = {row["order_no"]: row["action"] for row in preview["rows"]}
-    detail_values = read_details(session, tables, records, actions, user) if "details" in sections else {}
-    custom_columns = configured_order_columns(session)
-    game_labels, channel_labels = game_reference_labels(session)
-
     created = updated = skipped = inventories_created = 0
     auto_events = auto_flows = 0
     finance_pool_id: int | None = None
@@ -95,8 +90,14 @@ def _execute_order_import(
         session.scalars(select(Order).where(Order.order_no.in_(update_numbers)).order_by(Order.id).with_for_update()
                         .execution_options(populate_existing=True)).all()
         locked_preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
-        if locked_preview["detail_errors"] or any(row["errors"] for row in locked_preview["rows"]):
+        if (locked_preview["detail_errors"] or any(row["errors"] for row in locked_preview["rows"])
+                or [row["action"] for row in locked_preview["rows"]] != [row["action"] for row in preview["rows"]]):
             raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": locked_preview})
+        preview = locked_preview
+    actions = {row["order_no"]: row["action"] for row in preview["rows"]}
+    detail_values = read_details(session, tables, records, actions, user) if "details" in sections else {}
+    custom_columns = configured_order_columns(session)
+    game_labels, channel_labels = game_reference_labels(session)
     for result, record in sorted(zip(preview["rows"], records, strict=True), key=lambda item: item[0]["order_no"]):
         number = result["order_no"]
         if result["action"] == "skip":

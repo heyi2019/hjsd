@@ -431,6 +431,35 @@ def test_historical_inventory_state_is_derived_from_sale_and_preserves_entry_tim
     assert dg.game_account is None
 
 
+def test_inventory_import_rejects_changed_action_after_lock(seeded_client, seeded_db, headers, monkeypatch):
+    from datetime import date
+    from app.business.orders.create import create_order
+    from app.business.orders.importing import execute
+    from app.business.orders.importing.inventory import create_order_inventory
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    original_preview = execute.preview_order_import
+    calls = 0
+
+    def preview_with_interleaving(session, *args, **kwargs):
+        nonlocal calls
+        result = original_preview(session, *args, **kwargs)
+        calls += 1
+        if calls == 2:
+            current = session.get(type(order), order.id)
+            create_order_inventory(session, current, {}, actor="other", finance=None, existing_order=True)
+            session.flush()
+        return result
+
+    monkeypatch.setattr(execute, "preview_order_import", preview_with_interleaving)
+    content = f"库存编号,订单号,业务类型,业务模式,入库时间,回收价,提号价\n,{order.order_no},代挂,分销,2026-10-17,,\n".encode()
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"},
+                                  files={"file": ("订单.csv", content, "text/csv")})
+    assert response.status_code == 422, response.text
+    assert "导入期间订单状态发生变化" in response.text
+
+
 def test_add_inventory_to_existing_orders_without_recreating_financial_records(seeded_client, seeded_db, headers):
     from decimal import Decimal
     from sqlalchemy import func, select

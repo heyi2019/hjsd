@@ -113,11 +113,13 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("回收页响应式表单：四种视口下弹窗可用且不溢出", async ({ page }) => {
+  test("回收页响应式表单：五种视口下弹窗可用且不溢出", async ({ page }) => {
     for (const viewport of [
       { width: 1920, height: 1080 },
       { width: 1440, height: 900 },
       { width: 900, height: 900 },
+      // 768 是 max-width:767px 规则的上边界，覆盖 641–960 横栏区间与 767 断点的过渡带。
+      { width: 768, height: 900 },
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(viewport);

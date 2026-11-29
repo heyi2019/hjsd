@@ -16,19 +16,19 @@ edit_order_cashflow_detail = require_permissions(PERM_FINANCE_READ, PERM_ORDER_E
 
 @router.get("/orders/{order_id}/cashflow-details", response_model=list[schemas.OrderCashflowDetailOut])
 def order_cashflow_details(order_id: int, scope: Literal["all", "manual"], db: Session = Depends(get_db), user: CurrentUser = read_order_cashflow_detail):
-    from app.finance.cashflow.order_details import list_details
+    from app.finance.cashflow.reads.order_details import list_details
     return list_details(db, order_id, user, scope=scope)
 
 
 @router.patch("/orders/{order_id}/cashflow-details/{cashflow_id}", response_model=schemas.OrderCashflowDetailOut)
 def update_order_cashflow_detail(order_id: int, cashflow_id: int, payload: schemas.OrderCashflowDetailUpdate,
                                  db: Session = Depends(get_db), user: CurrentUser = edit_order_cashflow_detail):
-    from app.finance.cashflow.order_details import update_detail
+    from app.finance.cashflow.writes.order_details import update_detail
     return update_detail(db, order_id, cashflow_id, payload, _actor(user), user)
 
 
 @router.delete("/orders/{order_id}/cashflow-details/{cashflow_id}", status_code=204, response_model=None)
 def delete_order_cashflow_detail(order_id: int, cashflow_id: int, payload: schemas.OrderCashflowDetailDelete,
                                  db: Session = Depends(get_db), user: CurrentUser = edit_order_cashflow_detail):
-    from app.finance.cashflow.order_details import remove_detail
+    from app.finance.cashflow.writes.order_details import remove_detail
     remove_detail(db, order_id, cashflow_id, payload.expected, _actor(user), user)

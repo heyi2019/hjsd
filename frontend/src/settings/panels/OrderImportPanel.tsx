@@ -1,11 +1,11 @@
-import { Alert, Card, Checkbox, Popconfirm, Radio, Space, Typography } from "antd";
+import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { orderImportApi, type ExistingOrderAction, type ImportHistory, type ImportPreview, type ImportResult, type ImportRow, type ImportSection } from "../../shared/api/orderImport.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { DataTable, PermissionButton } from "../../shared/ui";
+import { ConfirmButton, DataTable, PermissionButton } from "../../shared/ui";
 
 const SECTION_OPTIONS: { label: string; value: ImportSection }[] = [
   { label: "订单详情", value: "details" },
@@ -177,11 +177,14 @@ export function OrderImportPanel() {
             { title: "操作人", dataIndex: "actor" },
             { title: "处理结果", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
             { title: "状态", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
-            { title: "操作", render: (_, row) => row.reversible ? <Popconfirm title="确认撤回本次导入？"
+            { title: "操作", render: (_, row) => row.reversible ? <ConfirmButton
+              permission="order.create"
+              title="确认撤回本次导入？"
               description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"
-              okText="确认撤回" cancelText="取消" onConfirm={() => revert(row.id)}>
-              <PermissionButton permission="order.create" loading={revertingId === row.id} disabled={executing || revertingId !== null}>撤回</PermissionButton>
-            </Popconfirm> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
+              okText="确认撤回"
+              disabled={executing || revertingId !== null}
+              onConfirm={() => revert(row.id)}
+            >撤回</ConfirmButton> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
           ]} />
       </div>
     </Card>

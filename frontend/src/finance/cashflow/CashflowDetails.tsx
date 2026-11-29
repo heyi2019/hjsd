@@ -1,4 +1,4 @@
-import { Form, Input, Popconfirm, Space, Typography } from "antd";
+import { Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useEffect, useId, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSel
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { moneyRules } from "../../shared/lib/validators";
-import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
+import { ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
 import "./cashflow-details.css";
@@ -123,7 +123,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     { title: "操作", key: "actions", width: 120, render: (_, row) => target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
       : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton>
-        <Popconfirm title="确认删除误登记的收支？" description="删除后将同步撤销对应收支。" okText="确认删除" cancelText="取消" onConfirm={() => remove(row)}><PermissionButton permission="order.event.post" size="small" danger disabled={write.pending}>删除</PermissionButton></Popconfirm></Space> },
+        <ConfirmButton permission="order.event.post" size="small" danger title="确认删除误登记的收支？" description="删除后将同步撤销对应收支。" okText="确认删除" disabled={write.pending} onConfirm={() => remove(row)}>删除</ConfirmButton></Space> },
   ];
 
   const totals = (direction: string) => {

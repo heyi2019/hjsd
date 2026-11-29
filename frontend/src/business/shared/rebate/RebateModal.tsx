@@ -1,6 +1,6 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
-import { Form, Popconfirm, Radio, Space, Spin, Typography } from "antd";
+import { Form, Radio, Space, Spin, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { moneyRules } from "../../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { CfgItem, CustomFieldSections, FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/ConfigurableField";
 import { EmployeeSelectControl, ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
@@ -271,9 +271,16 @@ export function InventoryRebateModal(props: {
             setEditTarget(row);
           }}
         >编辑</PermissionButton>
-        <Popconfirm title="确认删除误登记的返点？" description="删除后将同步撤销对应收入。" okText="确认删除" cancelText="取消" onConfirm={() => removeRebate(row)}>
-          <PermissionButton permission="order.event.post" size="small" danger loading={deleteWrite.pending} disabled={editSubmitting || deleteWrite.pending}>删除</PermissionButton>
-        </Popconfirm></Space>
+        <ConfirmButton
+          permission="order.event.post"
+          size="small"
+          danger
+          disabled={editSubmitting}
+          title="确认删除误登记的返点？"
+          description="删除后将同步撤销对应收入。"
+          okText="确认删除"
+          onConfirm={() => removeRebate(row)}
+        >删除</ConfirmButton></Space>
       ),
     },
   ];

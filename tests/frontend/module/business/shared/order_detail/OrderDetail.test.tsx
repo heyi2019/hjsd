@@ -1224,7 +1224,7 @@ describe("OrderDetail", () => {
     expect(onProfileChange).toHaveBeenCalledWith({ wallet_realname: "Y" });
   });
 
-  it("资金明细合计仅汇总展示的手工收支和返点", async () => {
+  it("资金明细合计按收入支出分别汇总", async () => {
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
       { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
       { id: 2, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "67.89", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
@@ -1310,17 +1310,22 @@ describe("OrderDetailImageGallery", () => {
 
 });
 
-it("订单展开的资金明细与资金收支弹窗使用相同的手工收支和返点列表", async () => {
+it("订单资金明细展示全部流水并禁止直接编辑业务流水", async () => {
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
     { id: 1, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "作图费", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" },
     { id: 2, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "13.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" },
+    { id: 3, flow_no: "ZC02", kind: "OTHER", rebate_id: null, note: "提号成本", direction: "OUT", amount: "4900.00", created_at: "2026-11-28T09:00:00", operator_user_ids: [], operator: "何一" },
+    { id: 4, flow_no: "SR02", kind: "OTHER", rebate_id: null, note: "售出收入", direction: "IN", amount: "5225.00", created_at: "2026-11-28T10:00:00", operator_user_ids: [], operator: "何一" },
   ]);
   renderLight(<OrderDetailFinanceSection orderId={1} onCashflowChanged={() => undefined} orderExtras={[]} />, { user: "admin" });
   const table = await screen.findByRole("table", { name: "资金明细表" });
   expect(await within(table).findByText("作图费")).toBeInTheDocument();
   expect(within(table).getByText("买号返点")).toBeInTheDocument();
-  expect(within(table).queryByText("提号成本")).not.toBeInTheDocument();
-  expect(within(table).queryByText("售出收入")).not.toBeInTheDocument();
+  expect(within(table).getByText("提号成本")).toBeInTheDocument();
+  expect(within(table).getByText("售出收入")).toBeInTheDocument();
+  expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "all");
+  expect(screen.getByText("总收入").parentElement).toHaveTextContent("5,238.00");
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("4,920.00");
   expect(within(table).getAllByRole("button", { name: "编辑" })).toHaveLength(2);
   expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2);
 });

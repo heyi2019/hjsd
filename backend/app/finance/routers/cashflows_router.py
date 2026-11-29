@@ -328,6 +328,7 @@ def create_order_cashflow(
         extra_values=payload.extra_values,
         form_extra=payload.form_extra,
         form_extra_scope="REFUND",
+        entry_source="ORDER_CASHFLOW",
         actor=_actor(user),
         user=user,
     )

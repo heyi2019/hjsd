@@ -1,5 +1,6 @@
 """订单关联的手工资金流水及返点明细接口。"""
 from fastapi import APIRouter, Depends
+from typing import Literal
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,9 +15,9 @@ edit_order_cashflow_detail = require_permissions(PERM_FINANCE_READ, PERM_ORDER_E
 
 
 @router.get("/orders/{order_id}/cashflow-details", response_model=list[schemas.OrderCashflowDetailOut])
-def order_cashflow_details(order_id: int, db: Session = Depends(get_db), user: CurrentUser = read_order_cashflow_detail):
+def order_cashflow_details(order_id: int, scope: Literal["legacy", "all", "manual"] = "legacy", db: Session = Depends(get_db), user: CurrentUser = read_order_cashflow_detail):
     from app.finance.cashflow.order_details import list_details
-    return list_details(db, order_id, user)
+    return list_details(db, order_id, user, scope=scope)
 
 
 @router.patch("/orders/{order_id}/cashflow-details/{cashflow_id}", response_model=schemas.OrderCashflowDetailOut)

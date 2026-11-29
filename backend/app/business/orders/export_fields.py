@@ -151,6 +151,7 @@ CASHFLOW_EXPORT_COLUMNS = [
     ("accounting_attribute", "核算属性", True),
     ("import_source_type", "来源类型", True),
     ("import_source_id", "来源编号", True),
+    ("entry_source", "登记入口", True),
     ("note", "备注", True),
 ]
 
@@ -322,6 +323,7 @@ def _cashflow_export_rows(
             "accounting_attribute": flow.get("accounting_attribute"),
             "import_source_type": flow.get("import_source_type"),
             "import_source_id": flow.get("import_source_id"),
+            "entry_source": flow.get("entry_source"),
             "note": flow.get("note"),
         }
         for flow in detail.get("cashflows") or []

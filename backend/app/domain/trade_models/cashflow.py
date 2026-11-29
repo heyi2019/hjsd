@@ -104,6 +104,8 @@ class Cashflow(Base, AuditMixin):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reversal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 仅在来源确定时记录登记入口，历史流水保留未知。
+    entry_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # 表单字段配置体系：工作室（STUDIOEXP/STUDIOREJ/STUDIOREV）等自定义字段值。
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # 与订单业务事件一致：资金登记可指定一个或多个实际操作人。

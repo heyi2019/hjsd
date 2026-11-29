@@ -52,10 +52,11 @@ def create_cashflow(
     note: str | None = None,
     extra_values: Mapping[str, Any] | None = None,
     form_extra: Mapping[str, Any] | None = None,
-    form_extra_scope: str | None = "FUNDFLOW",
+    form_extra_scope: str | None = None,
     form_extra_context: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
     imported_flow_no: str | None = None,
+    entry_source: str | None = None,
 ) -> Cashflow:
     """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
     try:
@@ -147,6 +148,7 @@ def create_cashflow(
         amount=money,
         source_type=normalized_source_type,
         source_id=source_id,
+        entry_source=entry_source,
         order_id=order_id,
         note=note,
         form_extra=checked_extra or None,

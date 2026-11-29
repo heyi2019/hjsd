@@ -182,7 +182,7 @@ class CashflowCreate(RequestModel):
     extra_values: dict[str, Any] | None = None
     # 表单字段配置体系（STUDIOEXP 作用域）：自定义字段值落 Cashflow.form_extra。
     form_extra: dict[str, Any] | None = None
-    form_extra_scope: str = "FUNDFLOW"
+    form_extra_scope: str | None = None
 
 
 class CashflowUpdate(RequestModel):
@@ -207,7 +207,7 @@ class CashflowReverse(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     # 表单字段配置体系（STUDIOREV 作用域）：落冲销流水 form_extra。
     form_extra: dict[str, Any] | None = None
-    form_extra_scope: str = "FUNDREVERSE"
+    form_extra_scope: str = "STUDIOREV"
 
 
 class ReconciliationCreate(RequestModel):
@@ -407,7 +407,8 @@ class OrderCashflowDetailOut(BaseModel):
     id: int
     pool_id: int
     flow_no: str
-    kind: Literal["MANUAL", "REBATE"]
+    kind: Literal["MANUAL", "REBATE", "OTHER"]
+    category: str = "OTHER"
     rebate_id: int | None
     note: str
     direction: str

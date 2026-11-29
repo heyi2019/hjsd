@@ -4,11 +4,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from app.domain.trade import OrderFormField
 from app.domain.form_scopes import REQUIRED_CORE_FIELDS
+from app.shared.form_field_rules import reject_retired_form_config_access
 
 def list_order_form_fields(
     session: Session, *, order_type_code: str, include_inactive: bool = True
 ) -> list[OrderFormField]:
     code = order_type_code.strip().upper()
+    reject_retired_form_config_access(code)
     stmt = select(OrderFormField).where(OrderFormField.order_type_code == code)
     if not include_inactive:
         stmt = stmt.where(or_(OrderFormField.is_active.is_(True), OrderFormField.field_key.in_(REQUIRED_CORE_FIELDS.get(code, ()))))

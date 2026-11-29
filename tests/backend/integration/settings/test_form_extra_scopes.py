@@ -64,6 +64,8 @@ def test_scopes_endpoint_lists_all_scopes(seeded_client, headers):
     assert by_code["INVCANCEL"]["group"] == "INSTALLMENT"
     assert by_code["INVEDIT"]["label"] == "编辑"
     assert by_code["INVEDIT"]["group"] == "INVENTORY"
+    assert "ORDEREDIT" not in by_code
+    assert not {"FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"} & by_code.keys()
     assert by_code["INVOID"]["label"] == "下架"
     assert by_code["INVOID"]["group"] == "INVENTORY"
     assert by_code["REFUND"]["label"] == "资金收支"
@@ -129,11 +131,13 @@ def test_operation_scope_seeds_match_registry(seeded_db):
     registry_codes = {s.code for s in form_scopes.FORM_SCOPES}
     # 当前基线的操作类种子必须覆盖所有可配置操作作用域。
     operation_codes = {
-        "ORDERCANC", "ORDEREDIT", "ORDERLINK", "REFUND",
+        "ORDERCANC", "ORDERLINK", "REFUND",
         "INVREFUND", "INVOID", "INVCANCEL",
         "STUDIOEXP", "STUDIOREJ", "STUDIOREV",
     }
     assert operation_codes <= seeded_codes
+    assert "ORDEREDIT" not in seeded_codes
+    assert not {"FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"} & seeded_codes
     assert operation_codes | {"ALLOCATION", "INVEDIT"} <= registry_codes
     for code in ("ORDDELETE", "INVDELETE", "SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
         assert code in seeded_codes
@@ -264,18 +268,6 @@ def test_cancel_order_merges_form_extra_into_order(seeded_client, seeded_db, hea
     assert cancel.status_code == 200, cancel.text
     order = seeded_db.get(Order, order_id)
     assert order.form_extra == {"approved_by": "何一"}
-
-
-def test_patch_order_merges_form_extra(seeded_client, seeded_db, headers):
-    order = _create_order(seeded_client, headers)
-    response = seeded_client.patch(
-        f"/api/orders/{order['id']}",
-        json={"form_extra": {"source_channel": "闲鱼"}},
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    row = seeded_db.get(Order, order["id"])
-    assert row.form_extra == {"source_channel": "闲鱼"}
 
 
 def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):

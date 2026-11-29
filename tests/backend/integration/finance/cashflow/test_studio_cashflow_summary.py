@@ -27,6 +27,25 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow
 TODAY = date(2026, 10, 4)
 
 
+def test_independent_cashflows_ignore_retired_fundflow_configuration(seeded_client, seeded_db, headers):
+    """历史录入流水配置不应妨碍手工业务流水，扩展值仍应保留。"""
+    seeded_db.add(OrderFormField(order_type_code="FUNDFLOW", field_key="legacy_receipt", label="旧凭据",
+                                 field_type="TEXT", is_custom=True, is_active=True, required=True,
+                                 created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    pool = _pool(seeded_db)
+    flow = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="IN",
+                           category="OTHER", amount="10", actor="pytest", form_extra={"note_extra": "保留"})
+    assert flow.form_extra == {"note_extra": "保留"}
+    seeded_db.commit()
+    response = seeded_client.post("/api/cashflows", headers=headers, json={
+        "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
+        "amount": "11", "form_extra": {"note_extra": "保留"},
+    })
+    assert response.status_code == 201, response.text
+    assert response.json()["form_extra"] == {"note_extra": "保留"}
+
+
 def _pool(seeded_db) -> Pool:
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     assert pool is not None
@@ -164,7 +183,12 @@ def test_studio_create_rejects_invisible_flows_and_defaults_income_attribute(see
 
 def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, seeded_db, headers):
     for scope, key, label in [("STUDIOEXP", "studio_note", "工作室凭据"), ("FUNDFLOW", "business_note", "业务凭据")]:
-        create_order_form_field(seeded_db, order_type_code=scope, field_key=key, label=label, required=True, actor="pytest")
+        if scope == "FUNDFLOW":
+            seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label=label,
+                                         field_type="TEXT", required=True, is_custom=True,
+                                         created_by="pytest", updated_by="pytest"))
+        else:
+            create_order_form_field(seeded_db, order_type_code=scope, field_key=key, label=label, required=True, actor="pytest")
     seeded_db.commit()
     payload = {
         "pool_id": _pool(seeded_db).id, "occurred_on": TODAY.isoformat(),

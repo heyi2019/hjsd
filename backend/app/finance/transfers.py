@@ -172,7 +172,7 @@ def repair_transfer(
         reviewed_by=source.reviewed_by,
         reviewed_at=source.reviewed_at,
         note=f"修复划转 {transfer}: {text_reason}",
-        form_extra=validate_form_extra(session, order_type_code="FUNDREPAIR", values=form_extra) or None,
+        form_extra=dict(form_extra or {}) or None,
         created_by=actor,
         updated_by=actor,
     )

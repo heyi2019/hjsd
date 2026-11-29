@@ -9,6 +9,7 @@ import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSel
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { moneyRules } from "../../shared/lib/validators";
+import { CASHFLOW_CATEGORY_LABEL } from "../../shared/lib/labels";
 import { ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
@@ -18,8 +19,9 @@ function snapshot(row: OrderCashflowDetail): OrderCashflowSnapshot {
   return { amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note, pool_id: row.pool_id, direction: row.direction };
 }
 
-export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refreshKey, showTitle = true, showSummary = false }: {
+export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false }: {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
+  scope: "all" | "manual";
   onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean; showSummary?: boolean;
 }) {
   const { can } = useSession();
@@ -53,7 +55,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     setError(null);
     setRows([]);
     setTarget(null);
-    void orderCashflowsApi.listDetails(orderId).then((items) => {
+    void orderCashflowsApi.listDetails(orderId, scope).then((items) => {
       if (!Array.isArray(items)) throw new Error("资金明细数据不可用");
       if (request.isCurrent(token)) setRows(items);
     }).catch((cause) => {
@@ -62,7 +64,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
       if (request.isCurrent(token)) setLoading(false);
     });
     return request.invalidate;
-  }, [canRead, orderId, request, revision]);
+  }, [canRead, orderId, request, revision, scope]);
 
   const refreshParent = () => {
     void Promise.resolve().then(onChanged).catch(() => appMessage.warning("资金明细已更新，但订单刷新失败，请手动刷新"));
@@ -111,7 +113,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   };
   const columns: ColumnsType<OrderCashflowDetail> = [
     { title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
-      ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value },
+      ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || (row.category ? CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category : "-") },
     { title: "收支", dataIndex: "direction", width: 54, render: (value: string) => value === "IN" ? "收入" : "支出" },
     { title: "金额", dataIndex: "amount", width: 105, render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={[{ required: true, message: "请输入金额" }, ...moneyRules("金额")]}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} /> },
@@ -120,7 +122,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
       : dayjs(value).format("YYYY-MM-DD HH:mm") },
     { title: "操作人", dataIndex: "operator", width: 125, render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="operator_user_ids"><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={users} /></Form.Item> : value || "-" },
-    { title: "操作", key: "actions", width: 120, render: (_, row) => target?.id === row.id
+    { title: "操作", key: "actions", width: 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
       : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton>
         <ConfirmButton permission="order.event.post" size="small" danger title="确认删除误登记的收支？" description="删除后将同步撤销对应收支。" okText="确认删除" disabled={write.pending} onConfirm={() => remove(row)}>删除</ConfirmButton></Space> },
@@ -137,7 +139,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   const income = totals("IN");
   const expense = totals("OUT");
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-    {showTitle ? <Typography.Text strong>资金明细</Typography.Text> : null}
+    {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
     {canRead && showSummary ? <div className="order-finance-summary">
       <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{loading || error ? "—" : expense.count} 笔</strong></div>
       <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{loading || error ? "—" : income.count} 笔</strong></div>

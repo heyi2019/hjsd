@@ -523,10 +523,13 @@ class TestFinanceApi:
             ("REFUND", "receipt", "收支凭据"),
             ("FUNDFLOW", "business_note", "资金明细凭据"),
         ]:
-            create_order_form_field(
-                seeded_db, order_type_code=scope, field_key=key, label=label,
-                required=True, actor="pytest",
-            )
+            if scope == "FUNDFLOW":
+                seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label=label,
+                                             field_type="TEXT", required=True, is_custom=True,
+                                             created_by="pytest", updated_by="pytest"))
+            else:
+                create_order_form_field(seeded_db, order_type_code=scope, field_key=key, label=label,
+                                        required=True, actor="pytest")
         seeded_db.commit()
         payload = {
             "pool_id": _pool(seeded_db, "pool_01").id,
@@ -1185,6 +1188,39 @@ def test_order_cashflow_details_only_include_manual_and_rebates_with_business_ti
     assert by_kind["REBATE"]["rebate_id"] == rebate.id
     assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.source_id == rebate.rebate_no)) is not None
 
+    manual.entry_source = "ORDER_CASHFLOW"
+    unrelated = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                                direction="OUT", category="OTHER", amount="2", note="来源不明", actor="pytest")
+    loss = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                           direction="OUT", category="DEPOSIT_LOSS", amount="3", source_type="DEPOSIT",
+                           source_id="test-deposit", accounting_attribute="DEPOSIT", actor="pytest")
+    seeded_db.commit()
+    manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
+    assert manual_response.status_code == 200, manual_response.text
+    assert [row["flow_no"] for row in manual_response.json()] == [manual.flow_no]
+
+    all_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+    assert all_response.status_code == 200, all_response.text
+    all_rows = all_response.json()
+    assert {row["flow_no"] for row in all_rows} == set(seeded_db.scalars(
+        select(Cashflow.flow_no).where(Cashflow.order_id == order_id)
+    )) - {loss.flow_no}
+    assert {row["kind"] for row in all_rows} == {"MANUAL", "REBATE", "OTHER"}
+    sale = next(row for row in all_rows if row["category"] == "SELL")
+    assert sale["direction"] == "IN"
+    assert Decimal(str(sale["amount"])) == Decimal("700")
+
+    from app.finance.cashflow.writes.reverse import reverse_cashflow
+    reversal = reverse_cashflow(seeded_db, manual.id, reversed_on=TODAY, actor="pytest", reason="误登记", form_extra_scope=None)
+    seeded_db.commit()
+    manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
+    assert manual_response.json() == []
+    all_rows = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json()
+    by_number = {row["flow_no"]: row for row in all_rows}
+    assert by_number[manual.flow_no]["kind"] == "OTHER"
+    assert by_number[reversal.flow_no]["category"] == "REVERSAL"
+    assert by_number[unrelated.flow_no]["kind"] == "MANUAL"
+
 
 @pytest.mark.parametrize("kind", ["MANUAL", "REBATE"])
 def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, seeded_db, headers, kind):
@@ -1279,6 +1315,30 @@ def test_order_cashflow_details_requires_finance_permission(seeded_client, seede
     try:
         response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details", headers=headers)
         assert response.status_code == 403
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_order_cashflow_all_scope_honors_pool_permissions(seeded_client, seeded_db):
+    from app.core.security import CurrentUser
+    from app.domain.trade import Order
+    from app.settings.auth.session import get_current_user
+
+    order_id = _active_order(seeded_db)
+    seeded_db.get(Order, order_id).owner_id = 3
+    visible = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                              direction="IN", category="OTHER", amount="5", actor="pytest")
+    hidden = create_cashflow(seeded_db, pool_id=2, order_id=order_id, occurred_on=TODAY,
+                             direction="OUT", category="OTHER", amount="7", actor="pytest")
+    seeded_db.commit()
+    user = CurrentUser.build(id=3, username="scoped-finance", roles=["FINANCE"], pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all")
+        assert response.status_code == 200, response.text
+        numbers = {row["flow_no"] for row in response.json()}
+        assert visible.flow_no in numbers
+        assert hidden.flow_no not in numbers
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
 

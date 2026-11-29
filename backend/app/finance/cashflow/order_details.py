@@ -20,6 +20,7 @@ from app.finance.rebates import _locked_rebate_links, delete_rebate, update_reba
 from app.shared.audit import record_audit
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.order_access import get_order
+from app.shared.order_amounts import business_cashflow_filter
 from app.shared.rebate_links import rebate_audit_evidence, rebate_timestamps
 
 
@@ -70,7 +71,8 @@ def _output(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) 
     ids = {operator for flow, _ in rows for operator in flow.operator_user_ids or []}
     names = {user.id: user.display_name or user.username for user in session.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
     return [{
-        "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL",
+        "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL" if flow.source_type == "MANUAL" else "OTHER",
+        "category": "REVERSAL" if flow.source_type == "REVERSAL" else flow.category,
         "rebate_id": rebate.id if rebate else None,
         "note": ("买号返点" if rebate.rebate_type == "BUY" else "卖号返点") if rebate else (flow.note or ""),
         "direction": flow.direction, "amount": flow.amount,
@@ -80,8 +82,21 @@ def _output(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) 
     } for flow, rebate in rows]
 
 
-def list_details(session: Session, order_id: int, user: CurrentUser) -> list[dict]:
-    return _output(session, _rows(session, order_id, user))
+def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: str = "legacy") -> list[dict]:
+    editable = _rows(session, order_id, user)
+    if scope == "manual":
+        return _output(session, [(flow, rebate) for flow, rebate in editable
+                                 if flow.source_type == "MANUAL" and flow.entry_source == "ORDER_CASHFLOW"])
+    if scope != "all":
+        return _output(session, editable)
+    editable_by_id = {flow.id: rebate for flow, rebate in editable}
+    flows = session.scalars(select(Cashflow).where(Cashflow.order_id == order_id, business_cashflow_filter()).order_by(Cashflow.id)).all()
+    rows = [(flow, editable_by_id.get(flow.id)) for flow in flows if user.can_see_pool(flow.pool_id)]
+    result = _output(session, rows)
+    for row in result:
+        if row["id"] not in editable_by_id:
+            row["kind"] = "OTHER"
+    return result
 
 
 def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) -> tuple[Cashflow, RebateRecord | None]:

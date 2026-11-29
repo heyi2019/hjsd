@@ -26,10 +26,14 @@ it("表单配置不展示已下线的业务入口，仍保留现役表单", () =
     { code: "FUNDREJECT", label: "拒绝", group: "FUND" },
     { code: "STUDIOREJ", label: "工作室拒绝", group: "STUDIO" },
     { code: "REFUND", label: "资金收支", group: "ORDEROP" },
+    { code: "ORDEREDIT", label: "编辑订单", group: "ORDEROP" },
+    { code: "FUNDFLOW", label: "录入流水", group: "FUND" },
+    { code: "FUNDREVERSE", label: "资金冲销", group: "FUND" },
     { code: "FUNDREPAIR", label: "划转修复", group: "FUND" },
+    { code: "FUNDTRANSFER", label: "资金划转", group: "FUND" },
   ]);
 
-  expect(groups.flatMap((group) => group.options.map((option) => option.value))).toEqual(["REFUND", "FUNDREPAIR"]);
+  expect(groups.flatMap((group) => group.options.map((option) => option.value))).toEqual(["REFUND", "FUNDTRANSFER"]);
 });
 
 it("表单字段选项只接受后端规范对象", () => {
@@ -40,7 +44,7 @@ it("表单字段选项只接受后端规范对象", () => {
 describe("表单作用域顺序", () => {
   it("按业务分组和组内动作顺序生成表单下拉选项", () => {
     const options = buildGroupedScopeOptions([
-      { code: "FUNDFLOW", label: "录入流水", group: "FUND" },
+      { code: "FUNDTRANSFER", label: "资金划转", group: "FUND" },
       { code: "HS", label: "回收建单", group: "ORDER" },
           { code: "TH", label: "提号建单", group: "ORDER" },
       { code: "DG", label: "代挂建单", group: "ORDER" },

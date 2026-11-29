@@ -11,7 +11,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.foundation import Pool
-from app.domain.trade import Cashflow
+from app.domain.trade import Cashflow, OrderFormField
 from app.finance import transfers
 from app.finance.balances import pool_balance
 
@@ -145,6 +145,26 @@ def test_repair_transfer_completes_single_side(seeded_db):
     )
     assert repaired["transfer_id"] == tid
     assert len(repaired["cashflows"]) == 2
+
+
+def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
+    """修复仍可补齐流水，并保留传入的扩展值，不再读取已下线表单字段。"""
+    invest, profit = _pools(seeded_db)
+    tid = _make_single_side(seeded_db, source=invest, target=profit)
+    seeded_db.add(OrderFormField(order_type_code="FUNDREPAIR", field_key="retired_required",
+        label="旧必填", field_type="TEXT", required=True, is_custom=True, is_active=True,
+        created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+
+    repaired = transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
+        actor="pytest", reason="补齐", form_extra={"legacy_note": "保留"})
+    outgoing, incoming = repaired["cashflows"]
+    assert (outgoing.direction, incoming.direction) == ("OUT", "IN")
+    assert outgoing.amount == incoming.amount == Decimal("10.00")
+    assert incoming.form_extra == {"legacy_note": "保留"}
+    with pytest.raises(Validation, match="已完整"):
+        transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
+            actor="pytest", reason="重复")
 
 
 def test_repair_transfer_rejects_pool_not_visible_to_user(seeded_db):

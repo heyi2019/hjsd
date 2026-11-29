@@ -188,8 +188,13 @@ class TestInstallmentsApi:
             ("FUNDFLOW", "flow_receipt", "资金明细凭据"),
             ("FUNDREVERSE", "reverse_receipt", "冲销凭据"),
         ]:
-            create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
-                                    label=label, required=True, actor="pytest")
+            if field_scope in {"FUNDFLOW", "FUNDREVERSE"}:
+                seeded_db.add(OrderFormField(order_type_code=field_scope, field_key=key, label=label,
+                                             field_type="TEXT", required=True, is_custom=True,
+                                             created_by="pytest", updated_by="pytest"))
+            else:
+                create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
+                                        label=label, required=True, actor="pytest")
         seeded_db.commit()
         if action == "payments":
             payload = {"amount": "50", "paid_on": TODAY.isoformat(), "period_no": 1, "pool_id": pool.id}
@@ -211,8 +216,13 @@ class TestInstallmentsApi:
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, "100")
         for scope, key in [("INSTPAY", "pay_receipt"), ("FUNDFLOW", "flow_receipt")]:
-            create_order_form_field(seeded_db, order_type_code=scope, field_key=key,
-                                    label="其他表单凭据", required=True, actor="pytest")
+            if scope == "FUNDFLOW":
+                seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label="其他表单凭据",
+                                             field_type="TEXT", required=True, is_custom=True,
+                                             created_by="pytest", updated_by="pytest"))
+            else:
+                create_order_form_field(seeded_db, order_type_code=scope, field_key=key,
+                                        label="其他表单凭据", required=True, actor="pytest")
         seeded_db.commit()
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
@@ -242,10 +252,13 @@ class TestInstallmentsApi:
         for field_scope, key, label in [
             (scope, "sale_receipt", "售出凭据"),
             ("REFUND", "cashflow_receipt", "收支凭据"),
-            ("ORDEREDIT", "edit_receipt", "订单编辑凭据"),
         ]:
             create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
                                     label=label, required=True, section="DELIVER" if field_scope == scope else "EXTRA", actor="pytest")
+        # 旧库可能留有停用前的配置，售出不能误用该字段的必填规则。
+        seeded_db.add(OrderFormField(order_type_code="ORDEREDIT", field_key="edit_receipt", label="订单编辑凭据",
+                                     field_type="TEXT", required=True, is_custom=True, is_active=True,
+                                     created_by="pytest", updated_by="pytest"))
         seeded_db.commit()
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         if installment:

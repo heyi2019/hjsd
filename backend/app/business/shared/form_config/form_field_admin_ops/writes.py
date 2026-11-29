@@ -13,7 +13,7 @@ from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet, custom_dic
 from app.domain.trade import OrderFormField
 from app.shared.form_field_rules import (
     FIELD_TYPES, FIELD_KEY_PATTERN, ORDER_TYPE_CODE_PATTERN, _UNSET,
-    _validate_section, _normalize_required_when, _normalize_field_options,
+    _validate_section, _normalize_required_when, _normalize_field_options, reject_retired_form_config_access,
 )
 from .guards import FIXED_LABEL_FIELD_KEYS, _reject_if_dependent
 
@@ -62,6 +62,7 @@ def create_order_form_field(
 ) -> OrderFormField:
     """新增自定义表单字段；核心字段由种子锁定，不在 UI 暴露新增入口。"""
     code = (order_type_code or "").strip().upper()
+    reject_retired_form_config_access(code)
     if any(scope.code == code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         raise Validation("系统表单仅支持配置现有字段，不能新增自定义字段")
     if not ORDER_TYPE_CODE_PATTERN.match(code):
@@ -167,6 +168,7 @@ def update_order_form_field(
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
+    reject_retired_form_config_access(definition.order_type_code)
     if expected_options is not _UNSET and list(expected_options or []) != list(definition.options or []):
         raise Conflict("字段选项已更改，请重新加载后再试", code=ErrorCode.VERSION_CONFLICT)
     if definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
@@ -306,6 +308,7 @@ def set_order_form_field_active(
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
+    reject_retired_form_config_access(definition.order_type_code)
     if not active and definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
         raise Validation(f"业务必填字段「{definition.label}」不可停用", details={"field_key": definition.field_key})
     # 核心字段(locked)走前端硬编码 Section 渲染，不读 is_active；
@@ -340,6 +343,7 @@ def delete_order_form_field(session: Session, definition_id: int, *, actor: str)
         raise NotFound(
             f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
         )
+    reject_retired_form_config_access(definition.order_type_code)
     if any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         raise Validation("系统表单内置字段不可删除")
     if definition.locked:

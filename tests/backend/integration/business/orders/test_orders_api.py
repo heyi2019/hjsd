@@ -131,7 +131,7 @@ class TestOrdersApi:
             for error in created.json()["details"]["errors"]
         )
 
-    def test_update_and_cancel_order_api(self, seeded_client, headers):
+    def test_retired_order_update_and_cancel_order_api(self, seeded_client, headers):
         created = seeded_client.post(
             "/api/orders",
             json={"order_type": "HS", "trade_date": D.isoformat()},
@@ -145,8 +145,7 @@ class TestOrdersApi:
             json={"note": "接口补充备注"},
             headers=headers,
         )
-        assert updated.status_code == 200, updated.text
-        assert updated.json()["note"] == "接口补充备注"
+        assert updated.status_code == 405, updated.text
 
         cancelled = seeded_client.post(
             f"/api/orders/{order_id}/cancel",

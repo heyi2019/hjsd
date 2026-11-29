@@ -187,6 +187,19 @@ def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
         )
 
 
+def test_business_reverse_ignores_retired_fundreverse_configuration(seeded_db):
+    seeded_db.add(OrderFormField(
+        order_type_code="FUNDREVERSE", field_key="receipt", label="凭据", field_type="TEXT",
+        required=True, is_custom=True, is_active=True, created_by="pytest", updated_by="pytest",
+    ))
+    seeded_db.flush()
+    flow = _make_flow(seeded_db, direction="IN", amount="30")
+    reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录")
+    assert reversal.source_id == flow.flow_no
+    assert reversal.direction == "OUT"
+    assert reversal.amount == Decimal("30.00")
+
+
 def test_studio_reverse_validates_conditional_fields_against_reason(seeded_db):
     seeded_db.add(OrderFormField(
         order_type_code="STUDIOREV", field_key="evidence", label="冲销凭据", field_type="TEXT",

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import AuditAction
+from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 
@@ -341,6 +342,9 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
         session.add(item)
         existing_options[item.code] = item
     for values in data["order_form_fields"]:
+        # 已下线配置不再由新库种子创建。
+        if values["order_type_code"] in RETIRED_FORM_SCOPES:
+            continue
         if (
             values["order_type_code"] == "ORDERCANC"
             and values["field_key"] == "cancel_amount"

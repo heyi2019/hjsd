@@ -397,11 +397,70 @@ def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0005 (head)"
+    assert result.stdout.strip() == "0007 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py"]
+
+
+def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.domain.foundation import Pool
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        pool = Pool(code="migration_pool", name="迁移测试", created_by="pytest", updated_by="pytest")
+        session.add(pool)
+        session.flush()
+        flow = create_cashflow(session, pool_id=pool.id, occurred_on=date(2026, 1, 1),
+                               direction="IN", category="OTHER", amount="12", actor="pytest")
+        flow_id = flow.id
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow DROP COLUMN entry_source"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0006'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        flow = connection.execute(text("SELECT amount, entry_source FROM cashflow WHERE id=:id"), {"id": flow_id}).one()
+        assert str(flow.amount) == "12.00" and flow.entry_source is None
+
+
+def test_upgrade_0006_removes_only_retired_order_edit_configuration(migration_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.trade import Order, OrderFormField
+    from app.domain.trade_models.form_config import OrderFormSectionLabel
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(Order(order_no="HS9988", order_type="HS", trade_date=date(2026, 1, 1),
+                          form_extra={"legacy_note": "历史值"},
+                          option_label_snapshot={"legacy_note": {"x": "历史名称"}},
+                          created_by="pytest", updated_by="pytest"))
+        session.add_all([OrderFormField(order_type_code=code, field_key="legacy_note", label="旧字段",
+                                      field_type="TEXT", is_custom=True, created_by="pytest", updated_by="pytest")
+                         for code in ("ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR")])
+        session.add_all([
+            OrderFormSectionLabel(order_type_code=code, section_key="EXTRA", label=label,
+                                  created_by="pytest", updated_by="pytest")
+            for code, label in [("ORDEREDIT", "旧板块"), ("FUNDFLOW", "旧流水"),
+                                ("FUNDREVERSE", "旧冲销"), ("FUNDREPAIR", "旧修复"), ("INVEDIT", "保留板块")]
+        ])
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0005'"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT COUNT(*) FROM order_form_fields WHERE order_type_code IN ('ORDEREDIT','FUNDFLOW','FUNDREVERSE','FUNDREPAIR')")) == 0
+        assert connection.scalar(text("SELECT COUNT(*) FROM order_form_section_labels WHERE order_type_code IN ('ORDEREDIT','FUNDFLOW','FUNDREVERSE','FUNDREPAIR')")) == 0
+        assert connection.scalar(text("SELECT label FROM order_form_section_labels WHERE order_type_code='INVEDIT' AND section_key='EXTRA'")) == "保留板块"
+        extra, snapshot = connection.execute(text("SELECT form_extra, option_label_snapshot FROM orders WHERE order_no='HS9988'")).one()
+        assert extra == {"legacy_note": "历史值"}
+        assert snapshot == {"legacy_note": {"x": "历史名称"}}
 
 
 def test_upgrade_0005_classifies_unsettled_losses_without_changing_amounts(migration_db):
@@ -554,7 +613,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -698,7 +757,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -730,7 +789,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0

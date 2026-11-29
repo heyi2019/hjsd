@@ -7,6 +7,59 @@ from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
 
+def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, headers):
+    import csv
+    import json
+    from datetime import date
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.trade import Cashflow
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers=headers, json={
+        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "OUT",
+        "category": "OTHER", "amount": "25", "note": "入口登记",
+    })
+    assert response.status_code == 201, response.text
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == response.json()["flow_no"]))
+    assert flow.entry_source == "ORDER_CASHFLOW"
+    generic = seeded_client.post("/api/cashflows", headers=headers, json={
+        "pool_id": 1, "order_id": order.id, "occurred_on": "2026-10-17", "direction": "OUT",
+        "category": "OTHER", "amount": "5", "note": "其他入口",
+    })
+    assert generic.status_code == 201, generic.text
+    assert seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == generic.json()["flow_no"])).entry_source is None
+    csv_export = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    csv_row = next(csv.DictReader(StringIO(csv_export.content.decode("utf-8-sig"))))
+    csv_flows = json.loads(csv_row["资金明细"])
+    assert next(item for item in csv_flows if item["流水号"] == flow.flow_no)["登记入口"] == "ORDER_CASHFLOW"
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers,
+                                 params={"keyword": order.order_no, "mode": "full"})
+    assert exported.status_code == 200, exported.text
+    sheet = load_workbook(BytesIO(exported.content), read_only=True)["资金明细"]
+    rows = list(sheet.values)
+    assert rows[1][rows[0].index("登记入口")] == "ORDER_CASHFLOW"
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0987", "2026-10-17", "代挂"])
+    flows = book.create_sheet("资金明细")
+    flows.append(list(rows[0]))
+    imported_row = list(rows[1])
+    imported_row[rows[0].index("订单号")] = "DG0987"
+    imported_row[rows[0].index("流水号")] = "ZC09870"
+    flows.append(imported_row)
+    data = BytesIO()
+    book.save(data)
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                  data={"existing": "skip", "sections": ["cashflows"]},
+                                  files={"file": ("订单.xlsx", data.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert imported.status_code == 200, imported.text
+    imported_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == "ZC09870"))
+    assert imported_flow.entry_source == "ORDER_CASHFLOW"
+
 def _without_business_operator_from_export(content: bytes, extension: str) -> bytes:
     if extension == "csv":
         import csv

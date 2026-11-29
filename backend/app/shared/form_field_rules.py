@@ -12,7 +12,7 @@ from app.core.errors import Validation
 from app.domain.enums import OrderType
 from app.domain.trade import OrderFormField
 from app.domain.users import User
-from app.domain.form_scopes import SCOPE_CODES
+from app.domain.form_scopes import RETIRED_FORM_SCOPES, SCOPE_CODES
 from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
 
 FIELD_TYPES = ("TEXT", "NUMBER", "DATE", "BOOLEAN", "SELECT", "MULTI_SELECT")
@@ -45,6 +45,12 @@ SECTION_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,31}$")
 
 
 _UNSET: Any = object()
+
+
+def reject_retired_form_config_access(code: str) -> None:
+    """拒绝访问已下线的表单配置。"""
+    if code in RETIRED_FORM_SCOPES:
+        raise Validation("该表单配置已停用", details={"field": "order_type_code", "value": code})
 
 
 def normalize_form_scope(value: str) -> str:

@@ -6,7 +6,8 @@ export type OrderCashflowDetail = {
   id: number;
   pool_id?: number;
   flow_no: string;
-  kind: "MANUAL" | "REBATE";
+  kind: "MANUAL" | "REBATE" | "OTHER";
+  category?: string;
   rebate_id: number | null;
   note: string;
   direction: string;
@@ -22,8 +23,8 @@ export type OrderCashflowDetailUpdate = Omit<OrderCashflowSnapshot, "note" | "po
 export const orderCashflowsApi = {
   create: (orderId: number, data: Record<string, unknown>, key?: string) =>
     api.post<Cashflow>(`/orders/${orderId}/cashflows`, data, idempotencyConfig(key)).then((r) => r.data),
-  listDetails: (orderId: number) =>
-    api.get<OrderCashflowDetail[]>(`/orders/${orderId}/cashflow-details`).then((r) => r.data),
+  listDetails: (orderId: number, scope: "all" | "manual") =>
+    api.get<OrderCashflowDetail[]>(`/orders/${orderId}/cashflow-details`, { params: { scope } }).then((r) => r.data),
   updateDetail: (orderId: number, flowId: number, data: OrderCashflowDetailUpdate) =>
     api.patch<OrderCashflowDetail>(`/orders/${orderId}/cashflow-details/${flowId}`, data).then((r) => r.data),
   removeDetail: (orderId: number, flowId: number, expected: OrderCashflowSnapshot) =>

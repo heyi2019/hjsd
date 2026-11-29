@@ -131,12 +131,13 @@ test("订单完整生命周期：建单→详情可见→编辑→取消并保�
   expect((await detail.json()).id).toBe(order.id);
 
   // 编辑备注
-  const updated = await request.patch(`${base}/orders/${order.id}`, {
+  const updated = await request.patch(`${base}/orders/${order.id}/execution-edit`, {
     headers: ADMIN,
-    data: { note: "E2E 生命周期备注" },
+    data: { events: [], orders: [{ order_id: order.id, note: "E2E 生命周期备注", expected: { note: order.note } }] },
   });
-  expect(updated.status()).toBe(200);
-  expect((await updated.json()).note).toBe("E2E 生命周期备注");
+  expect(updated.status(), await updated.text()).toBe(200);
+  const refreshed = await request.get(`${base}/orders/${order.id}`, { headers: ADMIN });
+  expect((await refreshed.json()).note).toBe("E2E 生命周期备注");
 
   // 取消
   const cancelled = await request.post(`${base}/orders/${order.id}/cancel`, {

@@ -30,7 +30,6 @@ from app.business.orders.deletion import delete_order as orders_delete_order
 from app.business.orders.create import create_order as orders_create_order
 from app.business.orders.events import post_event as orders_post_event
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
-from app.business.orders.mutations import update_order as orders_update_order
 from app.business.orders.queries import (
     count_orders,
     list_orders as orders_list_orders,
@@ -241,23 +240,6 @@ def get_order(
     _user: CurrentUser = read_orders,
 ) -> schemas.OrderDetailOut:
     return _order_detail_output(db, orders_get_order(db, order_id, _user), _user)
-@router.patch("/orders/{order_id}", response_model=schemas.OrderOut)
-def update_order(
-    order_id: int,
-    payload: schemas.OrderUpdate,
-    db: Session = Depends(get_db),
-    user: CurrentUser = update_orders,
-) -> schemas.OrderOut:
-    changes = {
-        field: getattr(payload, field)
-        for field in payload.model_fields_set
-    }
-    if "account_snapshot" in changes and changes["account_snapshot"] is not None:
-        changes["account_snapshot"] = changes["account_snapshot"].model_dump()
-    order = orders_update_order(
-        db, order_id, actor=_actor(user), user=user, **changes
-    )
-    return _order_output(order)
 @router.delete("/orders/{order_id}", status_code=204, response_model=None)
 def delete_order(
     order_id: int,

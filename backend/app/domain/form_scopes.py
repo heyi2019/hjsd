@@ -53,7 +53,6 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("DG", "代挂建单", GROUP_ORDER),
     # -- 订单操作 --
     FormScope("ORDERCANC", "取消", GROUP_ORDER_OP),
-    FormScope("ORDEREDIT", "编辑订单", GROUP_ORDER_OP),
     FormScope("ORDERLINK", "订单关联", GROUP_ORDER_OP),
     FormScope("ALLOCATION", "订单分润", GROUP_ORDER_OP),
     FormScope("REFUND", "资金收支", GROUP_ORDER_OP),
@@ -85,15 +84,12 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("INSTEXTEND", "展期", GROUP_INSTALLMENT),
     # -- 资金 --
     FormScope("FUNDDEPOSIT", "押金占用", GROUP_FUND),
-    FormScope("FUNDFLOW", "录入流水", GROUP_FUND),
     FormScope("FUNDTRANSFER", "资金划转", GROUP_FUND),
     FormScope("FUNDRECON", "对账", GROUP_FUND),
     FormScope("FUNDCLEAR", "核销", GROUP_FUND),
     FormScope("FUNDREJECT", "拒绝", GROUP_FUND),
-    FormScope("FUNDREVERSE", "资金冲销", GROUP_FUND),
     FormScope("FUNDRELEASE", "释放", GROUP_FUND),
     FormScope("FUNDLOSS", "损失", GROUP_FUND),
-    FormScope("FUNDREPAIR", "划转修复", GROUP_FUND),
     FormScope("FUNDCANCEL", "取消押金", GROUP_FUND),
     # -- 工作室 --
     FormScope("STUDIOEXP", "工作室收支登记", GROUP_STUDIO),
@@ -101,6 +97,7 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("STUDIOREV", "工作室冲销", GROUP_STUDIO),
 ]
 
+RETIRED_FORM_SCOPES = frozenset({"ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"})
 SCOPE_CODES: frozenset[str] = frozenset(scope.code for scope in FORM_SCOPES)
 
 

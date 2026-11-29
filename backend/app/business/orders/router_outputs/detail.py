@@ -98,6 +98,7 @@ def _order_detail_output(
                     "source_id": item.source_id,
                     "import_source_type": item.source_type,
                     "import_source_id": item.source_id,
+                    "entry_source": item.entry_source,
                     "accounting_attribute": item.accounting_attribute,
                     "pool_code": pool_codes.get(item.pool_id),
                     "note": item.note,

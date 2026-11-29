@@ -1484,10 +1484,9 @@ describe("OrdersPage：操作与筛选分支", () => {
 
 });
 
-it("资金收支明细可行内编辑，返点备注固定，删除撤销并刷新", async () => {
+it("资金收支明细查询入口登记的收支并可行内编辑", async () => {
   const rows = [
     { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "修图费", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [9], operator: "小轩" },
-    { id: 12, flow_no: "SR00012", kind: "REBATE" as const, rebate_id: 8, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [9], operator: "小轩" },
   ];
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(rows);
   vi.mocked(orderCashflowsApi.updateDetail).mockResolvedValue({ ...rows[0], amount: "35.00", note: "修图费用" });
@@ -1496,6 +1495,7 @@ it("资金收支明细可行内编辑，返点备注固定，删除撤销并刷�
   renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} users={[{ id: 9, username: "xiaoxuan", display_name: "小轩", is_active: true }]} showDetails onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
   const table = await screen.findByRole("table", { name: "资金明细表" });
   await within(table).findByText("修图费");
+  expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "manual");
   expect(within(table).getByRole("columnheader", { name: "创建时间" })).toBeInTheDocument();
   expect(within(table).queryByText("发生日期")).not.toBeInTheDocument();
   const manual = within(table).getByText("修图费").closest("tr")!;
@@ -1510,13 +1510,8 @@ it("资金收支明细可行内编辑，返点备注固定，删除撤销并刷�
   expect(within(manual).getByRole("combobox", { name: "编辑操作人" })).toBeInTheDocument();
   await ui.click(within(manual).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(1, 11, expect.objectContaining({ note: "修图费用", amount: "35", expected: expect.objectContaining({ note: "修图费" }) })));
-  const rebate = within(table).getByText("买号返点").closest("tr")!;
-  await ui.click(within(rebate).getByRole("button", { name: "编辑" }));
-  expect(within(rebate).queryByLabelText("编辑收支备注")).not.toBeInTheDocument();
-  expect(within(rebate).getByLabelText("编辑金额")).toBeInTheDocument();
-  await ui.click(within(rebate).getByRole("button", { name: "取消" }));
-  await ui.click(within(rebate).getByRole("button", { name: "删除" }));
+  await ui.click(within(manual).getByRole("button", { name: "删除" }));
   await ui.click(await screen.findByRole("button", { name: "确认删除" }));
-  await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledWith(1, 12, expect.objectContaining({ note: "买号返点" })));
+  await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledWith(1, 11, expect.objectContaining({ note: "修图费用" })));
   expect(onCreated).toHaveBeenCalled();
 });

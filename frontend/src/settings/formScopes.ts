@@ -19,8 +19,11 @@ export const FORM_SCOPE_GROUP_LABEL: Record<string, string> = {
 
 export type FormScopeRow = { code: string; label: string; group: string };
 
-// 仅隐藏已下线的页面入口，后端作用域及历史字段继续保留。
-const RETIRED_PAGE_SCOPES = new Set(["ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ"]);
+// 隐藏已下线或未接入配置的页面入口，后端作用域及历史字段继续保留。
+const RETIRED_PAGE_SCOPES = new Set([
+  "ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ",
+  "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR",
+]);
 
 /** 从后端拉取作用域注册表；接口失败时保持空列表，不伪造本地定义。 */
 export function useFormScopes(): { scopes: FormScopeRow[]; loading: boolean } {

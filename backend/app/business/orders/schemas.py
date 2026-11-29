@@ -143,19 +143,6 @@ class OrderCreate(BaseModel):
     initial_costs: list[InitialCostCreate] = Field(default_factory=list)
 
 
-class OrderUpdate(BaseModel):
-    """订单编辑：未传字段保持原值，显式 null 代表清空可空字段。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    trade_date: date | None = None
-    account_snapshot: OrderAccountSnapshot | None = None
-    note: str | None = None
-    extra_values: dict[str, object] | None = None
-    # 表单字段配置体系（ORDEREDIT 作用域）：合并进订单 form_extra。
-    form_extra: dict[str, object] | None = None
-
-
 class OrderCancelIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -357,6 +344,7 @@ class OrderCashflowOut(BaseModel):
     source_id: str | None = None
     import_source_type: str | None = None
     import_source_id: str | None = None
+    entry_source: str | None = None
     accounting_attribute: str | None = None
     pool_code: str | None = None
     note: str | None = None
@@ -449,5 +437,4 @@ __all__ = [
     "OrderOut",
     "OrderDetailOut",
     "OrderListOut",
-    "OrderUpdate",
 ]

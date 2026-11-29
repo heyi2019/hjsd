@@ -50,6 +50,7 @@ DETAIL_KEY_LABELS: dict[str, str] = {
     "import_category": "业务类别编码",
     "import_source_type": "来源类型",
     "import_source_id": "来源编号",
+    "entry_source": "登记入口",
     "accounting_attribute": "核算属性",
     "category": "类别",
     "direction": "方向",

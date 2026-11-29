@@ -15,6 +15,7 @@ from app.shared.form_field_rules import (
     FIELD_SECTIONS,
     ORDER_TYPE_CODE_PATTERN,
     _validate_section,
+    reject_retired_form_config_access,
 )
 from app.domain.form_scopes import SCOPE_CODES
 
@@ -25,6 +26,7 @@ def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, s
     与字段标签 ``fieldLabel`` 的配置驱动机制保持一致。
     """
     code = (order_type_code or "").strip().upper()
+    reject_retired_form_config_access(code)
     if not ORDER_TYPE_CODE_PATTERN.match(code):
         raise Validation(
             "表单作用域 code 必须为 2-16 位大写字母或数字",
@@ -49,6 +51,7 @@ def save_section_labels(
     传入的 ``labels`` 即该作用域的目标映射，空标题会让对应板块恢复默认显示名。
     """
     code = (order_type_code or "").strip().upper()
+    reject_retired_form_config_access(code)
     if not ORDER_TYPE_CODE_PATTERN.match(code):
         raise Validation(
             "表单作用域 code 必须为 2-16 位大写字母或数字",
@@ -116,6 +119,7 @@ def rename_form_section(
 ) -> dict[str, str]:
     """在同一事务中变更板块键、字段归属与标题。"""
     code = (order_type_code or "").strip().upper()
+    reject_retired_form_config_access(code)
     if code not in SCOPE_CODES:
         raise Validation("表单作用域未按注册表登记", details={"field": "order_type_code", "value": order_type_code})
     _validate_section(from_key)

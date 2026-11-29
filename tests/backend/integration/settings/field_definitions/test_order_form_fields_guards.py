@@ -410,7 +410,32 @@ def test_section_labels_rejects_unregistered_scope(seeded_db):
 def test_section_labels_accepts_registered_scope(seeded_db):
     """已注册作用域（含非建单的订单操作作用域）仍可正常保存板块标题。"""
     saved = ff.save_section_labels(
-        seeded_db, order_type_code="ORDEREDIT", labels={"FINANCE": "编辑页资金"}, actor="admin",
+        seeded_db, order_type_code="INVEDIT", labels={"FINANCE": "编辑页资金"}, actor="admin",
     )
     seeded_db.commit()
     assert saved == {"FINANCE": "编辑页资金"}
+
+
+@pytest.mark.parametrize("scope", ["ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"])
+def test_retired_form_config_cannot_be_read_or_changed(seeded_db, scope):
+    """旧配置不可读取或继续更改。"""
+    row = OrderFormField(order_type_code=scope, field_key="legacy_note", label="旧字段",
+                         field_type="TEXT", is_custom=True, is_active=True,
+                         created_by="pytest", updated_by="pytest")
+    seeded_db.add(row)
+    seeded_db.flush()
+    with pytest.raises(Validation, match="已停用"):
+        ff.list_order_form_fields(seeded_db, order_type_code=scope)
+    with pytest.raises(Validation, match="已停用"):
+        ff.get_section_labels(seeded_db, order_type_code=scope)
+    actions = [
+        lambda: ff.create_order_form_field(seeded_db, order_type_code=scope, field_key="new_field", label="新字段", actor="admin"),
+        lambda: ff.update_order_form_field(seeded_db, row.id, label="新名称", actor="admin"),
+        lambda: ff.set_order_form_field_active(seeded_db, row.id, False, actor="admin"),
+        lambda: ff.delete_order_form_field(seeded_db, row.id, actor="admin"),
+        lambda: ff.save_section_labels(seeded_db, order_type_code=scope, labels={"EXTRA": "旧板块"}, actor="admin"),
+        lambda: ff.rename_form_section(seeded_db, order_type_code=scope, from_key="EXTRA", to_key="OTHER", label="旧板块", actor="admin"),
+    ]
+    for action in actions:
+        with pytest.raises(Validation, match="已停用"):
+            action()

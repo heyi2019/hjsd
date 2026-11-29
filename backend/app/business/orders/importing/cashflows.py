@@ -42,6 +42,7 @@ def import_cashflows(
     ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
     prepared = []
     seen: set[str] = set()
+    entry_sources: dict[str, str | None] = {}
     for sheet, row_number, row in rows:
         details = {"sheet": sheet, "row": row_number}
         order_no = row.get("订单号", "").strip().upper()
@@ -58,6 +59,10 @@ def import_cashflows(
         seen.add(number)
         source = row.get("来源类型", "").strip().upper()
         source_id = row.get("来源编号", "").strip().upper()
+        entry_source = row.get("登记入口", "").strip().upper() or None
+        if entry_source not in {None, "ORDER_CASHFLOW"} or (entry_source and source != "MANUAL"):
+            raise Validation("资金流水登记入口无效", details=details)
+        entry_sources[number] = entry_source
         if (source == "MANUAL" and source_id) or (source in {"ORDER_EVENT", "REVERSAL"} and not source_id) or source not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
             raise Validation("关联业务的资金流水须连同来源凭证处理，不能作为手工流水导入", details=details)
         category = row.get("业务类别编码", "").strip().upper()
@@ -209,13 +214,16 @@ def import_cashflows(
                     or (operators is not None and existing.operator_user_ids != operators)
                     or (created_at is not None and existing.created_at.replace(year=occurred.year, month=occurred.month, day=occurred.day) != created_at)):
                 raise Validation("已有流水与文件内容不一致，请通过原业务核对", details=details)
+            if entry_sources[number] is not None and existing.entry_source != entry_sources[number]:
+                raise Validation("已有流水登记入口与文件不一致", details=details)
             source_flows[number] = existing
             matched += 1
             continue
         added = create_cashflow(session, pool_id=pool.id, occurred_on=occurred, direction=direction,
                         category=category, accounting_attribute=attribute, amount=amount, order_id=order.id,
                         source_type="MANUAL", note=note, actor=user.username, user=user,
-                        form_extra_scope="REFUND", imported_flow_no=number, operator_user_ids=operators)
+                        form_extra_scope="REFUND", imported_flow_no=number, operator_user_ids=operators,
+                        entry_source=entry_sources[number])
         if created_at is not None:
             added.created_at = created_at
             # 后续冲销会按锁读取原流水并刷新会话缓存，先保存导入的业务时间。

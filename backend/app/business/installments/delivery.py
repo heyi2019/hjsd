@@ -30,7 +30,7 @@ def deliver(
     user: CurrentUser | None = None,
 ) -> Installment:
     """换绑交付：只能从 `SETTLED` 进入，生成无金额 `DELIVER`（A04 / A05）。"""
-    installment = get_installment(session, installment_id, user)
+    installment = get_installment(session, installment_id, user, for_update=True)
     _merge_form_extra(
         session, installment, scope="INSTDELIVER", values=form_extra,
         context={"delivered_on": delivered_on, "note": note, "bound_phone": bound_phone,

@@ -1,6 +1,6 @@
 """INSTALLMENT-03 分期资金及处置并发操作保持一致。"""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from datetime import date
 from threading import Event
 from uuid import uuid4
@@ -17,6 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.business.installments.create import create_installment
+from app.business.installments.delivery import deliver
 from app.business.installments.repayments.cancel import cancel_installment
 from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments.waive import waive_schedule
@@ -99,6 +100,54 @@ def test_concurrent_operator_edits_record_the_serialized_previous_value(v1_engin
         with admin_engine.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
         admin_engine.dispose()
+
+
+def test_delivery_waits_for_concurrent_final_payment(v1_engine):
+    database = f"heijin_installment_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            session.add(User(username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
+            session.flush()
+            order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+            contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
+            contract_id = contract.id
+            session.commit()
+        reading = Event()
+
+        def deliver_after_payment():
+            with factory() as session:
+                connection = session.connection()
+                def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "select" in statement.lower() and "installments" in statement.lower():
+                        reading.set()
+                event.listen(connection, "before_cursor_execute", observe)
+                deliver(session, contract_id, delivered_on=date(2026, 11, 2), note="交付凭证", actor="pytest")
+                session.commit()
+
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            pay(first, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            future = executor.submit(deliver_after_payment)
+            try:
+                assert reading.wait(10)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+            finally:
+                first.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            assert session.get(Installment, contract_id).status == "DELIVERED"
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()
 
 
 def test_installment_payment_and_cancellation_are_serialized(v1_engine):

@@ -26,6 +26,34 @@ from app.domain.parties import OrderCustomerRole
 pytestmark = pytest.mark.db
 
 
+def test_profile_edit_requires_original_values(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="profile-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "profile": {"account_description": "新描述"},
+    })
+    assert response.status_code == 422, response.text
+    assert "并发检查" in response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Account, account.id).account_description is None
+
+
+def test_stale_quick_profile_does_not_create_operation(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="stale-quick-profile", business_mode="SELF", inventory_type="RECOVERY", account_description="其他人修改", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "profile": {"account_description": "本次修改"},
+        "expected_profile": {"account_description": "打开时描述"},
+        "new_events": [{"operation_type": "DESCRIPTION", "occurred_at": "2026-10-02T11:00:00", "operator_user_ids": [1]}],
+    })
+    assert response.status_code == 409, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Account, account.id).account_description == "其他人修改"
+    assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "OPERATE")) is None
+
+
 def test_batch_party_edits_reuse_locked_order(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="party-batch-lock", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     customers = [create_customer(seeded_db, display_name=f"参与方{index}", actor="pytest") for index in range(2)]
@@ -90,9 +118,9 @@ def test_execution_edit_enforces_required_account_custom_fields(seeded_client, s
     account.form_extra = {"rank": 3}
     seeded_db.commit()
     url = f"/api/orders/{order.id}/execution-edit"
-    missing = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"extra_values": {"rank": None}}})
+    missing = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"extra_values": {"rank": None}}, "expected_profile": {"extra_values": {"rank": 3}}})
     assert missing.status_code == 422, missing.text
-    saved = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"extra_values": {"rank": 12}}})
+    saved = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"extra_values": {"rank": 12}}, "expected_profile": {"extra_values": {"rank": 3}}})
     assert saved.status_code == 200, saved.text
     assert seeded_db.get(Account, account.id).form_extra["rank"] == 12
 
@@ -104,16 +132,17 @@ def test_execution_edit_uses_inventory_edit_fields_without_blocking_quick_action
                             required=True, actor="pytest")
     seeded_db.commit()
     url = f"/api/orders/{order.id}/execution-edit"
-    quick = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"account_description": "运营描述"},
+    quick = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {"account_description": "运营描述"}, "expected_profile": {"account_description": None},
         "new_events": [{"operation_type": "DESCRIPTION", "occurred_at": "2026-10-02T11:00:00", "operator_user_ids": [1]}]})
     assert quick.status_code == 200, quick.text
     for profile in ({"game_account": "inventory-edit-fields"}, {"game_account": "inventory-edit-fields", "form_extra": {}}):
-        missing = seeded_client.patch(url, headers=headers, json={"events": [], "profile": profile})
+        expected = {"game_account": "inventory-edit-fields", **({"form_extra": {}} if "form_extra" in profile else {})}
+        missing = seeded_client.patch(url, headers=headers, json={"events": [], "profile": profile, "expected_profile": expected})
         assert missing.status_code == 422, missing.text
         assert "核对凭据" in missing.text
     saved = seeded_client.patch(url, headers=headers, json={"events": [], "profile": {
         "game_account": "inventory-edit-fields", "form_extra": {"check_note": "凭据A"},
-    }})
+    }, "expected_profile": {"game_account": "inventory-edit-fields", "form_extra": {"check_note": None}}})
     assert saved.status_code == 200, saved.text
     assert seeded_db.get(Account, account.id).form_extra["check_note"] == "凭据A"
 
@@ -157,7 +186,7 @@ def test_profile_and_operation_share_one_transaction(seeded_client, seeded_db, h
             seeded_db.rollback()
             raise
     seeded_client.app.dependency_overrides[get_db] = transactional_db
-    payload = {"profile": {"account_description": "新描述"}, "events": [], "new_events": [{"operation_type": "DESCRIPTION", "occurred_at": "2026-10-02T11:00:00", "operator_user_ids": [999999999]}]}
+    payload = {"profile": {"account_description": "新描述"}, "expected_profile": {"account_description": None}, "events": [], "new_events": [{"operation_type": "DESCRIPTION", "occurred_at": "2026-10-02T11:00:00", "operator_user_ids": [999999999]}]}
     failed = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json=payload)
     assert failed.status_code in (400, 422), failed.text
     seeded_db.expire_all()
@@ -386,7 +415,7 @@ def test_operator_with_order_update_can_save_order_detail(seeded_client, seeded_
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=operator_headers,
-        json={"profile": {"game_account": "operator-detail-edited"}, "events": []},
+        json={"profile": {"game_account": "operator-detail-edited"}, "expected_profile": {"game_account": "operator-detail-edit"}, "events": []},
     )
 
     assert response.status_code == 200, response.text
@@ -514,7 +543,7 @@ def test_order_edit_saves_profile_and_amount_together(seeded_client, seeded_db, 
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "events": [{"id": event.id, "expected_amount": "100", "amount": "150", "note": "ok"}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "expected_profile": {"game_account": "before-edit"}, "events": [{"id": event.id, "expected_amount": "100", "amount": "150", "note": "ok"}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(Account, account.id).game_account == "after-edit"
@@ -527,7 +556,7 @@ def test_stale_amount_rejects_whole_edit(seeded_client, seeded_db, headers):
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "must-not-save"}, "events": [{"id": event.id, "expected_amount": "99", "amount": "150"}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "must-not-save"}, "expected_profile": {"game_account": "stale-before"}, "events": [{"id": event.id, "expected_amount": "99", "amount": "150"}]})
     assert response.status_code == 409
     seeded_db.expire_all()
     assert seeded_db.get(Account, account.id).game_account == "stale-before"

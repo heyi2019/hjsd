@@ -47,6 +47,8 @@ def _checked_profile(account: Account, profile: dict, expected: dict[str, object
 
 def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequest, user: CurrentUser) -> None:
     """保存订单详情编辑，所有变更在当前请求事务内完成。"""
+    if payload.profile is not None and payload.expected_profile is None:
+        raise Validation("账号资料修改必须提供并发检查原值")
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None or order.account_id is None:
         raise Validation("订单未关联库存账号", details={"order_id": order_id})
@@ -75,11 +77,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     cashflow_items = check_linked_cashflow_snapshots(payload.cashflows, event_changes, shifted_days)
     if payload.profile is not None:
         profile = payload.profile.model_dump(exclude_unset=True)
-        if payload.expected_profile is not None:
-            profile = _checked_profile(account, profile, payload.expected_profile)
-            if "form_extra" not in profile and profile.keys() - {"account_description", "account_images"}:
-                changed_extras = profile.get("extra_values") or {}
-                profile["form_extra"] = {key: value for key, value in (account.form_extra or {}).items() if key not in changed_extras}
+        assert payload.expected_profile is not None
+        profile = _checked_profile(account, profile, payload.expected_profile)
+        if "form_extra" not in profile and profile.keys() - {"account_description", "account_images"}:
+            changed_extras = profile.get("extra_values") or {}
+            profile["form_extra"] = {key: value for key, value in (account.form_extra or {}).items() if key not in changed_extras}
         if profile.keys() - {"account_description", "account_images"}:
             profile.setdefault("form_extra", {})
         update_account_profile(

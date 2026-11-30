@@ -108,6 +108,9 @@ export function OrderProfileModal({
         const payload = submittedTarget.mode === "description"
           ? { account_description: description }
           : { account_images: imagePayload ?? [] };
+        const expectedProfile = submittedTarget.mode === "description"
+          ? { account_description: submittedTarget.account.account_description ?? null }
+          : { account_images: submittedTarget.account.account_images ?? null };
         const orderId = submittedTarget.orderId ?? submittedTarget.account.source_order_id;
         if (!orderId) {
           if (session.isCurrent(submittedSession)) setValidationError({ message: "当前账号没有来源订单，无法保存运营资料" });
@@ -115,6 +118,7 @@ export function OrderProfileModal({
         }
         await ordersApi.updateExecution(orderId, {
           profile: payload,
+          expected_profile: expectedProfile,
           events: [],
           new_events: [{
             operation_type: submittedTarget.mode === "images" ? "IMAGE" : "DESCRIPTION",

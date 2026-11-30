@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -66,7 +66,7 @@ export function OrderProfileModal({
   employeesReadyRef.current = employeesReady;
   const [form] = Form.useForm();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!target) return;
     const { account } = target;
     initialProfile.current = {
@@ -161,7 +161,7 @@ export function OrderProfileModal({
       <InlineError error={validationError} />
       {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
       <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form}>
-        <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+        <ResponsibleEmployeeSelect key={targetKey} name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationForm>
       {target.mode === "images" ? (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">

@@ -72,6 +72,14 @@ beforeEach(() => {
 });
 
 describe("OrderProfileModal：描述与图片读取", () => {
+  it.each(["description", "images"] as const)("%s 切换账号后恢复默认操作人", async (mode) => {
+    const { rerender } = renderModal({ account, mode });
+    const select = await screen.findByRole("combobox", { name: "操作人" });
+    await waitFor(() => expect(select.closest(".ant-select")).toHaveTextContent("管理员"));
+    const second = { ...account, id: 8, source_order_id: 72, game_account: "acc-002" };
+    rerender(<OrderProfileModal target={{ account: second, mode }} onClose={onClose} onSaved={onSaved} />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
   it("同一账号刷新时保留草稿与打开时的并发校验原值", async () => {
     const { rerender } = renderModal({ account, mode: "description" });
     const area = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");

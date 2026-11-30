@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
 import { optionSetsApi } from "../api/options.api";
+import { parseBusinessPeriodOptions } from "../lib/businessPeriodConfig";
 import { currentReportPeriod, previousReportPeriod, type ReportPeriod } from "../lib/reportPeriod";
 
 export const BUSINESS_PERIOD_CODE = "BUSINESS_PERIOD";
@@ -38,9 +39,8 @@ function usePeriodState(): PeriodState {
     const load = () => {
       const request = ++version.current;
       Promise.resolve(optionSetsApi.get(BUSINESS_PERIOD_CODE)).then((config) => {
-        const value = Number(config?.options?.find((item) => item.value === "start_day")?.label);
         if (cancelled || request !== version.current) return;
-        if (!Number.isInteger(value) || value < 1 || value > 31) throw new Error("当期起始日配置无效");
+        const value = parseBusinessPeriodOptions(config?.options);
         setStartDay(value);
         setError(null);
         setReady(true);

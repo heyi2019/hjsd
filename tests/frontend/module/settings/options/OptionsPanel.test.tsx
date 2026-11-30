@@ -150,6 +150,18 @@ describe("OptionDictionarySection", () => {
 });
 
 describe("BusinessPeriodSettingsPanel", () => {
+  it("周期配置格式异常时禁止保存并可重新加载", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValueOnce({ options: [{ value: "start_day", label: "1e1" }] } as never)
+      .mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
+    expect(await screen.findByText("当期起始日配置无效")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存当期设置" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "每月起始日" })).toHaveValue("16"));
+    expect(screen.getByRole("button", { name: "保存当期设置" })).toBeEnabled();
+  });
   it("保存当期设置时显示进度并阻止重复提交", async () => {
     vi.clearAllMocks();
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);

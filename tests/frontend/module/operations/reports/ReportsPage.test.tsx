@@ -324,7 +324,7 @@ describe("ReportsPage：经营中心报表", () => {
     const commissionTab = await screen.findByRole("tab", { name: "分润对账" });
     expect(commissionTab).toHaveAttribute("aria-selected", "true");
     expect((await screen.findAllByText("我的收益")).length).toBeGreaterThan(0);
-    expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true, ...currentReportPeriod() }));
+    await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true, ...currentReportPeriod() })));
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
   });
 
@@ -450,6 +450,19 @@ describe("ReportsPage：经营中心报表", () => {
     expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: /重新加载/ }));
     await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalled());
+  });
+
+  it.each([
+    [{ value: "start_day", label: "1e1" }],
+    [{ value: "start_day", label: " 10 " }],
+    [{ value: "start_day", label: "+10" }],
+    [{ value: "start_day", label: "10\n" }],
+    [{ value: "start_day", label: "10" }, { value: "start_day", label: "16" }],
+  ])("周期配置格式不合法时不启用周期", async (...options) => {
+    vi.mocked(optionSetsApi.get).mockResolvedValueOnce({ options } as never);
+    const { result } = renderHook(() => useBusinessPeriod(), { wrapper: BusinessPeriodProvider });
+    await waitFor(() => expect(result.current.error).toBe("当期配置读取失败，请重试"));
+    expect(result.current.ready).toBe(false);
   });
 
   it("我的收益显示分润人员的真实姓名", async () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { currentReportPeriod } from "../../shared/lib/reportPeriod";
+import { parseBusinessPeriodOptions } from "../../shared/lib/businessPeriodConfig";
 import { optionSetsApi } from "../../shared/api/options.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { announceBusinessPeriodChange, BUSINESS_PERIOD_CODE } from "../../shared/state/businessPeriod";
@@ -20,8 +21,7 @@ export function BusinessPeriodSettingsPanel() {
   const saveInFlight = useRef(false);
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_PERIOD_CODE);
-    const start = Number(config.options?.find((item) => item.value === "start_day")?.label);
-    if (!Number.isInteger(start) || start < 1 || start > 31) throw new Error("当期起始日配置无效");
+    const start = parseBusinessPeriodOptions(config?.options);
     return { start, options: config.options ?? [] };
   }, []);
   const { data, loading, error: loadError, reload } = useSettingsResource(load);

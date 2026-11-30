@@ -51,16 +51,10 @@ def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = Non
 
     明细 JSON 中文化（2026-11-18）：
     - 字典键按 `DETAIL_KEY_LABELS` 翻中文，`DETAIL_PRUNED_KEYS` 里的系统内部字段剔除；
-    - 字典值按「列字典 → 字段级 `NESTED_VALUE_LABELS` → 全局合并字典」的顺序翻译，
+    - 字典值按「列字典 → 字段级 `NESTED_VALUE_LABELS`」的顺序翻译，
       布尔值翻成 是/否；未知键与未知代码值一律保留原样。
     """
     labels = value_labels or {}
-    global_labels = {
-        raw: translated
-        for mapping in labels.values()
-        for raw, translated in mapping.items()
-    }
-
     def translate(item: Any, key: str | None = None) -> Any:
         if isinstance(item, dict):
             result: dict[str, Any] = {}
@@ -81,7 +75,7 @@ def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = Non
             nested = NESTED_VALUE_LABELS.get(key or "")
             if nested and item in nested:
                 return nested[item]
-            return global_labels.get(item, item)
+            return item
         return item
 
     translated = translate(value)

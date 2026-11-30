@@ -25,6 +25,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.users import User
 from app.settings.lists.export import build_list_csv
+from app.settings.lists.export_values import detail_json
 from app.business.orders.export_columns import (
     CASHFLOW_EXPORT_COLUMNS,
     ORDER_EVENT_EXPORT_COLUMNS,
@@ -35,6 +36,15 @@ from app.business.orders.export_fields import (
     _event_platform,
     _order_detail_export_fields,
 )
+
+
+def test_detail_export_keeps_text_that_matches_another_fields_code():
+    labels = {"business_mode": {"SELF": "自营"}, "custom_choice": {"SELF": "选项"}}
+    result = json.loads(detail_json({
+        "note": "SELF", "custom_choice": "SELF", "event_type": "SELL",
+        "unknown_field": ["SELF"],
+    }, labels))
+    assert result == {"备注": "SELF", "custom_choice": "选项", "动作": "售出", "unknown_field": ["SELF"]}
 
 
 def test_delivery_export_translates_stable_dictionary_codes():

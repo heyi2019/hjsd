@@ -570,13 +570,15 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
-                  collected_on=date(2026, 10, 18), actor="pytest")
+                  collected_on=date(2026, 10, 18), actor="pytest", note="SELF")
     seeded_db.commit()
     response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": original.order_no})
     assert response.status_code == 200, response.text
     record = next(csv.DictReader(StringIO(response.text.lstrip("\ufeff"))))
     event = json.loads(record["操作明细"])[0]
     flow = json.loads(record["资金明细"])[0]
+    rebate = json.loads(record["返点明细"])[0]
+    assert rebate["备注"] == "SELF"
     assert event["来源类型"] == "REBATE"
     assert event["来源编号"].startswith(original.order_no)
     assert flow["业务类别编码"] == "REBATE" and flow["来源类型"] == "ORDER_EVENT"
@@ -597,6 +599,7 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     assert len(seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()) == 1
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 1
     assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
+    assert seeded_db.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).note == "SELF"
 
 
 def test_exported_sale_cancellation_imports_with_original_event_reference(seeded_client, seeded_db, headers):

@@ -189,6 +189,9 @@ def _order_detail_export_fields(
     snapshot = detail.get("account_snapshot") or {}
     form_extra = _translate_responsible_ids(detail.get("form_extra") or {}, user_names)
     history_labels = {key: dict(labels) for key, labels in value_labels.items()}
+    for key, labels in value_labels.items():
+        if key.startswith("extra:"):
+            history_labels.setdefault(key.removeprefix("extra:"), {}).update(labels)
     for key, label in (detail.get("option_label_snapshot") or {}).items():
         value = form_extra.get(key)
         if isinstance(value, str) and isinstance(label, str):

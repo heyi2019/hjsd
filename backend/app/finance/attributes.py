@@ -44,10 +44,7 @@ def assert_order_cost_attribute(order_type: str, accounting_attribute: str) -> N
 # ------------------------------------------------------------- 工作室口径常量
 # （2026-11-18 P2 从 cashflows.py 归位：写路径与查询层共用，属会计口径知识）
 
-# 与 `list_cashflows` 里 source 判定「大体」一致：这几种 category（或挂了押金/事件/划转）
-# 都不是「手工登记」，不计入工作室收支。改这里必须同步那段 if/elif。
-# 唯一有意不等价处：挂了 order_id 的普通资金流水在列表里 source 仍是 OTHER，
-# 但它属于订单资金明细而非工作室手工收支，故 _studio_scope 额外排除 order_id。
+# 工作室手工收支排除这些系统分类；查询还按来源类型和订单归属过滤。
 MANUAL_EXCLUDED_CATEGORIES: tuple[str, ...] = (
     "REBATE",
     "DEPOSIT_HOLD",

@@ -160,6 +160,13 @@ def test_keyword_wildcards_are_escaped(seeded_client, headers):
     assert body["total"] == 0
     assert Decimal(str(body["total_in"])) == Decimal("0")
 
+    _create(seeded_client, headers, direction="IN", amount="12.34", note=r"引用_A\50%")
+    _create(seeded_client, headers, direction="IN", amount="50.00", note="引用XA 50")
+    for keyword in ("_A", "\\", "50%"):
+        total_in, _, body = _totals(seeded_client, headers, keyword=keyword)
+        assert body["total"] == 1
+        assert total_in == Decimal("12.34")
+
 
 def test_cashflow_list_and_export_display_selected_operator_names(committed_finance_client, headers):
     seeded_client, _engine = committed_finance_client

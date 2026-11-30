@@ -5,9 +5,8 @@
 `abc_123` 会误匹配 `abcX123`，搜索 `%` 会命中全表——既是正确性缺陷，也可被
 用来探测全量数据。本模块统一转义这三个元字符（反斜杠自身也要先转义）。
 
-`finance/cashflows._like_pattern` 是最早落地的等价实现（资金核心已验收，
-保持独立不合并）；其余搜索入口统一用本函数，返回 (pattern, escape)，
-调用方须把 escape 透传给 like()/ilike()。
+搜索入口统一用本函数，返回 (pattern, escape)，调用方须把 escape 透传给
+like()/ilike()。
 """
 from __future__ import annotations
 

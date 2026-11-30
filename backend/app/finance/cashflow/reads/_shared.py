@@ -1,7 +1,7 @@
-"""现金流查询共享基建：筛选条件、明细行结构与方向汇总。
+"""现金流查询共享基建：筛选条件与方向汇总。
 
 铁律：`_apply_cashflow_filters` 是明细与合计共用的**同一份**条件，
-保证合计与列表口径不漂移；拆模块时这五个 helper 必须留在同一文件。
+保证合计与列表口径不漂移。
 """
 from __future__ import annotations
 from collections.abc import Iterable
@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import Select, func, or_
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
+from app.core.like_pattern import like_contains
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
@@ -19,18 +20,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword
-
-def _like_pattern(keyword: str) -> str:
-    """把用户输入转成 LIKE 模式；转义 `%` 与 `_`，避免关键字被当成通配符。"""
-    escaped = (
-        keyword.strip()
-        .lower()
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-    return f"%{escaped}%"
-
 
 def _apply_cashflow_filters(
     stmt: Select[Any],
@@ -94,13 +83,13 @@ def _apply_cashflow_filters(
     if created_by is not None:
         stmt = stmt.where(Cashflow.created_by.in_(actor_names(session, [created_by])))
     if keyword is not None and keyword.strip():
-        pattern = _like_pattern(keyword)
+        pattern, escape = like_contains(keyword.lower())
         amount = amount_keyword(keyword)
         conditions = [
-            func.lower(Cashflow.flow_no).like(pattern, escape="\\"),
-            func.lower(Cashflow.category).like(pattern, escape="\\"),
-            func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape="\\"),
-            func.lower(Order.order_no).like(pattern, escape="\\"),
+            func.lower(Cashflow.flow_no).like(pattern, escape=escape),
+            func.lower(Cashflow.category).like(pattern, escape=escape),
+            func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape),
+            func.lower(Order.order_no).like(pattern, escape=escape),
         ]
         if amount is not None:
             conditions.append(Cashflow.amount == amount)

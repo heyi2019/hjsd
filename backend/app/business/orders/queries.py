@@ -120,10 +120,7 @@ def workbench_order_counts(
     user: CurrentUser,
 ) -> tuple[int, int]:
     """同一次订单聚合分别计算可见总量和本人操作量。"""
-    scope = owner_scope_filter(Order.owner_id, user, session)
     visible_count = func.count(Order.id)
-    if scope is not None:
-        visible_count = visible_count.filter(scope)
     stmt = order_list_statement(
         order_type=None,
         status=None,
@@ -132,7 +129,7 @@ def workbench_order_counts(
         owner_id=None,
         pool_id=None,
         keyword=None,
-        user=None,
+        user=user,
         mine=False,
         session=session,
     ).with_only_columns(

@@ -72,17 +72,20 @@ export function InventoryRebateModal(props: {
   useEffect(() => {
     if (!open || !props.account) return;
     const sourceOrderId = props.account.source_order_id;
+    setLoading(false);
+    setError(null);
+    setDetail(null);
+    setRebates([]);
+    setEditTarget(null);
+    setEditError(null);
+    form.resetFields();
+    editForm.resetFields();
     if (sourceOrderId == null) {
       setError({ message: "当前账号没有绑定来源订单，无法登记返点" });
       return;
     }
     const request = detailsRequest.start();
     setLoading(true);
-    setError(null);
-    setDetail(null);
-    setRebates([]);
-    setEditTarget(null);
-    form.resetFields();
     void ordersApi.executionDetail(sourceOrderId)
       .then(async (value) => {
         if (!detailsRequest.isCurrent(request)) return;
@@ -105,7 +108,7 @@ export function InventoryRebateModal(props: {
     return () => {
       detailsRequest.invalidate();
     };
-  }, [detailsRequest, form, open, props.account]);
+  }, [detailsRequest, editForm, form, open, props.account]);
 
   useEffect(() => {
     if (!open) return;

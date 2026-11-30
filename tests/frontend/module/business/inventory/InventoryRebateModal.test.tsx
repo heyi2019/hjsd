@@ -38,6 +38,25 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("切换到没有来源订单的账号时清除上一账号返点明细", async () => {
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await waitFor(() => expect(table).toHaveTextContent("1,000.00"));
+    rerender(<InventoryRebateModal account={{ ...accounts[1], source_order_id: null }} onClose={() => undefined} onCreated={() => undefined} />);
+    expect(await screen.findByText("当前账号没有绑定来源订单，无法登记返点")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "返点明细表" })).not.toHaveTextContent("1,000.00");
+  });
+  it("加载途中切换到没有来源订单的账号时结束加载", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
+    vi.mocked(ordersApi.executionDetail).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalled());
+    rerender(<InventoryRebateModal account={{ ...accounts[1], source_order_id: null }} onClose={() => undefined} onCreated={() => undefined} />);
+    expect(await screen.findByText("当前账号没有绑定来源订单，无法登记返点")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "返点明细表" })).toBeInTheDocument();
+    await act(async () => finish({ account: accounts[0], orders: [] } as never));
+    expect(screen.getByText("当前账号没有绑定来源订单，无法登记返点")).toBeInTheDocument();
+  });
   it.each(["切换账号", "取消编辑"])("返点表单校验期间%s不会提交旧草稿", async (action) => {
     vi.mocked(rebatesApi.update).mockResolvedValue({ id: 41, rebate_no: "HS0001-RB01", amount: "12.00" } as never);
     const originalUseForm = Form.useForm;

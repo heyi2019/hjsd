@@ -9,6 +9,7 @@ import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { CustomerSourceFields } from "@/business/shared/forms/CustomerSourceInput";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { optionSetsApi } from "@/shared/api/options.api";
 
 vi.mock("@/shared/api/options.api");
 
@@ -29,6 +30,20 @@ describe("CustomerSourceFields：客户来源校验文案", () => {
       </Form>
     );
   }
+
+  it("来源字典缺失时保留已填来源并阻止提交", async () => {
+    const submit = vi.fn();
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });
+    renderLight(<Form initialValues={{ customer_source: "source_other", customer_source_other: "朋友介绍" }} onFinish={submit}>
+      <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
+      <Button htmlType="submit">提交</Button>
+    </Form>, { user: "admin" });
+    await screen.findByText("选项词典不存在，请重新加载");
+    expect(screen.getByLabelText("其他来源")).toHaveValue("朋友介绍");
+    await userEvent.click(screen.getByRole("button", { name: "提交" }));
+    await screen.findByText("客户来源字典不可用，请重新加载");
+    expect(submit).not.toHaveBeenCalled();
+  });
 
   /** L258 回归：客户来源选「其他」但留空时，校验提示应为「请输入其他来源」，
    *  而非笼统的「请输入客户来源」（两者语义不同，旧文案误导填写人）。 */

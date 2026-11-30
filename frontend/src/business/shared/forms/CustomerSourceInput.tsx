@@ -16,7 +16,7 @@ export function CustomerSourceFields(props: { name: string; otherName: string })
   return (
     <>
       <ErrorBanner error={sourceOptions.error} onRetry={sourceOptions.retry} retrying={sourceOptions.loading} />
-      <CfgItem name={props.name} label="客户来源">
+      <CfgItem name={props.name} label="客户来源" rules={[{ validator: (_rule, value) => value && sourceOptions.options === null ? Promise.reject(new Error("客户来源字典不可用，请重新加载")) : Promise.resolve() }]}>
         <Select placeholder="请选择客户来源" options={sourceOptions.options ?? []} loading={sourceOptions.loading} disabled={sourceOptions.options === null} onChange={onChange} />
       </CfgItem>
       <CfgItem

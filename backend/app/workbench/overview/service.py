@@ -14,7 +14,7 @@ from app.core.security import (
 )
 from app.domain.enums import InstallmentContractType
 from app.shared.reminder_config import read_reminder_config
-from app.business.orders.queries import order_customer_count, workbench_order_counts
+from app.business.orders.query_summaries import order_customer_count, workbench_order_counts
 from app.operations.reports.commission import personal_commission_total
 from app.business.inventory.inventory import dashboard_inventory_summary
 from app.business.installments import queries as installment_queries

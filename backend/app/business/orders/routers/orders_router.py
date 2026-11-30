@@ -27,10 +27,10 @@ from app.business.orders.create import create_order as orders_create_order
 from app.business.orders.initial_costs import post_initial_costs
 from app.business.orders.events import post_event as orders_post_event
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
+from app.business.orders.query_summaries import order_ledger_summary
 from app.business.orders.queries import (
     count_orders,
     list_orders as orders_list_orders,
-    order_ledger_summary,
 )
 
 from app.core.actor import actor_name as _actor

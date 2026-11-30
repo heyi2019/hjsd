@@ -22,7 +22,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     from sqlalchemy import event, select
 
     from app.shared.order_filters import mine_order_condition
-    from app.business.orders.queries import workbench_order_counts
+    from app.business.orders.query_summaries import workbench_order_counts
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order, OrderEvent
     from app.domain.users import User

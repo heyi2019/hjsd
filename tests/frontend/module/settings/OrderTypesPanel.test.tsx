@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { OrderTypesPanel } from "@/settings/panels/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import type { OrderType } from "@/shared/api/types/orders";
@@ -35,6 +36,7 @@ async function rowOf(code: string): Promise<HTMLElement> {
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
+  seedOrderFormFields();
   vi.mocked(orderTypesApi.list).mockResolvedValue(rows);
   vi.mocked(orderTypesApi.setActive).mockResolvedValue(rows[0]);
   vi.mocked(orderTypesApi.update).mockResolvedValue(rows[0]);

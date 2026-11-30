@@ -336,7 +336,6 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "formScopes.test.ts":                  "F02",
     "ListColumnsPanel.test.tsx":           "F03",
     "listColumns.test.ts":                 "F03",
-    "retiredProducts.test.ts":             "F04",
     "OrderTypesPanel.deep.test.tsx":       "F05",
     "OrderTypesPanel.test.tsx":            "F05",
     "antdTheme.test.ts":                   "F05",

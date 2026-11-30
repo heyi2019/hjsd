@@ -25,6 +25,10 @@ def test_audit_action_labels_match_frontend():
 
 
 class TestOrderTypes:
+    def test_retired_order_type_cannot_be_created(self, seeded_db):
+        with pytest.raises(AppError, match="已下线"):
+            create_order_type(seeded_db, code="DFQ", name="代分期", actor="pytest")
+
     def test_catalog_seed_is_idempotent_and_sets_cancel_flow_direction(self, db):
         seed_catalog(db, actor="pytest")
         db.commit()

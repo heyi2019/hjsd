@@ -34,6 +34,8 @@ def create_order_type(
 ) -> OrderTypeDef:
     """BAS-02-02：新增业务只需建一行主数据，不改代码、不改表。"""
     normalized = _normalize_code(code, field_name="code")
+    if normalized == "DFQ":
+        raise Validation("该业务类型已下线，不能重新创建", details={"code": normalized})
     normalized_name = _required_name(name, field="name")
     is_zero_principal = _required_bool(is_zero_principal, field="is_zero_principal")
     sort_order = _non_negative_int(sort_order, field="sort_order")

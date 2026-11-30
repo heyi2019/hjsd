@@ -5,7 +5,6 @@ import { employeesApi } from "../../shared/api/org.api";
 import type { Order } from "../../shared/api/types/orders";
 import { normalizeError } from "../../shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "../../shared/lib/format";
-import { filterRetiredOrderTypeOptions } from "../../shared/lib/retiredProducts";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
@@ -65,7 +64,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       : null
   ));
   // 业务类型、业务模式、责任方和关联关系均来自后端选项词典。
-  const orderBusinessOptions: Opt[] = filterRetiredOrderTypeOptions(useOptionSet("ORDER_BUSINESS") ?? []);
+  const orderBusinessOptions: Opt[] = useOptionSet("ORDER_BUSINESS") ?? [];
   const orderBusinessModeOptions: Opt[] = useOptionSet("ORDER_BUSINESS_MODE") ?? [];
   const inventoryStatusOptions: Opt[] = [
     { value: "all", label: "全部库存状态" },

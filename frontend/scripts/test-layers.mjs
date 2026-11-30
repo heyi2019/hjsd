@@ -50,7 +50,6 @@ export const fastTests = [
   "tests/frontend/unit/shared/latestRequest.test.ts",
   "tests/frontend/unit/shared/listColumns.test.ts",
   "tests/frontend/unit/shared/money.test.ts",
-  "tests/frontend/unit/shared/retiredProducts.test.ts",
 ];
 
 // 日常反馈层：覆盖登录、权限、主工作台、订单写路径、报表和设置等关键面，

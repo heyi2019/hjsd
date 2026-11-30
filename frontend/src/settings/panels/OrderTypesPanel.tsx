@@ -7,7 +7,6 @@ import { useCallback, useRef, useState } from "react";
 import { orderTypesApi } from "../../shared/api/orders-api/order-types";
 import type { OrderType } from "../../shared/api/types/orders";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { filterRetiredOrderTypes } from "../../shared/lib/retiredProducts";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 
@@ -17,7 +16,7 @@ export function OrderTypesPanel() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editForm] = Form.useForm();
   const [createForm] = Form.useForm();
-  const load = useCallback(async () => filterRetiredOrderTypes(await orderTypesApi.list()), []);
+  const load = useCallback(() => orderTypesApi.list(), []);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
   const rows = loadedRows ?? [];
   const error = mutationError ?? loadError;

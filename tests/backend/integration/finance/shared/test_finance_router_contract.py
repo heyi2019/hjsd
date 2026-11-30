@@ -18,7 +18,7 @@ from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
 from app.finance import rebates
 from app.finance import schemas
-from app.finance.routers.cashflows_router import list_cashflows
+from app.finance.routers.cashflows_read_router import list_cashflows
 from app.finance.routers.deposits_router import cancel_deposit, lose_deposit, return_deposit
 from app.finance.routers.rebates_router import get_rebate
 from app.finance.routers.reconciliation_router import (
@@ -220,10 +220,10 @@ def test_router_get_rebate_endpoint(seeded_db):
 from app.core.errors import Validation  # noqa: E402
 from app.domain.enums import CashflowLedgerType  # noqa: E402
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.routers.cashflows_router import (  # noqa: E402
+from app.finance.routers.cashflows_read_router import list_cashflow_totals  # noqa: E402
+from app.finance.routers.cashflows_write_router import (  # noqa: E402
     create_order_cashflow,
     delete_cashflow as delete_cashflow_endpoint,
-    list_cashflow_totals,
     update_cashflow as update_cashflow_endpoint,
 )
 

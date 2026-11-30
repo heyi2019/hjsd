@@ -1,0 +1,44 @@
+"""分期售出、合约与首付款的事务编排。"""
+from sqlalchemy.orm import Session
+
+from app.core.actor import actor_name as _actor
+from app.core.security import CurrentUser
+from app.domain.trade_models.installment import Installment
+from app.business.installments import create as inst_create, schemas
+from app.business.installments.repayments.pay import pay as inst_pay
+from app.business.orders.events import post_event as orders_post_event
+from app.business.shared.operations.sale import apply_sale_details, sale_form_context
+
+
+def execute_stock_sale(db: Session, payload: schemas.StockSaleIn, user: CurrentUser) -> Installment:
+    """在调用方事务中写入售出、分期合约及首付款。"""
+    apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
+                       delivery_form_extra=payload.delivery_form_extra, user=user)
+    field_context = sale_form_context(payload.customer_input, payload.delivery_form_extra)
+    field_context.update({
+        "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,
+        "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,
+        "per_period": payload.per_period, "note": payload.note,
+    })
+    orders_post_event(
+        db, payload.order_id, event_type="SELL", sale_mode="INSTALLMENT",
+        amount=payload.principal, occurred_on=payload.paid_on, actor=_actor(user),
+        portion="PROFIT", operator_user_ids=payload.operator_user_ids, note=payload.note,
+        bound_phone=(payload.delivery_form_extra or {}).get("bound_phone"),
+        bound_phone_owner=(payload.delivery_form_extra or {}).get("bound_phone_owner"),
+        form_extra=payload.form_extra, form_extra_context=field_context, user=user,
+    )
+    item = inst_create.create_installment(
+        db, order_id=payload.order_id, contract_type="STOCK_SALE", principal=payload.principal,
+        down_payment=payload.down_payment, service_fee=payload.service_fee, periods=payload.periods,
+        per_period_service_fee=payload.per_period_service_fee, per_period=payload.per_period,
+        adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,
+        actor=_actor(user), user=user, note=payload.note,
+        schedule=[entry.model_dump() for entry in payload.schedule] if payload.schedule else None,
+        operator_user_ids=payload.operator_user_ids,
+    )
+    if payload.down_payment > 0:
+        inst_pay(db, item.id, amount=payload.down_payment, paid_on=payload.paid_on, period_no=0,
+                 pool_id=payload.pool_id, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
+                 validate_form_fields=False, user=user)
+    return item

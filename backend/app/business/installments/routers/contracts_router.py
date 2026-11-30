@@ -32,11 +32,9 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.installments import schemas
 from app.business.installments import create as inst_create
+from app.business.installments.stock_sale import execute_stock_sale
 from app.business.installments.create_details.plan import sale_installment_plan
 from app.business.installments import queries as inst_queries
-from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.orders.events import post_event as orders_post_event
-from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json, inject_custom_columns, readable_details, readable_value
@@ -232,35 +230,7 @@ def create_stock_sale(
             if flow is None or not user.can_see_pool(flow.pool_id):
                 raise NotFound("资金流水不存在")
         return schemas.InstallmentOut.model_validate(replay)
-    apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
-                       delivery_form_extra=payload.delivery_form_extra, user=user)
-    field_context = sale_form_context(payload.customer_input, payload.delivery_form_extra)
-    field_context.update({
-        "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,
-        "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,
-        "per_period": payload.per_period, "note": payload.note,
-    })
-    orders_post_event(
-        db, payload.order_id, event_type="SELL", sale_mode="INSTALLMENT",
-        amount=payload.principal, occurred_on=payload.paid_on, actor=_actor(user),
-        portion="PROFIT", operator_user_ids=payload.operator_user_ids, note=payload.note,
-        bound_phone=(payload.delivery_form_extra or {}).get("bound_phone"),
-        bound_phone_owner=(payload.delivery_form_extra or {}).get("bound_phone_owner"),
-        form_extra=payload.form_extra, form_extra_context=field_context, user=user,
-    )
-    item = inst_create.create_installment(
-        db, order_id=payload.order_id, contract_type="STOCK_SALE", principal=payload.principal,
-        down_payment=payload.down_payment, service_fee=payload.service_fee, periods=payload.periods,
-        per_period_service_fee=payload.per_period_service_fee, per_period=payload.per_period,
-        adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,
-        actor=_actor(user), user=user, note=payload.note,
-        schedule=[entry.model_dump() for entry in payload.schedule] if payload.schedule else None,
-        operator_user_ids=payload.operator_user_ids,
-    )
-    if payload.down_payment > 0:
-        inst_pay(db, item.id, amount=payload.down_payment, paid_on=payload.paid_on, period_no=0,
-                 pool_id=payload.pool_id, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
-                 validate_form_fields=False, user=user)
+    item = execute_stock_sale(db, payload, user)
     result = _installment_output(db, item)
     complete_idempotency(record, result)
     return result

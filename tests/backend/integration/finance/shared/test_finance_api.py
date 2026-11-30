@@ -478,7 +478,7 @@ class TestFinanceApi:
                 "amount": "25.00",
                 "note": "接口测试费用",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
         flow = created.json()
@@ -543,11 +543,11 @@ class TestFinanceApi:
             (f"/api/orders/{order_id}/cashflows", {}),
             ("/api/cashflows", {"order_id": order_id}),
         ]:
-            obsolete = seeded_client.post(url, headers=headers, json={
+            obsolete = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
                 **payload, **order_link, "extra_values": {}, "form_extra": {"receipt": "凭据"},
             })
             assert obsolete.status_code == 422, obsolete.text
-            bypass = seeded_client.post(url, headers=headers, json={
+            bypass = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
                 **payload, **order_link, "form_extra_scope": "FUNDFLOW",
                 "form_extra": {"business_note": "凭据"},
             })
@@ -555,7 +555,7 @@ class TestFinanceApi:
             assert "form_extra_scope" in bypass.text
 
             for direction, attribute in [("OUT", "OTHER_EXPENSE"), ("IN", "OTHER_INCOME")]:
-                created = seeded_client.post(url, headers=headers, json={
+                created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
                     **payload, **order_link, "direction": direction, "form_extra": {"receipt": "凭据1"},
                 })
                 assert created.status_code == 201, created.text

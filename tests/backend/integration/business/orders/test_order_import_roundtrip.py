@@ -1,6 +1,8 @@
 """ORDERIMPORT-04 订单完整导出与回流。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from io import BytesIO
 import pytest
 from openpyxl import Workbook
@@ -25,7 +27,7 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
     assert response.status_code == 201, response.text
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == response.json()["flow_no"]))
     assert flow.entry_source == "ORDER_CASHFLOW"
-    generic = seeded_client.post("/api/cashflows", headers=headers, json={
+    generic = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": 1, "order_id": order.id, "occurred_on": "2026-10-17", "direction": "OUT",
         "category": "OTHER", "amount": "5", "note": "其他入口",
     })

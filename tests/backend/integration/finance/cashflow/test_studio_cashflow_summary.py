@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -38,13 +40,13 @@ def test_independent_cashflows_ignore_retired_fundflow_configuration(seeded_clie
                            category="OTHER", amount="10", actor="pytest", form_extra={"note_extra": "保留"})
     assert flow.form_extra == {"note_extra": "保留"}
     seeded_db.commit()
-    response = seeded_client.post("/api/cashflows", headers=headers, json={
+    response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
         "amount": "11", "form_extra": {"note_extra": "保留"},
     })
     assert response.status_code == 201, response.text
     assert response.json()["form_extra"] == {"note_extra": "保留"}
-    invalid = seeded_client.post("/api/cashflows", headers=headers, json={
+    invalid = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
         "amount": "11", "form_extra_scope": "FUNDFLOW",
     })
@@ -116,18 +118,18 @@ def test_studio_conditional_field_tracks_direction_and_preserves_history(seeded_
                "ledger_type": "STUDIO", "direction": "OUT", "accounting_attribute": "OPERATING_EXPENSE",
                "category": "房租", "amount": "120"}
     request = seeded_client.put if editing else seeded_client.post
-    missing = request(url, headers=headers, json=payload)
+    missing = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert missing.status_code == 422, missing.text
     assert "支出凭据" in missing.text
-    spoofed = request(url, headers=headers, json={**payload, "form_extra": {"direction": "IN"}})
+    spoofed = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"direction": "IN"}})
     assert spoofed.status_code == 422, spoofed.text
     assert "支出凭据" in spoofed.text
-    saved = request(url, headers=headers, json={**payload, "form_extra": {"receipt": "凭据A"}})
+    saved = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
     assert saved.status_code == (200 if editing else 201), saved.text
     assert saved.json()["form_extra"]["receipt"] == "凭据A"
     if editing:
         assert saved.json()["form_extra"]["other_history"] == "历史字段"
-    income = request(url, headers=headers, json={
+    income = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         **payload, "direction": "IN", "accounting_attribute": "SELF_REVENUE", "category": "货款", "form_extra": {},
     })
     assert income.status_code == (200 if editing else 201), income.text
@@ -176,10 +178,10 @@ def test_studio_create_rejects_invisible_flows_and_defaults_income_attribute(see
         {"direction": "OUT", "accounting_attribute": "SELF_REVENUE"},
         {"category": "REBATE", "accounting_attribute": "SELF_REVENUE"},
     ):
-        response = seeded_client.post("/api/cashflows", headers=headers, json={**payload, **changes})
+        response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, **changes})
         assert response.status_code == 422, response.text
     assert _summary(seeded_client, headers)["count"] == 0
-    response = seeded_client.post("/api/cashflows", headers=headers, json=payload)
+    response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert response.status_code == 201, response.text
     assert response.json()["accounting_attribute"] == "SELF_REVENUE"
     summary = _summary(seeded_client, headers)
@@ -201,13 +203,13 @@ def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, see
         "direction": "OUT", "ledger_type": "STUDIO", "accounting_attribute": "OPERATING_EXPENSE",
         "category": "房租", "amount": "120.00",
     }
-    missing = seeded_client.post("/api/cashflows", headers=headers, json=payload)
+    missing = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert missing.status_code == 422, missing.text
     assert "工作室凭据" in missing.text
-    bypass_create = seeded_client.post("/api/cashflows", headers=headers, json={**payload, "form_extra_scope": "FUNDFLOW", "form_extra": {"business_note": "凭据2"}})
+    bypass_create = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra_scope": "FUNDFLOW", "form_extra": {"business_note": "凭据2"}})
     assert bypass_create.status_code == 422, bypass_create.text
     assert "form_extra_scope" in bypass_create.text
-    created = seeded_client.post("/api/cashflows", headers=headers, json={**payload, "form_extra": {"studio_note": "凭据1"}})
+    created = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"studio_note": "凭据1"}})
     assert created.status_code == 201, created.text
     assert created.json()["form_extra"] == {"studio_note": "凭据1"}
     flow_id = created.json()["id"]
@@ -248,7 +250,7 @@ def test_studio_dictionary_codes_survive_create_edit_and_filter(seeded_client, s
         "direction": "OUT", "ledger_type": "STUDIO", "accounting_attribute": "OPERATING_EXPENSE",
         "category": "studio_expense_item_01", "amount": "120.00",
     }
-    created = seeded_client.post("/api/cashflows", headers=headers, json=payload)
+    created = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert created.status_code == 201, created.text
     assert created.json()["category"] == "studio_expense_item_01"
     saved = seeded_client.put(f"/api/cashflows/{created.json()['id']}", headers=headers,
@@ -267,7 +269,7 @@ def test_studio_custom_fields_round_trip_through_list_and_edit(seeded_client, se
     payload = {"pool_id": _pool(seeded_db).id, "occurred_on": TODAY.isoformat(),
                "ledger_type": "STUDIO", "direction": "OUT", "accounting_attribute": "OPERATING_EXPENSE",
                "category": "房租", "amount": "120", "form_extra": {"receipt": "单据A"}}
-    created = seeded_client.post("/api/cashflows", headers=headers, json=payload)
+    created = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert created.status_code == 201, created.text
     item = _summary(seeded_client, headers)["items"][0]
     assert item["form_extra"] == {"receipt": "单据A"}

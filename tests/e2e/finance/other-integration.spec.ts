@@ -79,7 +79,7 @@ test("资金明细展示接口登记的真实流水", async ({ page, request }) 
   expect(pool).toBeTruthy();
   expect(pool!.code).toMatch(/^pool_\d{2,}$/);
   const note = `页面联调资金明细-${Date.now()}`;
-  const created = await request.post(`${base}/cashflows`, { headers, data: {
+  const created = await request.post(`${base}/cashflows`, { headers: { ...headers, "Idempotency-Key": `cashflow-${Date.now()}` }, data: {
     pool_id: pool!.id, occurred_on: "2026-10-17", direction: "IN", category: "OTHER",
     amount: "12", note,
   } });

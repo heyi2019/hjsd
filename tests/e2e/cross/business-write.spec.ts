@@ -82,7 +82,7 @@ test("资金闭环：独立流水冲销、资金账户划转与日对账", async
   const target = pools[1].id as number;
 
   const flow = await request.post(`${apiBase}/cashflows`, {
-    headers,
+    headers: { ...headers, "Idempotency-Key": `cashflow-${Date.now()}` },
     data: {
       pool_id: source,
       occurred_on: "2026-10-17",

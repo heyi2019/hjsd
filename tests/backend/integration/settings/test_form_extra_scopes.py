@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import select
 
@@ -351,7 +353,7 @@ def test_cashflow_create_and_reverse_form_extra(seeded_client, seeded_db, header
             "note": "工作室月租",
             "form_extra": {"landlord": "李某"},
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert created.status_code == 201, created.text
     flow_id = created.json()["id"]

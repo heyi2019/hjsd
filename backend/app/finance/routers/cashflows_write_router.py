@@ -24,15 +24,14 @@ post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 @router.post("/cashflows", response_model=schemas.CashflowOut, status_code=201)
 def create_cashflow(
     payload: schemas.CashflowCreate,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> schemas.CashflowOut:
-    if idempotency_key is not None:
-        if not user.can_see_pool(payload.pool_id):
-            raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-        if payload.order_id is not None:
-            get_order(db, payload.order_id, user)
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    if payload.order_id is not None:
+        get_order(db, payload.order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope="cashflows", key=idempotency_key, payload=payload)
     if replay is not None:
         return schemas.CashflowOut.model_validate(replay)

@@ -91,7 +91,7 @@ def _create(client, headers, *, direction: str, amount: str, note: str, occurred
         "amount": amount,
         "note": note,
     }
-    response = client.post("/api/cashflows", json=payload, headers=headers)
+    response = client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -166,7 +166,7 @@ def test_cashflow_list_and_export_display_selected_operator_names(committed_fina
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "ledger_type": "STUDIO",
                "direction": "OUT", "accounting_attribute": "OPERATING_EXPENSE",
                "category": "房租", "amount": "100", "operator_user_ids": [1, 2]}
-    created = seeded_client.post("/api/cashflows", json=payload, headers=headers)
+    created = seeded_client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert created.status_code == 201, created.text
     flow_no = created.json()["flow_no"]
     assert created.json()["operator"] == "种子用户1、种子用户2"
@@ -234,7 +234,7 @@ def test_cashflow_export_translates_studio_dictionary_code(committed_finance_cli
         seed_catalog(session, actor="pytest")
         seed_example_catalog(session)
         session.commit()
-    response = client.post("/api/cashflows", headers=headers, json={
+    response = client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "ledger_type": "STUDIO",
         "accounting_attribute": "OPERATING_EXPENSE", "category": "studio_expense_item_01", "amount": "120",
     })
@@ -261,7 +261,7 @@ def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_cli
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "ledger_type": "STUDIO",
                "direction": "OUT", "accounting_attribute": "OPERATING_EXPENSE",
                "category": "房租", "amount": "100"}
-    created = seeded_client.post("/api/cashflows", json=payload, headers=headers)
+    created = seeded_client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert created.status_code == 201, created.text
     response = seeded_client.get("/api/cashflows/export.csv", headers=headers,
                                  params={"keyword": created.json()["flow_no"]})
@@ -273,7 +273,7 @@ def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_cli
     assert rows[0]["核算属性"] == "工作室运营支出"
     assert rows[0]["来源"] == "手工登记"
     assert rows[0]["类别"] == "房租"
-    business = seeded_client.post("/api/cashflows", headers=headers, json={
+    business = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         **payload, "ledger_type": "BUSINESS", "accounting_attribute": "SELF_DIRECT_COST", "category": "BUY",
     })
     assert business.status_code == 201, business.text
@@ -377,7 +377,7 @@ def test_manual_cashflow_same_idempotency_key_replays_without_second_write(seede
     assert balance.json()["cash_balance"] == "17.25"
 
 
-def test_cashflow_idempotency_conflict_distinct_keys_and_legacy_requests(committed_finance_client, headers):
+def test_cashflow_idempotency_conflict_distinct_keys_and_missing_key(committed_finance_client, headers):
     client, engine = committed_finance_client
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",
                "category": "OPERATING", "amount": "17.25", "note": "独立提交"}
@@ -385,13 +385,14 @@ def test_cashflow_idempotency_conflict_distinct_keys_and_legacy_requests(committ
     first = client.post("/api/cashflows", json=payload, headers=one)
     conflict = client.post("/api/cashflows", json={**payload, "amount": "18"}, headers=one)
     other = client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": "submission-two"})
-    legacy = client.post("/api/cashflows", json=payload, headers=headers)
-    assert first.status_code == other.status_code == legacy.status_code == 201
+    missing = client.post("/api/cashflows", json=payload, headers=headers)
+    assert first.status_code == other.status_code == 201
+    assert missing.status_code == 422
     assert conflict.status_code == 409
     assert conflict.json()["code"] == "IDEMPOTENCY_KEY_CONFLICT"
-    assert len({first.json()["id"], other.json()["id"], legacy.json()["id"]}) == 3
+    assert first.json()["id"] != other.json()["id"]
     with Session(engine) as session:
-        assert len(session.scalars(select(Cashflow).where(Cashflow.note == "独立提交")).all()) == 3
+        assert len(session.scalars(select(Cashflow).where(Cashflow.note == "独立提交")).all()) == 2
 
 
 def test_cashflow_failed_request_does_not_consume_key(committed_finance_client, headers):

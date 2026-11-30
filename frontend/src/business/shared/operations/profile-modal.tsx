@@ -4,6 +4,7 @@ import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
+import { normalizeError } from "../../../shared/api/client";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -131,7 +132,9 @@ export function OrderProfileModal({
         if (session.isCurrent(submittedSession)) close();
         appMessage.success("账号资料已保存");
       } catch (error) {
-        if (session.isCurrent(submittedSession)) onError(error);
+        if (session.isCurrent(submittedSession)) {
+          if (!(error && typeof error === "object" && "errorFields" in error)) setValidationError(normalizeError(error));
+        }
         else appMessage.error(`${submittedTarget.account.source_order_no ?? `账号 ${submittedTarget.account.id}`}：保存失败`);
       }
     });

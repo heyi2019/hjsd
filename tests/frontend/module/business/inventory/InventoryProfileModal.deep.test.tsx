@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,12 +169,14 @@ describe("OrderProfileModal：描述与图片读取", () => {
     expect(images[0]).toMatch(/^data:/);
   });
 
-  it("保存失败时回调 onError 而非 onSaved", async () => {
+  it("保存失败时在当前弹窗显示错误并保留草稿", async () => {
     vi.mocked(ordersApi.updateExecution).mockRejectedValue(new Error("save boom"));
     renderModal({ account, mode: "description" });
     await screen.findByText("描述");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
-    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(await within(screen.getByRole("dialog", { name: "描述" })).findByText("save boom")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("初始描述");
+    expect(onError).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });

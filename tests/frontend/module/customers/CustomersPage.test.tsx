@@ -636,6 +636,32 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByLabelText("客户新字段")).toBeInTheDocument();
   });
 
+  it("打开合作方建档不重复加载字段配置", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1));
+    await user.click(await screen.findByRole("button", { name: "新建合作方" }));
+    await screen.findByRole("dialog", { name: "新建合作方" });
+    await screen.findByLabelText("名称");
+    expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
+  });
+
+  it("打开合作方编辑不重复加载字段配置", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await screen.findByText("CP-0001");
+    await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1));
+    await user.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑合作方 · CP-0001");
+    expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
+  });
+
   it("合作方字段配置失败后必须重新加载，不能丢弃已填写的扩展字段", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     let calls = 0;

@@ -4,7 +4,7 @@ import { counterpartiesApi } from "../shared/api/customers.api";
 import type { Counterparty } from "../shared/api/types/customers";
 import { CfgItem } from "../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope, useOrderFormConfig } from "../shared/forms/configurable-field/context";
+import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../shared/forms/configurable-field/context";
 import { useAsyncAction } from "../shared/hooks/useAsyncAction";
 import { useOptionSet } from "../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../shared/ui";
@@ -25,6 +25,7 @@ export function CounterpartyFormModals({
   onSaved: () => Promise<void>;
 }) {
   const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
+  const { labels } = useOrderFormSectionLabels(open || editTarget ? "COUNTERPARTY" : undefined);
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
   const write = useAsyncAction();
   const [form] = Form.useForm();
@@ -85,7 +86,7 @@ export function CounterpartyFormModals({
       <BusinessActionModal title="新建合作方" fieldCount={5} open={open} onCancel={() => { write.clearError(); onCloseCreate(); }} footer={null}>
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigScope scope="COUNTERPARTY" active={open}>
+        <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
@@ -111,7 +112,7 @@ export function CounterpartyFormModals({
             建档
           </PermissionButton>
         </BusinessRegistrationForm>
-        </FieldConfigScope>
+        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessActionModal>
 
       <BusinessActionModal
@@ -128,7 +129,7 @@ export function CounterpartyFormModals({
       >
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigScope scope="COUNTERPARTY" active={Boolean(editTarget)}>
+        <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
@@ -178,7 +179,7 @@ export function CounterpartyFormModals({
             保存
           </PermissionButton>
         </BusinessRegistrationForm>
-        </FieldConfigScope>
+        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessActionModal>
     </>
   );

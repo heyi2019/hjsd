@@ -5,7 +5,7 @@ import csv
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from io import BytesIO, StringIO
 from pathlib import PurePath
 import re
@@ -13,6 +13,7 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
+from openpyxl.styles.numbers import is_datetime
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
@@ -56,6 +57,13 @@ def _text(value: object) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
+
+
+def _xlsx_cell_text(cell) -> str:
+    value = cell.value
+    if isinstance(value, datetime) and value.time() == time.min and is_datetime(cell.number_format) == "date":
+        return value.date().isoformat()
+    return _text(value)
 
 
 def _headers(values: tuple[str, ...], sheet: str) -> tuple[str, ...]:
@@ -153,7 +161,7 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
                     raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
                 if any(cell.data_type == "f" for cell in cells):
                     raise Validation("导入文件不能包含公式，请先粘贴为值", details={"sheet": sheet.title, "row": index})
-                table_rows.append((index, tuple(_text(cell.value) for cell in cells)))
+                table_rows.append((index, tuple(_xlsx_cell_text(cell) for cell in cells)))
             if len(table_rows) < header_row:
                 raise Validation("导入工作表缺少表头", details={"sheet": sheet.title})
             # 单工作表模板把下拉选项放在隐藏辅助列；这些值不是订单数据。

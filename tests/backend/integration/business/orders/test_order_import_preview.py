@@ -19,7 +19,7 @@ def test_preview_validates_entry_time_even_without_inventory_or_price_columns(se
     ("TEXT", "  保留空格  ", "  保留空格  "),
     ("NUMBER", "120.0", 120),
     ("BOOLEAN", "否", False),
-    ("DATE", "2026-10-17 11:30:00", "2026-10-17"),
+    ("DATE", "2026-10-17", "2026-10-17"),
     ("MULTI_SELECT", '["HIGH","LOW"]', ["HIGH", "LOW"]),
 ])
 def test_custom_column_values_follow_the_field_type(kind, raw, expected):

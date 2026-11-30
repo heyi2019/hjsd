@@ -1,7 +1,6 @@
 """把订单台账中有明确表单定义的自定义列还原为订单字段。"""
 from __future__ import annotations
 
-from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import json
 
@@ -15,7 +14,7 @@ from app.domain.lists import ListCustomColumn
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.lists.scopes import SCOPE_MAP
-from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
+from app.shared.form_field_value import normalize_date_value, validate_field_value, validate_field_value_for_edit
 
 _RESERVED = {column.label for column in SCOPE_MAP["LEDGER"].columns} | {
     label for _key, label, _visible in ORDER_DETAIL_EXPORT_COLUMNS
@@ -80,13 +79,7 @@ def read_custom_order_values(
             if kind == "SELECT":
                 value = _selection(text, *label_maps, label=label)
             elif kind == "DATE":
-                try:
-                    try:
-                        value = date.fromisoformat(text).isoformat()
-                    except ValueError:
-                        value = datetime.fromisoformat(text).date().isoformat()
-                except ValueError as exc:
-                    raise Validation(f"字段 {label} 的日期无效") from exc
+                value = normalize_date_value(text, definition)
         elif kind == "BOOLEAN":
             options = {"true": True, "false": False, "1": True, "0": False, "是": True, "否": False}
             if text.lower() not in options:

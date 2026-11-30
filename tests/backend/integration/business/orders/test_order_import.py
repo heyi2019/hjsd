@@ -64,6 +64,37 @@ def test_new_order_import_rejects_removed_business_date_column(seeded_client, he
     assert any("业务日期" in error for error in preview.json()["rows"][0]["errors"])
 
 
+def test_import_rejects_time_suffix_in_custom_date(seeded_client, seeded_db, headers):
+    from datetime import date, datetime
+    from app.domain.lists import ListCustomColumn
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code="DG", field_key="handover_date", label="交接日期",
+                                 field_type="DATE", options=[], section="BUSINESS",
+                                 is_custom=True, is_active=True, required=False, sort_order=950))
+    seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:handover_date", source_key="handover_date",
+                                  label="交接日期", field_type="DATE", value_labels={}))
+    seeded_db.commit()
+    content = "订单号,业务类型,交接日期\nDG0950,代挂,2026-10-17 12:30:00\n".encode()
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                 files={"file": ("订单.csv", content, "text/csv")})
+    assert preview.status_code == 200
+    assert any("交接日期" in error for error in preview.json()["rows"][0]["errors"])
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "主订单信息"
+    sheet.append(["订单号", "业务类型", "交接日期"])
+    sheet.append(["DG0951", "代挂", date(2026, 10, 17)])
+    sheet.append(["DG0952", "代挂", datetime(2026, 10, 17, 12, 30)])
+    output = BytesIO()
+    workbook.save(output)
+    result = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert result.status_code == 200
+    assert not result.json()["rows"][0]["errors"]
+    assert any("交接日期" in error for error in result.json()["rows"][1]["errors"])
+
+
 def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import AuditLog

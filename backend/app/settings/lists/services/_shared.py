@@ -55,16 +55,20 @@ def _value_labels(options: Any) -> dict[str, str] | None:
     return {item["value"]: item["label"] for item in items} or None
 
 
-def _current_field_option_labels(session: Session, customs: Iterable[ListCustomColumn]) -> dict[str, dict[str, str]]:
+def _current_field_option_labels(session: Session, customs: Iterable[ListCustomColumn]) -> dict[tuple[str | None, str], dict[str, str]]:
+    customs = tuple(customs)
     keys = {column.source_key for column in customs if column.field_type in {"SELECT", "MULTI_SELECT"}}
     if not keys:
         return {}
     definitions = session.scalars(select(OrderFormField).where(
         OrderFormField.is_custom.is_(True), OrderFormField.is_active.is_(True), OrderFormField.field_key.in_(keys),
     ).order_by(OrderFormField.sort_order, OrderFormField.id)).all()
-    labels: dict[str, dict[str, str]] = {}
-    for definition in definitions:
-        labels.setdefault(definition.field_key, _value_labels(definition.options) or {})
+    by_scope = {(definition.order_type_code, definition.field_key): definition for definition in definitions}
+    labels: dict[tuple[str | None, str], dict[str, str]] = {}
+    for column in customs:
+        definition = by_scope.get((column.source_scope, column.source_key))
+        if definition is not None:
+            labels[(column.source_scope, column.source_key)] = _value_labels(definition.options) or {}
     return labels
 
 
@@ -72,7 +76,7 @@ def _merge(
     scope: ListScope,
     rows: dict[str, ListColumnConfig],
     customs: dict[str, ListCustomColumn],
-    current_labels: dict[str, dict[str, str]] | None = None,
+    current_labels: dict[tuple[str | None, str], dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """把注册表列 + 自定义列定义与库内状态合并成对外结构。
 
@@ -108,7 +112,8 @@ def _merge(
                 "locked": False,
                 "custom": True,
                 "source_key": definition.source_key,
-                "value_labels": {**(current_labels or {}).get(definition.source_key, {}), **(definition.value_labels or {})} or None,
+                "source_scope": definition.source_scope,
+                "value_labels": {**(current_labels or {}).get((definition.source_scope, definition.source_key), {}), **(definition.value_labels or {})} or None,
                 "is_visible": row.is_visible if row is not None else True,
                 "sort_order": row.sort_order if row is not None else base + position * 10,
                 "fixed": row.fixed if row is not None else None,

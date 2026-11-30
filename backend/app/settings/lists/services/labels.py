@@ -57,7 +57,7 @@ def get_value_labels(session: Session, scope_code: str) -> dict[str, dict[str, s
     customs = _custom_rows_for_scope(session, scope_code)
     current_labels = _current_field_option_labels(session, customs.values())
     for column_key, definition in customs.items():
-        labels = {**current_labels.get(definition.source_key, {}), **(definition.value_labels or {})}
+        labels = {**current_labels.get((definition.source_scope, definition.source_key), {}), **(definition.value_labels or {})}
         if labels:
             result[column_key] = labels
     return result

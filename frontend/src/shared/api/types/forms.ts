@@ -53,6 +53,8 @@ export interface ListColumnConfig {
   custom?: boolean;
   /** 取值键：行数据 form_extra / extra_values 里的字段键 */
   source_key?: string | null;
+  /** 来源表单；历史列没有记录时为空。 */
+  source_scope?: string | null;
   /** 选项码 → 中文展示名（SELECT / MULTI_SELECT） */
   value_labels?: Record<string, string> | null;
 }

@@ -83,6 +83,72 @@ def test_candidate_fields_only_active_custom(seeded_client, headers, seeded_db):
     assert vip["options"] == [{"value": "A", "label": "甲"}, {"value": "B", "label": "乙"}]
 
 
+def test_custom_column_uses_selected_form_when_keys_overlap(seeded_client, headers, seeded_db):
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="HS", label="回收选项",
+                       options=[{"value": "A", "label": "回收甲"}])
+    selected = _seed_custom_field(seeded_db, field_key="shared_choice", scope="TH", label="提号选项",
+                                  options=[{"value": "A", "label": "提号甲"}])
+    response = seeded_client.post("/api/list-columns/LEDGER/custom", headers=headers,
+                                  json={"field_key": "shared_choice", "source_scope": "TH"})
+    assert response.status_code == 200, response.text
+    column = next(item for item in response.json()["columns"] if item["key"] == "extra:shared_choice")
+    assert column["label"] == "提号选项"
+    assert column["value_labels"] == {"A": "提号甲"}
+    other = seeded_client.post("/api/list-columns/CUSTOMER/custom", headers=headers,
+                               json={"field_key": "shared_choice", "source_scope": "HS"})
+    assert other.status_code == 200, other.text
+
+    selected.options = [{"value": "A", "label": "提号甲"}, {"value": "B", "label": "提号乙"}]
+    seeded_db.flush()
+    labels = list_labels.get_value_labels(seeded_db, "LEDGER")
+    assert labels["extra:shared_choice"] == {"A": "提号甲", "B": "提号乙"}
+    all_scopes = seeded_client.get("/api/list-columns", headers=headers).json()
+    columns = {scope["code"]: next(item for item in scope["columns"] if item["key"] == "extra:shared_choice")
+               for scope in all_scopes if scope["code"] in {"LEDGER", "CUSTOMER"}}
+    assert columns["LEDGER"]["value_labels"]["B"] == "提号乙"
+    assert columns["CUSTOMER"]["value_labels"] == {"A": "回收甲"}
+
+
+def test_ambiguous_historical_column_keeps_its_snapshot(seeded_db):
+    from app.domain.lists import ListCustomColumn
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="HS", options=[{"value": "A", "label": "回收"}])
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="TH", options=[{"value": "B", "label": "提号"}])
+    seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:shared_choice", source_key="shared_choice",
+                                   label="历史列", field_type="SELECT", value_labels={"OLD": "原值"}))
+    seeded_db.flush()
+    assert list_labels.get_value_labels(seeded_db, "LEDGER")["extra:shared_choice"] == {"OLD": "原值"}
+
+
+def test_historical_column_can_bind_source_without_losing_settings(seeded_client, headers, viewer_headers, seeded_db):
+    from app.domain.lists import ListColumnConfig, ListCustomColumn
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="TH", options=[{"value": "B", "label": "提号"}])
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="HS", options=[{"value": "C", "label": "回收"}])
+    seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:shared_choice", source_key="shared_choice",
+                                   label="历史列", field_type="SELECT", value_labels={"OLD": "原值"}))
+    seeded_db.add(ListColumnConfig(scope="LEDGER", column_key="extra:shared_choice", is_visible=False,
+                                   sort_order=40, fixed="left"))
+    seeded_db.flush()
+    forbidden = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=viewer_headers,
+                                 json={"source_scope": "TH"})
+    assert forbidden.status_code == 403
+    invalid = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
+                               json={"source_scope": "DG"})
+    assert invalid.status_code == 422
+    result = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
+                               json={"source_scope": "TH"})
+    assert result.status_code == 200, result.text
+    column = next(item for item in result.json()["columns"] if item["key"] == "extra:shared_choice")
+    assert column["source_scope"] == "TH"
+    assert column["value_labels"] == {"OLD": "原值", "B": "提号"}
+    assert column["label"] == "历史列" and not column["is_visible"] and column["fixed"] == "left"
+    changed = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
+                                json={"source_scope": "HS"})
+    assert changed.status_code == 200, changed.text
+    changed_column = next(item for item in changed.json()["columns"] if item["key"] == "extra:shared_choice")
+    assert changed_column["value_labels"] == {"OLD": "原值", "C": "回收"}
+    assert changed_column["label"] == "历史列" and not changed_column["is_visible"]
+
+
 def test_data_only_keys_become_candidates_and_addable(seeded_client, headers, seeded_db):
     """数据里实际有值但无字段定义的键（如 qa500_note）也应能选为列。"""
     seeded_db.add_all([
@@ -131,17 +197,17 @@ def test_data_only_keys_become_candidates_and_addable(seeded_client, headers, se
         response = seeded_client.get("/api/list-columns/custom-fields", headers=headers)
         added = seeded_client.post(
             "/api/list-columns/LEDGER/custom",
-            json={"field_key": "qa500_note", "label": "补齐备注"},
+            json={"source_scope": "DATA", "field_key": "qa500_note", "label": "补齐备注"},
             headers=headers,
         )
         customer_null = seeded_client.post(
             "/api/list-columns/CUSTOMER/custom",
-            json={"field_key": "customer_only"},
+            json={"source_scope": "DATA", "field_key": "customer_only"},
             headers=headers,
         )
         array_only = seeded_client.post(
             "/api/list-columns/LEDGER/custom",
-            json={"field_key": "array_only"},
+            json={"source_scope": "DATA", "field_key": "array_only"},
             headers=headers,
         )
     finally:
@@ -171,7 +237,7 @@ def test_data_only_keys_become_candidates_and_addable(seeded_client, headers, se
 
     # 未启用且数据中不存在的键仍拒绝
     unknown = seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"field_key": "no_such_field"}, headers=headers
+        "/api/list-columns/LEDGER/custom", json={"source_scope": "DATA", "field_key": "no_such_field"}, headers=headers
     )
     assert unknown.status_code == 422, unknown.text
 
@@ -202,7 +268,7 @@ def test_add_custom_column_appends_with_source_and_value_labels(seeded_client, h
     _seed_custom_field(seeded_db)
     response = seeded_client.post(
         "/api/list-columns/LEDGER/custom",
-        json={"field_key": "vip_tag"},
+        json={"source_scope": "CUSTOMER", "field_key": "vip_tag"},
         headers=headers,
     )
     assert response.status_code == 200, response.text
@@ -222,7 +288,7 @@ def test_add_custom_column_appends_with_source_and_value_labels(seeded_client, h
 def test_custom_column_resolves_new_form_options_after_column_creation(seeded_client, headers, seeded_db):
     field = _seed_custom_field(seeded_db, field_key="custom_vip", scope="DG",
                                options=[{"value": "custom_vip_01", "label": "甲"}])
-    added = seeded_client.post("/api/list-columns/LEDGER/custom", json={"field_key": "custom_vip"}, headers=headers)
+    added = seeded_client.post("/api/list-columns/LEDGER/custom", json={"source_scope": "DG", "field_key": "custom_vip"}, headers=headers)
     assert added.status_code == 200, added.text
     field.options = [{"value": "custom_vip_01", "label": "甲"}, {"value": "custom_vip_02", "label": "乙"}]
     seeded_db.commit()
@@ -243,7 +309,7 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
                                field_type="MULTI_SELECT", options=[{"value": "old_features_01", "label": "甲"},
                                                                   {"value": "old_features_02", "label": "乙"}])
     seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:old_features", label="历史标签",
-                                   source_key="old_features", field_type="MULTI_SELECT",
+                                   source_key="old_features", source_scope="HS", field_type="MULTI_SELECT",
                                    value_labels={"旧甲": "甲", "旧乙": "乙"}))
     order = Order(order_no="HS9971", order_type="HS", trade_date=date(2026, 1, 1),
                   form_extra={"old_features": ["old_features_01", "old_features_02"]})
@@ -295,7 +361,7 @@ def test_add_custom_column_with_custom_label(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     response = seeded_client.post(
         "/api/list-columns/CUSTOMER/custom",
-        json={"field_key": "vip_tag", "label": "会员等级标签"},
+        json={"source_scope": "CUSTOMER", "field_key": "vip_tag", "label": "会员等级标签"},
         headers=headers,
     )
     assert response.status_code == 200, response.text
@@ -306,15 +372,15 @@ def test_add_custom_column_with_custom_label(seeded_client, headers, seeded_db):
 def test_add_custom_column_rejects_duplicate_unknown_field_and_scope(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     url = "/api/list-columns/LEDGER/custom"
-    assert seeded_client.post(url, json={"field_key": "vip_tag"}, headers=headers).status_code == 200
-    duplicate = seeded_client.post(url, json={"field_key": "vip_tag"}, headers=headers)
+    assert seeded_client.post(url, json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers).status_code == 200
+    duplicate = seeded_client.post(url, json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers)
     assert duplicate.status_code == 409, duplicate.text
 
-    unknown = seeded_client.post(url, json={"field_key": "no_such_field"}, headers=headers)
+    unknown = seeded_client.post(url, json={"source_scope": "DATA", "field_key": "no_such_field"}, headers=headers)
     assert unknown.status_code == 422, unknown.text
 
     bad_scope = seeded_client.post(
-        "/api/list-columns/NOT_A_LIST/custom", json={"field_key": "vip_tag"}, headers=headers
+        "/api/list-columns/NOT_A_LIST/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
     )
     assert bad_scope.status_code == 404, bad_scope.text
 
@@ -323,7 +389,7 @@ def test_add_custom_column_requires_permission(seeded_client, viewer_headers, se
     _seed_custom_field(seeded_db)
     response = seeded_client.post(
         "/api/list-columns/LEDGER/custom",
-        json={"field_key": "vip_tag"},
+        json={"source_scope": "CUSTOMER", "field_key": "vip_tag"},
         headers=viewer_headers,
     )
     assert response.status_code == 403, response.text
@@ -332,7 +398,7 @@ def test_add_custom_column_requires_permission(seeded_client, viewer_headers, se
 def test_save_allows_custom_column_position_and_visibility(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     assert seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"field_key": "vip_tag"}, headers=headers
+        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
     ).status_code == 200
     columns = _columns(seeded_client, headers)
     # 把自定义列提到第一位并隐藏
@@ -356,7 +422,7 @@ def test_save_allows_custom_column_position_and_visibility(seeded_client, header
 def test_reset_keeps_custom_column_definition(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"field_key": "vip_tag"}, headers=headers
+        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
     )
     columns = _columns(seeded_client, headers)
     items = [
@@ -376,7 +442,7 @@ def test_reset_keeps_custom_column_definition(seeded_client, headers, seeded_db)
 def test_remove_custom_column(seeded_client, headers, viewer_headers, seeded_db):
     _seed_custom_field(seeded_db)
     seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"field_key": "vip_tag"}, headers=headers
+        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
     )
     url = "/api/list-columns/LEDGER/custom/extra:vip_tag"
     assert seeded_client.delete(url, headers=viewer_headers).status_code == 403
@@ -392,7 +458,7 @@ def test_remove_custom_column(seeded_client, headers, viewer_headers, seeded_db)
 def test_custom_column_writes_audit_actions(seeded_client, headers, seeded_db):
     _seed_custom_field(seeded_db)
     seeded_client.post(
-        "/api/list-columns/LEDGER/custom", json={"field_key": "vip_tag"}, headers=headers
+        "/api/list-columns/LEDGER/custom", json={"source_scope": "CUSTOMER", "field_key": "vip_tag"}, headers=headers
     )
     seeded_client.delete("/api/list-columns/LEDGER/custom/extra:vip_tag", headers=headers)
     actions = _audit_actions(seeded_db)
@@ -403,7 +469,7 @@ def test_custom_column_writes_audit_actions(seeded_client, headers, seeded_db):
 def test_value_labels_include_custom_column(seeded_db):
     _seed_custom_field(seeded_db)
     custom_columns.add_custom_column(
-        seeded_db, "LEDGER", field_key="vip_tag", label=None, actor="tester"
+        seeded_db, "LEDGER", field_key="vip_tag", source_scope="CUSTOMER", label=None, actor="tester"
     )
     labels = list_labels.get_value_labels(seeded_db, "LEDGER")
     assert labels["extra:vip_tag"] == {"A": "甲", "B": "乙"}

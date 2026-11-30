@@ -568,7 +568,7 @@ def test_orders_export_includes_custom_column_with_translated_value(
     _seed_order(seeded_db, order_no="HS9802", form_extra={"trade_role": "BUYER"})
     assert seeded_client.post(
         "/api/list-columns/LEDGER/custom",
-        json={"field_key": "trade_role", "label": "交易角色"},
+        json={"source_scope": "CUSTOMER", "field_key": "trade_role", "label": "交易角色"},
         headers=headers,
     ).status_code == 200
 

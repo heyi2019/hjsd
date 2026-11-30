@@ -67,7 +67,7 @@ def test_installment_export_translates_custom_option_without_changing_text(seede
     contract.form_extra = {"reason_choice": "SELF", "free_note": "SELF"}
     seeded_db.commit()
     created = seeded_client.post("/api/list-columns/INSTALLMENT/custom", headers=headers,
-                                 json={"field_key": "reason_choice", "label": "原因选项"})
+                                 json={"source_scope": "INVCANCEL", "field_key": "reason_choice", "label": "原因选项"})
     assert created.status_code == 200, created.text
 
     response = seeded_client.get("/api/installments/export.csv", headers=headers)

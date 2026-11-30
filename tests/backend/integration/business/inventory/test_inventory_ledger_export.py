@@ -94,7 +94,7 @@ def test_visible_inventory_export_uses_configured_columns_and_no_detail_reads(se
                             options=[{"value": "BUYER", "label": "买家"}], actor="pytest")
     order.form_extra = {"trade_role": "BUYER"}
     seeded_db.flush()
-    added = seeded_client.post("/api/list-columns/INVENTORY/custom", headers=headers, json={"field_key": "trade_role", "label": "交易角色"})
+    added = seeded_client.post("/api/list-columns/INVENTORY/custom", headers=headers, json={"source_scope": "HS", "field_key": "trade_role", "label": "交易角色"})
     assert added.status_code == 200, added.text
     columns = added.json()["columns"]
     selected = ["extra:trade_role", "order_no", "account_game_account"]

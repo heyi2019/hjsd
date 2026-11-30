@@ -89,6 +89,7 @@ def add_custom_column(
     scope_code: str,
     *,
     field_key: str,
+    source_scope: str,
     label: str | None,
     actor: str,
 ) -> dict[str, Any]:
@@ -104,6 +105,7 @@ def add_custom_column(
             OrderFormField.is_active.is_(True),
             OrderFormField.order_type_code.not_in(RETIRED_FORM_SCOPES),
             OrderFormField.field_key == key,
+            OrderFormField.order_type_code == source_scope,
         )
         .order_by(OrderFormField.sort_order, OrderFormField.id)
     )
@@ -112,7 +114,7 @@ def add_custom_column(
     if definition is not None:
         field_type = definition.field_type
         value_labels = _value_labels(definition.options)
-    elif not _DATA_KEY_RE.match(key) or not _has_data_extra_key(session, key):
+    elif source_scope != "DATA" or not _DATA_KEY_RE.match(key) or not _has_data_extra_key(session, key):
         raise Validation(
             "字段不是已启用的自定义字段，数据中也没有该字段的值",
             details={"field_key": key},
@@ -138,6 +140,7 @@ def add_custom_column(
             column_key=column_key,
             label=final_label,
             source_key=key,
+            source_scope=source_scope,
             field_type=field_type,
             value_labels=value_labels,
             created_by=actor,
@@ -157,8 +160,35 @@ def add_custom_column(
             "column_key": column_key,
             "label": final_label,
             "source_key": key,
+            "source_scope": source_scope,
         },
     )
+    return get_config(session, scope_code)
+
+
+def bind_custom_column_source(session: Session, scope_code: str, column_key: str, *, source_scope: str, actor: str) -> dict[str, Any]:
+    """为自定义列指定来源，保留列配置和历史选项快照。"""
+    if get_scope(scope_code) is None:
+        raise NotFound(f"列表 {scope_code} 不存在", details={"scope": scope_code})
+    column = session.scalar(select(ListCustomColumn).where(
+        ListCustomColumn.scope == scope_code, ListCustomColumn.column_key == column_key,
+    ).with_for_update())
+    if column is None:
+        raise NotFound("自定义列不存在", details={"scope": scope_code, "column_key": column_key})
+    field = session.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == source_scope, OrderFormField.field_key == column.source_key,
+        OrderFormField.is_custom.is_(True), OrderFormField.is_active.is_(True),
+        OrderFormField.order_type_code.not_in(RETIRED_FORM_SCOPES),
+    ))
+    if field is None and not (source_scope == "DATA" and _has_data_extra_key(session, column.source_key)):
+        raise Validation("字段来源无效或已停用", details={"field_key": column.source_key, "source_scope": source_scope})
+    previous_scope = column.source_scope
+    column.source_scope = source_scope
+    column.updated_by = actor
+    session.flush()
+    record_audit(session, action=AuditAction.LIST_COLUMNS_UPDATE, entity_type=_AUDIT_ENTITY_TYPE,
+                 entity_id=f"{scope_code}.{column_key}", actor=actor,
+                 before={"source_scope": previous_scope}, after={"source_scope": source_scope})
     return get_config(session, scope_code)
 
 
@@ -188,6 +218,7 @@ def remove_custom_column(
         "column_key": column_key,
         "label": definition.label,
         "source_key": definition.source_key,
+        "source_scope": definition.source_scope,
     }
     config_row = session.scalar(
         select(ListColumnConfig).where(

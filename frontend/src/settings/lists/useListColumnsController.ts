@@ -17,9 +17,10 @@ export function useListColumnsController() {
   const saveInFlight = useRef(false);
   // 新增自定义列弹窗状态
   const [addOpen, setAddOpen] = useState(false);
+  const [bindingColumn, setBindingColumn] = useState<ListColumnConfig | null>(null);
   const [fieldOptions, setFieldOptions] = useState<ListCustomFieldOption[]>([]);
   const [addError, setAddError] = useState<NormalizedError | null>(null);
-  const addSession = useRequestSession(addOpen);
+  const addSession = useRequestSession(`${addOpen}:${activeScope}`);
   const [selectedField, setSelectedField] = useState<string | undefined>();
   const [customLabel, setCustomLabel] = useState("");
   /** 批量操作勾选：所有列（含身份列）均可勾选切换显示，与单行隐藏按钮同口径。 */
@@ -70,6 +71,7 @@ export function useListColumnsController() {
   }, [reload]);
 
   const switchScope = (code: string) => {
+    setAddOpen(false);
     setActiveScope(code);
     setSelectedRowKeys([]);
   };
@@ -171,7 +173,8 @@ export function useListColumnsController() {
   };
 
   /** 打开新增弹窗时才拉候选字段（全部启用中的表单自定义字段）。 */
-  const openAdd = () => {
+  const openAdd = (column?: ListColumnConfig) => {
+    setBindingColumn(column ?? null);
     setAddOpen(true);
     setSelectedField(undefined);
     setCustomLabel("");
@@ -185,11 +188,18 @@ export function useListColumnsController() {
       return;
     }
     const token = addSession.current();
+    const selected = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField);
+    if (!selected) {
+      setAddError({ message: "字段来源已变化，请重新选择" });
+      return;
+    }
     setAddError(null);
     try {
       const saved = await saveScope(
-        (scope) => listColumnsApi.addCustom(scope, selectedField, customLabel),
-        "自定义列已新增",
+        (scope) => bindingColumn
+          ? listColumnsApi.bindSource(scope, bindingColumn.key, selected.scope)
+          : listColumnsApi.addCustom(scope, selected.field_key, selected.scope, customLabel),
+        bindingColumn ? "字段来源已指定" : "自定义列已新增",
       );
       if (saved && addSession.isCurrent(token)) setAddOpen(false);
     } catch (err) {
@@ -209,6 +219,7 @@ export function useListColumnsController() {
   const groupedFieldOptions = useMemo(() => {
     const groups = new Map<string, Array<{ value: string; label: string }>>();
     for (const item of fieldOptions) {
+      if (bindingColumn && item.field_key !== bindingColumn.source_key) continue;
       const group =
         item.data_only
           ? "数据中已有值（按原值展示）"
@@ -217,16 +228,16 @@ export function useListColumnsController() {
         ? `${item.field_key}，${item.source_label ?? ""} ${item.row_count ?? 0} 行`
         : item.field_key;
       const list = groups.get(group) ?? [];
-      list.push({ value: item.field_key, label: `${item.label}（${suffix}）` });
+      list.push({ value: JSON.stringify([item.scope, item.field_key]), label: `${item.label}（${suffix}）` });
       groups.set(group, list);
     }
     return [...groups].map(([label, options]) => ({ label, options }));
-  }, [fieldOptions]);
-  const selectedOptionLabel = fieldOptions.find((item) => item.field_key === selectedField)?.label;
+  }, [fieldOptions, bindingColumn]);
+  const selectedOptionLabel = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField)?.label;
 
 
   return {
-    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel,
+    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,

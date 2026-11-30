@@ -122,7 +122,7 @@ describe("ListColumnsPanel", () => {
         row_count: 311,
       },
     ]);
-    vi.mocked(listColumnsApi.addCustom).mockImplementation(async (scope, fieldKey, label) => ({
+    vi.mocked(listColumnsApi.addCustom).mockImplementation(async (scope, fieldKey, _sourceScope, label) => ({
       ...(scope === "LEDGER" ? ledger : inventory),
       columns: [
         ...(scope === "LEDGER" ? ledger : inventory).columns,
@@ -338,7 +338,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", ""),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", ""),
     );
     await waitFor(() => expect(screen.getByText("VIP 标签")).toBeInTheDocument());
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
@@ -404,8 +404,34 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "会员等级"),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", "会员等级"),
     );
+  });
+
+  it("同名字段按选中的表单来源新增", async () => {
+    vi.mocked(listColumnsApi.customFields).mockResolvedValue([
+      { scope: "HS", scope_label: "回收", field_key: "vip_tag", label: "回收标签", field_type: "SELECT", options: [] },
+      { scope: "TH", scope_label: "提号", field_key: "vip_tag", label: "提号标签", field_type: "SELECT", options: [] },
+    ]);
+    renderLight(<ListColumnsPanel />);
+    await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
+    await userEvent.click(await screen.findByTitle("提号标签（vip_tag）"));
+    await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
+    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "TH", ""));
+  });
+
+  it("历史列可指定来源且保留列配置", async () => {
+    const historical = { ...customColumn, source_key: "vip_tag", source_scope: null };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, columns: [...ledger.columns, historical] }, inventory]);
+    vi.mocked(listColumnsApi.bindSource).mockResolvedValue({ ...ledger, columns: [...ledger.columns, { ...historical, source_scope: "CUSTOMER" }] });
+    renderLight(<ListColumnsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: `指定来源_${historical.key}` }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
+    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(screen.getByRole("button", { name: /确认来源/ }));
+    await waitFor(() => expect(listColumnsApi.bindSource).toHaveBeenCalledWith("LEDGER", historical.key, "CUSTOMER"));
   });
 
   it("新增列：「数据中已有值」分组按来源与行数展示并可选", async () => {
@@ -422,7 +448,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(option);
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
     await waitFor(() =>
-      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "qa500_note", ""),
+      expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "qa500_note", "DATA", ""),
     );
   });
 

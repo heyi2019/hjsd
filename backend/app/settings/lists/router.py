@@ -58,9 +58,19 @@ def add_custom_column(
         db,
         scope,
         field_key=payload.field_key,
+        source_scope=payload.source_scope,
         label=payload.label,
         actor=_user.username,
     )
+    return schemas.ListScopeOut.model_validate(result)
+
+
+@router.put("/list-columns/{scope}/custom/{column_key}/source", response_model=schemas.ListScopeOut)
+def bind_custom_column_source(
+    scope: str, column_key: str, payload: schemas.ListCustomColumnSource,
+    db: Session = Depends(get_db), _user: CurrentUser = manage_list_columns,
+) -> schemas.ListScopeOut:
+    result = custom_columns.bind_custom_column_source(db, scope, column_key, source_scope=payload.source_scope, actor=_user.username)
     return schemas.ListScopeOut.model_validate(result)
 
 

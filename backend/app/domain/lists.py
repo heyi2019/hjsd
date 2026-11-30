@@ -51,6 +51,8 @@ class ListCustomColumn(Base, AuditMixin):
     label: Mapped[str] = mapped_column(String(64), nullable=False)
     # 行数据 form_extra / extra_values 里的键
     source_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 历史列无法可靠推断来源，保留 NULL 并继续使用已有选项快照。
+    source_scope: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # 字段类型快照（TEXT/NUMBER/SELECT/MULTI_SELECT/BOOLEAN/DATE），仅供展示参考
     field_type: Mapped[str] = mapped_column(String(16), nullable=False, default="TEXT")
     # 选项值 → 中文展示名快照（SELECT/MULTI_SELECT），渲染与导出共用

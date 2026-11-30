@@ -115,14 +115,14 @@ def test_retired_scopes_are_not_exposed_but_saved_fields_remain(seeded_client, s
     assert seeded_client.get("/api/order-form-fields", params={"order_type_code": "ORDERLINK"}, headers=headers).status_code == 422
     candidates = seeded_client.get("/api/list-columns/custom-fields", headers=headers).json()
     assert not any(item["field_key"] == "old_extra" for item in candidates)
-    created = seeded_client.post("/api/list-columns/LEDGER/custom", json={"field_key": "old_extra"}, headers=headers)
+    created = seeded_client.post("/api/list-columns/LEDGER/custom", json={"source_scope": "DATA", "field_key": "old_extra"}, headers=headers)
     assert created.status_code == 422
     seeded_db.add(Order(order_no="DG-OLD-EXTRA", order_type="DG", trade_date=date.fromisoformat(D),
                         form_extra={"old_extra": "历史值"}, created_by="pytest", updated_by="pytest"))
     seeded_db.commit()
     candidates = seeded_client.get("/api/list-columns/custom-fields", headers=headers).json()
     assert any(item["field_key"] == "old_extra" and item["data_only"] for item in candidates)
-    assert seeded_client.post("/api/list-columns/LEDGER/custom", json={"field_key": "old_extra"}, headers=headers).status_code == 200
+    assert seeded_client.post("/api/list-columns/LEDGER/custom", json={"source_scope": "DATA", "field_key": "old_extra"}, headers=headers).status_code == 200
     seed_catalog(seeded_db)
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, historic.id) is not None

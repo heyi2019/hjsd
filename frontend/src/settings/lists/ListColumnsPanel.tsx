@@ -37,7 +37,7 @@ const FIXED_OPTIONS = [
 
 export function ListColumnsPanel() {
   const {
-    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel,
+    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
@@ -131,6 +131,12 @@ export function ListColumnsPanel() {
               >
                 下移
               </PermissionButton>
+              {row.custom ? (
+                  <PermissionButton permission="field-definition.manage" size="small" disabled={saving}
+                    aria-label={`指定来源_${row.key}`} onClick={() => openAdd(row)}>
+                    {row.source_scope == null ? "指定来源" : "更改来源"}
+                  </PermissionButton>
+              ) : null}
               {row.custom ? (
                 <ConfirmButton
                   key={activeScope}
@@ -262,11 +268,11 @@ export function ListColumnsPanel() {
       </div>
 
       <Modal
-        title="新增自定义列"
+        title={bindingColumn ? "指定字段来源" : "新增自定义列"}
         open={addOpen}
         onCancel={() => { if (!saving) setAddOpen(false); }}
         onOk={() => void submitAdd()}
-        okText="确认新增"
+        okText={bindingColumn ? "确认来源" : "确认新增"}
         confirmLoading={saving}
         okButtonProps={{ disabled: !selectedField || saving }}
         cancelText="取消"
@@ -274,10 +280,12 @@ export function ListColumnsPanel() {
       >
         <ErrorBanner error={addError} />
         <Typography.Paragraph type="secondary">
+          {bindingColumn ? "请选择该历史列对应的表单来源；原列名、显示设置和历史选项名称会保留。" : <>
           从候选里选一个字段，把它作为一列加到当前列表：可以是表单自定义字段（SELECT
           值会翻成中文），也可以是「数据中已有值」的历史字段（按原值展示）。
           列值取自行数据的扩展字段（form_extra / extra_values）；若该列表的行没有这个字段值，
           单元格会显示「-」。列名可自定义，新增后可照常隐藏、排序与固定。
+          </>}
         </Typography.Paragraph>
         <Space direction="vertical" className="ui-control-full">
           <Typography.Text strong>来源字段</Typography.Text>
@@ -293,7 +301,7 @@ export function ListColumnsPanel() {
             className="ui-control-full"
             classNames={{ popup: { root: "list-column-field-pop" } }}
           />
-          <Typography.Text strong>列名（可留空，默认用字段标签）</Typography.Text>
+          {!bindingColumn && <><Typography.Text strong>列名（可留空，默认用字段标签）</Typography.Text>
           <Input
             aria-label="自定义列列名"
             disabled={saving}
@@ -302,6 +310,7 @@ export function ListColumnsPanel() {
             placeholder={selectedOptionLabel ?? "如：会员等级"}
             onChange={(event) => setCustomLabel(event.target.value)}
           />
+          </>}
         </Space>
       </Modal>
     </section>

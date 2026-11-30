@@ -20,6 +20,7 @@ class ListColumnOut(BaseModel):
     fixed: Literal["left", "right"] | None = None
     custom: bool = False
     source_key: str | None = None
+    source_scope: str | None = None
     value_labels: dict[str, str] | None = None
 
 
@@ -52,7 +53,13 @@ class ListCustomColumnCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     field_key: str = Field(min_length=1, max_length=64)
+    source_scope: str = Field(min_length=1, max_length=32)
     label: str | None = Field(default=None, max_length=64)
+
+
+class ListCustomColumnSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_scope: str = Field(min_length=1, max_length=32)
 
 
 class CustomFieldOptionOut(BaseModel):

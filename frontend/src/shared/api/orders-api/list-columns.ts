@@ -24,13 +24,18 @@ export const listColumnsApi = {
   customFields: () =>
     api.get<ListCustomFieldOption[]>("/list-columns/custom-fields").then((r) => r.data),
   /** 新增一列；label 省略则沿用字段标签。 */
-  addCustom: (scope: string, fieldKey: string, label?: string) =>
+  addCustom: (scope: string, fieldKey: string, sourceScope: string, label?: string) =>
     api
       .post<ListScopeConfig>(`/list-columns/${scope}/custom`, {
         field_key: fieldKey,
+        source_scope: sourceScope,
         label: label?.trim() || null,
       })
       .then((r) => r.data),
+  bindSource: (scope: string, columnKey: string, sourceScope: string) =>
+    api.put<ListScopeConfig>(`/list-columns/${scope}/custom/${encodeURIComponent(columnKey)}/source`, {
+      source_scope: sourceScope,
+    }).then((r) => r.data),
   /** 删除自定义列定义及其显示配置。 */
   removeCustom: (scope: string, columnKey: string) =>
     api

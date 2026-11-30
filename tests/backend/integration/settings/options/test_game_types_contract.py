@@ -52,6 +52,15 @@ def test_game_type_delete_participates_in_caller_transaction(seeded_db):
 
 
 class TestGameTypeService:
+    def test_negative_sort_order_is_rejected_before_database_write(self, seeded_db):
+        with pytest.raises(Validation, match="排序值不能为负数"):
+            create_game_type(seeded_db, name="无效排序", actor="pytest", sort_order=-1)
+
+        item = create_game_type(seeded_db, name="有效排序", actor="pytest")
+        with pytest.raises(Validation, match="排序值不能为负数"):
+            update_game_type(seeded_db, item.id, actor="pytest", sort_order=-1)
+        assert item.sort_order == 0
+
     def test_list_excludes_inactive_when_requested(self, seeded_db):
         created = create_game_type(seeded_db, name="临时停用类型", actor="pytest")
         seeded_db.commit()

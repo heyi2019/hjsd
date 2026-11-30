@@ -44,6 +44,8 @@ def _non_negative_int(value: object, *, field: str) -> int:
             "排序值必须为非负整数" if field == "sort_order" else f"{field} 必须为非负整数",
             details={"field": field, "value": value},
         )
+    if value < 0:
+        raise Validation("排序值不能为负数" if field == "sort_order" else f"{field} 不能为负数", details={"field": field, "value": value})
     return value
 def _get_pool_or_404(session: Session, pool_id: int) -> Pool:
     pool = session.get(Pool, pool_id)

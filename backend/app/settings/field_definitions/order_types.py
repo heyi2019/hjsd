@@ -37,11 +37,6 @@ def create_order_type(
     normalized_name = _required_name(name, field="name")
     is_zero_principal = _required_bool(is_zero_principal, field="is_zero_principal")
     sort_order = _non_negative_int(sort_order, field="sort_order")
-    if sort_order < 0:
-        raise Validation(
-            "排序值不能为负数",
-            details={"field": "sort_order", "value": sort_order},
-        )
     if session.scalar(select(OrderTypeDef).where(OrderTypeDef.code == normalized)) is not None:
         raise Validation(
             f"业务代码 {normalized} 已存在",
@@ -103,11 +98,6 @@ def update_order_type(
     order_type = _get_order_type_or_404(session, order_type_id)
     if sort_order is not None:
         sort_order = _non_negative_int(sort_order, field="sort_order")
-    if sort_order is not None and sort_order < 0:
-        raise Validation(
-            "排序值不能为负数",
-            details={"field": "sort_order", "value": sort_order},
-        )
     before = _snapshot(order_type, ("name", "description", "sort_order", "is_zero_principal"))
     if name is not None:
         order_type.name = _required_name(name, field="name")

@@ -7,7 +7,6 @@ export const ALLOCATION_TYPE_LABEL: Record<AllocationType, string> = {
 };
 
 export type AllocationFormRow = {
-  employee?: number | "COMPANY";
   employee_ids?: number[];
   role?: string;
   allocation_type?: AllocationType | "";
@@ -51,7 +50,7 @@ export function convertAllocationValue(profit: string, direction: "RATE_TO_AMOUN
   return formatHundredths(roundedDivision(input * 10000n, base));
 }
 
-export function buildAllocationOptionGroups<T extends { value: number | "COMPANY" }>(
+export function buildAllocationOptionGroups<T extends { value: number }>(
   candidates: ActionAllocationCandidates,
   options: T[],
 ): { BUY: T[]; SELL: T[]; other: T[] } {
@@ -60,9 +59,9 @@ export function buildAllocationOptionGroups<T extends { value: number | "COMPANY
   const groups: { BUY: T[]; SELL: T[]; other: T[] } = { BUY: [], SELL: [], other: [] };
   for (const option of options) {
     const value = option.value;
-    if (typeof value === "number" && buyIds.has(value)) groups.BUY.push(option);
-    if (typeof value === "number" && sellIds.has(value)) groups.SELL.push(option);
-    if (value !== "COMPANY") groups.other.push(option);
+    if (buyIds.has(value)) groups.BUY.push(option);
+    if (sellIds.has(value)) groups.SELL.push(option);
+    groups.other.push(option);
   }
   return groups;
 }

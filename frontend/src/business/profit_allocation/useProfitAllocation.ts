@@ -26,14 +26,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
   const [allocationCandidates, setAllocationCandidates] = useState<ActionAllocationCandidates>({ BUY: [], SELL: [], OPERATION: [], COMPANY: [] });
   const [actionOrder, setActionOrder] = useState<Order | null>(null);
   const [users, setUsers] = useState<Array<{ id: number; username: string; display_name: string; is_active: boolean }>>([]);
-  // 员工花名册 = 在职用户；另加「公司归属」用来表达留给公司、不绑定人的那部分。
-  const employeeOptions = [
-    ...users.map((item) => ({
-      value: item.id as number | "COMPANY",
-      label: item.display_name,
-    })),
-    { value: "COMPANY" as number | "COMPANY", label: "公司（不绑定人员）" },
-  ];
+  const employeeOptions = users.map((item) => ({ value: item.id, label: item.display_name }));
   /** 亏损单（总利润 < 0）：顶部提示改口径，金额分润后端也会拒绝。 */
   const allocationIsLoss = Number(allocationOrderProfit) < 0;
   const openAllocations = async (sourceOrder?: Order | number) => {

@@ -5,7 +5,7 @@ import { moneyRules, percentRules } from "../../shared/lib/validators";
 import { ALLOCATION_TYPE_LABEL, buildAllocationOptionGroups, convertAllocationValue,
   type ActionAllocationCandidates, type AllocationFormRow, type AllocationType } from "./allocationHelpers";
 
-type AllocationEmployeeOption = { value: number | "COMPANY"; label: string };
+type AllocationEmployeeOption = { value: number; label: string };
 
 export function AllocationFields({
   allocationCandidates,

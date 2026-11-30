@@ -310,7 +310,7 @@ def test_historical_preview_reports_missing_price_and_missing_default_pool(seede
 
 def test_import_operator_with_separator_matches_full_name_once(seeded_db):
     from sqlalchemy import event
-    from app.business.orders.importing.events import _operators
+    from app.business.orders.importing.operator_reference import resolve_operators
     from app.domain.users import User
 
     employee = User(username="import-employee", display_name="甲、乙", password_hash="test", role="OPERATOR")
@@ -324,7 +324,7 @@ def test_import_operator_with_separator_matches_full_name_once(seeded_db):
 
     event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
-        result = _operators(seeded_db, "甲、乙", {"sheet": "主订单信息", "row": 2})
+        result = resolve_operators(seeded_db, "甲、乙", {"sheet": "主订单信息", "row": 2})
     finally:
         event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
 
@@ -334,7 +334,7 @@ def test_import_operator_with_separator_matches_full_name_once(seeded_db):
 
 def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
     from sqlalchemy import event
-    from app.business.orders.importing.events import _operators
+    from app.business.orders.importing.operator_reference import resolve_operators
     from app.domain.users import User
 
     employee = User(username="import-target", display_name="目标员工", password_hash="unused", role="OPERATOR")
@@ -351,7 +351,7 @@ def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
 
     event.listen(seeded_db.get_bind(), "after_cursor_execute", capture)
     try:
-        result = _operators(seeded_db, "目标员工", {"sheet": "主订单信息", "row": 2})
+        result = resolve_operators(seeded_db, "目标员工", {"sheet": "主订单信息", "row": 2})
     finally:
         event.remove(seeded_db.get_bind(), "after_cursor_execute", capture)
     assert result == [employee.id]

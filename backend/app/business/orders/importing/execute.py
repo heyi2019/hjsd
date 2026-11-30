@@ -23,7 +23,8 @@ from .parser import ImportTable
 from .preview import preview_order_import
 from .custom_columns import configured_order_columns, read_custom_order_values
 from .cashflows import import_cashflows
-from .events import _operators, import_events
+from .events import import_events
+from .operator_reference import resolve_operators
 from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, reserve_stock_numbers, stock_number
@@ -122,7 +123,7 @@ def _execute_order_import(
         if main_note and detail_note and main_note != detail_note:
             raise Validation("主订单与详情中的订单备注不一致", details={"order_no": number})
         note = main_note or detail_note
-        operators = _operators(session, record.get("入库操作人", "").strip(),
+        operators = resolve_operators(session, record.get("入库操作人", "").strip(),
                                {"sheet": result["sheet"], "row": result["row"]})
         order = session.scalar(select(Order).where(Order.order_no == number)) if result["action"] == "update" else None
         custom_values, account_fields = read_custom_order_values(record, number[:2], custom_columns, existing_order=order)

@@ -24,7 +24,7 @@ from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
 from .account_reference import account_reference_mismatches
 from .custom_columns import configured_order_columns, read_custom_order_values
-from .events import _operators
+from .operator_reference import resolve_operators
 from .ledger_finance import FINANCE_COLUMNS, PRICE_COLUMNS, historical_finance
 from .inventory import imports_inventory, inventory_entry_time, stock_number, verify_existing_order
 from .ledger_reference import ledger_reference_values, reference_errors, reference_labels
@@ -66,7 +66,7 @@ def preview_order_import(
     @lru_cache(maxsize=None)
     def operator_error(order_type: str, raw: str, creating: bool) -> str | None:
         try:
-            operators = _operators(session, raw, {})
+            operators = resolve_operators(session, raw, {})
             if creating or operators is not None:
                 validate_business_responsible(session, order_type_code=order_type, values={"business_responsible_ids": operators})
         except Validation as exc:
@@ -100,7 +100,7 @@ def preview_order_import(
     @lru_cache(maxsize=None)
     def sale_operator_error(raw: str) -> str | None:
         try:
-            _operators(session, raw, {})
+            resolve_operators(session, raw, {})
         except Validation as exc:
             return exc.message
         return None

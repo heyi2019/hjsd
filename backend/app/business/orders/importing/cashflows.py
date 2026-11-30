@@ -20,7 +20,7 @@ from app.shared.rebate_links import REBATE_CORRECTION_REASON
 
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable, detail_records
-from .events import _operators
+from .operator_reference import resolve_operators
 from .reference_codes import resolve_pool_code
 
 _DIRECTION = {"IN": "IN", "OUT": "OUT", "收入": "IN", "支出": "OUT"}
@@ -87,7 +87,7 @@ def import_cashflows(
         pool = resolve_pool_code(session, code)
         if pool is None or not user.can_see_pool(pool.id):
             raise Validation("资金账户不存在或无权使用", details=details)
-        operators = _operators(session, row.get("操作人", ""), details)
+        operators = resolve_operators(session, row.get("操作人", ""), details)
         prepared.append((details, order, pool, number, direction, category, attribute, amount, occurred,
                          row.get("备注", "").strip() or None, source, source_id, operators, created_at, row.get("冲销原因", "").strip()))
 

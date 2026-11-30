@@ -18,7 +18,7 @@ from app.shared.rebate_links import active_rebate_filter
 
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable, detail_records
-from .events import _operators
+from .operator_reference import resolve_operators
 from .reference_codes import resolve_pool_code
 
 _TYPE = {"BUY": "BUY", "SELL": "SELL", "买号返点": "BUY", "卖号返点": "SELL"}
@@ -137,7 +137,7 @@ def import_rebates(
                     raise Validation("返点事件详情格式无效", details=location) from exc
                 if extra.pop("rebate_type", rebate_type) != rebate_type:
                     raise Validation("返点事件与返点类型不一致", details=location)
-                operators = _operators(session, event.get("操作人", ""), location)
+                operators = resolve_operators(session, event.get("操作人", ""), location)
             added = create_rebate(session, source_order_id=order.id, amount=amount, collected_on=collected,
                                   rebate_type=rebate_type, channel=channel, note=note, pool_id=pool.id,
                                   actor=user.username, user=user, operator_user_ids=operators, form_extra=extra)

@@ -1,0 +1,6 @@
+"""完整回流中事件与动作的规范编码。"""
+
+OPERATION_CODES = {"CONSIGNMENT": "CONSIGNMENT", "寄售": "CONSIGNMENT", "UNLIST": "UNLIST", "下架": "UNLIST",
+              "IMAGE": "IMAGE", "更新图片": "IMAGE", "DESCRIPTION": "DESCRIPTION", "更新描述": "DESCRIPTION"}
+EVENT_CODES = {"OPERATE": "OPERATE", "运营": "OPERATE", "BUY": "BUY", "买入": "BUY", "SELL": "SELL", "售出": "SELL", "CANCEL": "CANCEL", "取消": "CANCEL", "DELIVER": "DELIVER", "交付": "DELIVER", "REBATE": "REBATE", "返点": "REBATE"}
+PORTION_CODES = {"PRINCIPAL": "PRINCIPAL", "本金": "PRINCIPAL", "PROFIT": "PROFIT", "利润": "PROFIT", "GROSS": "GROSS", "总额": "GROSS"}

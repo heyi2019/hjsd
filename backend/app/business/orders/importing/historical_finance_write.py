@@ -9,7 +9,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, CONSIGNMENT_ORDER_TYPE, Direction
 from app.domain.trade_models.order import Order
 
-from .events import _operators
+from .operator_reference import resolve_operators
 from .ledger_finance import HistoricalFinance
 
 
@@ -30,7 +30,7 @@ def create_historical_finance(
         flow_count += int(flow is not None)
     if finance.sale_amount is not None:
         assert finance.sale_on is not None
-        sale_operators = _operators(session, record.get("售卖操作人", ""), {})
+        sale_operators = resolve_operators(session, record.get("售卖操作人", ""), {})
         sale_event, flow = post_event(
             session, order.id, event_type="SELL", amount=finance.sale_amount,
             occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",

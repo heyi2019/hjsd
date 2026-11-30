@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.orders.events import post_event
@@ -14,46 +14,12 @@ from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.users import User
-from app.shared.user_identity import user_id_for_actor
 
 from .date_values import parse_date_only
+from .event_codes import EVENT_CODES, OPERATION_CODES, PORTION_CODES
+from .operator_reference import resolve_operators
 from .parser import ImportTable, detail_records
 from .reference_codes import resolve_pool_code
-
-_OPERATION = {"CONSIGNMENT": "CONSIGNMENT", "寄售": "CONSIGNMENT", "UNLIST": "UNLIST", "下架": "UNLIST",
-              "IMAGE": "IMAGE", "更新图片": "IMAGE", "DESCRIPTION": "DESCRIPTION", "更新描述": "DESCRIPTION"}
-_EVENT = {"OPERATE": "OPERATE", "运营": "OPERATE", "BUY": "BUY", "买入": "BUY", "SELL": "SELL", "售出": "SELL", "CANCEL": "CANCEL", "取消": "CANCEL", "DELIVER": "DELIVER", "交付": "DELIVER", "REBATE": "REBATE", "返点": "REBATE"}
-_PORTION = {"PRINCIPAL": "PRINCIPAL", "本金": "PRINCIPAL", "PROFIT": "PROFIT", "利润": "PROFIT", "GROSS": "GROSS", "总额": "GROSS"}
-
-
-def _operators(session: Session, raw: str, details: dict) -> list[int] | None:
-    name = raw.strip()
-    if not name or name in {"-", "—"}:
-        return None
-    split_names = [part.strip() for part in re.split(r"[、,，]", name) if part.strip()]
-    candidates = {name, *split_names}
-    users = session.execute(select(User.id, User.username, User.display_name).where(
-        User.is_active.is_(True), or_(User.username.in_(candidates), User.display_name.in_(candidates)),
-    )).all()
-    def matches(value: str) -> set[int]:
-        ids = {user.id for user in users if user.username == value or user.display_name == value}
-        actor_id = user_id_for_actor(session, value, active_only=True)
-        if actor_id is not None:
-            ids.add(actor_id)
-        return ids
-    full = matches(name)
-    parts = [name] if len(full) == 1 else split_names
-    result = []
-    for part in parts:
-        ids = full if part == name else matches(part)
-        if len(ids) != 1:
-            raise Validation("操作人无法唯一匹配在职员工", details=details)
-        result.append(next(iter(ids)))
-    if len(result) != len(set(result)):
-        raise Validation("操作人不能重复", details=details)
-    return result or None
-
 
 def import_events(
     session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
@@ -87,10 +53,10 @@ def import_events(
         order = orders.get(order_no)
         if order is None:
             raise Validation("操作明细的订单不存在或未导入", details=details)
-        event_type = _EVENT.get(row.get("动作", "").strip().upper())
+        event_type = EVENT_CODES.get(row.get("动作", "").strip().upper())
         if event_type is None:
             raise Validation("该操作类型须与对应来源凭证一起处理", details=details)
-        operation_type = _OPERATION.get(row.get("运营动作", "").strip().upper()) if event_type == "OPERATE" else None
+        operation_type = OPERATION_CODES.get(row.get("运营动作", "").strip().upper()) if event_type == "OPERATE" else None
         if event_type == "OPERATE" and operation_type is None:
             raise Validation("请填写有效的运营动作", details=details)
         event_no = row.get("事件号", "").strip().upper()
@@ -120,7 +86,7 @@ def import_events(
         sale_mode = None
         offset = None
         if event_type in {"BUY", "SELL", "CANCEL"}:
-            portion = _PORTION.get(row.get("金额归属", "").strip().upper())
+            portion = PORTION_CODES.get(row.get("金额归属", "").strip().upper())
             if portion is None:
                 raise Validation("资金事件须填写金额归属", details=details)
             code = row.get("资金账户编码", "").strip()
@@ -147,7 +113,7 @@ def import_events(
             raise Validation("下架资料缺少可核对的关联上架事件号", details=details)
         if operation_type == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
             raise Validation("系统下架须与订单状态及库存来源一同处理", details=details)
-        operators = _operators(session, row.get("操作人", ""), details)
+        operators = resolve_operators(session, row.get("操作人", ""), details)
         delivery_direction = None
         if event_type == "DELIVER":
             direction = row.get("交付方向", "").strip().upper() or str(extra.get("delivery_direction") or "").upper()

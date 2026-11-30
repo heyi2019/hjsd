@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 
 from .date_values import parse_date_only, parse_optional_local_time
 from .details import read_details
-from .events import _EVENT
+from .event_codes import EVENT_CODES
 from .parser import CSV_DETAIL_FIELDS, ImportTable, detail_records
 
 SECTION_LABELS = {"details": "详情信息", "events": "操作明细", "cashflows": "资金明细", "rebates": "返点明细"}
@@ -110,7 +110,7 @@ def validate_financial_details(
                         parse_optional_local_time(item.get(time_column, ""), parsed_date)
                     except ValueError:
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{time_column}须与业务日期一致且不能包含时区"})
-            if name == "events" and item.get("动作", "").strip().upper() not in _EVENT:
+            if name == "events" and item.get("动作", "").strip().upper() not in EVENT_CODES:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "关联业务的资金流水须连同来源凭证处理"})

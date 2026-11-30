@@ -149,20 +149,13 @@ describe("statusColor：颜色只做辅助", () => {
 });
 
 describe("cancellationCopy：分期取消文案唯一源", () => {
-  it("提号分期取消：成功提示与弹窗说明都说「账号结束」，不写「交易」", () => {
-    expect(cancelRefundSuccess("50.00", "PICKUP_SALE")).toBe("退款已登记：¥50.00，账号已回到库存");
-    expect(cancelRefundIntro("PICKUP_SALE")).toBe("按已收款原资金账户退款，取消后账号回到库存。");
-    expect(cancelRefundSuccess("50.00", "PICKUP_SALE")).not.toContain("交易");
-    expect(cancelRefundIntro("PICKUP_SALE")).not.toContain("交易");
-  });
-
-  it("非提号分期取消：账号回到库存", () => {
-    expect(cancelRefundSuccess("50.00", "STOCK_SALE")).toBe("退款已登记：¥50.00，账号已回到库存");
-    expect(cancelRefundIntro("STOCK_SALE")).toBe("按已收款原资金账户退款，取消后账号回到库存。");
+  it("分期取消：提示退款和账号回流", () => {
+    expect(cancelRefundSuccess("50.00")).toBe("退款已登记：¥50.00，账号已回到库存");
+    expect(cancelRefundIntro()).toBe("按已收款原资金账户退款，取消后账号回到库存。");
   });
 
   it("金额走统一格式化，空值显示 -", () => {
-    expect(cancelRefundSuccess("1234.5", "STOCK_SALE")).toBe("退款已登记：¥1,234.50，账号已回到库存");
-    expect(cancelRefundSuccess(null, "STOCK_SALE")).toContain("¥-");
+    expect(cancelRefundSuccess("1234.5")).toBe("退款已登记：¥1,234.50，账号已回到库存");
+    expect(cancelRefundSuccess(null)).toContain("¥-");
   });
 });

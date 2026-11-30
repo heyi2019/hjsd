@@ -106,7 +106,6 @@ def cancel_installment(
     account_status = apply_installment_cancellation_account_effect(
         session,
         order,
-        contract_type=installment.contract_type,
         actor=actor,
     )
     installment.updated_by = actor

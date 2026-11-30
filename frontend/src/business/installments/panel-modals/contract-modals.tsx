@@ -100,7 +100,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       employees={employees}
       intro={
         <Typography.Paragraph type="secondary">
-          {cancelRefundIntro(cancelTarget?.contract_type)}
+          {cancelRefundIntro()}
         </Typography.Paragraph>
       }
       testIdSuffix="installment-cancel"

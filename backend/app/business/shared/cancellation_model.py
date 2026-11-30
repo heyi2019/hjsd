@@ -137,10 +137,9 @@ def apply_installment_cancellation_account_effect(
     session: Session,
     order: Order,
     *,
-    contract_type: str,
     actor: str,
 ) -> str | None:
-    """终止分期合约后，按合约类型回流库存或终止提号账号。"""
+    """终止分期合约后，将关联账号回流库存。"""
     if order.account_id is None:
         return None
     account = session.get(Account, order.account_id)

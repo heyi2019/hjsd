@@ -103,7 +103,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           <FieldConfigScope scope={cancelInstallmentTarget ? "INVCANCEL" : cancelScope} active={Boolean(cancelOrderTarget || cancelInstallmentTarget)}>
           <Typography.Paragraph type="secondary">
             {cancelInstallmentTarget
-              ? cancelRefundIntro(cancelInstallmentTarget.contract_type)
+              ? cancelRefundIntro()
               : cancelScope === "INVREFUND"
                 ? "冲销入库流水，金额进入公司钱包；可按原资金账户入账，也可做部分冲销。"
                 : "冲销售出流水，金额退还客户；可按原资金账户退款，也可做部分冲销。"}

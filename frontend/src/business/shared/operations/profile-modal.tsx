@@ -54,9 +54,11 @@ export function OrderProfileModal({
 }) {
   const [description, setDescription] = useState("");
   const [images, setImages] = useState<UploadFile[]>([]);
-  const write = useKeyedAsyncAction("profile", `${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`);
+  const targetKey = `${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`;
+  const write = useKeyedAsyncAction("profile", targetKey);
   const saving = write.pending;
-  const session = useRequestSession(target);
+  const session = useRequestSession(targetKey);
+  const initialProfile = useRef<{ description: string | null; images: string[] | null }>({ description: null, images: null });
   const [validationError, setValidationError] = useState<{ message: string } | null>(null);
   const { activeEmployees: employees, error: employeeError, settled, loading: employeesLoading, reloadFresh } = useEmployeeOptions(Boolean(target));
   const employeesReady = settled && !employeesLoading && !employeeError;
@@ -67,6 +69,10 @@ export function OrderProfileModal({
   useEffect(() => {
     if (!target) return;
     const { account } = target;
+    initialProfile.current = {
+      description: account.account_description ?? null,
+      images: account.account_images ? [...account.account_images] : null,
+    };
     setDescription(account.account_description ?? "");
     setImages((account.account_images ?? []).slice(0, 9).map((url, index) => ({
       uid: `${account.id}-${index}`,
@@ -76,7 +82,7 @@ export function OrderProfileModal({
     })));
     setValidationError(null);
     form.resetFields();
-  }, [form, target]);
+  }, [form, targetKey]);
 
   async function imageValues(): Promise<string[]> {
     return (await Promise.all(images.slice(0, 9).map(async (file) => {
@@ -104,8 +110,8 @@ export function OrderProfileModal({
           ? { account_description: description }
           : { account_images: imagePayload ?? [] };
         const expectedProfile = submittedTarget.mode === "description"
-          ? { account_description: submittedTarget.account.account_description ?? null }
-          : { account_images: submittedTarget.account.account_images ?? null };
+          ? { account_description: initialProfile.current.description }
+          : { account_images: initialProfile.current.images };
         const orderId = submittedTarget.orderId ?? submittedTarget.account.source_order_id;
         if (!orderId) {
           if (session.isCurrent(submittedSession)) setValidationError({ message: "当前账号没有来源订单，无法保存运营资料" });

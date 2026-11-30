@@ -72,6 +72,20 @@ beforeEach(() => {
 });
 
 describe("OrderProfileModal：描述与图片读取", () => {
+  it("同一账号刷新时保留草稿与打开时的并发校验原值", async () => {
+    const { rerender } = renderModal({ account, mode: "description" });
+    const area = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
+    fireEvent.change(area, { target: { value: "我的草稿" } });
+    const refreshed = { ...account, account_description: "其他人已修改" };
+    rerender(<OrderProfileModal target={{ account: refreshed, mode: "description" }} onClose={onClose} onSaved={onSaved} />);
+    expect(area).toHaveValue("我的草稿");
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
+    expect(ordersApi.updateExecution).toHaveBeenCalledWith(71, expect.objectContaining({
+      profile: { account_description: "我的草稿" }, expected_profile: { account_description: "初始描述" },
+    }));
+  });
+
   it("员工目录失败或重试中暂停保存，重试成功后恢复", async () => {
     let finish!: (employees: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"))
@@ -159,6 +173,18 @@ describe("OrderProfileModal：描述与图片读取", () => {
     expect(vi.mocked(ordersApi.updateExecution).mock.calls[0][1]).toEqual({
       profile: { account_images: ["https://cdn/1.png"] }, expected_profile: { account_images: ["https://cdn/1.png"] }, events: [], new_events: [expect.objectContaining({ operation_type: "IMAGE", occurred_at: expect.any(String), operator_user_ids: [1] })],
     });
+  });
+
+  it("图片资料刷新时保留打开时的图片和并发校验原值", async () => {
+    const original = { ...account, account_images: ["https://cdn/old.png"] };
+    const { rerender } = renderModal({ account: original, mode: "images" });
+    await screen.findByText("作图");
+    rerender(<OrderProfileModal target={{ account: { ...original, account_images: ["https://cdn/new.png"] }, mode: "images" }} onClose={onClose} onSaved={onSaved} />);
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalled());
+    expect(ordersApi.updateExecution).toHaveBeenCalledWith(71, expect.objectContaining({
+      profile: { account_images: ["https://cdn/old.png"] }, expected_profile: { account_images: ["https://cdn/old.png"] },
+    }));
   });
 
   it("FE-274：图片模式为空时阻止保存并提示至少添加一张图片", async () => {

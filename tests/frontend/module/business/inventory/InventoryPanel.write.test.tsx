@@ -1123,6 +1123,20 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
   });
 
+  it("同一账号刷新时保留上架草稿和已加载记录", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
+    const { rerender } = renderLight(<OrderConsignmentModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
+    await waitFor(() => expect(platform).toBeEnabled());
+    await ui.click(platform);
+    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
+    fireEvent.change(screen.getByLabelText("寄售价格"), { target: { value: "500" } });
+    rerender(<OrderConsignmentModal account={{ ...accounts[0] } as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+    expect(screen.getByLabelText("寄售价格")).toHaveValue("500.00");
+    expect(platform.closest(".ant-select")).toHaveTextContent("盼之");
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("上架重复提交只写一次，旧订单完成后不关闭新订单", async () => {
     seedOrderFormFields();
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;

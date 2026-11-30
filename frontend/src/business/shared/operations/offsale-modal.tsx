@@ -77,7 +77,7 @@ export function OrderPlatformOffsaleModal(props: {
       if (employeesRequest.isCurrent(request)) setEmployees(items.filter((item) => item.is_active));
     }).catch((cause) => { if (employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
     return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, form, open, props.records.length]);
+  }, [accountKey, canSystemOffsale, employeesRequest, form, open]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

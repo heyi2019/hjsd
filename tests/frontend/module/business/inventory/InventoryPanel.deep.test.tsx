@@ -213,6 +213,16 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("平台记录刷新时保留已选择的代挂出库模式", async () => {
+    const records = consignmentListings(consignmentDetail.orders);
+    const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
+    await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
+    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
+    rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
+  });
+
   it("上一单下架完成后，不清空新订单的下架表单", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
     vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

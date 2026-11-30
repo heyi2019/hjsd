@@ -99,7 +99,7 @@ export function OrderConsignmentModal(props: {
     const orderId = props.orderId ?? props.account?.source_order_id;
     if (orderId != null) void reloadListed(orderId);
     return () => { requestGeneration.invalidate(); employeesRequest.invalidate(); };
-  }, [employeesRequest, form, open, props.account, props.orderId, requestGeneration]);
+  }, [actionKey, employeesRequest, form, open, requestGeneration]);
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

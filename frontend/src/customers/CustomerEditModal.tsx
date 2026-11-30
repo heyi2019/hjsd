@@ -3,11 +3,13 @@ import type { FormInstance } from "antd";
 import type { Customer } from "../shared/api/types/customers";
 import type { OrderFormField } from "../shared/api/types/forms";
 import { CustomFormField } from "../shared/forms/configurable-field/custom-fields";
-import { BusinessActionModal, BusinessRegistrationForm, InlineError, PermissionButton } from "../shared/ui";
+import type { useOrderFormConfig } from "../shared/forms/configurable-field/context";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../shared/ui";
 
 export function CustomerEditModal({
   editTarget,
   activeDefs,
+  fieldConfigResource,
   editForm,
   error,
   pending,
@@ -16,6 +18,7 @@ export function CustomerEditModal({
 }: {
   editTarget: Customer | null;
   activeDefs: OrderFormField[];
+  fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   editForm: FormInstance;
   error?: { message: string; code?: string } | null;
   pending?: boolean;
@@ -32,6 +35,7 @@ export function CustomerEditModal({
         destroyOnHidden
       >
         <InlineError error={error} />
+        <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
@@ -45,15 +49,13 @@ export function CustomerEditModal({
           initialValues={
             editTarget
               ? {
+                  ...editTarget.extra_values,
                   display_name: editTarget.display_name,
                   contact_name: editTarget.contact_name ?? "",
                   phone: editTarget.phone ?? "",
                   wechat: editTarget.wechat ?? "",
                   qq: editTarget.qq ?? "",
                   note: editTarget.note ?? "",
-                  ...Object.fromEntries(
-                    activeDefs.map((def) => [def.field_key, editTarget.extra_values?.[def.field_key]]),
-                  ),
                 }
               : undefined
           }
@@ -81,7 +83,7 @@ export function CustomerEditModal({
           {activeDefs.map((def) => (
             <CustomFormField key={def.field_key} def={def} flat />
           ))}
-          <PermissionButton permission="customer.update" type="primary" htmlType="submit" loading={pending}>
+          <PermissionButton permission="customer.update" type="primary" htmlType="submit" loading={pending} disabled={!fieldConfigResource.ready}>
             保存
           </PermissionButton>
         </BusinessRegistrationForm>

@@ -30,7 +30,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const {
     activeDefs, actionError, actionPending, arrangeColumns, cancelEdit, cancelMerge,
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
-    creatorOptions, detailSelection, editForm, editTarget, fieldDefs, form,
+    creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
   } = useCustomerController({ active, focusId, load });
   const newThisMonthCount = summary?.month_count;
@@ -134,6 +134,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       <CustomerCreateModal
         createOpen={createOpen}
         activeDefs={activeDefs}
+        fieldConfigResource={fieldConfigResource}
         form={form}
         error={actionError}
         pending={actionPending}
@@ -143,6 +144,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       <CustomerEditModal
         editTarget={editTarget}
         activeDefs={activeDefs}
+        fieldConfigResource={fieldConfigResource}
         editForm={editForm}
         error={actionError}
         pending={actionPending}

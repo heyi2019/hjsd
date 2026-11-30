@@ -2,15 +2,16 @@ import { Input, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { CfgItem } from "../shared/forms/configurable-field/items";
 import { CustomFormField } from "../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../shared/forms/configurable-field/context";
+import { FieldConfigContext, type useOrderFormConfig } from "../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../shared/api/types/forms";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, InlineError, PermissionButton } from "../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";
 
 export function CustomerCreateModal({
   createOpen,
   activeDefs,
+  fieldConfigResource,
   form,
   error,
   pending,
@@ -19,6 +20,7 @@ export function CustomerCreateModal({
 }: {
   createOpen: boolean;
   activeDefs: OrderFormField[];
+  fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   form: FormInstance;
   error?: { message: string; code?: string } | null;
   pending?: boolean;
@@ -33,13 +35,14 @@ export function CustomerCreateModal({
         wrapClassName="customer-create-modal"
         fieldCount={5 + activeDefs.length}
         footer={(
-          <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending}>
+          <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
             建档
           </PermissionButton>
         )}
       >
         <InlineError error={error} />
-        <FieldConfigScope scope="CUSTOMER" active={createOpen}>
+        <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
+        <FieldConfigContext.Provider value={fieldConfigResource.config}>
           <BusinessRegistrationForm
             id={CUSTOMER_CREATE_FORM_ID}
             layout="horizontal"
@@ -79,7 +82,7 @@ export function CustomerCreateModal({
               </Typography.Paragraph>
             </BusinessRegistrationSection>
           </BusinessRegistrationForm>
-        </FieldConfigScope>
+        </FieldConfigContext.Provider>
       </BusinessActionModal>
   );
 }

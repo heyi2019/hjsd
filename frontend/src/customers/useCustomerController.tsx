@@ -20,7 +20,8 @@ export function useCustomerController({ active = true, focusId, load }: {
   focusId?: number;
   load: () => Promise<void>;
 }) {
-  const { config: fieldConfig } = useOrderFormConfig("CUSTOMER");
+  const fieldConfigResource = useOrderFormConfig("CUSTOMER");
+  const { config: fieldConfig } = fieldConfigResource;
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Customer | null>(null);
@@ -48,6 +49,7 @@ export function useCustomerController({ active = true, focusId, load }: {
   };
 
   const submitCreate = async (values: Record<string, unknown>) => {
+    if (!fieldConfigResource.ready) return;
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs);
       const result = await customersApi.create({
@@ -71,7 +73,7 @@ export function useCustomerController({ active = true, focusId, load }: {
   };
 
   const submitEdit = async (values: Record<string, unknown>) => {
-    if (!editTarget) return;
+    if (!editTarget || !fieldConfigResource.ready) return;
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs, { includeEmpty: true });
       await customersApi.patch(editTarget.id, {
@@ -178,7 +180,7 @@ export function useCustomerController({ active = true, focusId, load }: {
     activeDefs, actionError: write.error, actionPending: write.pending,
     arrangeColumns, cancelEdit, cancelMerge, closeDetail, clearActionError, columns,
     createOpen, customerStatusOptions, creatorOptions, detailSelection,
-    editForm, editTarget, fieldDefs, form, mergeTarget, requestEdit,
+    editForm, editTarget, fieldConfigResource, fieldDefs, form, mergeTarget, requestEdit,
     setCreateOpen, submitCreate, submitEdit, write,
   };
 }

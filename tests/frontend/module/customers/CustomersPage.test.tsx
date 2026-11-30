@@ -556,6 +556,29 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.getByRole("tab", { name: /合作方/ })).toBeInTheDocument();
   });
 
+  it.each(["新建", "编辑"])("客户%s时配置加载失败禁止提交并可重试", async (action) => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    let fail = true;
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => {
+      if (scope === "CUSTOMER" && fail) throw new Error("客户字段配置不可用");
+      return scope === "CUSTOMER" ? [{ id: 1, order_type_code: "CUSTOMER", field_key: "credit_level", label: "信用等级", field_type: "TEXT", options: null, required: false, is_active: true, sort_order: 1, locked: false, is_custom: true }] as never : [];
+    });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    if (action === "新建") await ui.click(screen.getByRole("button", { name: "新建客户" }));
+    else {
+      await ui.click((await screen.findAllByRole("button", { name: /详情/ }))[0]);
+      await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /编辑/ }));
+    }
+    const modal = await screen.findByRole("dialog", { name: action === "新建" ? "新建客户" : "编辑客户 · CUS-0001" });
+    expect(await within(modal).findByText(/客户字段配置不可用/)).toBeInTheDocument();
+    expect(within(modal).getByRole("button", { name: action === "新建" ? "建档" : "保存" })).toBeDisabled();
+    fail = false;
+    await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(within(modal).getByRole("button", { name: action === "新建" ? "建档" : "保存" })).toBeEnabled());
+    if (action === "编辑") expect(within(modal).getByLabelText("信用等级")).toHaveValue("优质");
+  });
+
   it("新建客户与合作方分别加载各自的表单字段配置", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => (
@@ -1228,11 +1251,12 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
       const def = { ...liveFieldDefs[2], required: requiredMode === "必填",
         required_when: requiredMode === "条件必填" ? { field: "phone", op: "filled" as const } : null };
       const onSubmit = vi.fn();
+      const fieldConfigResource = { config: {}, ready: true, loading: false, error: null, retry: () => undefined };
       function Harness() {
         const [form] = Form.useForm();
         return mode === "新建"
-          ? <CustomerCreateModal createOpen activeDefs={[def]} form={form} onCancel={() => undefined} onSubmit={onSubmit} />
-          : <CustomerEditModal editTarget={customers[0] as never} activeDefs={[def]} editForm={form} onCancel={() => undefined} onSubmit={onSubmit} />;
+          ? <CustomerCreateModal createOpen activeDefs={[def]} fieldConfigResource={fieldConfigResource} form={form} onCancel={() => undefined} onSubmit={onSubmit} />
+          : <CustomerEditModal editTarget={customers[0] as never} activeDefs={[def]} fieldConfigResource={fieldConfigResource} editForm={form} onCancel={() => undefined} onSubmit={onSubmit} />;
       }
       renderLight(<Harness />, { user: "admin" });
       if (mode === "新建") {
@@ -1302,6 +1326,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
         <CustomerEditModal
           editTarget={{ ...customers[0], extra_values: { birthday: "2026-11-16" } } as never}
           activeDefs={[dateDef]}
+          fieldConfigResource={{ config: {}, ready: true, loading: false, error: null, retry: () => undefined }}
           editForm={editForm}
           onCancel={() => undefined}
           onSubmit={() => undefined}

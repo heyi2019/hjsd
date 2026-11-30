@@ -144,7 +144,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     setAddingSection(false);
     setSectionDraft({ value: "", label: "" });
   };
-  return { sectionLabels, sectionError, sectionLoading, sectionSaving, sectionReady,
+  return { sectionError, sectionLoading, sectionSaving, sectionReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
     orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,

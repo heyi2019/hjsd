@@ -13,7 +13,8 @@ from app.core.time import now_second
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.finance.cashflow.reads.order_details import detail_outputs, editable_rows
+from app.finance.cashflow.reads.order_details import detail_outputs
+from app.finance.cashflow.reads.order_editable import editable_rows
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.rebate_access import LockedRebate, lock_rebate_links

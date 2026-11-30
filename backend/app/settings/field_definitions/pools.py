@@ -21,30 +21,24 @@ def list_pools(session: Session, *, include_disabled: bool = True, user: Current
     if user is not None and not user.is_admin and user.owner_scope != "ALL":
         stmt = stmt.where(Pool.id.in_(sorted(user.pool_ids)))
     return list(session.scalars(stmt))
-def get_default_pool(session: Session) -> Pool | None:
-    """落账默认池：优先 `is_default` 且活动；否则回退到唯一活动池。"""
-    marked = list(
-        session.scalars(
-            select(Pool).where(
-                Pool.is_default.is_(True), Pool.status == PoolStatus.ACTIVE.value
-            )
-        )
-    )
+def _resolve_default_pool(active: list[Pool]) -> Pool | None:
+    marked = [pool for pool in active if pool.is_default]
     if len(marked) == 1:
         return marked[0]
-    active = list(
-        session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value))
-    )
     return active[0] if len(active) == 1 else None
+
+
+def get_default_pool(session: Session) -> Pool | None:
+    """落账默认池：优先 `is_default` 且活动；否则回退到唯一活动池。"""
+    active = list(session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value)))
+    return _resolve_default_pool(active)
 
 
 def require_default_pool(session: Session) -> Pool:
     """未显式指定 pool_id 时的落账池（2026-11-17 删除业务↔池路由后）。"""
-    pool = get_default_pool(session)
+    active = list(session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value)))
+    pool = _resolve_default_pool(active)
     if pool is None:
-        active = list(
-            session.scalars(select(Pool).where(Pool.status == PoolStatus.ACTIVE.value))
-        )
         marked = [item.id for item in active if item.is_default]
         raise Validation(
             "未配置唯一的默认资金账户（is_default 或唯一活动池）",

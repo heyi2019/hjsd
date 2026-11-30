@@ -136,6 +136,30 @@ class TestPools:
 class TestDefaultPoolAndLookup:
     """Task #5 补口：默认资金账户语义（2026-11-17 路由下线后）与代码查找分支。"""
 
+    def test_missing_default_reports_one_consistent_active_pool_snapshot(self, db):
+        from sqlalchemy import event
+        from app.settings.field_definitions.pools import require_default_pool
+
+        pools = [create_pool(db, name=name, actor="pytest") for name in ("甲池", "乙池")]
+        db.flush()
+        reads = []
+
+        def count_pool_reads(conn, cursor, statement, parameters, context, executemany):
+            if statement.lstrip().upper().startswith("SELECT") and "FROM pools" in statement:
+                reads.append(statement)
+
+        connection = db.connection()
+        event.listen(connection, "before_cursor_execute", count_pool_reads)
+        try:
+            with pytest.raises(AppError) as exc:
+                require_default_pool(db)
+        finally:
+            event.remove(connection, "before_cursor_execute", count_pool_reads)
+        assert exc.value.code == ErrorCode.POOL_ROUTE_MISSING
+        assert set(exc.value.details["active_pool_ids"]) == {pool.id for pool in pools}
+        assert exc.value.details["default_pool_ids"] == []
+        assert len(reads) == 1
+
     def test_require_default_pool_raises_when_no_default(self, db):
         """两个活动池且无 is_default：无法确定唯一默认账户，须拒绝落账。"""
         from app.settings.field_definitions.pools import require_default_pool

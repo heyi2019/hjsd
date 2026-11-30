@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 import csv
 import io
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from threading import Event
 from uuid import uuid4
 
@@ -15,10 +15,11 @@ from sqlalchemy.orm import sessionmaker
 from app.business.orders.create import create_order
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.domain.trade_models.form_config import OrderFormField
+from app.domain.trade_models.order import Order
 from app.customers.customer_ops.writes import create_customer
 from app.customers.counterparties import create_counterparty
 from app.customers.leads_writes import close_lead, convert_lead, create_lead
-from app.core.errors import Conflict, Validation
+from app.core.errors import Conflict, NotFound, Validation
 from app.customers.customer_merge import merge_customers
 from app.customers.customer_ops.writes import set_customer_status, update_customer
 from app.domain.base import Base
@@ -106,6 +107,40 @@ def test_competing_lead_actions_recheck_latest_status(concurrent_customer_factor
         assert lead.status == ("CLOSED" if first_action == "close" else "CONVERTED")
         assert (lead.converted_order_id is None) == (first_action == "close")
         assert (lead.closed_reason is None) == (first_action == "convert")
+
+
+def test_lead_conversion_waits_for_order_removal(concurrent_customer_factory):
+    factory = concurrent_customer_factory
+    with factory() as session:
+        customer = create_customer(session, display_name="转单并发", actor="pytest")
+        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest")
+        lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
+        lead_id, order_id, order_no = lead.id, order.id, order.order_no
+        session.commit()
+    checking = Event()
+
+    def convert():
+        with factory() as session:
+            def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                if "from orders" in statement.lower():
+                    checking.set()
+            event.listen(session.connection(), "before_cursor_execute", observe)
+            convert_lead(session, lead_id, order_no=order_no, actor="pytest")
+            session.commit()
+
+    with factory() as removing, ThreadPoolExecutor(max_workers=1) as executor:
+        order = removing.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        future = executor.submit(convert)
+        assert checking.wait(10), "转单未到达订单读取"
+        with pytest.raises(FutureTimeout):
+            future.result(timeout=0.5)
+        removing.delete(order)
+        removing.commit()
+        with pytest.raises(NotFound, match="订单不存在"):
+            future.result(timeout=10)
+    with factory() as session:
+        lead = session.get(CustomerLead, lead_id)
+        assert lead.status == "OPEN" and lead.converted_order_id is None
 
 
 @pytest.mark.parametrize("second_action", ["merge", "create_lead", "update", "disable"])

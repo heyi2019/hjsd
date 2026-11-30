@@ -16,7 +16,8 @@ from app.business.inventory.profile import update_account_profile
 
 from .schemas import ExecutionEditRequest
 from .cashflows import apply_cashflow_edits, check_linked_cashflow_snapshots, lock_edit_pools, prepare_cashflow_event_edits
-from .events import apply_event_edits, apply_operation_event_creates, validate_event_edits
+from .events import apply_event_edits, validate_event_edits
+from .operation_creates import apply_operation_event_creates
 from .orders import apply_order_edits
 from .parties import apply_party_edits
 

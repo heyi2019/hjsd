@@ -73,6 +73,7 @@ def test_historical_system_unlisting_has_consistent_execution_and_export_platfor
     seeded_db.commit()
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200, detail.text
+    assert set(detail.json()["detail_view"]["lifecycle"]) == {"sold_at", "removed_at"}
     execution_row = next(row for row in detail.json()["detail_view"]["execution_rows"] if row["event_id"] == unlisting.id)
     assert execution_row["platform"] == "本系统"
     exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})

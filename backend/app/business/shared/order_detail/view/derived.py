@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from app.core.money import to_money
-from app.domain.enums import IN_STOCK_ORDER_TYPES, OrderType
+from app.domain.enums import OrderType
 from app.business.shared.listing_state import operation_platform_text
 
 from .extras import build_detail_extras
@@ -46,16 +46,6 @@ def _event_action(event: Any, order_type: str) -> str:
     if event.event_type == "DELIVER":
         return "买号交付" if event.delivery_direction == "BUY" else "卖号交付"
     return EVENT_ACTION.get(event.event_type, "运营")
-
-
-def _platform_values(order: AccountExecutionOrderOut) -> list[str]:
-    values: list[str] = []
-    values.extend(
-        party.display_name
-        for party in order.counterparties
-        if party.role == "PLATFORM"
-    )
-    return [item.strip() for item in values if isinstance(item, str) and item.strip()]
 
 
 def _consignment_platform(order: AccountExecutionOrderOut) -> str:
@@ -180,8 +170,6 @@ def build_detail_view(
 ) -> OrderDetailViewOut:
     sell = next(((event, order) for order in orders for event in order.events if event.event_type == "SELL"), None)
     cancel = next(((event, order) for order in orders for event in order.events if event.event_type == "CANCEL"), None)
-    recovery = sorted({platform for order in orders if order.order_type in IN_STOCK_ORDER_TYPES for platform in _platform_values(order)})
-    sale = sorted({platform for order in orders if order.order_type == OrderType.DG.value or any(event.event_type == "SELL" for event in order.events) for platform in _platform_values(order)})
     notes = next((order.note.strip() for order in orders if order.order_type != "DG" and order.note and order.note.strip()), "-")
     return OrderDetailViewOut(
         execution_rows=_execution_rows(orders),
@@ -191,9 +179,6 @@ def build_detail_view(
         lifecycle=DetailLifecycleOut(
             sold_at=sell[0].occurred_at if sell else None,
             removed_at=cancel[0].occurred_at if cancel else None,
-            removed_platform=_event_platform(cancel[1], cancel[0], any(order.extra_values.get("platform_unlist_scope") == "SYSTEM" for order in orders)) if cancel else "-",
-            recovery_platform="、".join(recovery) or "-",
-            sale_platform="、".join(sale) or "-",
         ),
         order_notes=notes,
         parties=_parties(orders),

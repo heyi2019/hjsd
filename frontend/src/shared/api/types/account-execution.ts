@@ -141,9 +141,6 @@ export interface OrderDetailView {
   lifecycle: {
     sold_at?: string | null;
     removed_at?: string | null;
-    removed_platform: string;
-    recovery_platform: string;
-    sale_platform: string;
   };
   order_notes: string;
   parties: Array<{ id: number; display_name: string; role: string; entity_type: string }>;

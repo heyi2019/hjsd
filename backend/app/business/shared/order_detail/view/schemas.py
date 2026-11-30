@@ -51,9 +51,6 @@ class DetailOperationRowOut(BaseModel):
 class DetailLifecycleOut(BaseModel):
     sold_at: datetime | None = None
     removed_at: datetime | None = None
-    removed_platform: str = "-"
-    recovery_platform: str = "-"
-    sale_platform: str = "-"
 
 
 class DetailPartyOut(BaseModel):

@@ -4,6 +4,7 @@ import { OrderDetail } from "./OrderDetail";
 import "./OrderDetailDialog.css";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
+import { normalizeError } from "../../../shared/api/client";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Order } from "../../../shared/api/types/orders";
@@ -14,7 +15,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [unbound, setUnbound] = useState<Order | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [resolvedOrderId, setResolvedOrderId] = useState<number | null>(null);
@@ -26,21 +27,22 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     const token = session.start();
     setDetail(null);
     setLoading(true);
-    setError(false);
+    setError(null);
     setUnbound(null);
     setResolvedOrderId(null);
     void ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true }).then((result) => {
       if (session.isCurrent(token)) setDetail(result);
-    }).catch(async () => {
+    }).catch(async (cause: unknown) => {
       if (!session.isCurrent(token)) return;
+      const message = normalizeError(cause).message;
       try {
         const order = await ordersApi.get(orderId, { fresh: true });
         if (session.isCurrent(token)) {
           if (order.account_id == null) setUnbound(order);
-          else setError(true);
+          else setError(message);
         }
       } catch {
-        if (session.isCurrent(token)) setError(true);
+        if (session.isCurrent(token)) setError(message);
       }
     }).finally(() => {
       if (session.isCurrent(token)) { setResolvedOrderId(orderId); setLoading(false); }
@@ -54,7 +56,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   return (
     <Modal open wrapClassName="order-detail-dialog" title="订单详情" onCancel={onClose} footer={null} width={1200} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
-        <div><Typography.Text type="warning">订单详情加载失败，可能没有查看权限。</Typography.Text><Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button></div>
+        <div><Typography.Text type="warning">{error ?? "订单详情加载失败"}</Typography.Text><Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button></div>
       ) : <OrderDetail onCashflowChanged={() => {
         if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
         onChanged?.();

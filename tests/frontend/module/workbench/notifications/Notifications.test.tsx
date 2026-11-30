@@ -274,7 +274,7 @@ it("订单详情失败可重试并可打开客户和合作方", async () => {
     vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("网络不可用")).mockResolvedValueOnce({ account: { id: 7 }, orders: [] } as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderLight(<OrderDetailDialog orderId={1} onClose={() => {}} onPartyNavigate={navigate} />, { user: "admin" });
-    expect(await screen.findByText("订单详情加载失败，可能没有查看权限。")).toBeInTheDocument();
+    expect(await screen.findByText(/网络不可用/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("台账订单详情 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "客户详情" }));

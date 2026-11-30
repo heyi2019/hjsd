@@ -20,13 +20,15 @@ def _bindings(row: OptionSet | None) -> list[tuple[int, str]]:
 
 
 def _locked_registry(session: Session, *, actor: str) -> OptionSet:
+    session.flush()
     session.execute(
         pg_insert(OptionSet).values(
             code=CUSTOM_DICTIONARY_REGISTRY, label="自定义字段字典关联", group="SYSTEM",
             editable=False, options=[], created_by=actor, updated_by=actor,
         ).on_conflict_do_nothing(index_elements=["code"])
     )
-    row = session.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY).with_for_update())
+    row = session.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY)
+                         .with_for_update().execution_options(populate_existing=True))
     if row is None:
         raise Validation("自定义字典配置初始化失败")
     return row
@@ -68,7 +70,9 @@ def list_custom_dictionaries(session: Session) -> dict:
 
 
 def create_custom_dictionary(session: Session, *, field_id: int, label: str, actor: str) -> dict:
-    field = session.scalar(select(OrderFormField).where(OrderFormField.id == field_id).with_for_update())
+    session.flush()
+    field = session.scalar(select(OrderFormField).where(OrderFormField.id == field_id)
+                           .with_for_update().execution_options(populate_existing=True))
     if field is None or not field.is_custom or field.field_type not in {"SELECT", "MULTI_SELECT"}:
         raise Validation("请选择已有的自定义单选或多选字段")
     registry = _locked_registry(session, actor=actor)
@@ -84,7 +88,9 @@ def create_custom_dictionary(session: Session, *, field_id: int, label: str, act
 
 
 def delete_custom_dictionary(session: Session, *, field_id: int, actor: str) -> None:
-    registry = session.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY).with_for_update())
+    session.flush()
+    registry = session.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY)
+                              .with_for_update().execution_options(populate_existing=True))
     bindings = _bindings(registry)
     found = next((label for existing_id, label in bindings if existing_id == field_id), None)
     if registry is None or found is None:

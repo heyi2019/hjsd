@@ -277,6 +277,52 @@ def test_business_dictionary_rejects_stale_cached_row(v1_engine):
             connection.execute(delete(OptionSet).where(OptionSet.code == code))
 
 
+@pytest.mark.parametrize("action", ["add", "delete"])
+def test_custom_dictionary_write_preserves_concurrent_bindings(v1_engine, action):
+    from uuid import uuid4
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from app.domain.foundation import AuditLog
+    from app.domain.options import CUSTOM_DICTIONARY_REGISTRY
+    from app.settings.options.custom_dictionaries import create_custom_dictionary, delete_custom_dictionary
+
+    name = f"custom_registry_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    engine = None
+    try:
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
+        engine = create_engine(v1_engine.url.set(database=name))
+        OptionSet.__table__.create(engine)
+        AuditLog.__table__.create(engine)
+        OrderFormField.__table__.create(engine)
+        with Session(engine) as session:
+            session.add(OptionSet(code=CUSTOM_DICTIONARY_REGISTRY, label="关联", group="SYSTEM", editable=False,
+                                  options=[{"value": "1", "label": "一"}, {"value": "2", "label": "二"}]))
+            session.add(OrderFormField(id=4, order_type_code="CUSTOMER", field_key="test_field",
+                                       label="测试字段", field_type="SELECT", is_custom=True))
+            session.commit()
+        with Session(engine, autoflush=False) as stale:
+            cached = stale.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY))
+            with Session(engine) as other:
+                row = other.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY))
+                row.options = [*row.options, {"value": "3", "label": "三"}]
+                other.commit()
+            assert len(cached.options) == 2
+            if action == "add":
+                create_custom_dictionary(stale, field_id=4, label="四", actor="pytest")
+            else:
+                delete_custom_dictionary(stale, field_id=1, actor="pytest")
+            stale.commit()
+            assert {item["value"] for item in cached.options} == ({"1", "2", "3", "4"} if action == "add" else {"2", "3"})
+    finally:
+        if engine is not None:
+            engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}"')
+        admin.dispose()
+
+
 def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

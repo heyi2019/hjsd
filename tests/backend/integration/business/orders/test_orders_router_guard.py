@@ -115,6 +115,22 @@ def test_create_order_hs_initial_cost_requires_event_perm(seeded_db):
     with pytest.raises(PermissionDenied, match="无权登记费用事件"):
         create_order_endpoint(payload, db=seeded_db, user=_finance())
 
+
+def test_create_order_service_checks_funding_permission_before_creating_customer(seeded_db):
+    from sqlalchemy import select
+    from app.business.orders.create_transaction import create_order_transaction
+    from app.domain.parties import Customer
+
+    payload = OrderCreate(
+        order_type="HS", trade_date=TODAY,
+        customer_input={"display_name": "无权限客户", "role": "SELLER"},
+        initial_buy=InitialBuyCreate(amount=Decimal("10"), occurred_on=TODAY),
+        initial_costs=[InitialCostCreate(amount=Decimal("1"), occurred_on=TODAY)],
+    )
+    with pytest.raises(PermissionDenied, match="无权登记费用事件"):
+        create_order_transaction(seeded_db, payload, user=_finance())
+    assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "无权限客户")) is None
+
 # ---- _order_output：订单主列表保留账号密码字段（按当前详情编辑口径） ----
 
 def test_order_output_keeps_game_password_for_detail_editing(seeded_db):

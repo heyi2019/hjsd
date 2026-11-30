@@ -1,0 +1,75 @@
+"""在同一事务中解析参与方、创建订单并登记初始资金。"""
+from sqlalchemy.orm import Session
+
+from app.core.actor import actor_name
+from app.core.errors import PermissionDenied, Validation
+from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
+from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.domain.trade_models.order import Order
+from app.business.orders.create import create_order
+from app.business.orders.create_schema import OrderCreate
+from app.business.orders.events import post_event
+from app.business.orders.initial_costs import post_initial_costs
+from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
+
+
+def create_order_transaction(db: Session, payload: OrderCreate, *, user: CurrentUser) -> Order:
+    normalized_order_type = payload.order_type.strip().upper()
+    if payload.initial_buy is not None and normalized_order_type not in IN_STOCK_ORDER_TYPES:
+        raise Validation("只有 HS 或 TH 订单可以在创建时提交初始买入")
+    if payload.initial_costs and (normalized_order_type not in IN_STOCK_ORDER_TYPES or payload.initial_buy is None):
+        raise Validation("初始费用仅适用于同时提交初始买入的回收或提号订单")
+    if normalized_order_type in IN_STOCK_ORDER_TYPES and payload.initial_buy is not None:
+        if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
+            raise PermissionDenied("无权登记买入事件")
+        if payload.initial_costs and not user.has(PERM_ORDER_EVENT_POST):
+            raise PermissionDenied("无权登记费用事件")
+    owner_id = (
+        payload.owner_id
+        if user.is_admin or user.owner_scope == "ALL"
+        else user.id
+    )
+    customer_roles = [(role.customer_id, role.role) for role in payload.customer_roles]
+    counterparty_roles = [
+        (role.counterparty_id, role.role) for role in payload.counterparty_roles
+    ]
+    customer_role = resolve_customer_role(db, payload.customer_input, user, update_existing=True)
+    counterparty_role = resolve_counterparty_role(db, payload.counterparty_input, user)
+    if customer_role is not None:
+        customer_roles.append(customer_role)
+    if counterparty_role is not None:
+        counterparty_roles.append(counterparty_role)
+    order = create_order(
+        db,
+        order_type=normalized_order_type,
+        trade_date=payload.trade_date,
+        account_snapshot=(
+            payload.account_snapshot.model_dump(exclude_none=True)
+            if payload.account_snapshot is not None
+            else None
+        ),
+        actor=actor_name(user),
+        account_id=payload.account_id,
+        confirm_repurchase=payload.confirm_repurchase,
+        owner_id=owner_id,
+        note=payload.note,
+        customer_roles=customer_roles,
+        counterparty_roles=counterparty_roles,
+        form_extra=payload.form_extra,
+        user=user,
+    )
+    if payload.initial_buy is not None:
+        post_event(
+            db,
+            order.id,
+            event_type="BUY",
+            amount=payload.initial_buy.amount,
+            occurred_on=payload.initial_buy.occurred_on,
+            actor=actor_name(user),
+            pool_id=payload.initial_buy.pool_id,
+            portion=payload.initial_buy.portion,
+            note=payload.initial_buy.note,
+            user=user,
+        )
+    post_initial_costs(db, order, payload.initial_costs, actor=actor_name(user), user=user)
+    return order

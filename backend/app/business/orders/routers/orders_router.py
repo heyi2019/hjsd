@@ -3,30 +3,23 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import PageOut
 from app.core.security import (
-    PERM_FINANCE_ORDER_EVENT_POST,
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
-    PERM_ORDER_EVENT_POST,
     PERM_ORDER_UPDATE,
     CurrentUser,
 )
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.orders.create_schema import OrderCancelIn, OrderCreate
 from app.business.orders.query_params import order_ledger_filters, order_list_filters
 from app.business.orders.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
 from app.business.orders.detail_schema import OrderDetailOut
 from app.shared.order_access import get_order as orders_get_order
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
-from app.business.orders.create import create_order as orders_create_order
-from app.business.orders.initial_costs import post_initial_costs
-from app.business.orders.events import post_event as orders_post_event
-from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
+from app.business.orders.create_transaction import create_order_transaction
 from app.business.orders.query_summaries import order_ledger_summary
 from app.business.orders.queries import (
     count_orders,
@@ -74,65 +67,7 @@ def create_order(
     db: Session = Depends(get_db),
     user: CurrentUser = create_orders,
 ) -> OrderOut:
-    normalized_order_type = payload.order_type.strip().upper()
-    if payload.initial_buy is not None and normalized_order_type not in IN_STOCK_ORDER_TYPES:
-        raise Validation("只有 HS 或 TH 订单可以在创建时提交初始买入")
-    if payload.initial_costs and (normalized_order_type not in IN_STOCK_ORDER_TYPES or payload.initial_buy is None):
-        raise Validation("初始费用仅适用于同时提交初始买入的回收或提号订单")
-    if normalized_order_type in IN_STOCK_ORDER_TYPES and payload.initial_buy is not None:
-        if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
-            raise PermissionDenied("无权登记买入事件")
-        if payload.initial_costs and not user.has(PERM_ORDER_EVENT_POST):
-            raise PermissionDenied("无权登记费用事件")
-    owner_id = (
-        payload.owner_id
-        if user.is_admin or user.owner_scope == "ALL"
-        else user.id
-    )
-    customer_roles = [(role.customer_id, role.role) for role in payload.customer_roles]
-    counterparty_roles = [
-        (role.counterparty_id, role.role) for role in payload.counterparty_roles
-    ]
-    customer_role = resolve_customer_role(db, payload.customer_input, user, update_existing=True)
-    counterparty_role = resolve_counterparty_role(db, payload.counterparty_input, user)
-    if customer_role is not None:
-        customer_roles.append(customer_role)
-    if counterparty_role is not None:
-        counterparty_roles.append(counterparty_role)
-    order = orders_create_order(
-        db,
-        order_type=normalized_order_type,
-        trade_date=payload.trade_date,
-        account_snapshot=(
-            payload.account_snapshot.model_dump(exclude_none=True)
-            if payload.account_snapshot is not None
-            else None
-        ),
-        actor=_actor(user),
-        account_id=payload.account_id,
-        confirm_repurchase=payload.confirm_repurchase,
-        owner_id=owner_id,
-        note=payload.note,
-        customer_roles=customer_roles,
-        counterparty_roles=counterparty_roles,
-        form_extra=payload.form_extra,
-        user=user,
-    )
-    if payload.initial_buy is not None:
-        orders_post_event(
-            db,
-            order.id,
-            event_type="BUY",
-            amount=payload.initial_buy.amount,
-            occurred_on=payload.initial_buy.occurred_on,
-            actor=_actor(user),
-            pool_id=payload.initial_buy.pool_id,
-            portion=payload.initial_buy.portion,
-            note=payload.initial_buy.note,
-            user=user,
-        )
-    post_initial_costs(db, order, payload.initial_costs, actor=_actor(user), user=user)
-    return _order_output(order)
+    return _order_output(create_order_transaction(db, payload, user=user))
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 def get_order(
     order_id: int,

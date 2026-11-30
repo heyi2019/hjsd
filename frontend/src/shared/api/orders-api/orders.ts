@@ -183,7 +183,6 @@ export const ordersApi = {
       finalize_sale_cancel?: boolean;
       sale_mode?: "FULL" | "INSTALLMENT";
       operation_type?: "IMAGE" | "DESCRIPTION" | "CONSIGNMENT" | "UNLIST";
-      rebate_type?: "BUY" | "SELL";
       amount?: string;
       occurred_on: string;
       pool_id?: number;

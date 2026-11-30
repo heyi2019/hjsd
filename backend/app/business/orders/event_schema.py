@@ -16,9 +16,6 @@ class EventCreate(BaseModel):
     operation_type: str | None = Field(
         default=None, description="OPERATE 的运营动作：IMAGE / DESCRIPTION / CONSIGNMENT / UNLIST"
     )
-    rebate_type: str | None = Field(
-        default=None, description="REBATE 的返点归属：BUY / SELL"
-    )
     amount: Decimal = Field(default=Decimal("0"))
     occurred_on: date
     pool_id: int | None = Field(default=None, description="显式资金账户优先于默认资金账户")

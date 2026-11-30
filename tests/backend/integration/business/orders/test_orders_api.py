@@ -145,10 +145,16 @@ class TestOrdersApi:
         seeded_db.commit()
         response = seeded_client.post(
             f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
-            json={"event_type": "REBATE", "rebate_type": "BUY", "amount": "10", "occurred_on": D.isoformat()},
+            json={"event_type": "REBATE", "amount": "10", "occurred_on": D.isoformat()},
         )
         assert response.status_code == 422
         assert "返点登记" in response.text
+        obsolete = seeded_client.post(
+            f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "OPERATE", "operation_type": "IMAGE", "rebate_type": "BUY", "occurred_on": D.isoformat()},
+        )
+        assert obsolete.status_code == 422
+        assert "Extra inputs are not permitted" in obsolete.text
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
 

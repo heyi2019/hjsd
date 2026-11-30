@@ -1,7 +1,7 @@
 """导入运营事件，按稳定事件号恢复平台下架的来源关联。"""
 from __future__ import annotations
 
-from datetime import date, datetime
+
 import json
 import re
 
@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.shared.user_identity import user_id_for_actor
 
+from .date_values import parse_date_only
 from .parser import ImportTable, detail_records
 from .reference_codes import resolve_pool_code
 
@@ -101,7 +102,7 @@ def import_events(
         try:
             amount = to_money(row.get("金额", "") or "0")
             raw_date = row.get("动作时间", "").strip()
-            occurred = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
+            occurred = parse_date_only(raw_date)
             extra = json.loads(row.get("运营详情(JSON)") or "{}")
             if not isinstance(extra, dict):
                 raise ValueError("not an object")

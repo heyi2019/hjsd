@@ -1,7 +1,7 @@
 """返点明细导入：以返点单号去重，通过返点服务同步事件与流水。"""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 import json
 import re
 
@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.rebate_links import active_rebate_filter
 
+from .date_values import parse_date_only
 from .parser import ImportTable, detail_records
 from .events import _operators
 from .reference_codes import resolve_pool_code
@@ -80,7 +81,7 @@ def import_rebates(
         try:
             amount = to_money(row.get("返点金额", ""))
             raw_date = row.get("收到日期", "").strip()
-            collected = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
+            collected = parse_date_only(raw_date)
             raw_time = row.get("返点时间", "").strip()
             collected_at = datetime.fromisoformat(raw_time) if raw_time else None
             if collected_at is not None and (collected_at.tzinfo is not None or collected_at.date() != collected):

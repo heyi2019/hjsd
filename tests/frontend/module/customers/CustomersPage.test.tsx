@@ -1021,7 +1021,8 @@ describe("CustomersPage：行内动作", () => {
 
     it("合并提交期间保留当前弹窗和草稿", async () => {
       let finish!: () => void;
-      vi.mocked(customersApi.merge).mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+      const pending = new Promise<Awaited<ReturnType<typeof customersApi.merge>>>((resolve) => { finish = () => resolve(undefined as never); });
+      vi.mocked(customersApi.merge).mockReturnValueOnce(pending);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
       await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
@@ -1036,8 +1037,12 @@ describe("CustomersPage：行内动作", () => {
         expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
         expect(modal.querySelector(".ant-modal-close")).toBeNull();
       } finally {
-        await act(async () => { finish(); });
+        await act(async () => { finish(); await pending; });
       }
+      await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(2));
+      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[1]);
+      expect(await screen.findByText("合并客户 · CUS-0002")).toBeInTheDocument();
+      expect(screen.getByLabelText("合并原因")).toHaveValue("");
     });
 
     it("合并客户：选择目标与原因后提交调用 merge", async () => {

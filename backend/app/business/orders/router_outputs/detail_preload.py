@@ -58,6 +58,8 @@ def load_detail_batch(db: Session, orders: Sequence[Order], user: CurrentUser) -
         for start in range(0, len(rebates), 500):
             data.rebate_times.update(rebate_timestamps(db, list(rebates[start:start + 500])))
     pool_ids = {flow.pool_id for flows in data.cashflows.values() for flow in flows}
+    if user.has(PERM_FINANCE_READ):
+        pool_ids.update(event.pool_id for event in events if event.pool_id is not None and user.can_see_pool(event.pool_id))
     data.pool_codes = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
     installments = db.scalars(select(Installment).where(Installment.order_id.in_(ids)).order_by(Installment.id.desc())).all()
     for installment in installments:

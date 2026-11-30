@@ -81,6 +81,23 @@ class TestOrdersApi:
         })
         assert sale.status_code == listing.status_code == 403
 
+    def test_event_pool_code_is_available_without_matching_cashflow_and_respects_scope(self, seeded_db):
+        from app.domain.foundation import Pool
+
+        pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+        order = _order(seeded_db)
+        event, flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D,
+                                 actor="pytest", pool_id=pool.id, historical_import=True,
+                                 historical_cashflows_supplied=True)
+        assert flow is None
+        admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+        restricted = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset())
+        admin_event = next(item for item in _order_details_output(seeded_db, [order], admin)[0].events if item.event_no == event.event_no)
+        restricted_event = next(item for item in _order_details_output(seeded_db, [order], restricted)[0].events if item.event_no == event.event_no)
+        assert admin_event.import_pool_code == pool.code
+        assert restricted_event.pool_id is None
+        assert restricted_event.import_pool_code is None
+
     def test_batch_details_match_individual_detail_with_and_without_finance_permission(self, seeded_db):
         first, second = _order(seeded_db), _order(seeded_db)
         post_event(seeded_db, first.id, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[9])

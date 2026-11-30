@@ -13,11 +13,9 @@ from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
-from app.shared.numbering import allocate_flow_no
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import (
-    AccountingAttribute,
     AuditAction,
     CashflowLedgerType,
     CashflowSourceType,
@@ -31,6 +29,7 @@ from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.customers.counterparties import assert_counterparty_usable
 
+from .flows import new_deposit_flow
 from ._shared import (
     _can_see_pool,
     _deposit_actions,
@@ -102,21 +101,9 @@ def create_deposit(
     )
     session.add(deposit)
     session.flush()
-    hold = Cashflow(
-            flow_no=allocate_flow_no(session, Direction.OUT.value),
-            pool_id=pool.id,
-            occurred_on=paid_on,
-            ledger_type=normalized_ledger_type,
-            accounting_attribute=AccountingAttribute.DEPOSIT.value,
-            category="DEPOSIT_HOLD",
-            direction=Direction.OUT.value,
-            amount=money,
-            order_id=source_order_id,
-            source_type=CashflowSourceType.DEPOSIT.value,
-            source_id=str(deposit.id),
-            note="押金占用",
-            created_by=actor,
-            updated_by=actor,
+    hold = new_deposit_flow(
+        session, deposit, direction=Direction.OUT.value, category="DEPOSIT_HOLD",
+        amount=money, occurred_on=paid_on, note="押金占用", actor=actor,
     )
     session.add(hold)
     session.flush()

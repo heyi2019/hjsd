@@ -12,13 +12,10 @@ from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
 from app.core.time import now_second
 from app.core.money import to_money
-from app.shared.numbering import allocate_flow_no
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import (
-    AccountingAttribute,
     AuditAction,
-    CashflowSourceType,
     DepositStatus,
     Direction,
 )
@@ -27,6 +24,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.form_field_rules import validate_form_extra
 
 from .._common import _text
+from .flows import new_deposit_flow
 from ._shared import (
     _assert_returnable,
     _deposit_actions,
@@ -69,21 +67,9 @@ def return_deposit(
     deposit.updated_by = actor
     if checked_extra:
         deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
-    flow = Cashflow(
-            flow_no=allocate_flow_no(session, Direction.IN.value),
-            pool_id=deposit.pool_id,
-            occurred_on=released_on,
-            ledger_type=deposit.ledger_type,
-            accounting_attribute=AccountingAttribute.DEPOSIT.value,
-            category="DEPOSIT_RELEASE",
-            direction=Direction.IN.value,
-            amount=money,
-            order_id=deposit.source_order_id,
-            source_type=CashflowSourceType.DEPOSIT.value,
-            source_id=str(deposit.id),
-            note="押金释放",
-            created_by=actor,
-            updated_by=actor,
+    flow = new_deposit_flow(
+        session, deposit, direction=Direction.IN.value, category="DEPOSIT_RELEASE",
+        amount=money, occurred_on=released_on, note="押金释放", actor=actor,
     )
     session.add(flow)
     session.flush()
@@ -154,21 +140,9 @@ def cancel_deposit(
     deposit.updated_by = actor
     if checked_extra:
         deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
-    flow = Cashflow(
-            flow_no=allocate_flow_no(session, Direction.IN.value),
-            pool_id=deposit.pool_id,
-            occurred_on=cancelled_on,
-            ledger_type=deposit.ledger_type,
-            accounting_attribute=AccountingAttribute.DEPOSIT.value,
-            category="DEPOSIT_CANCEL",
-            direction=Direction.IN.value,
-            amount=money,
-            order_id=deposit.source_order_id,
-            source_type=CashflowSourceType.DEPOSIT.value,
-            source_id=str(deposit.id),
-            note=f"押金取消冲正：{text}"[:200],
-            created_by=actor,
-            updated_by=actor,
+    flow = new_deposit_flow(
+        session, deposit, direction=Direction.IN.value, category="DEPOSIT_CANCEL",
+        amount=money, occurred_on=cancelled_on, note=f"押金取消冲正：{text}"[:200], actor=actor,
     )
     session.add(flow)
     session.flush()
@@ -247,25 +221,13 @@ def lose_deposit(
     deposit.lost_on = lost_on
     deposit.status = _status_after_loss(deposit)
     deposit.updated_by = actor
-    flow = Cashflow(
-        flow_no=allocate_flow_no(session, Direction.OUT.value),
-        pool_id=deposit.pool_id,
-        occurred_on=lost_on,
-        ledger_type=deposit.ledger_type,
-        accounting_attribute=AccountingAttribute.DEPOSIT.value,
-        category=label,
-        direction=Direction.OUT.value,
-        amount=money,
-        order_id=deposit.source_order_id,
-        source_type=CashflowSourceType.DEPOSIT.value,
-        source_id=str(deposit.id),
-        reviewed_by=actor,
-        reviewed_at=now_second(),
-        note=text_reason,
-        form_extra=checked_extra or None,
-        created_by=actor,
-        updated_by=actor,
+    flow = new_deposit_flow(
+        session, deposit, direction=Direction.OUT.value, category=label,
+        amount=money, occurred_on=lost_on, note=text_reason, actor=actor,
     )
+    flow.reviewed_by = actor
+    flow.reviewed_at = now_second()
+    flow.form_extra = checked_extra or None
     session.add(flow)
     session.flush()
     record_audit(

@@ -23,19 +23,12 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value
 
-# 客户字段定义来自 CUSTOMER 作用域；建单账号字段由订单字段配置筛选后写入账号扩展 JSON。
-_EXTRA_DEFINITION_SCOPES: dict[str, tuple[str, ...]] = {
-    "customer": ("CUSTOMER",),
-    "lead": ("LEAD", "LEADCLOSE", "LEADCONVERT"),
-    "counterparty": ("COUNTERPARTY",),
-    # 账号/产品字段在四种建单表单中复用；只取账号/产品板块的自定义项。
-    "account": OrderType.values(),
-}
-_EXTRA_ENTITY_MODELS: dict[str, type] = {
-    "customer": Customer,
-    "lead": CustomerLead,
-    "counterparty": Counterparty,
-    "account": Account,
+# 每种实体的模型、字段作用域和展示名称在同一处维护。
+_EXTRA_ENTITIES: dict[str, tuple[type, tuple[str, ...], str]] = {
+    "customer": (Customer, ("CUSTOMER",), "客户"),
+    "lead": (CustomerLead, ("LEAD", "LEADCLOSE", "LEADCONVERT"), "需求"),
+    "counterparty": (Counterparty, ("COUNTERPARTY",), "合作方"),
+    "account": (Account, OrderType.values(), "账号"),
 }
 
 
@@ -43,9 +36,10 @@ def _extra_definitions(
     session: Session, entity_type: str, *, scope: str | None = None
 ) -> list[OrderFormField]:
     """按实体取设置页对应作用域的自定义字段定义。"""
-    scopes = _EXTRA_DEFINITION_SCOPES.get(entity_type)
-    if not scopes:
+    entity_config = _EXTRA_ENTITIES.get(entity_type)
+    if entity_config is None:
         raise Validation("该实体未启用扩展字段", details={"entity_type": entity_type})
+    _, scopes, _ = entity_config
     if scope is not None:
         if scope not in scopes:
             raise Validation("字段作用域与实体不匹配", details={"entity_type": entity_type, "scope": scope})
@@ -138,12 +132,12 @@ def set_extra_values(
             details={"field": "entity_id", "entity_type": entity_type, "entity_id": entity_id},
         )
     values = list(values)
-    model = _EXTRA_ENTITY_MODELS.get(entity_type)
-    if model is None:
+    entity_config = _EXTRA_ENTITIES.get(entity_type)
+    if entity_config is None:
         raise Validation("该实体未启用扩展字段", details={"entity_type": entity_type})
+    model, _, label = entity_config
     entity = session.get(model, entity_id)
     if entity is None:
-        label = {"account": "账号", "customer": "客户", "lead": "需求", "counterparty": "合作方"}.get(entity_type, "实体")
         raise NotFound(f"{label} {entity_id} 不存在", details={"entity_type": entity_type, "entity_id": entity_id})
     values_map = {field_key: value for field_key, value in values}
     if len(values_map) != len(values):

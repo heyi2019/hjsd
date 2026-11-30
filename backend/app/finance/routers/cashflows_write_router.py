@@ -53,7 +53,7 @@ def create_cashflow(
         order_id=payload.order_id,
         note=payload.note,
         form_extra=payload.form_extra,
-        form_extra_scope="REFUND" if payload.order_id is not None else payload.form_extra_scope,
+        form_extra_scope="REFUND" if payload.order_id is not None else None,
         actor=_actor(user),
         user=user,
     )

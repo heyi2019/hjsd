@@ -44,6 +44,12 @@ def test_independent_cashflows_ignore_retired_fundflow_configuration(seeded_clie
     })
     assert response.status_code == 201, response.text
     assert response.json()["form_extra"] == {"note_extra": "保留"}
+    invalid = seeded_client.post("/api/cashflows", headers=headers, json={
+        "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
+        "amount": "11", "form_extra_scope": "FUNDFLOW",
+    })
+    assert invalid.status_code == 422, invalid.text
+    assert "form_extra_scope" in invalid.text
 
 
 def _pool(seeded_db) -> Pool:
@@ -200,13 +206,15 @@ def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, see
     assert "工作室凭据" in missing.text
     bypass_create = seeded_client.post("/api/cashflows", headers=headers, json={**payload, "form_extra_scope": "FUNDFLOW", "form_extra": {"business_note": "凭据2"}})
     assert bypass_create.status_code == 422, bypass_create.text
-    assert "工作室凭据" in bypass_create.text
+    assert "form_extra_scope" in bypass_create.text
     created = seeded_client.post("/api/cashflows", headers=headers, json={**payload, "form_extra": {"studio_note": "凭据1"}})
     assert created.status_code == 201, created.text
     assert created.json()["form_extra"] == {"studio_note": "凭据1"}
     flow_id = created.json()["id"]
     bypass = seeded_client.put(f"/api/cashflows/{flow_id}", headers=headers, json={**payload, "form_extra_scope": "FUNDFLOW", "form_extra": {"business_note": "凭据2"}})
     assert bypass.status_code == 422, bypass.text
+    explicit_scope = seeded_client.put(f"/api/cashflows/{flow_id}", headers=headers, json={**payload, "form_extra_scope": "STUDIOEXP", "form_extra": {"studio_note": "凭据3"}})
+    assert explicit_scope.status_code == 422, explicit_scope.text
     saved = seeded_client.put(f"/api/cashflows/{flow_id}", headers=headers, json={**payload, "form_extra": {"studio_note": "凭据3"}})
     assert saved.status_code == 200, saved.text
     assert saved.json()["form_extra"] == {"studio_note": "凭据3"}

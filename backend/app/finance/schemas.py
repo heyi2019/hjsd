@@ -180,7 +180,6 @@ class CashflowCreate(RequestModel):
     note: str | None = None
     # 表单字段配置体系（STUDIOEXP 作用域）：自定义字段值落 Cashflow.form_extra。
     form_extra: dict[str, Any] | None = None
-    form_extra_scope: str | None = None
 
 
 class CashflowUpdate(RequestModel):
@@ -196,7 +195,6 @@ class CashflowUpdate(RequestModel):
     amount: Decimal
     note: str | None = None
     form_extra: dict[str, Any] | None = None
-    form_extra_scope: Literal["STUDIOEXP"] = "STUDIOEXP"
 
 
 class CashflowReverse(RequestModel):

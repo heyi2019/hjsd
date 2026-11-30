@@ -552,7 +552,7 @@ class TestFinanceApi:
                 "form_extra": {"business_note": "凭据"},
             })
             assert bypass.status_code == 422, bypass.text
-            assert "收支凭据" in bypass.text
+            assert "form_extra_scope" in bypass.text
 
             for direction, attribute in [("OUT", "OTHER_EXPENSE"), ("IN", "OTHER_INCOME")]:
                 created = seeded_client.post(url, headers=headers, json={

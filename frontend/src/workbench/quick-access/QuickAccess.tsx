@@ -47,7 +47,7 @@ export function QuickAccess({ onNavigate, onCreated }: {
           <CreateBusinessModal
             open
             onClose={() => setCreateOpen(false)}
-            onCreated={() => { setCreateOpen(false); onCreated?.(); }}
+            onCreated={() => onCreated?.()}
             initialOrderType={createType}
           />
         </Suspense>

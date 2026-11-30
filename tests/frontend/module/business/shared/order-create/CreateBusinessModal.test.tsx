@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
+import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
@@ -698,6 +699,31 @@ it("上一张建单完成后不关闭或清空新表单", async () => {
     expect(screen.getByLabelText("游戏账号")).toHaveValue("second-account");
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
+
+it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof ordersApi.create>>) => void;
+  vi.mocked(ordersApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const onCreated = vi.fn();
+  renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
+  await ui.click(screen.getByRole("button", { name: "提号" }));
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "first-account");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(1));
+  await ui.click(document.querySelector(".ant-modal-close") as Element);
+  await ui.click(await screen.findByRole("button", { name: "放弃" }));
+  await ui.click(screen.getByRole("button", { name: /自营·回收/ }));
+  const nextAccount = await screen.findByLabelText("游戏账号");
+  fireEvent.change(nextAccount, { target: { value: "second-account" } });
+  await act(async () => finish({ id: 31 } as never));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+  expect(screen.getByLabelText("游戏账号")).toHaveValue("second-account");
+});
 
 it("支出明细只保留金额和备注", async () => {
     await openModal();

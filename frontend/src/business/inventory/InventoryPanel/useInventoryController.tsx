@@ -49,12 +49,11 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   totalCount,
   handleExport,
   exporting,
-  locallyRemovedIdsRef,
   markLocallyRemoved,
   } = list;
 
-  // —— 详情缓存域：明细缓存 + 展开滚动记忆（注入列表的 setRows/setError / 本地移除集合）——
-  const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef });
+  // —— 详情缓存域：明细缓存 + 展开滚动记忆 ——
+  const cache = useExecutionCache({ setRows, setError, markLocallyRemoved });
   const {
   expandedOrderIds,
   loadExecution,
@@ -69,14 +68,10 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   setOrderExecutionDetails,
   dropExecutionCache,
   dropOrderExecutionCache,
-  removeFromInventory: removeFromCache,
+  removeFromInventory,
   refreshExecution,
   expandTo,
   } = cache;
-  const removeFromInventory = (accountId: number) => {
-    markLocallyRemoved(accountId);
-    removeFromCache(accountId);
-  };
 
   // —— 订单详情内联编辑状态机（onSaved 回写详情缓存与列表行）——
   const orderDetailEditor = useOrderDetailEditor({

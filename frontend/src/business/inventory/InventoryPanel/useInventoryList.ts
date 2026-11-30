@@ -153,6 +153,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     page, setPage, pageSize, setPageSize, error, setError, listLoading, listError,
     businessOptions, inventoryTypeOptions, gameTypeOptions, load: reloadCurrent,
     countInventoryRows, totalCount, setTotalCount,
-    handleExport, exporting, locallyRemovedIdsRef, markLocallyRemoved,
+    handleExport, exporting, markLocallyRemoved,
   };
 }

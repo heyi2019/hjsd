@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type Key, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
+import { useLayoutEffect, useRef, useState, type Key, type Dispatch, type SetStateAction } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -11,10 +11,10 @@ export type ActionExecution = {
   isCurrent: () => boolean;
 };
 
-export function useExecutionCache({ setRows, setError, locallyRemovedIdsRef }: {
+export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   setRows: Dispatch<SetStateAction<InventoryOrderRow[]>>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
-  locallyRemovedIdsRef: MutableRefObject<Set<number>>;
+  markLocallyRemoved: (id: number) => void;
 }) {
   const [executionDetails, setExecutionDetails] = useState<Record<number, AccountExecutionDetail>>({});
   const [executionLoading, setExecutionLoading] = useState<Record<number, boolean>>({});
@@ -208,7 +208,7 @@ export function useExecutionCache({ setRows, setError, locallyRemovedIdsRef }: {
   }
   /** 售出成功后先从当前视图移除，避免库存列表在异步重拉期间继续展示已售账号。 */
   function removeFromInventory(accountId: number) {
-    locallyRemovedIdsRef.current.add(accountId);
+    markLocallyRemoved(accountId);
     setRows((current) => current.filter((row) => row.account.id !== accountId));
     setExpandedOrderIds((current) => current.filter((id) => !String(id).endsWith(`:${accountId}`)));
   }

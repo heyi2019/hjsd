@@ -335,7 +335,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const [draft, setDraft] = useState("");
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadOrderExecution(21)}>展开</button>
         <button onClick={() => void cache.loadEditorExecution(accounts[0] as Account, 21).then((detail) => setDraft(detail?.account.account_images?.[0] ?? ""))}>编辑</button>
         <span>{`预览:${cache.orderExecutionDetails[21]?.account.account_images?.[0] ?? "无"}`}</span><span>{`草稿:${draft}`}</span></>;
@@ -357,7 +357,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const [draft, setDraft] = useState("");
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadOrderExecution(21)}>展开</button>
         <button onClick={() => void cache.loadEditorExecution(accounts[0] as Account, 21).then((detail) => setDraft(detail?.account.account_images?.[0] ?? ""))}>编辑</button>
         <span>{`草稿:${draft}`}</span><span>{`缓存:${cache.orderExecutionDetails[21]?.account.account_images?.[0] ?? "无"}`}</span></>;
@@ -380,7 +380,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [error, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadOrderExecution(21)}>读取</button>
         <button onClick={() => void cache.loadOrderExecution(21, true)}>刷新</button>
         <span>{cache.orderExecutionDetails[21]?.account.account_description}</span>
@@ -402,7 +402,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [error, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadExecution(accounts[0] as Account)}>读取</button>
         <button onClick={() => void cache.loadOrderExecution(21, true)}>刷新</button>
         <span>{cache.executionLoading[1] ? "账号加载中" : "账号未加载"}</span>
@@ -422,7 +422,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadOrderExecution(21)}>读取</button>
         <button onClick={() => cache.dropExecutionCache(1)}>清除</button>
         <span>{cache.executionDetails[1]?.account.account_description ?? "无缓存"}</span></>;
@@ -870,7 +870,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setRows] = useState<InventoryOrderRow[]>([]);
       const [error, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
-      const cache = useExecutionCache({ setRows, setError, locallyRemovedIdsRef: removed });
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       const actions = useInventoryActions({
         ...cache, load: async () => undefined, setError,
         editorOpenEditor: async () => true, editorCancelInlineEdit: () => undefined,

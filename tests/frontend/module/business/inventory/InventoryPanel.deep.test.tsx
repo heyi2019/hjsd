@@ -165,7 +165,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("移除库存账号时清除该账号关联订单的展开状态", () => {
     const removed = { current: new Set<number>() };
     const { result } = renderHook(() => useExecutionCache({
-      setRows: vi.fn(), setError: vi.fn(), locallyRemovedIdsRef: removed,
+      setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: (id) => { removed.current.add(id); },
     }));
     act(() => result.current.expandTo(["21:1", "23:1", "22:2", "21:11"]));
     act(() => result.current.removeFromInventory(1));

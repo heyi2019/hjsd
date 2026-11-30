@@ -22,7 +22,7 @@ class PreviewData:
     visible_orders: dict[str, Order]
     references: dict[str, dict[str, str]]
     stock_frequencies: Counter[str]
-    stocks_by_number: dict[str, Account]
+    existing_stock_numbers: set[str]
     existing_accounts: dict[int, Account]
     game_labels: dict[str, str]
     events_by_order: dict[int, list[OrderEvent]]
@@ -52,9 +52,9 @@ def load_preview_data(
             references = ledger_reference_values(session, [visible_orders[number] for number in reference_numbers])
 
     stock_frequencies = Counter(record.get("库存编号", "").strip().upper() for record in records if record.get("库存编号", "").strip())
-    stocks_by_number = {item.stock_no: item for item in session.scalars(select(Account).where(
+    existing_stock_numbers = set(session.scalars(select(Account.stock_no).where(
         Account.stock_no.in_(stock_frequencies)
-    )).all()} if inventory_mode and stock_frequencies else {}
+    )).all()) if inventory_mode and stock_frequencies else set()
     existing_accounts = {item.id: item for item in session.scalars(select(Account).where(
         Account.id.in_([order.account_id for order in visible_orders.values() if order.account_id is not None])
     )).all()} if existing in {"update", "inventory"} and visible_orders else {}
@@ -67,7 +67,7 @@ def load_preview_data(
 
     return PreviewData(
         all_existing=all_existing, visible_existing=visible_existing, visible_orders=visible_orders,
-        references=references, stock_frequencies=stock_frequencies, stocks_by_number=stocks_by_number,
+        references=references, stock_frequencies=stock_frequencies, existing_stock_numbers=existing_stock_numbers,
         existing_accounts=existing_accounts, game_labels=game_labels, events_by_order=events_by_order,
         profits=profits,
     )

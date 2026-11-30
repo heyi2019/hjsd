@@ -189,7 +189,7 @@ def preview_order_import(
                     number_value = stock_number(record)
                     if number_value and data.stock_frequencies[number_value] > 1:
                         errors.append("文件中库存编号重复")
-                    if number_value and number_value in data.stocks_by_number:
+                    if number_value and number_value in data.existing_stock_numbers:
                         errors.append("库存编号已存在，不能重复导入")
                     if action == "inventory" and inventory_entry_time(record) is None:
                         warnings.append("未填写入库时间，将使用订单创建时间")

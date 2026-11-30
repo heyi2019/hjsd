@@ -90,6 +90,35 @@ def test_customer_list_query_filters_by_created_by(seeded_client, seeded_db):
     assert response.json()["total"] == 1
     assert response.json()["items"][0]["id"] == mine.id
 
+
+def test_customer_list_summary_and_export_use_same_filters(seeded_client, headers, monkeypatch):
+    from app.customers import customers_router
+
+    seen = []
+    original_list = customers_router.parties_list_customers
+    original_summary = customers_router.parties_summarize_customers
+    def list_spy(db, **kwargs):
+        seen.append(kwargs.copy())
+        return original_list(db, **kwargs)
+    def summary_spy(db, **kwargs):
+        seen.append(kwargs.copy())
+        return original_summary(db, **kwargs)
+    monkeypatch.setattr(customers_router, "parties_list_customers", list_spy)
+    monkeypatch.setattr(customers_router, "parties_summarize_customers", summary_spy)
+    params = {
+        "keyword": "example", "status": "ACTIVE", "created_by": ["admin", "other"],
+        "created_from": "2026-01-01", "created_to": "2026-12-31",
+        "mine_orders": True, "trade_date_from": "2026-01-01", "trade_date_to": "2026-12-31",
+    }
+    for path in ("/api/customers", "/api/customers/summary", "/api/customers/export.csv"):
+        response = seeded_client.get(path, headers=headers, params={**params, "today_date": "2026-11-01"})
+        assert response.status_code == 200, response.text
+    assert [seen[0]["sort_desc"], seen[2]["sort_desc"]] == [True, False]
+    ignored = {"user", "limit", "offset", "sort_desc", "today_date"}
+    filters = [{key: value for key, value in item.items() if key not in ignored} for item in seen]
+    assert filters[0] == filters[1] == filters[2]
+    assert filters[0]["created_by"] == ["admin", "other"]
+
 def test_customer_detail_does_not_record_contact_read_audit(seeded_client, seeded_db, headers):
     customer = _customer(seeded_db, "联系方式客户", phone="13800001234")
     response = seeded_client.get(

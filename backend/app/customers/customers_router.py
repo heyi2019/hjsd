@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.actor import actor_name as _actor
 from app.shared.audit import record_audit
 from app.core.database import get_db
-from app.core.errors import RateLimited, Validation
+from app.core.errors import RateLimited
 from app.core.ratelimit import CustomerRateLimiter
 from app.core.schemas import PageOut
 from app.core.security import (
@@ -29,7 +29,7 @@ from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers._common import to_customer_out
-from app.customers._filters import created_date_filter
+from app.customers._filters import customer_filters
 from app.customers.customer_detail import get_customer_activity_summary
 from app.customers.customer_merge import (
     duplicate_candidates,
@@ -54,32 +54,18 @@ def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
         raise RateLimited("请求过于频繁，请稍后重试")
 
 
-def mine_order_filter(
-    mine_orders: bool = Query(default=False),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
-) -> dict:
-    if mine_orders and ((trade_date_from is None) != (trade_date_to is None) or (trade_date_from is not None and trade_date_to is not None and trade_date_from > trade_date_to)):
-        raise Validation("请选择有效的订单日期范围")
-    return {"mine_orders": mine_orders, "trade_date_from": trade_date_from, "trade_date_to": trade_date_to}
-
-
 @router.get("/customers", response_model=PageOut[CustomerOut])
 def list_customers(
-    keyword: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    created_by: list[str] | None = Query(default=None),
+    filters: dict = Depends(customer_filters),
     sort_desc: bool = Query(default=True),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    order_filter: dict = Depends(mine_order_filter),
-    created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> PageOut[CustomerOut]:
     _limit_customer_access(user, "read", 300)
     customers = parties_list_customers(
-        db, keyword=keyword, status=status, created_by=created_by, user=user, limit=limit, offset=offset, sort_desc=sort_desc, **order_filter, **created_filter
+        db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
     activity = get_customer_activity_summary(
         db, [item.id for item in customers], user=user
@@ -92,7 +78,7 @@ def list_customers(
             )
             for item in customers
         ],
-        total=count_customers(db, keyword=keyword, status=status, created_by=created_by, user=user, **order_filter, **created_filter),
+        total=count_customers(db, **filters, user=user),
         limit=limit,
         offset=offset,
     )
@@ -101,16 +87,12 @@ def list_customers(
 @router.get("/customers/summary", response_model=CustomerSummaryOut)
 def customer_summary(
     today_date: date = Query(...),
-    keyword: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    created_by: list[str] | None = Query(default=None),
-    order_filter: dict = Depends(mine_order_filter),
-    created_filter: dict = Depends(created_date_filter),
+    filters: dict = Depends(customer_filters),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> CustomerSummaryOut:
     return CustomerSummaryOut(**parties_summarize_customers(
-        db, today_date=today_date, keyword=keyword, status=status, created_by=created_by, user=user, **order_filter, **created_filter
+        db, **filters, today_date=today_date, user=user
     ))
 
 
@@ -129,19 +111,15 @@ def customer_options(
 
 @router.get("/customers/export.csv")
 def export_customers_csv(
-    keyword: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    created_by: list[str] | None = Query(default=None),
+    filters: dict = Depends(customer_filters),
     sort_desc: bool = Query(default=False),
-    order_filter: dict = Depends(mine_order_filter),
-    created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = export_customers,
 ) -> Response:
     """客户按可见列导出 CSV：同 /customers 筛选口径。"""
     _limit_customer_access(user, "export", 30)
     customers = parties_list_customers(
-        db, keyword=keyword, status=status, created_by=created_by, user=user, limit=None, offset=0, sort_desc=sort_desc, **order_filter, **created_filter
+        db, **filters, user=user, limit=None, offset=0, sort_desc=sort_desc
     )
     activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
     rows = [

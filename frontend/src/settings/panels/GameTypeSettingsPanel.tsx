@@ -15,10 +15,11 @@ import "./GameTypeSettingsPanel.css";
 
 export function GameTypeSettingsPanel() {
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingSnapshot, setEditingSnapshot] = useState<GameTypeOption | null>(null);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [form] = Form.useForm();
 
-  const load = useCallback(() => gameTypesApi.list({ include_inactive: true }), []);
+  const load = useCallback(() => gameTypesApi.list({ include_inactive: true }, { fresh: true }), []);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
   useReferenceRefresh("gameTypes", reload, true);
   const rows = loadedRows ?? [];
@@ -41,10 +42,15 @@ export function GameTypeSettingsPanel() {
         await gameTypesApi.create(values.is_default ? { ...payload, is_default: true } : payload);
         appMessage.success("游戏类型已新增");
       } else {
-        await gameTypesApi.update(editingId, payload);
+        if (!editingSnapshot || editingSnapshot.id !== editingId) throw new Error("编辑数据已失效，请重新选择游戏类型");
+        await gameTypesApi.update(editingId, {
+          ...payload,
+          expected: { name: editingSnapshot.name, sort_order: editingSnapshot.sort_order, channel_regions: editingSnapshot.channel_regions ?? [] },
+        });
         appMessage.success("游戏类型已更新");
       }
       setEditingId(null);
+      setEditingSnapshot(null);
       form.resetFields();
       setMutationError(null);
       await reload();
@@ -59,12 +65,14 @@ export function GameTypeSettingsPanel() {
   const startEditing = (row: GameTypeOption) => {
     if (submitInFlight.current || runInFlight.current) return;
     setEditingId(row.id);
+    setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
     form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
   };
 
   const cancelEditing = () => {
     if (submitInFlight.current || runInFlight.current) return;
     setEditingId(null);
+    setEditingSnapshot(null);
     form.resetFields();
   };
 

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.shared.numbering import allocate_number, ensure_sequence
 from app.shared.game_references import archive_game_references
-from app.core.errors import ErrorCode, NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import GameTypeOption
 from ._common import _non_negative_int, _required_bool, _required_name, _snapshot
@@ -96,12 +96,15 @@ def update_game_type(
     game_type_id: int,
     *,
     actor: str,
+    expected: dict,
     name: str | None = None,
     sort_order: int | None = None,
     channel_regions: list[dict[str, str]] | None = None,
 ) -> GameTypeOption:
     _lock_game_types(session)
     item = _get_game_type_or_404(session, game_type_id)
+    if expected != _snapshot(item, ("name", "sort_order", "channel_regions")):
+        raise Conflict("游戏类型已被其他人修改，请重新加载后再编辑")
     normalized_name = _required_name(name, field="name") if name is not None else None
     if normalized_name is not None:
         duplicate = session.scalar(select(GameTypeOption).where(GameTypeOption.name == normalized_name, GameTypeOption.id != item.id))

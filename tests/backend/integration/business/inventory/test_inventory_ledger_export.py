@@ -54,7 +54,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
     from sqlalchemy import select
 
     game = seeded_db.scalar(select(GameTypeOption).where(GameTypeOption.name == "原神"))
-    game = update_game_type(seeded_db, game.id, actor="pytest", channel_regions=[{"label": "安卓QQ"}])
+    game = update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, actor="pytest", channel_regions=[{"label": "安卓QQ"}])
     account = create_account(seeded_db, game_account="code-search", game_type=game.value,
                              channel_region=game.channel_regions[0]["value"], business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
@@ -73,7 +73,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
     assert game.channel_regions[0]["value"] not in exported.text
 
     channel_code = game.channel_regions[0]["value"]
-    update_game_type(seeded_db, game.id, actor="pytest", name="原神新版",
+    update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, actor="pytest", name="原神新版",
                      channel_regions=[{"value": channel_code, "label": "安卓新区"}])
     seeded_db.commit()
     for mode in ("full", "visible"):

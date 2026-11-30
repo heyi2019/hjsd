@@ -57,7 +57,7 @@ class TestGameTypeService:
 
         item = create_game_type(seeded_db, name="有效排序", actor="pytest")
         with pytest.raises(Validation, match="排序值不能为负数"):
-            update_game_type(seeded_db, item.id, actor="pytest", sort_order=-1)
+            update_game_type(seeded_db, item.id, expected={"name": item.name, "sort_order": item.sort_order, "channel_regions": item.channel_regions}, actor="pytest", sort_order=-1)
         assert item.sort_order == 0
 
     def test_list_excludes_inactive_when_requested(self, seeded_db):
@@ -73,13 +73,13 @@ class TestGameTypeService:
 
     def test_update_missing_game_type_raises(self, seeded_db):
         with pytest.raises(NotFound):
-            update_game_type(seeded_db, 999999, actor="pytest", name="不存在")
+            update_game_type(seeded_db, 999999, expected={}, actor="pytest", name="不存在")
 
     def test_update_game_type_applies_fields(self, seeded_db):
         created = create_game_type(seeded_db, name="测试类型A", actor="pytest")
         seeded_db.commit()
         updated = update_game_type(
-            seeded_db, created.id, actor="pytest", name="测试类型A改", sort_order=7
+            seeded_db, created.id, expected={"name": created.name, "sort_order": created.sort_order, "channel_regions": created.channel_regions}, actor="pytest", name="测试类型A改", sort_order=7
         )
         assert updated.name == "测试类型A改"
         assert updated.sort_order == 7
@@ -88,7 +88,7 @@ class TestGameTypeService:
         created = create_game_type(seeded_db, name="重名类型", actor="pytest")
         seeded_db.commit()
         with pytest.raises(Validation, match="游戏类型已存在"):
-            update_game_type(seeded_db, created.id, actor="pytest", name="王者荣耀")
+            update_game_type(seeded_db, created.id, expected={"name": created.name, "sort_order": created.sort_order, "channel_regions": created.channel_regions}, actor="pytest", name="王者荣耀")
 
     def test_set_game_type_active_success(self, seeded_db):
         created = create_game_type(seeded_db, name="测试类型B", actor="pytest")
@@ -106,6 +106,19 @@ class TestGameTypeService:
 
 
 class TestGameTypeApi:
+    def test_stale_edit_cannot_remove_another_users_channel(self, seeded_client, headers):
+        created = seeded_client.post("/api/game-types", json={"name": "并发游戏", "channel_regions": [{"label": "原渠道"}]}, headers=headers).json()
+        snapshot = {key: created[key] for key in ("name", "sort_order", "channel_regions")}
+        missing = seeded_client.patch(f"/api/game-types/{created['id']}", json={"name": "没有快照"}, headers=headers)
+        assert missing.status_code == 422
+        first = seeded_client.patch(f"/api/game-types/{created['id']}", json={"expected": snapshot, "channel_regions": [*snapshot["channel_regions"], {"label": "新渠道"}]}, headers=headers)
+        assert first.status_code == 200, first.text
+        stale = seeded_client.patch(f"/api/game-types/{created['id']}", json={"expected": snapshot, "name": "旧表单名称", "channel_regions": snapshot["channel_regions"]}, headers=headers)
+        assert stale.status_code == 409
+        current = next(item for item in seeded_client.get("/api/game-types", headers=headers).json() if item["id"] == created["id"])
+        assert [item["label"] for item in current["channel_regions"]] == ["原渠道", "新渠道"]
+        assert current["name"] == "并发游戏"
+
     def test_game_and_channel_codes_stay_stable_when_labels_change(self, seeded_client, headers):
         created = seeded_client.post(
             "/api/game-types",
@@ -119,7 +132,7 @@ class TestGameTypeApi:
 
         edited = seeded_client.patch(
             f"/api/game-types/{body['id']}",
-            json={"name": "新游戏改名", "channel_regions": [{"value": "channel_01", "label": "安卓新版"}]},
+            json={"expected": {key: body[key] for key in ("name", "sort_order", "channel_regions")}, "name": "新游戏改名", "channel_regions": [{"value": "channel_01", "label": "安卓新版"}]},
             headers=headers,
         )
         assert edited.status_code == 200, edited.text
@@ -128,7 +141,7 @@ class TestGameTypeApi:
 
         added = seeded_client.patch(
             f"/api/game-types/{body['id']}",
-            json={"channel_regions": [{"label": "iOS"}]}, headers=headers,
+            json={"expected": {key: edited.json()[key] for key in ("name", "sort_order", "channel_regions")}, "channel_regions": [{"label": "iOS"}]}, headers=headers,
         )
         assert added.status_code == 200, added.text
         assert added.json()["channel_regions"] == [{"value": "channel_02", "label": "iOS"}]
@@ -163,10 +176,11 @@ class TestGameTypeApi:
         assert resp.json()["name"] == "接口新增类型"
 
     def test_update_game_type_endpoint(self, seeded_client, headers):
-        gid = self._first_id(seeded_client, headers)
+        current = seeded_client.get("/api/game-types", headers=headers).json()[0]
+        gid = current["id"]
         resp = seeded_client.patch(
             f"/api/game-types/{gid}",
-            json={"name": "接口改名", "sort_order": 11},
+            json={"expected": {key: current[key] for key in ("name", "sort_order", "channel_regions")}, "name": "接口改名", "sort_order": 11},
             headers=headers,
         )
         assert resp.status_code == 200, resp.text

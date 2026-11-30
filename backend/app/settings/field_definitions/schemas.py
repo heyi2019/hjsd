@@ -111,9 +111,16 @@ class GameTypeCreate(RequestModel):
     channel_regions: list[GameChannelInput] = Field(default_factory=list)
 
 
+class GameTypeExpected(RequestModel):
+    name: str
+    sort_order: int
+    channel_regions: list[GameChannelOut]
+
+
 class GameTypeUpdate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    expected: GameTypeExpected
     name: str | None = Field(default=None, min_length=1, max_length=64)
     sort_order: int | None = Field(default=None, ge=0)
     channel_regions: list[GameChannelInput] | None = None

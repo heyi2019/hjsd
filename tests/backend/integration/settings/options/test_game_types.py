@@ -74,7 +74,7 @@ def test_update_game_type_writes_channel_regions(seeded_db):
     item = list_game_types(seeded_db)[1]
 
     updated = update_game_type(
-        seeded_db, item.id, actor="pytest", channel_regions=[{"label": " 安卓 "}, {"label": "iOS"}]
+        seeded_db, item.id, expected={"name": item.name, "sort_order": item.sort_order, "channel_regions": item.channel_regions}, actor="pytest", channel_regions=[{"label": " 安卓 "}, {"label": "iOS"}]
     )
 
     expected = [{"value": "channel_01", "label": "安卓"}, {"value": "channel_02", "label": "iOS"}]

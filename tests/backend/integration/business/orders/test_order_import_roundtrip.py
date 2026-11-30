@@ -259,7 +259,7 @@ def test_exported_dictionary_labels_can_round_trip_into_existing_order(seeded_cl
     channel = game.channel_regions[0]["value"]
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "编码回流", "game_type": game.value, "channel_region": channel})
-    update_game_type(seeded_db, game.id, name="现游戏", channel_regions=[{"value": channel, "label": "现渠道"}], actor="pytest")
+    update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, name="现游戏", channel_regions=[{"value": channel, "label": "现渠道"}], actor="pytest")
     seeded_db.commit()
     exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
     assert exported.status_code == 200, exported.text

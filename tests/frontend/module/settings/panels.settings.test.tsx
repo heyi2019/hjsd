@@ -4,7 +4,7 @@
  * 合并动因：每个测试文件都要走一遍模块图加载与 transform（实测约 2s/文件），
  * 与本文件用例数无关；合并只减少文件数，用例与断言逐条保留（各自 describe 隔离）。
  */
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -157,6 +157,7 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).update).toHaveBeenCalledWith(1, {
       name: "王者荣耀", sort_order: 10,
       channel_regions: [{ value: "channel_01", label: "安卓新版" }],
+      expected: { name: "王者荣耀", sort_order: 10, channel_regions: [{ value: "channel_01", label: "安卓区" }] },
     }));
   });
 
@@ -205,6 +206,7 @@ describe("设置面板：游戏类型", () => {
       name: "王者荣耀手游",
       sort_order: 10,
       channel_regions: [],
+      expected: { name: "王者荣耀", sort_order: 10, channel_regions: [] },
     }));
   });
 
@@ -220,6 +222,23 @@ describe("设置面板：游戏类型", () => {
     expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("王者荣耀");
     finish({} as never);
     await waitFor(() => expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled());
+  });
+
+  it("其他标签页刷新后提交仍使用编辑时的快照", async () => {
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑王者荣耀" }));
+    vi.mocked(gameTypesApi.list).mockResolvedValue([
+      { id: 1, value: "game_01", name: "新名称", sort_order: 10, is_active: true, is_default: true, channel_regions: [{ value: "channel_01", label: "新渠道" }] },
+    ]);
+    vi.mocked(gameTypesApi.update).mockRejectedValueOnce(new Error("游戏类型已被其他人修改"));
+    act(() => window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "gameTypes" }) })));
+    expect(await screen.findByText("新名称")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "保存游戏类型" }));
+    await waitFor(() => expect(gameTypesApi.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      expected: { name: "王者荣耀", sort_order: 10, channel_regions: [] },
+    })));
+    expect(await screen.findByText(/游戏类型已被其他人修改/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("王者荣耀");
   });
 });
 

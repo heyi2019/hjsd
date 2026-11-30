@@ -64,7 +64,7 @@ def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client
                                            "channel_region": channel})
     assert order.account_snapshot.get("game_type_label") == "历史游戏"
     assert order.account_snapshot.get("channel_region_label") == "历史渠道"
-    update_game_type(seeded_db, game.id, actor="pytest", name="新游戏名称",
+    update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, actor="pytest", name="新游戏名称",
                      channel_regions=[{"value": channel, "label": "新渠道名称"}])
     seeded_db.commit()
     response = seeded_client.get("/api/orders", headers=headers)
@@ -89,7 +89,7 @@ def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, 
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest", account_id=account.id)
     assert order.account_snapshot["game_type_label"] == "原游戏名"
     assert order.account_snapshot["channel_region_label"] == "原渠道名"
-    update_game_type(seeded_db, game.id, actor="pytest", name="新游戏名",
+    update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, actor="pytest", name="新游戏名",
                      channel_regions=[{"value": channel, "label": "新渠道名"}])
     seeded_db.commit()
     exported = seeded_client.get("/api/orders/export.csv", headers=headers)

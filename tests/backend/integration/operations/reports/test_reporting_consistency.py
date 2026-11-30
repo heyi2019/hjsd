@@ -1,6 +1,8 @@
 """REPORT-01：核对同日一致与跨期各自的日期口径。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 from decimal import Decimal
 
@@ -43,7 +45,7 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     account = create_account(seeded_db, game_account="cross-month-installment", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=buy_date, account_id=account.id, actor="pytest")
     events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=buy_date, actor="pytest")
-    sale = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+    sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
         "per_period": "100", "first_due_on": payment_date.isoformat(), "paid_on": sale_date.isoformat(),
         "pool_id": 1, "operator_user_ids": [1],
@@ -91,7 +93,7 @@ def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client
     account = create_account(seeded_db, game_account="closed-installment-profit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
     events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
-    sale = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+    sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
         "per_period": "100", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
         "pool_id": 1, "operator_user_ids": [1],

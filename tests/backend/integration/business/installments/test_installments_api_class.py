@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 from decimal import Decimal
 import pytest
@@ -115,7 +117,7 @@ class TestInstallmentsApi:
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        created = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        created = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
@@ -160,13 +162,13 @@ class TestInstallmentsApi:
             required_when={"field": dependency, "op": "filled"},
         )
         seeded_db.commit()
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert "条件凭据" in missing.text
-        spoofed = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {dependency: ""}})
+        spoofed = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {dependency: ""}})
         assert spoofed.status_code == 422, spoofed.text
         assert "条件凭据" in spoofed.text
-        saved = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {"receipt": "凭据A"}})
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
         assert saved.status_code == 200, saved.text
         seeded_db.refresh(contract)
         assert contract.form_extra["receipt"] == "凭据A"
@@ -182,7 +184,7 @@ class TestInstallmentsApi:
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        created = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        created = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
@@ -209,10 +211,10 @@ class TestInstallmentsApi:
         else:
             payload = {"cancelled_on": TODAY.isoformat(), "reason": "取消"}
         url = f"/api/installments/{installment_id}/{action}"
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert "本操作凭据" in missing.text
-        saved = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {"receipt": "凭据A"}})
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
         assert saved.status_code == 200, saved.text
         installment = saved.json().get("installment", saved.json())
         assert installment["form_extra"]["receipt"] == "凭据A"
@@ -231,7 +233,7 @@ class TestInstallmentsApi:
                                         label="其他表单凭据", required=True, actor="pytest")
         seeded_db.commit()
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
@@ -278,11 +280,11 @@ class TestInstallmentsApi:
                        "pool_id": pool.id, "operator_user_ids": [1]}
         payload["delivery_form_extra"] = {"delivery_responsible_ids": [1]}
 
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert "售出凭据" in missing.text
 
-        created = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {"sale_receipt": "凭据A"}})
+        created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"sale_receipt": "凭据A"}})
         assert created.status_code == 201, created.text
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
         assert event.form_extra["sale_receipt"] == "凭据A"
@@ -331,17 +333,17 @@ class TestInstallmentsApi:
                        "pool_id": pool.id, "operator_user_ids": [1]}
             field_key, expected_label, spoofed_method = "full_receipt", "全款凭据", "INSTALLMENT"
 
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert expected_label in missing.text
 
         spoofed = seeded_client.post(
-            url, headers=headers, json={**payload, "form_extra": {"payment_method": spoofed_method}},
+            url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"payment_method": spoofed_method}},
         )
         assert spoofed.status_code == 422, spoofed.text
         assert expected_label in spoofed.text
 
-        saved = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {field_key: "凭据A"}})
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {field_key: "凭据A"}})
         assert saved.status_code == 201, saved.text
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
         assert event.form_extra[field_key] == "凭据A"
@@ -408,19 +410,19 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422 and "售出凭据" in missing.text
-        spoofed = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {dependency: ""}})
+        spoofed = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {dependency: ""}})
         assert spoofed.status_code == 422 and "售出凭据" in spoofed.text
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL")) is None
         receipt = {"receipt": "凭据A"}
         if check_other_platform:
-            missing_other = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {
+            missing_other = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {
                 **receipt, "intermediary_platform_other": "",
             }})
             assert missing_other.status_code == 422 and "其他平台凭据" in missing_other.text
             receipt["receipt_other"] = "凭据B"
-        saved = seeded_client.post(url, headers=headers, json={**payload, "form_extra": receipt})
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": receipt})
         assert saved.status_code == 201, saved.text
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
         assert event.form_extra["receipt"] == "凭据A"
@@ -449,7 +451,7 @@ class TestInstallmentsApi:
             url = f"/api/orders/{order.id}/stock-sale"
             payload = {"amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": pool.id}
         payload["form_extra"] = {"customer_nickname": "伪造客户"}
-        saved = seeded_client.post(url, headers=headers, json=payload)
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert saved.status_code == 201, saved.text
         assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "伪造客户")) is None
 
@@ -482,7 +484,7 @@ class TestInstallmentsApi:
         seeded_db.flush()
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers=headers, json={
+        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
             "operator_user_ids": [1], "customer_input": {"display_name": "完整售出买家", "role": "BUYER"},
             "delivery_form_extra": {"delivery_responsible_ids": [1], "intermediary_platform": "盼之", "intermediary_platform_other": None, "bound_phone": "13900000002", "bound_phone_owner": "卖号绑定人"},
@@ -520,7 +522,7 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post(f"/api/orders/{order_id}/stock-sale", headers=headers, json={
+        response = seeded_client.post(f"/api/orders/{order_id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": 999999999,
             "operator_user_ids": [1], "customer_input": {"display_name": "失败时不留买家", "role": "BUYER"},
             "delivery_form_extra": {"delivery_responsible_ids": [1]},
@@ -540,7 +542,7 @@ class TestInstallmentsApi:
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers=headers, json={
+        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
             "operator_user_ids": [1], "customer_input": {"display_name": "已拉黑买家", "role": "BUYER"},
         })
@@ -554,7 +556,7 @@ class TestInstallmentsApi:
         account = create_account(seeded_db, game_account="atomic-consignment-sale", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
         order = _order(seeded_db, order_type="DG", account_id=account.id)
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers=headers, json={
+        response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "20", "sale_amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
             "operator_user_ids": [1], "customer_input": {"display_name": "代挂委托人", "phone": "13800138001", "role": "CONSIGNOR"},
         })
@@ -582,7 +584,7 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
@@ -680,7 +682,7 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order_id, "principal": "200", "down_payment": "50", "periods": 1,
             "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": 999999999, "operator_user_ids": [1],
@@ -710,7 +712,7 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order_id, "principal": "200", "down_payment": "250", "periods": 1,
             "per_period": "0", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "operator_user_ids": [1],
@@ -726,7 +728,7 @@ class TestInstallmentsApi:
         account = create_account(seeded_db, game_account="atomic-sale-zero-down", business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest")
         order = _order(seeded_db, order_type="TH", account_id=account.id)
         _buy(seeded_db, order.id, "100")
-        response = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": order.id, "principal": "200", "down_payment": "0", "periods": 1,
             "per_period": "200", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "operator_user_ids": [1],
@@ -1224,7 +1226,7 @@ class TestInstallmentsApi:
         assert detail.status_code == 200, detail.text
         assert Decimal(detail.json()["finance_summary"]["total_expense"]) == Decimal("200.00")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        sale = seeded_client.post(f"/api/orders/{new_order_id}/stock-sale", headers=headers, json={
+        sale = seeded_client.post(f"/api/orders/{new_order_id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "500", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
             "operator_user_ids": [1], "customer_input": {"display_name": "回收重售买家", "role": "BUYER"},
         })
@@ -1258,7 +1260,7 @@ class TestInstallmentsApi:
         assert response.status_code == 200, response.text
         new_order_id = response.json()["related_order_id"]
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
-        sale = seeded_client.post("/api/installments/stock-sale", headers=headers, json={
+        sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_id": new_order_id, "principal": "500", "down_payment": "100", "periods": 1,
             "per_period": "400", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
@@ -1279,6 +1281,8 @@ def test_stock_installment_retry_returns_same_contract(seeded_client, seeded_db,
                "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
                "pool_id": pool.id, "operator_user_ids": [1]}
     request_headers = {**headers, "Idempotency-Key": "installment-sale-retry"}
+    missing = seeded_client.post("/api/installments/stock-sale", headers=headers, json=payload)
+    assert missing.status_code == 422
     first = seeded_client.post("/api/installments/stock-sale", headers=request_headers, json=payload)
     second = seeded_client.post("/api/installments/stock-sale", headers=request_headers, json=payload)
     assert first.status_code == second.status_code == 201, (first.text, second.text)
@@ -1309,4 +1313,4 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
-        create_stock_sale(schemas.StockSaleIn(**payload), seeded_db, revoked, key)
+        create_stock_sale(schemas.StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)

@@ -167,7 +167,7 @@ def stock_sale(
     payload: schemas.StockSaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_events,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> schemas.EventPostResult:
     orders_get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/stock-sale", key=idempotency_key, payload=payload)

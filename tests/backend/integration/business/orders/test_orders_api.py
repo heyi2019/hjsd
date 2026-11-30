@@ -75,7 +75,7 @@ class TestOrdersApi:
 
     def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client):
         headers = {"X-Dev-User": "employee"}
-        sale = seeded_client.post("/api/orders/1/stock-sale", headers=headers, json={"amount": "100", "occurred_on": D.isoformat()})
+        sale = seeded_client.post("/api/orders/1/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "occurred_on": D.isoformat()})
         listing = seeded_client.post("/api/orders/1/events", headers=headers, json={
             "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": D.isoformat(),
         })
@@ -443,6 +443,8 @@ def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
     seeded_db.commit()
     payload = {"amount": "100", "occurred_on": D.isoformat()}
     request_headers = {**headers, "Idempotency-Key": "sale-retry"}
+    missing = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=headers)
+    assert missing.status_code == 422
     first = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=request_headers)
     second = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=request_headers)
     assert first.status_code == second.status_code == 201, (first.text, second.text)
@@ -467,4 +469,4 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
-        stock_sale(order.id, schemas.StockSaleIn(**payload), seeded_db, revoked, key)
+        stock_sale(order.id, schemas.StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)

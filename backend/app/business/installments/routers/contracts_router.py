@@ -214,13 +214,13 @@ def create_stock_sale(
     payload: schemas.StockSaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = manage,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> schemas.InstallmentOut:
     """售出、建立合约与首付款在同一个请求事务中完成。"""
     if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
         raise PermissionDenied("当前角色无权登记售出及分期收款")
     get_order(db, payload.order_id, user)
-    if idempotency_key is not None and payload.down_payment > 0 and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
+    if payload.down_payment > 0 and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{payload.order_id}/installment-stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:

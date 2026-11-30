@@ -286,7 +286,7 @@ def test_ten_rebate_retries_with_same_key_create_one_record(v1_engine):
             with factory() as session:
                 payload = RebateCreate(source_order_id=order_id, rebate_type="SELL", amount="30", collected_on=date(2026, 11, 1))
                 barrier.wait()
-                result = create_rebate(payload, session, DEV_USERS["admin"], "same-rebate-request")
+                result = create_rebate(payload, "same-rebate-request", session, DEV_USERS["admin"])
                 session.commit()
                 return result.id
         with ThreadPoolExecutor(max_workers=10) as pool:
@@ -326,7 +326,7 @@ def test_ten_users_sell_one_stock_only_once(v1_engine):
                 payload = schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1))
                 barrier.wait()
                 try:
-                    stock_sale(order_id, payload, session, DEV_USERS["admin"], f"sale-request-{index}")
+                    stock_sale(order_id, payload, session, DEV_USERS["admin"], idempotency_key=f"sale-request-{index}")
                     session.commit()
                     return "success"
                 except AppError:
@@ -370,7 +370,7 @@ def test_sale_and_cancel_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], "sale-cross")
+                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
                         cancel_order(session, order_id, actor="pytest", reason="取消")
                     session.commit()
@@ -474,7 +474,7 @@ def test_ten_installment_sale_retries_create_one_contract(v1_engine):
             with factory() as session:
                 payload = StockSaleIn(order_id=order_id, principal="200", down_payment="50", periods=1, per_period="150", first_due_on=date(2026, 11, 1), paid_on=date(2026, 11, 1), pool_id=pool_id)
                 barrier.wait()
-                result = create_stock_sale(payload, session, DEV_USERS["admin"], "installment-retry")
+                result = create_stock_sale(payload, session, DEV_USERS["admin"], idempotency_key="installment-retry")
                 session.commit()
                 return result.id
         with ThreadPoolExecutor(max_workers=10) as pool:
@@ -514,7 +514,7 @@ def test_sale_and_inventory_offsale_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], "sale-cross")
+                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
                         inventory_offsale(order_id, schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"])
                     session.commit()

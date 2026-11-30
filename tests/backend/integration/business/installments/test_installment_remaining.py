@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 import csv
 from io import BytesIO
 from openpyxl import load_workbook
@@ -123,7 +125,7 @@ def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded
     ignored_form = seeded_client.post("/api/installments", headers=headers,
                                      json={**payload, "form_extra": {"receipt": "凭据"}})
     assert ignored_form.status_code == 422, ignored_form.text
-    stock_sale = seeded_client.post("/api/installments/stock-sale", headers=headers,
+    stock_sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
                                    json={**payload, "contract_type": "STOCK_SALE", "paid_on": TODAY.isoformat(), "extra_values": {}})
     assert stock_sale.status_code == 422, stock_sale.text
     saved = seeded_client.post("/api/installments", headers=headers, json=payload)

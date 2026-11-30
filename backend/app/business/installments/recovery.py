@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -32,11 +33,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import InstallmentDisposition
 from app.domain.trade_models.order import Order, OrderEvent
 
-from ._shared import (
-    _merge_form_extra,
-    _required_text,
-    get_installment,
-)
+from ._shared import _merge_form_extra, get_installment
 from app.shared.installment_amounts import total_receivable
 from app.business.inventory.profile import create_account
 from app.settings.field_definitions.order_types import require_order_type_by_code
@@ -58,7 +55,7 @@ def recover_account(
     user: CurrentUser | None = None,
 ) -> InstallmentDisposition:
     """登记账号回收并关闭原分期，不改写原分期应收。"""
-    text_note = _required_text(note, field="note", message="回收必须填写说明")
+    text_note = required_text(note, field="note", message="回收必须填写说明")
     cost = to_money(recovery_cost, field="recovery_cost")
     if cost < 0:
         raise Validation("回收成本不能为负数")

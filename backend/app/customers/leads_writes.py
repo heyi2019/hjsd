@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_text
 from app.core.errors import Conflict, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
@@ -15,7 +16,7 @@ from app.shared.audit import record_audit
 from app.shared.form_values import _validate_required_extras, set_extra_values
 from app.shared.numbering import allocate_number
 from app.shared.operation_operators import upsert_operation_operators
-from ._common import _UNSET, _normalize_extra_values, _required_text, _validate_owner_id
+from ._common import _UNSET, _normalize_extra_values, _validate_owner_id
 from .customer_merge import assert_customer_usable
 from .leads_queries import get_lead
 
@@ -41,7 +42,7 @@ def create_lead(
             f"需求类型必须为 {LeadType.values()}",
             details={"field": "request_type", "value": request_type},
         ) from exc
-    target_text = _required_text(target, message="需求目标必填", field="target")
+    target_text = required_text(target, message="需求目标必填", field="target")
     if budget is not None and to_money(budget) < 0:
         raise Validation("需求预算不能为负数", details={"field": "budget"})
     _validate_owner_id(session, owner_id)
@@ -118,7 +119,7 @@ def update_lead(
         for name in fields
     }
     if "target" in fields:
-        fields["target"] = _required_text(
+        fields["target"] = required_text(
             fields["target"], message="需求目标必填", field="target"
         )
     if "budget" in fields and fields["budget"] is not None:

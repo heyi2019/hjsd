@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
@@ -20,7 +21,7 @@ from app.business.shared.cancellation_model import apply_installment_cancellatio
 from app.domain.enums import AuditAction, InstallmentStatus
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from .._shared import _merge_form_extra, _required_text, get_installment
+from .._shared import _merge_form_extra, get_installment
 
 def cancel_installment(
     session: Session,
@@ -35,7 +36,7 @@ def cancel_installment(
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
     """终止交付前分期并冲销已登记的收款资金明细。"""
-    text_reason = _required_text(reason, field="reason", message="取消分期必须填写原因")
+    text_reason = required_text(reason, field="reason", message="取消分期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     cancellable = {
         InstallmentStatus.PENDING.value,

@@ -4,13 +4,14 @@ from __future__ import annotations
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
 from app.shared.numbering import allocate_number, ensure_sequence
 from app.shared.game_references import archive_game_references
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import GameTypeOption
-from ._common import _non_negative_int, _required_bool, _required_name, _snapshot
+from ._common import _non_negative_int, _required_name, _snapshot
 
 
 def list_game_types(session: Session, *, include_inactive: bool = True) -> list[GameTypeOption]:
@@ -138,7 +139,7 @@ def update_game_type(
 
 
 def set_game_type_active(session: Session, game_type_id: int, is_active: bool, *, actor: str) -> GameTypeOption:
-    is_active = _required_bool(is_active, field="is_active")
+    is_active = required_bool(is_active, field="is_active")
     _lock_game_types(session)
     item = _get_game_type_or_404(session, game_type_id)
     if not is_active and item.is_default:
@@ -160,7 +161,7 @@ def set_game_type_active(session: Session, game_type_id: int, is_active: bool, *
 
 
 def set_game_type_default(session: Session, game_type_id: int, is_default: bool, *, actor: str) -> GameTypeOption:
-    is_default = _required_bool(is_default, field="is_default")
+    is_default = required_bool(is_default, field="is_default")
     _lock_game_types(session)
     item = _get_game_type_or_404(session, game_type_id)
     if is_default and not item.is_active:

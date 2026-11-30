@@ -2,6 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_bool
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import EventType, IN_STOCK_ORDER_TYPES, OperationType, OrderStatus, Portion, RebateType, SaleMode
@@ -9,7 +10,6 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
 
-from ..shared.validation import _required_bool
 
 
 def _assert_event_context(
@@ -86,7 +86,7 @@ def _normalize_event_input(
     allow_installment_delivery: bool,
 ) -> tuple[str | None, str | None, str | None, bool, str, bool]:
     """事件入参校验与规范化：执行顺序与异常口径与原内联版本完全一致。"""
-    allow_installment_delivery = _required_bool(
+    allow_installment_delivery = required_bool(
         allow_installment_delivery, field="allow_installment_delivery"
     )
     try:

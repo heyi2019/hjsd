@@ -3,12 +3,13 @@ from __future__ import annotations
 from typing import cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import AuditAction
 from app.domain.foundation import OrderTypeDef
-from ._common import SEQUENCE_PREFIX_PATTERN, _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_bool, _required_name, _snapshot
+from ._common import SEQUENCE_PREFIX_PATTERN, _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot
 # ------------------------------------------------------------------ 业务类型
 def list_order_types(session: Session, *, include_inactive: bool = True) -> list[OrderTypeDef]:
     stmt = select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id)
@@ -38,7 +39,7 @@ def create_order_type(
     if normalized == "DFQ":
         raise Validation("该业务类型已下线，不能重新创建", details={"code": normalized})
     normalized_name = _required_name(name, field="name")
-    is_zero_principal = _required_bool(is_zero_principal, field="is_zero_principal")
+    is_zero_principal = required_bool(is_zero_principal, field="is_zero_principal")
     sort_order = _non_negative_int(sort_order, field="sort_order")
     if session.scalar(select(OrderTypeDef).where(OrderTypeDef.code == normalized)) is not None:
         raise Validation(
@@ -109,7 +110,7 @@ def update_order_type(
     if sort_order is not None:
         order_type.sort_order = sort_order
     if is_zero_principal is not None:
-        order_type.is_zero_principal = _required_bool(
+        order_type.is_zero_principal = required_bool(
             is_zero_principal, field="is_zero_principal"
         )
     order_type.updated_by = actor
@@ -128,7 +129,7 @@ def set_order_type_active(
     session: Session, order_type_id: int, is_active: bool, *, actor: str
 ) -> OrderTypeDef:
     """启用/停用业务类型；新建业务无需额外配置资金账户路由。"""
-    is_active = _required_bool(is_active, field="is_active")
+    is_active = required_bool(is_active, field="is_active")
     order_type = _get_order_type_or_404(session, order_type_id)
     before = _snapshot(order_type, ("is_active",))
     order_type.is_active = is_active

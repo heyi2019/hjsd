@@ -66,10 +66,6 @@ def _positive(value: Any, *, field: str) -> Decimal:
         raise Validation(str(exc), details={"field": field, "value": str(value)}) from exc
 
 
-def _required_text(value: Any, *, field: str, message: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise Validation(message, details={"field": field})
-    return value.strip()
 
 
 def _merge_form_extra(

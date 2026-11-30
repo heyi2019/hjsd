@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
@@ -33,7 +34,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.form_field_rules import validate_form_extra
 
-from .validation import _required_text
 from app.shared.order_access import get_order
 
 
@@ -199,7 +199,7 @@ def cancel_order(
     user: CurrentUser | None = None,
 ) -> Order:
     """取消没有已登记业务/资金事件的订单。"""
-    reason = _required_text(reason, field="reason", message="取消必须填写原因")
+    reason = required_text(reason, field="reason", message="取消必须填写原因")
     order = get_order(session, order_id, user)
     order = session.scalar(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True))
     posted_events = list(

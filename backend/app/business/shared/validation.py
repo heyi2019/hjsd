@@ -20,16 +20,3 @@ def _positive_money(value: Any, *, field: str) -> Decimal:
         return require_positive(value, field=field)
     except ValueError as exc:
         raise Validation(str(exc), details={"field": field, "value": str(value)}) from exc
-
-
-def _required_text(value: Any, *, field: str, message: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise Validation(message, details={"field": field})
-    return value.strip()
-
-
-def _required_bool(value: object, *, field: str) -> bool:
-    if not isinstance(value, bool):
-        raise Validation(f"{field} 必须为布尔值", details={"field": field})
-    return value
-

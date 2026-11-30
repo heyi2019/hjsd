@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -29,11 +30,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from .repayments.pay import pay
 
-from ._shared import (
-    _merge_form_extra,
-    _required_text,
-    get_installment,
-)
+from ._shared import _merge_form_extra, get_installment
 
 def settle_early(
     session: Session,
@@ -139,7 +136,7 @@ def mark_default(
     user: CurrentUser | None = None,
 ) -> Installment:
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
-    text_reason = _required_text(
+    text_reason = required_text(
         reason, field="reason", message="违约处置必须填写原因"
     )
     installment = get_installment(session, installment_id, user, for_update=True)

@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_text
 from app.core.errors import Conflict, NotFound
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, EntityType, LeadStatus
@@ -15,7 +16,6 @@ from app.shared.form_values import set_extra_values
 from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
 
-from ._common import _required_text
 from .leads_queries import get_lead
 
 
@@ -32,7 +32,7 @@ def convert_lead(
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以转单", details={"lead_no": lead.lead_no})
-    normalized_order_no = _required_text(order_no, message="订单编号不能为空", field="order_no").upper()
+    normalized_order_no = required_text(order_no, message="订单编号不能为空", field="order_no").upper()
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
     stmt = select(Order).where(Order.order_no == normalized_order_no)
     if scope is not None:
@@ -83,7 +83,7 @@ def close_lead(
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以关闭", details={"lead_no": lead.lead_no})
-    normalized = _required_text(reason, message="关闭需求必须填写原因", field="reason")
+    normalized = required_text(reason, message="关闭需求必须填写原因", field="reason")
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCLOSE",

@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_bool, required_text
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, NotFound, Validation
 from app.core.like_pattern import like_contains
@@ -24,13 +25,7 @@ from app.domain.enums import (
 )
 from app.domain.parties import Counterparty
 
-from ._common import (
-    _UNSET,
-    _normalize_extra_values,
-    _required_bool,
-    _required_text,
-    apply_created_range,
-)
+from ._common import _UNSET, _normalize_extra_values, apply_created_range
 from app.shared.user_identity import actor_names
 from app.shared.form_values import _validate_required_extras, set_extra_values
 
@@ -60,7 +55,7 @@ def create_counterparty(
     note: str | None = None,
     extra_values: Mapping[str, Any] | None = None,
 ) -> Counterparty:
-    name = _required_text(
+    name = required_text(
         display_name, message="合作方名称必填", field="display_name"
     )
     try:
@@ -239,7 +234,7 @@ def set_counterparty_status(
     session: Session, counterparty_id: int, active: bool, *, actor: str
 ) -> Counterparty:
     """停用后不可参与新订单；有历史参与关系不物理删除（BAS-02-05）。"""
-    active = _required_bool(active, field="active")
+    active = required_bool(active, field="active")
     item = get_counterparty(session, counterparty_id, for_update=True)
     before = item.status
     item.status = (

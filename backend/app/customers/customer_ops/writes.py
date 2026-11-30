@@ -3,15 +3,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 from sqlalchemy.orm import Session
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.shared.numbering import allocate_number
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType, SequenceKey
 from app.domain.parties import Customer
-from app.customers._common import (
-    CONTACT_FIELDS, _normalize_extra_values, _required_text, _validate_owner_id,
-)
+from app.customers._common import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
 from app.shared.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
 from .queries import get_customer
 
@@ -30,7 +29,7 @@ def create_customer(
     note: str | None = None,
     extra_values: Mapping[str, Any] | None = None,
 ) -> Customer:
-    name = _required_text(
+    name = required_text(
         display_name, message="称呼/昵称必填", field="display_name"
     )
     _validate_owner_id(session, owner_id)

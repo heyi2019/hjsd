@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from app.core.input_validation import required_text
 from app.core.money import to_money
 from app.domain.foundation import Pool
 from app.settings.field_definitions.pools import assert_pool_usable
-from ..shared.validation import _required_text
 from ..shared.cancellation_model import (
     apply_cancellation_account_effect,
     get_cancellation_offset,
@@ -165,7 +165,7 @@ def _assert_event_allowed(
                 if not historical_resale and (account is None or account.status != AccountStatus.WAITING.value or (cancelled_sale is None and not cancelled_installment_sale)):
                     raise Validation("每张订单只能登记一次 SELL；重开 BUY 或取消售出并回到库存后可再次售出")
     if event_type == EventType.CANCEL.value:
-        _required_text(reason, field="reason", message="CANCEL 必须填写冲销原因")
+        required_text(reason, field="reason", message="CANCEL 必须填写冲销原因")
         if offset_event_id is None:
             raise Validation(
                 "事件型 CANCEL 必须指定 offset_event_id",

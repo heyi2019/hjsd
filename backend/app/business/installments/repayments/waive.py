@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -14,7 +15,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _positive, _required_text, _restore_when_overdue_cleared, get_installment
+from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _positive, _restore_when_overdue_cleared, get_installment
 from app.shared.installment_amounts import total_receivable
 
 def waive_schedule(
@@ -31,7 +32,7 @@ def waive_schedule(
     user: CurrentUser | None = None,
 ) -> InstallmentSchedule:
     """登记经授权的期次减免，不改写原应收金额。"""
-    text_reason = _required_text(reason, field="reason", message="减免必须填写原因")
+    text_reason = required_text(reason, field="reason", message="减免必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能减免")

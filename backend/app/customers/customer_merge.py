@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
 from app.core.security import CurrentUser
@@ -13,7 +14,6 @@ from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 
-from ._common import _required_text
 
 from app.customers.customer_ops.queries import get_customer
 
@@ -85,7 +85,7 @@ def merge_customers(
     actor: str,
     user: CurrentUser | None = None,
 ) -> Customer:
-    normalized_reason = _required_text(
+    normalized_reason = required_text(
         reason,
         field="reason",
         message="客户合并必须填写原因",

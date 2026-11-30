@@ -31,10 +31,6 @@ def _required_pool_type(value: object) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Validation("pool_type 不能为空", details={"field": "pool_type"})
     return value.strip()
-def _required_bool(value: object, *, field: str) -> bool:
-    if not isinstance(value, bool):
-        raise Validation(f"{field} 必须为布尔值", details={"field": field})
-    return value
 def _non_negative_int(value: object, *, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise Validation(

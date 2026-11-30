@@ -58,22 +58,16 @@ def post_delivery(
                 OrderEvent.is_posted.is_(True),
             ).order_by(OrderEvent.id.desc()).limit(1)
         )
-    delivery_query = select(OrderEvent).where(
+    delivery_query = select(OrderEvent.id).where(
         OrderEvent.order_id == order.id,
         OrderEvent.event_type == EventType.DELIVER.value,
         OrderEvent.is_posted.is_(True),
+        OrderEvent.form_extra["delivery_direction"].as_string() == direction,
     )
     if latest_sell_id is not None:
         # 撤销后重售仍使用同一订单；按登记顺序区分新旧交易，日期可能被补录。
         delivery_query = delivery_query.where(OrderEvent.id > latest_sell_id)
-    previous_delivery = next(
-        (
-            event
-            for event in session.scalars(delivery_query).all()
-            if (event.form_extra or {}).get("delivery_direction") == direction
-        ),
-        None,
-    )
+    previous_delivery = session.scalar(delivery_query.limit(1))
     if previous_delivery is not None:
         delivery_label = "买号" if direction == "BUY" else "卖号"
         raise Validation(

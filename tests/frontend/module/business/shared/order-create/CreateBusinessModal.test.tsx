@@ -58,6 +58,16 @@ it("包赔选项改名后仍启用包赔类型", async () => {
   await waitFor(() => expect(screen.getByLabelText("包赔类型")).toBeEnabled());
 });
 
+it("中介类型字典缺失时提示错误并禁止选择", async () => {
+  resolveMock(vi.mocked(optionSetsApi.list), { items: [
+    { code: "INTERMEDIARY_PLATFORM", options: [] },
+    { code: "COMPENSATION_TYPE", options: [] },
+  ] });
+  renderLight(<Form><DeliveryInfoSection showIntermediary /></Form>, { user: "admin" });
+  expect(await screen.findByText("选项词典不存在，请重新加载")).toBeInTheDocument();
+  expect(screen.getByLabelText("中介类型")).toBeDisabled();
+});
+
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
 });

@@ -2,7 +2,7 @@ import { Form, Input } from "antd";
 import { AdaptiveFormGrid, BusinessRegistrationGroup, ErrorBanner, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { sectionLabel } from "../../../shared/forms/configurable-field/context";
-import { hasOptionBehavior, useOptionSet, useOptionSetResource } from "../../../shared/lib/optionSets";
+import { hasOptionBehavior, useOptionSetResource } from "../../../shared/lib/optionSets";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import "./DeliveryInfoSection.css";
@@ -19,8 +19,11 @@ export function DeliveryInfoSection(props: {
   const platform = Form.useWatch("intermediary_platform", form);
   const platformResource = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(props.showIntermediary));
   const platformOptions = platformResource.options ?? [];
-  const intermediaryTypeOptions = useOptionSet("INTERMEDIARY_TYPE") ?? [];
-  const compensationTypeOptions = useOptionSet("COMPENSATION_TYPE") ?? [];
+  const intermediaryTypeResource = useOptionSetResource("INTERMEDIARY_TYPE", Boolean(props.showIntermediary));
+  const compensationTypeResource = useOptionSetResource("COMPENSATION_TYPE", Boolean(props.showIntermediary));
+  const intermediaryTypeOptions = intermediaryTypeResource.options ?? [];
+  const compensationTypeOptions = compensationTypeResource.options ?? [];
+  const optionError = platformResource.error ?? intermediaryTypeResource.error ?? compensationTypeResource.error;
   const compensationEnabled = hasOptionBehavior(intermediaryTypeOptions, intermediaryType, "COMPENSATION");
   const isOtherPlatform = hasOptionBehavior(platformOptions, platform, "OTHER");
 
@@ -32,13 +35,13 @@ export function DeliveryInfoSection(props: {
 
   return (
     <BusinessRegistrationGroup className="delivery-info-section" title={deliveryTitle}>
-      <ErrorBanner error={platformResource.error} onRetry={platformResource.retry} retrying={platformResource.loading} />
+      <ErrorBanner error={optionError} onRetry={platformResource.retry} retrying={platformResource.loading || intermediaryTypeResource.loading || compensationTypeResource.loading} />
       <AdaptiveFormGrid>
         <CfgItem name="bound_phone" label="换绑手机号"><Input placeholder="可选填" /></CfgItem>
         <CfgItem name="bound_phone_owner" label="手机号绑定人"><Input placeholder="可选填" /></CfgItem>
         {props.showIntermediary ? <>
           <CfgItem name="intermediary_platform" label="交易平台" fixedLabel="交易平台">
-            <Select options={platformOptions} placeholder="可选填" onChange={onPlatformChange} />
+            <Select options={platformOptions} disabled={platformResource.options === null} placeholder="可选填" onChange={onPlatformChange} />
           </CfgItem>
           {isOtherPlatform ? (
             <CfgItem
@@ -50,8 +53,8 @@ export function DeliveryInfoSection(props: {
               <Input placeholder="请输入交易平台名称" />
             </CfgItem>
           ) : null}
-          <CfgItem name="intermediary_type" label="中介类型"><Select options={intermediaryTypeOptions} placeholder="可选填" /></CfgItem>
-          <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={!compensationEnabled} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
+          <CfgItem name="intermediary_type" label="中介类型"><Select options={intermediaryTypeOptions} disabled={intermediaryTypeResource.options === null} placeholder="可选填" /></CfgItem>
+          <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={!compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
         </> : null}
         <ResponsibleEmployeeSelect className="delivery-info-section__responsibles" name="delivery_responsible_ids" label="交付操作人" employees={props.employees ?? []} />
         {props.showSaleOperator ? (

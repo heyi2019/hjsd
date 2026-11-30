@@ -6,19 +6,13 @@ from collections.abc import Callable
 from functools import lru_cache
 import re
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
-from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.scope import owner_scope_filter
-from app.shared.game_references import game_reference_labels
 from app.shared.form_field_rules import validate_business_responsible
-from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
@@ -27,8 +21,9 @@ from .custom_columns import configured_order_columns, read_custom_order_values
 from .operator_reference import resolve_operators
 from .ledger_finance import FINANCE_COLUMNS, PRICE_COLUMNS, historical_finance
 from .inventory import imports_inventory, inventory_entry_time, stock_number, verify_existing_order
-from .ledger_reference import ledger_reference_values, reference_errors, reference_labels
+from .ledger_reference import reference_errors, reference_labels
 from .parser import ImportTable
+from .preview_data import load_preview_data
 from .preview_details import SECTION_LABELS, preview_details, validate_financial_details
 from .preview_inventory import validate_inventory_duplicates
 from .reference_codes import resolve_new_account_references
@@ -109,38 +104,11 @@ def preview_order_import(
     custom_columns = configured_order_columns(session)
     numbers = [record["订单号"].strip().upper() for record in records]
     frequency = Counter(numbers)
-    query = select(Order.order_no).where(Order.order_no.in_(set(numbers)))
-    all_existing = set(session.scalars(query).all())
-    scope = owner_scope_filter(Order.owner_id, user, session)
-    visible_existing = set(session.scalars(query.where(scope)).all()) if scope is not None else all_existing
     ledger_labels = reference_labels()
-    references = {}
-    visible_orders = {}
-    if existing in {"update", "inventory"} and user.has(PERM_ORDER_UPDATE) and visible_existing:
-        visible_query = select(Order).where(Order.order_no.in_(visible_existing))
-        if scope is not None:
-            visible_query = visible_query.where(scope)
-        visible_orders = {order.order_no: order for order in session.scalars(visible_query).all()}
-        if existing == "update":
-            reference_numbers = {
-                number for number, record in zip(numbers, records, strict=True)
-                if number in visible_orders and any(record.get(label, "").strip() for label in ledger_labels)
-            }
-            references = ledger_reference_values(session, [visible_orders[number] for number in reference_numbers])
-
-    stock_frequencies = Counter(record.get("库存编号", "").strip().upper() for record in records if record.get("库存编号", "").strip())
-    stocks_by_number = {item.stock_no: item for item in session.scalars(select(Account).where(
-        Account.stock_no.in_(stock_frequencies)
-    )).all()} if inventory_mode and stock_frequencies else {}
-    existing_accounts = {item.id: item for item in session.scalars(select(Account).where(
-        Account.id.in_([order.account_id for order in visible_orders.values() if order.account_id is not None])
-    )).all()} if existing in {"update", "inventory"} and visible_orders else {}
-    game_labels = game_reference_labels(session)[0] if existing == "update" and visible_orders else {}
-    events_by_order: dict[int, list[OrderEvent]] = {}
-    if existing == "inventory" and visible_orders:
-        for event in session.scalars(select(OrderEvent).where(OrderEvent.order_id.in_([order.id for order in visible_orders.values()]))).all():
-            events_by_order.setdefault(event.order_id, []).append(event)
-    profits = order_cashflow_profit_by_order(session, order_ids=[order.id for order in visible_orders.values()]) if existing == "inventory" else {}
+    data = load_preview_data(
+        session, records, numbers, existing=existing, inventory_mode=inventory_mode,
+        ledger_labels=ledger_labels, user=user,
+    )
 
     results = []
     for source, record, number in zip(main.rows, records, numbers):
@@ -153,18 +121,18 @@ def preview_order_import(
             errors.append("订单号应为 HS、TH 或 DG 加四位数字，且不能为 0000")
         if frequency[number] > 1:
             errors.append("文件中订单号重复")
-        if number in all_existing and number not in visible_existing:
+        if number in data.all_existing and number not in data.visible_existing:
             errors.append("订单编号冲突或无权处理")
-        elif number in all_existing and existing in {"update", "inventory"} and not user.has(PERM_ORDER_UPDATE):
+        elif number in data.all_existing and existing in {"update", "inventory"} and not user.has(PERM_ORDER_UPDATE):
             errors.append("当前角色无权更新订单")
 
-        action = existing if number in visible_existing else "create"
-        if existing == "inventory" and number not in visible_existing:
+        action = existing if number in data.visible_existing else "create"
+        if existing == "inventory" and number not in data.visible_existing:
             errors.append("补库存只处理已有订单")
             action = "skip"
-        order = visible_orders.get(number) if existing == "inventory" else None
+        order = data.visible_orders.get(number) if existing == "inventory" else None
         if action == "inventory" and order and order.account_id is not None:
-            account = existing_accounts.get(order.account_id)
+            account = data.existing_accounts.get(order.account_id)
             requested_number = record.get("库存编号", "").strip().upper()
             if account is None or (requested_number and account.stock_no != requested_number):
                 errors.append("订单已关联其他库存，不能重复补库存")
@@ -196,21 +164,21 @@ def preview_order_import(
             if match and action != "inventory":
                 try:
                     read_custom_order_values(record, match.group(1), custom_columns,
-                                             existing_order=visible_orders.get(number) if action == "update" else None)
+                                             existing_order=data.visible_orders.get(number) if action == "update" else None)
                 except Validation as exc:
                     errors.append(exc.message)
-            if action == "update" and number in visible_orders:
-                current_order = visible_orders[number]
-                current_account = existing_accounts.get(current_order.account_id)
-                for column in account_reference_mismatches(current_order, current_account, record, game_labels):
+            if action == "update" and number in data.visible_orders:
+                current_order = data.visible_orders[number]
+                current_account = data.existing_accounts.get(current_order.account_id)
+                for column in account_reference_mismatches(current_order, current_account, record, data.game_labels):
                     errors.append(f"{column}与当前账号资料不一致，请在订单详情中修改")
-            readonly_labels = ledger_labels if action == "update" and number in references else set()
+            readonly_labels = ledger_labels if action == "update" and number in data.references else set()
             if readonly_labels:
                 reference_record = record
-                if visible_orders[number].account_id is None and record.get("入库时间", "").strip():
+                if data.visible_orders[number].account_id is None and record.get("入库时间", "").strip():
                     reference_record = {**record, "入库时间": ""}
                     warnings.append("已有订单未关联库存，入库时间仅供参考，不会修改订单日期")
-                errors.extend(reference_errors(reference_record, references[number]))
+                errors.extend(reference_errors(reference_record, data.references[number]))
             accepted_finance = FINANCE_COLUMNS | {"业务模式", "库存编号", "库存状态"} if finance_mode else frozenset()
             ignored_display_fields = {"在手时间"} if action == "update" else set()
             unsupported = [key for key, value in record.items() if key not in _MASTER_FIELDS and key not in ignored_display_fields and key not in _DETAIL_FIELDS and key not in custom_labels and key not in readonly_labels and key not in accepted_finance and value.strip()]
@@ -219,9 +187,9 @@ def preview_order_import(
             if inventory_mode and action in {"create", "inventory"}:
                 try:
                     number_value = stock_number(record)
-                    if number_value and stock_frequencies[number_value] > 1:
+                    if number_value and data.stock_frequencies[number_value] > 1:
                         errors.append("文件中库存编号重复")
-                    if number_value and number_value in stocks_by_number:
+                    if number_value and number_value in data.stocks_by_number:
                         errors.append("库存编号已存在，不能重复导入")
                     if action == "inventory" and inventory_entry_time(record) is None:
                         warnings.append("未填写入库时间，将使用订单创建时间")
@@ -255,8 +223,8 @@ def preview_order_import(
                 try:
                     game_value = record.get("游戏/产品类型", "").strip()
                     resolved_game = resolve_reference(game_value, None)[0] if game_value else None
-                    verify_existing_order(order, record, finance, events_by_order.get(order.id, []),
-                                          profits.get(order.id, 0), resolved_game or None)
+                    verify_existing_order(order, record, finance, data.events_by_order.get(order.id, []),
+                                          data.profits.get(order.id, 0), resolved_game or None)
                 except Validation as exc:
                     errors.append(exc.message)
             if "rebates" in sections:

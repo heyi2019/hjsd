@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import PermissionDenied, Validation
-from app.core.money import to_money
 from app.core.schemas import PageOut
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
@@ -19,11 +18,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
-from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import IN_STOCK_ORDER_TYPES
-from app.domain.trade_models.account import Account
-from app.settings.field_definitions.pools import require_default_pool
 from app.business.orders.create_schema import OrderCancelIn, OrderCreate
 from app.business.orders.query_params import order_list_filters
 from app.business.orders.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
@@ -31,6 +26,7 @@ from app.business.orders.detail_schema import OrderDetailOut
 from app.shared.order_access import get_order as orders_get_order
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
 from app.business.orders.create import create_order as orders_create_order
+from app.business.orders.initial_costs import post_initial_costs
 from app.business.orders.events import post_event as orders_post_event
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
 from app.business.orders.queries import (
@@ -159,38 +155,7 @@ def create_order(
             note=payload.initial_buy.note,
             user=user,
         )
-    for cost in payload.initial_costs:
-        # 初始费用是支出资金明细；业务事件只记录
-        # BUY/SELL/DELIVER/OPERATE 等业务事实。账号成本仍由这笔订单支出明细累计。
-        pool_id = cost.pool_id or require_default_pool(db).id
-        from app.business.collaboration import create_cashflow
-
-        # 初始成本流水由 finance 域经 collaboration 注册点提供挂账器，
-        # orders 不反向导入 finance，遵守后端分层契约。
-        # 初始成本核算属性：回收/提号各归其位（2026-11-18 用户裁决：
-        # 「提号就是提号成本」）；DG 代挂无独立成本属性，初始成本落其他支出。
-        initial_cost_attribute = COST_ATTRIBUTES_BY_ORDER_TYPE.get(
-            order.order_type, AccountingAttribute.OTHER_EXPENSE.value,
-        )
-        create_cashflow(
-            db,
-            pool_id=pool_id,
-            occurred_on=cost.occurred_on,
-            direction=Direction.OUT.value,
-            accounting_attribute=initial_cost_attribute,
-            category=cost.flow_category or "OTHER",
-            amount=cost.amount,
-            source_type=CashflowSourceType.ORDER.value,
-            source_id=order.order_no,
-            actor=_actor(user),
-            order_id=order.id,
-            note=cost.note,
-            user=user,
-        )
-        account = db.get(Account, order.account_id) if order.account_id else None
-        if account is not None:
-            account.cost_amount = to_money(account.cost_amount) + to_money(cost.amount)
-            account.updated_by = _actor(user)
+    post_initial_costs(db, order, payload.initial_costs, actor=_actor(user), user=user)
     return _order_output(order)
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 def get_order(

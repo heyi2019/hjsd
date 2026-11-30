@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import csv
-from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 
@@ -16,6 +15,7 @@ from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import merge_static_value_labels
 from app.settings.lists.scopes import SCOPE_MAP
 from app.settings.lists.services.labels import get_value_labels
+from .date_values import parse_date_only
 
 _KEYS = frozenset({
     "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "sale_at",
@@ -55,7 +55,7 @@ def reference_errors(record: dict[str, str], reference: dict[str, str]) -> list[
                 equal = False
         elif key == "trade_date":
             try:
-                actual_date = date.fromisoformat(raw) if len(raw) == 10 else datetime.fromisoformat(raw).date()
+                actual_date = parse_date_only(raw)
                 equal = actual_date.isoformat() == expected
             except ValueError:
                 equal = False

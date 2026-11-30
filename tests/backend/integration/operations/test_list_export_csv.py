@@ -911,12 +911,13 @@ def test_installments_export_all_query_params_explicitly_none(seeded_client, hea
     assert resp.status_code == 200, resp.text
 
 
-def test_import_existing_order_rejects_changed_business_date(seeded_client, headers, seeded_db):
+@pytest.mark.parametrize("business_date", ["2026-01-02", "2026-01-01 12:30:00", "2026-01-01T00:00:00"])
+def test_import_existing_order_rejects_changed_business_date(seeded_client, headers, seeded_db, business_date):
     from app.business.orders.create import create_order
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest")
     seeded_db.commit()
-    content = f"订单号,业务日期,业务类型\n{order.order_no},2026-01-02,代挂\n".encode()
+    content = f"订单号,业务日期,业务类型\n{order.order_no},{business_date},代挂\n".encode()
     response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200

@@ -137,12 +137,15 @@ describe("OrderProfileModal：描述与图片读取", () => {
     fireEvent.change(area, { target: { value: "第一单描述" } });
     fireEvent.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1));
+    expect(area).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "操作人" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /保存/ }));
     await act(async () => { await Promise.resolve(); });
     expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1);
     const second = { ...account, id: 8, source_order_id: 72, source_order_no: "HS0072", game_account: "acc-002", account_description: "第二单" };
     rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} />);
     await waitFor(() => expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("第二单"));
+    expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toBeEnabled();
     expect(screen.getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
     fireEvent.change(screen.getByPlaceholderText("补充账号等级、资源、限制等信息"), { target: { value: "第二单草稿" } });
     await act(async () => finish({ ok: true }));
@@ -181,6 +184,22 @@ describe("OrderProfileModal：描述与图片读取", () => {
     expect(vi.mocked(ordersApi.updateExecution).mock.calls[0][1]).toEqual({
       profile: { account_images: ["https://cdn/1.png"] }, expected_profile: { account_images: ["https://cdn/1.png"] }, events: [], new_events: [expect.objectContaining({ operation_type: "IMAGE", occurred_at: expect.any(String), operator_user_ids: [1] })],
     });
+  });
+
+  it("图片保存期间禁止继续上传", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.updateExecution>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof ordersApi.updateExecution>>>((resolve) => { finish = resolve; });
+    vi.mocked(ordersApi.updateExecution).mockReturnValueOnce(pending);
+    const withImages = { ...account, account_images: ["https://cdn/1.png"] } as Account;
+    renderModal({ account: withImages, mode: "images" });
+    await screen.findByText("作图");
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1));
+    try {
+      expect(screen.getByRole("dialog", { name: "作图" }).querySelector('input[type="file"]')).toBeDisabled();
+    } finally {
+      await act(async () => { finish({ ok: true }); await pending; });
+    }
   });
 
   it("图片资料刷新时保留打开时的图片和并发校验原值", async () => {

@@ -32,17 +32,17 @@ export function CashflowModal({
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   // 弹窗会复用表单；关闭或切换目标后，旧请求不能改动新的表单。
-  const session = useRequestSession(target);
+  const session = useRequestSession(target?.orderId);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const open = Boolean(target);
   const { username } = useSession();
 
   useEffect(() => {
-    if (!target) return;
+    if (target?.orderId == null) return;
     form.resetFields();
     form.setFieldsValue({ direction: "OUT" });
     setError(null);
-  }, [form, target]);
+  }, [form, target?.orderId]);
 
   useEffect(() => {
     if (target && form.getFieldValue("pool_id") == null && pools[0]) {

@@ -1070,6 +1070,18 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("投资款荷包");
   });
 
+  it("同一订单对象刷新时保留资金收支草稿", async () => {
+    const target = { orderId: 1, orderNo: "HS-2026-0001" };
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const view = renderLight(<CashflowModal target={target} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const modal = await modalOf(/资金收支 · HS-2026-0001/);
+    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "500" } });
+    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "客户取消" } });
+    view.rerender(<CashflowModal target={{ ...target }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />);
+    expect(within(modal).getByLabelText("金额")).toHaveValue("500");
+    expect(within(modal).getByLabelText("收支备注")).toHaveValue("客户取消");
+  });
+
   it("资金收支登记期间显示进度并防止重复写入", async () => {
     let finish!: (value: never) => void;
     const pending = new Promise<never>((resolve) => { finish = resolve; });
@@ -1097,6 +1109,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     function Probe() {
       const [target, setTarget] = useState<CashflowTarget | null>(null);
       return <><button onClick={() => setTarget({ orderId: 1, orderNo: "HS-2026-0001" })}>打开资金收支</button>
+        <button onClick={() => setTarget((current) => current && { ...current })}>刷新当前订单</button>
         <CashflowModal target={target} pools={pools} onClose={() => setTarget(null)} onCreated={() => undefined} /></>;
     }
     renderLight(<Probe />, { user: "admin" });
@@ -1111,6 +1124,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(within(modal).getByText(/网络超时/)).toBeVisible());
+    await ui.click(screen.getByRole("button", { name: "刷新当前订单", hidden: true }));
     await clickModalOk(modal);
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(2));
     const first = vi.mocked(orderCashflowsApi.create).mock.calls[0][2];

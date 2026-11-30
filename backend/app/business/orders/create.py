@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.domain.enums import AuditAction, OrderStatus, OrderType
+from app.domain.enums import AuditAction, OrderStatus
 
 from app.business.orders._shared import (
     _create_inline_inventory_account,
@@ -149,25 +149,9 @@ def create_order(
             )
 
     # 快照是建单和内联建库的单一事实源；订单行只落快照，不再写平铺列。
-    game_account = game_type = game_password = channel_region = None
-    camp_account = None
-    secondary_images = None
-    wallet_realname_images = None
-    bound_phone = account_note = wallet_realname = None
-    has_secondary = None
-    if account_snapshot is not None and definition.code in OrderType.values():
-        snap = account_snapshot
-        game_account = snap.get("game_account")
-        game_type = snap.get("game_type")
-        game_password = snap.get("game_password")
-        camp_account = snap.get("camp_account")
-        channel_region = snap.get("channel_region")
-        bound_phone = snap.get("bound_phone")
-        has_secondary = snap.get("has_secondary")
-        secondary_images = snap.get("secondary_images")
-        wallet_realname = snap.get("wallet_realname")
-        wallet_realname_images = snap.get("wallet_realname_images")
-        account_note = snap.get("note")
+    snap = account_snapshot or {}
+    game_account = snap.get("game_account")
+    game_type = snap.get("game_type")
 
     # 建单判重：只在新建库存账号时判，引用已有账号不判。
     if bind_inventory and account_id is None and game_account:
@@ -182,13 +166,13 @@ def create_order(
     if bind_inventory and definition.code in (IN_STOCK_ORDER_TYPES | {CONSIGNMENT_ORDER_TYPE}) and account_id is None and game_account:
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
-            game_type=game_type, game_password=game_password, channel_region=channel_region,
-            bound_phone=bound_phone, has_secondary=has_secondary, account_note=account_note,
+            game_type=game_type, game_password=snap.get("game_password"), channel_region=snap.get("channel_region"),
+            bound_phone=snap.get("bound_phone"), has_secondary=snap.get("has_secondary"), account_note=snap.get("note"),
             account_description=snap.get("account_description"),
-            wallet_realname=wallet_realname, camp_account=camp_account,
-            secondary_images=secondary_images,
-            wallet_realname_images=wallet_realname_images,
-            extra_values=(account_snapshot or {}).get("extra_values"),
+            wallet_realname=snap.get("wallet_realname"), camp_account=snap.get("camp_account"),
+            secondary_images=snap.get("secondary_images"),
+            wallet_realname_images=snap.get("wallet_realname_images"),
+            extra_values=snap.get("extra_values"),
         ).id
 
     # 二次图片是账号私有资料（data URL 体积大），只入库存账号，不复制进订单快照。

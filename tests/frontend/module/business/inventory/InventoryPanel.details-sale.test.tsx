@@ -804,6 +804,9 @@ it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售�
   const form = screen.getByLabelText(amountLabel).closest("form")!;
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /确认售出/ })); });
   await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledTimes(1));
+  expect(screen.getByLabelText(amountLabel)).toBeDisabled();
+  expect(screen.getByLabelText("资金账户")).toBeDisabled();
+  expect(screen.getByLabelText("交易平台")).toBeDisabled();
   await act(async () => { fireEvent.submit(form); });
   expect(employeesApi.list).toHaveBeenCalledTimes(listCallsBeforeSubmit);
   expect(screen.getByRole("button", { name: /确认售出/ })).toHaveClass("ant-btn-loading");

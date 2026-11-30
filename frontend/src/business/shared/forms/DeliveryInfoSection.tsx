@@ -12,6 +12,7 @@ export function DeliveryInfoSection(props: {
   showIntermediary?: boolean;
   employees?: EmployeeOption[];
   showSaleOperator?: boolean;
+  disabled?: boolean;
 }) {
   const form = Form.useFormInstance();
   const deliveryTitle = sectionLabel("DELIVER", "交付信息");
@@ -41,7 +42,7 @@ export function DeliveryInfoSection(props: {
         <CfgItem name="bound_phone_owner" label="手机号绑定人"><Input placeholder="可选填" /></CfgItem>
         {props.showIntermediary ? <>
           <CfgItem name="intermediary_platform" label="交易平台" fixedLabel="交易平台" rules={[{ validator: (_rule, value) => value && platformResource.options === null ? Promise.reject(new Error("交易平台字典不可用，请重新加载")) : Promise.resolve() }]}>
-            <Select options={platformOptions} disabled={platformResource.options === null} placeholder="可选填" onChange={onPlatformChange} />
+            <Select options={platformOptions} disabled={props.disabled || platformResource.options === null} placeholder="可选填" onChange={onPlatformChange} />
           </CfgItem>
           {isOtherPlatform ? (
             <CfgItem
@@ -53,8 +54,8 @@ export function DeliveryInfoSection(props: {
               <Input placeholder="请输入交易平台名称" />
             </CfgItem>
           ) : null}
-          <CfgItem name="intermediary_type" label="中介类型" rules={[{ validator: (_rule, value) => value && (intermediaryTypeResource.options === null || (compensationEnabled && compensationTypeResource.options === null)) ? Promise.reject(new Error("中介类型字典不可用，请重新加载")) : Promise.resolve() }]}><Select options={intermediaryTypeOptions} disabled={intermediaryTypeResource.options === null} placeholder="可选填" /></CfgItem>
-          <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={!compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
+          <CfgItem name="intermediary_type" label="中介类型" rules={[{ validator: (_rule, value) => value && (intermediaryTypeResource.options === null || (compensationEnabled && compensationTypeResource.options === null)) ? Promise.reject(new Error("中介类型字典不可用，请重新加载")) : Promise.resolve() }]}><Select options={intermediaryTypeOptions} disabled={props.disabled || intermediaryTypeResource.options === null} placeholder="可选填" /></CfgItem>
+          <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={props.disabled || !compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
         </> : null}
         <ResponsibleEmployeeSelect className="delivery-info-section__responsibles" name="delivery_responsible_ids" label="交付操作人" employees={props.employees ?? []} />
         {props.showSaleOperator ? (

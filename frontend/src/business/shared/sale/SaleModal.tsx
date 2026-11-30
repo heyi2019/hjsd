@@ -280,9 +280,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit}>
+          wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}>
           <RecoveryCustomerSection title={buyerInfoTitle} customerOptional />
-          <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator />
+          <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator disabled={submitting} />
           <SaleFinanceCard
             isConsignment={isConsignment}
             paymentMethod={paymentMethod}

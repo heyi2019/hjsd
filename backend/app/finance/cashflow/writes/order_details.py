@@ -94,4 +94,4 @@ def remove_detail(session: Session, order_id: int, flow_id: int, expected, actor
         delete_locked_rebate(session, locked, actor=actor, user=user)
     else:
         reverse_cashflow(session, flow.id, actor=actor, user=user, reversed_on=now_second().date(),
-                         reason="资金收支误登记撤销", form_extra_scope=None)
+                         reason="资金收支误登记撤销")

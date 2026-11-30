@@ -209,11 +209,14 @@ def test_studio_reverse_validates_conditional_fields_against_reason(seeded_db):
     ))
     seeded_db.flush()
     flow = _studio_flow(seeded_db)
+    with pytest.raises(TypeError, match="form_extra_scope"):
+        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
+                         reason="登记错误", form_extra_scope=None)
     with pytest.raises(Validation, match="冲销凭据.*必填"):
         reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                                  reason="登记错误", form_extra_scope="FUNDREVERSE")
+                         reason="登记错误")
     reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                                         reason="登记错误", form_extra_scope="STUDIOREV",
+                                         reason="登记错误",
                                          form_extra={"evidence": "凭据编号"})
     assert reversal.form_extra == {"evidence": "凭据编号"}
 

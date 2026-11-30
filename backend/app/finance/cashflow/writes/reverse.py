@@ -37,7 +37,6 @@ def reverse_cashflow(
     actor: str,
     reason: str,
     form_extra: Mapping[str, Any] | None = None,
-    form_extra_scope: str | None = "STUDIOREV",
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
     allow_installment_payment: bool = False,
@@ -81,7 +80,7 @@ def reverse_cashflow(
         reverse_direction = Direction.OUT.value
     # 工作室账簿始终使用其自身配置，外部请求不能通过切换作用域绕过校验；
     # 业务账簿不再使用已下线的资金冲销表单配置。
-    scope = "STUDIOREV" if form_extra_scope is not None and flow.ledger_type == CashflowLedgerType.STUDIO.value else None
+    scope = "STUDIOREV" if flow.ledger_type == CashflowLedgerType.STUDIO.value else None
     reversal = Cashflow(
         flow_no=allocate_flow_no(session, reverse_direction),
         pool_id=flow.pool_id,

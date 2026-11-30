@@ -95,7 +95,6 @@ def cancel_installment(
                 actor=actor,
                 reason=text_reason,
                 form_extra=None,
-                form_extra_scope=None,
                 user=user,
                 allow_installment_payment=True,
             )

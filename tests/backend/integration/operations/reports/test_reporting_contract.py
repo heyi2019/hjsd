@@ -237,8 +237,8 @@ class TestMonthlyPnl:
         expense = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=D, direction="OUT", ledger_type="STUDIO",
             accounting_attribute="OPERATING_EXPENSE", category="RENT", amount="30", actor="pytest")
         later = date(2026, 11, 2)
-        reverse_cashflow(seeded_db, income.id, reversed_on=later, actor="pytest", reason="修正", form_extra_scope=None)
-        reverse_cashflow(seeded_db, expense.id, reversed_on=later, actor="pytest", reason="修正", form_extra_scope=None)
+        reverse_cashflow(seeded_db, income.id, reversed_on=later, actor="pytest", reason="修正")
+        reverse_cashflow(seeded_db, expense.id, reversed_on=later, actor="pytest", reason="修正")
 
         october = _month_item(monthly_pnl_report(seeded_db, from_date=D, to_date=D), "2026-10")
         assert october["sales_income"] == Decimal("160.00")

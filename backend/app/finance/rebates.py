@@ -267,7 +267,7 @@ def delete_locked_rebate(session: Session, locked: LockedRebate, *, actor: str, 
     flow.source_id = event.event_no
     session.flush()
     reversal = reverse_cashflow(session, flow.id, reversed_on=reversed_on or now_second().date(), actor=actor,
-                                reason=REBATE_CORRECTION_REASON, form_extra_scope=None, user=user,
+                                reason=REBATE_CORRECTION_REASON, user=user,
                                 allow_rebate_correction=True, operator_user_ids=operator_user_ids)
     record_audit(session, action=AuditAction.REBATE_DELETE, entity_type="rebate_record", entity_id=record.rebate_no,
                  actor=actor, before={"amount": str(record.amount), "event_no": event.event_no, "flow_no": flow.flow_no},

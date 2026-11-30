@@ -1270,7 +1270,7 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     assert Decimal(str(sale["amount"])) == Decimal("700")
 
     from app.finance.cashflow.writes.reverse import reverse_cashflow
-    reversal = reverse_cashflow(seeded_db, manual.id, reversed_on=TODAY, actor="pytest", reason="误登记", form_extra_scope=None)
+    reversal = reverse_cashflow(seeded_db, manual.id, reversed_on=TODAY, actor="pytest", reason="误登记")
     seeded_db.commit()
     manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
     assert manual_response.json() == []

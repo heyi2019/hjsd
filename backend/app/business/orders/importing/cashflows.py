@@ -200,7 +200,7 @@ def import_cashflows(
                     reversal = delete_rebate(session, rebate.id, actor=user.username, user=user, reversed_on=occurred, operator_user_ids=operators)
                 else:
                     reversal = reverse_cashflow(session, original.id, actor=user.username, user=user, reversed_on=occurred,
-                                                reason=expected_reason, form_extra_scope=None, operator_user_ids=operators)
+                                                reason=expected_reason, operator_user_ids=operators)
                 if created_at is not None:
                     reversal.created_at = created_at
                 created += 1

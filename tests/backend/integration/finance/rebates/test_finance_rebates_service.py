@@ -247,7 +247,7 @@ def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="历史冲销",
-                     allow_rebate_correction=True, form_extra_scope=None)
+                     allow_rebate_correction=True)
     assert [item.id for item in rebate_access.list_rebates(seeded_db, source_order_id=record.source_order_id)] == [record.id]
 
 

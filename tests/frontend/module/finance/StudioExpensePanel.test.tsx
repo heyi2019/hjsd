@@ -1,5 +1,5 @@
 /** StudioExpensePanel：工作室支出登记。 */
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -10,6 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
+import { useStudioActions } from "@/finance/studio/useStudioActions";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
@@ -107,6 +108,12 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it.each([undefined, "INVALID"])("无效收支方向 %s 不得登记工作室流水", async (direction) => {
+    const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: async () => undefined }));
+    await act(async () => result.current.submitRegister({ pool_id: 1, direction, amount: "100", category: "房租" }));
+    expect(cashflowsApi.create).not.toHaveBeenCalled();
+    expect(result.current.write.error?.message).toBe("请选择有效的资金流向");
+  });
   it("使用调用方周期时不重复加载周期配置", async () => {
     const periodState = { period: null, startDay: 16, ready: true, error: null, retry: vi.fn(), setPeriod: vi.fn(), useCurrentPeriod: vi.fn(), usePreviousPeriod: vi.fn(), useAllPeriods: vi.fn() };
     renderLight(<StudioExpensePanel pools={pools} periodState={periodState} />, { user: "admin" });

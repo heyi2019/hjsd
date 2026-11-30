@@ -34,9 +34,10 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
       registerForm.setFields([{ name: "pool_id", errors: ["资金账户已不可用，请重新选择"] }]);
       return;
     }
-    const direction = (values.direction as string) === "IN" ? "IN" : "OUT";
+    const direction = values.direction;
     const editing = editTarget;
     await write.run(async () => {
+      if (direction !== "IN" && direction !== "OUT") throw new Error("请选择有效的资金流向");
       const payload = {
         pool_id: Number(values.pool_id),
         occurred_on: dateText(values.occurred_on),

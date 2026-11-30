@@ -142,6 +142,12 @@ def _normalize_event_input(
             "只有 SELL 事件可以填写 sale_mode",
             details={"field": "sale_mode", "event_type": event_type},
         )
+    if ((operation_type is not None and event_type != EventType.OPERATE.value)
+            or (rebate_type is not None and event_type != EventType.REBATE.value)):
+        raise Validation(
+            "运营、返点属性只能用于对应的 OPERATE、REBATE 事件",
+            details={"event_type": event_type},
+        )
     action_attributes = {
         EventType.OPERATE.value: ("operation_type", operation_type, OperationType),
         EventType.REBATE.value: ("rebate_type", rebate_type, RebateType),
@@ -165,11 +171,6 @@ def _normalize_event_input(
             operation_type = normalized
         elif field == "rebate_type":
             rebate_type = normalized
-    elif any(value is not None for value in (operation_type, rebate_type)):
-        raise Validation(
-            "运营、返点属性只能用于对应的 OPERATE、REBATE 事件",
-            details={"event_type": event_type},
-        )
     installment_sale = (
         event_type == EventType.SELL.value
         and sale_mode == SaleMode.INSTALLMENT.value

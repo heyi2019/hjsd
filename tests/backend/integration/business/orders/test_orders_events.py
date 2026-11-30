@@ -37,6 +37,17 @@ TODAY2 = date(2026, 10, 18)
 
 
 class TestEventRules:
+    @pytest.mark.parametrize("event_type,operation_type,rebate_type", [
+        ("OPERATE", "IMAGE", "BUY"),
+        ("REBATE", "IMAGE", "BUY"),
+    ])
+    def test_event_rejects_attributes_from_another_action(self, seeded_db, event_type, operation_type, rebate_type):
+        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        with pytest.raises(Validation, match="运营、返点属性只能用于对应"):
+            post_event(seeded_db, order.id, event_type=event_type, operation_type=operation_type,
+                       rebate_type=rebate_type, occurred_on=TODAY, actor="pytest")
+        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
+
     def test_float_event_amount_is_normalized_without_binary_tail(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         event, _ = post_event(

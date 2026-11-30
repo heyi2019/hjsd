@@ -209,6 +209,10 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   /** 售出成功后先从当前视图移除，避免库存列表在异步重拉期间继续展示已售账号。 */
   function removeFromInventory(accountId: number) {
     markLocallyRemoved(accountId);
+    dropExecutionCache(accountId);
+    Object.entries(orderAccountIds.current).forEach(([orderId, linkedAccountId]) => {
+      if (linkedAccountId === accountId) dropOrderExecutionCache(Number(orderId));
+    });
     setRows((current) => current.filter((row) => row.account.id !== accountId));
     setExpandedOrderIds((current) => current.filter((id) => !String(id).endsWith(`:${accountId}`)));
   }

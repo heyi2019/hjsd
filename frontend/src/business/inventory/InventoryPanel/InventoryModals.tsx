@@ -70,7 +70,6 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         const onCreated = async (account: NonNullable<typeof saleTarget>) => {
           removeFromInventory(account.id);
           await load();
-          detail.dropExecutionCache(account.id);
         };
         const common = { account: saleTarget, onClose: () => setSaleTarget(null), onCreated };
         if (saleTarget.inventory_type === "CONSIGNMENT") return <ConsignmentSaleModal {...common} />;

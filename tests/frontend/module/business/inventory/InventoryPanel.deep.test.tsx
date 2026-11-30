@@ -162,6 +162,16 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("账号离开库存后重新读取订单详情时不使用售出前缓存", async () => {
+    const { result } = renderHook(() => useExecutionCache({
+      setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn(),
+    }));
+    await act(async () => { await result.current.loadOrderExecution(21); });
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    act(() => result.current.removeFromInventory(sellDetail.account.id));
+    await act(async () => { await result.current.loadOrderExecution(21); });
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
+  });
   it("移除库存账号时清除该账号关联订单的展开状态", () => {
     const removed = { current: new Set<number>() };
     const { result } = renderHook(() => useExecutionCache({

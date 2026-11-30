@@ -189,6 +189,21 @@ class TestListAndGetCustomers:
         other = _customer(seeded_db, "阿丙", owner_id=1)
         with pytest.raises(NotFound):
             get_customer(seeded_db, other.id, _scoped_user())
+        mine = _customer(seeded_db, "团队客户", owner_id=9)
+        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=frozenset({77}))
+        from sqlalchemy import event
+        team_queries = []
+
+        def capture(_conn, _cursor, statement, _params, _context, _many):
+            if "from users" in statement.lower() and "team_ids" in statement.lower():
+                team_queries.append(statement)
+
+        event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+        try:
+            assert get_customer(seeded_db, mine.id, team_user, for_update=True).id == mine.id
+        finally:
+            event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+        assert len(team_queries) == 1
 
     def test_customer_detail_keeps_all_audit_records(self, seeded_db):
         customer = _customer(seeded_db, "审计完整客户", owner_id=9)

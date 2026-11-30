@@ -158,7 +158,7 @@ def get_customer(session: Session, customer_id: int, user: CurrentUser | None = 
         customer = session.get(Customer, customer_id)
     if customer is None:
         raise NotFound(f"客户 {customer_id} 不存在", details={"customer_id": customer_id})
-    if user is not None and user.owner_scope != "ALL" and not user.is_admin:
+    if not (for_update or key_share) and user is not None and user.owner_scope != "ALL" and not user.is_admin:
         visible_ids = owner_scope_ids(session, user)
         if customer.owner_id not in (visible_ids or set()):
             raise NotFound(f"客户 {customer_id} 不存在", details={"customer_id": customer_id})

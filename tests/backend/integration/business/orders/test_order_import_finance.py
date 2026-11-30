@@ -53,6 +53,29 @@ def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, heade
     assert any(date_column in item["message"] for item in response.json()["detail_errors"])
 
 
+@pytest.mark.parametrize(("section", "sheet", "date_column", "time_column", "extra_columns", "extra_values"), [
+    ("cashflows", "资金明细", "时间", "创建时间", ["来源类型"], ["MANUAL"]),
+    ("rebates", "返点明细", "收到日期", "返点时间", [], []),
+])
+@pytest.mark.parametrize("timestamp", ["2026-10-18 09:00:00", "2026-10-17T09:00:00+08:00"])
+def test_preview_rejects_mismatched_or_zoned_timestamps(seeded_client, headers, section, sheet, date_column, time_column, extra_columns, extra_values, timestamp):
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "业务类型"])
+    main.append(["DG0987", "代挂"])
+    detail = book.create_sheet(sheet)
+    detail.append(["订单号", date_column, time_column, *extra_columns])
+    detail.append(["DG0987", "2026-10-17", timestamp, *extra_values])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/preview", headers=headers,
+                                  data={"existing": "skip", "sections": section},
+                                  files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200
+    assert any(time_column in item["message"] for item in response.json()["detail_errors"])
+
+
 @pytest.mark.parametrize(("section", "sheet", "columns", "values", "legacy", "current"), [
     ("events", "操作明细", ["订单号", "事件号", "动作", "发生日期"], ["DG0987", "DG0987-EV-OPERATE-01", "运营", "2026-10-17"], "发生日期", "动作时间"),
     ("cashflows", "资金明细", ["订单号", "流水号", "来源类型", "发生日期"], ["DG0987", "SR09870", "MANUAL", "2026-10-17"], "发生日期", "时间"),

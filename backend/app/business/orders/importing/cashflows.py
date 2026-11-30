@@ -1,7 +1,6 @@
 """导入订单手工资金明细；来源业务流水须与来源凭证一起处理。"""
 from __future__ import annotations
 
-from datetime import datetime
 import re
 
 from sqlalchemy import select
@@ -19,7 +18,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 
-from .date_values import parse_date_only
+from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable, detail_records
 from .events import _operators
 from .reference_codes import resolve_pool_code
@@ -79,9 +78,7 @@ def import_cashflows(
             raw_date = row.get("时间", "").strip()
             occurred = parse_date_only(raw_date)
             raw_created = row.get("创建时间", "").strip()
-            created_at = datetime.fromisoformat(raw_created) if raw_created else None
-            if created_at is not None and (created_at.tzinfo is not None or created_at.date() != occurred):
-                raise ValueError("创建时间与业务日期不一致")
+            created_at = parse_optional_local_time(raw_created, occurred)
         except ValueError as exc:
             raise Validation("资金金额或日期无效", details=details) from exc
         if amount < 0 or (amount == 0 and source != "ORDER_EVENT"):

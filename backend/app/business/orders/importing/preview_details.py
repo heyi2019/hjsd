@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 
-from .date_values import parse_date_only
+from .date_values import parse_date_only, parse_optional_local_time
 from .details import read_details
 from .events import _EVENT
 from .parser import CSV_DETAIL_FIELDS, ImportTable, detail_records
@@ -100,9 +100,16 @@ def validate_financial_details(
             date_column = {"events": "动作时间", "cashflows": "时间", "rebates": "收到日期"}[name]
             raw_date = item.get(date_column, "").strip()
             try:
-                parse_date_only(raw_date)
+                parsed_date = parse_date_only(raw_date)
             except ValueError:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{date_column}须填写有效日期，不能包含时间"})
+            else:
+                time_column = {"cashflows": "创建时间", "rebates": "返点时间"}.get(name)
+                if time_column:
+                    try:
+                        parse_optional_local_time(item.get(time_column, ""), parsed_date)
+                    except ValueError:
+                        detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{time_column}须与业务日期一致且不能包含时区"})
             if name == "events" and item.get("动作", "").strip().upper() not in _EVENT:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:

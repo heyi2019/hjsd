@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.domain.foundation import AuditLog
 
 
 def _lock_row(session: Session, model: type[Any], row_id: int) -> None:
@@ -19,12 +20,7 @@ def _lock_row(session: Session, model: type[Any], row_id: int) -> None:
 
 
 def _next_suffix(used: set[str], prefix: str) -> str:
-    """从已用编号里取最大序号 +1，保证号段单调、永不复用。
-
-    2026-11-29 口径：编号「创建后不可改、不可复用」（shared/numbering.py）。
-    旧实现用 count+1，一旦历史记录被清理，号段出现空洞即复用旧号；
-    扫描 max+1 则跳过空洞继续递增，与「编号永不复用」一致。
-    """
+    """根据调用方提供的已知编号取最大序号加一，跳过中间空位。"""
     max_seq = 0
     for number in used:
         if not number.startswith(prefix):
@@ -44,6 +40,13 @@ def event_no(session: Session, *, order_no: str, order_id: int, event_type: str)
         )
     ).all())
     prefix = f"{order_no}-EV-{event_type}-"
+    # 导入撤回会删除事件，但审计保留原事件号；不能重新分配已使用的编号。
+    used.update(session.scalars(
+        select(AuditLog.entity_id).where(
+            AuditLog.entity_type == "order_event",
+            AuditLog.entity_id.startswith(prefix, autoescape=True),
+        )
+    ).all())
     return _next_suffix(used, prefix)
 
 

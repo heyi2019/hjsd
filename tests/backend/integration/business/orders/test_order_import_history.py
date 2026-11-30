@@ -9,6 +9,43 @@ from app.core.errors import Validation
 
 pytestmark = pytest.mark.db
 
+
+def test_reverted_import_event_number_is_not_reused(seeded_client, seeded_db, headers):
+    from datetime import date
+    from io import BytesIO
+    from openpyxl import Workbook
+    from app.business.orders.create import create_order
+    from app.business.orders.events import post_event
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "业务类型"])
+    book.active.append([order.order_no, "代挂"])
+    sheet = book.create_sheet("操作明细")
+    sheet.append(["订单号", "事件号", "动作", "运营动作", "动作时间", "运营详情(JSON)"])
+    sheet.append([order.order_no, f"{order.order_no}-EV-OPERATE-01", "运营", "寄售", "2026-10-17",
+                  '{"consignment_platforms":["千寻"]}'])
+    output = BytesIO()
+    book.save(output)
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "update", "sections": "events"},
+        files={"file": ("事件.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert imported.status_code == 200, imported.text
+    reverted = seeded_client.post(f"/api/order-imports/history/{imported.json()['batch_id']}/revert", headers=headers)
+    assert reverted.status_code == 200, reverted.text
+    repeated = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "update", "sections": "events"},
+        files={"file": ("事件.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert repeated.status_code == 422
+    assert "事件号与当前订单编号顺序不一致" in repeated.text
+    event, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                          occurred_on=date(2026, 10, 18), actor="pytest",
+                          form_extra={"consignment_platforms": ["千寻"]})
+    assert event.event_no == f"{order.order_no}-EV-OPERATE-02"
+
+
 def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
     from app.domain.trade_models.account import Account

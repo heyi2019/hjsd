@@ -116,6 +116,8 @@ class OptionSetCreate(BaseModel):
     def validate_code(cls, value: str) -> str:
         if value != value.strip():
             raise ValueError("字典编码首尾不能有空白")
+        if ":" in value:
+            raise ValueError("字典编码不能包含冒号")
         return value
 
 

@@ -799,7 +799,7 @@ def test_option_set_rejects_ambiguous_options(client, headers, options):
     assert client.get(f"{OPTION_SETS}/VALID_OPTIONS", headers=headers).json()["options"] == []
 
 
-@pytest.mark.parametrize("code", [" CUSTOMER_SOURCE ", "", "A" * 65])
+@pytest.mark.parametrize("code", [" CUSTOMER_SOURCE ", "", "A" * 65, "SOURCE:CHANNEL"])
 def test_option_set_code_rejects_invalid_values(client, headers, code):
     response = client.post(OPTION_SETS, json={"code": code, "label": "测试"}, headers=headers)
     assert response.status_code == 422, response.text

@@ -43,6 +43,8 @@ class BusinessDictionaryUpdate(BaseModel):
         for key, value in values.items():
             if not key.strip() or len(key) > 128 or any(ord(char) < 32 for char in key):
                 raise ValueError("说明字段键不合法")
+            if "\x00" in value:
+                raise ValueError("说明不能包含空字符")
             if not value.strip() or len(value) > 2000:
                 raise ValueError("说明不能为空且不能超过 2000 字")
         return values
@@ -61,7 +63,7 @@ class CustomDictionaryCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    label: str = Field(min_length=1, max_length=128)
+    label: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]*$")
     field_id: int = Field(gt=0)
 
 

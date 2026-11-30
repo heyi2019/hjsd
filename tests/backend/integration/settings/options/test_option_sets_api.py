@@ -180,7 +180,7 @@ def test_business_dictionary_shared_overrides_and_stale_write(client, headers, v
 def test_business_dictionary_rejects_invalid_overrides(client, headers):
     url = "/api/business-dictionary"
     revision = client.get(url, headers=headers).json()["revision"]
-    for invalid in ({"": "内容"}, {"mode.self": "   "}, {"mode.self": "x" * 2001}, {str(i): "内容" for i in range(257)}):
+    for invalid in ({"": "内容"}, {"mode.self": "   "}, {"mode.self": "x" * 2001}, {"mode.self": "说\x00明"}, {str(i): "内容" for i in range(257)}):
         response = client.put(url, headers=headers, json={"overrides": invalid, "expected_revision": revision})
         assert response.status_code == 422, response.text
 
@@ -421,6 +421,17 @@ def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client
     assert client.delete(f"/api/custom-dictionaries/{field.id}", headers=headers).status_code == 204
     fields = client.get("/api/order-form-fields?order_type_code=CUSTOMER", headers=headers).json()
     assert next(item for item in fields if item["id"] == field.id)["options"] == changed.json()["options"]
+
+
+def test_custom_dictionary_rejects_nul_label(client, headers, db):
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+    field = create_order_form_field(db, order_type_code="CUSTOMER", field_key="nul_test", label="测试字段",
+                                    field_type="SELECT", options=[{"value": "", "label": "选项"}], actor="pytest")
+    db.commit()
+    response = client.post("/api/custom-dictionaries", json={"label": "名称\x00异常", "field_id": field.id}, headers=headers)
+    assert response.status_code == 422, response.text
+    assert all(item["field_id"] != field.id for item in client.get("/api/custom-dictionaries", headers=headers).json()["items"])
 
 
 def test_custom_dictionary_requires_eligible_field_and_permissions(client, headers, viewer_headers, db):

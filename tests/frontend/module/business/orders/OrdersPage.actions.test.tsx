@@ -1542,6 +1542,31 @@ describe("OrdersPage：操作与筛选分支", () => {
 
 });
 
+it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
+  const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
+  const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  let finish!: (value: typeof first) => void;
+  const pending = new Promise<typeof first>((resolve) => { finish = resolve; });
+  vi.mocked(orderCashflowsApi.updateDetail).mockImplementation((orderId) => orderId === 1 ? pending : Promise.resolve(second));
+  const changed = vi.fn();
+  const view = renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />, { user: "admin" });
+  const rowA = (await screen.findByText("甲费用")).closest("tr")!;
+  await ui.click(within(rowA).getByRole("button", { name: "编辑" }));
+  await ui.click(within(rowA).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledTimes(1));
+  view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />);
+  const rowB = (await screen.findByText("乙费用")).closest("tr")!;
+  expect(within(rowB).getByRole("button", { name: "编辑" })).toBeEnabled();
+  await ui.click(within(rowB).getByRole("button", { name: "编辑" }));
+  await ui.click(within(rowB).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(2, 12, expect.anything()));
+  await act(async () => { finish(first); await pending; });
+  expect(screen.getByText("乙费用")).toBeInTheDocument();
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1 }));
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 2 }));
+});
+
 it("资金收支明细查询入口登记的收支并可行内编辑", async () => {
   const rows = [
     { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "修图费", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [9], operator: "小轩" },

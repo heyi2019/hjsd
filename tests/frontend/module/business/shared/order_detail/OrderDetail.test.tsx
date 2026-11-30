@@ -1457,6 +1457,29 @@ it("订单资金明细展示全部流水并禁止直接编辑业务流水", asyn
   expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2);
 });
 
+it("切换订单后旧资金保存不阻止新订单编辑", async () => {
+  const first = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "甲返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
+  const second = { ...first, id: 6, flow_no: "SR06", rebate_id: 6, note: "乙返点", amount: "20.00" };
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  let finish!: (value: typeof first) => void;
+  const pending = new Promise<typeof first>((resolve) => { finish = resolve; });
+  const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockImplementation((orderId) => orderId === 1 ? pending : Promise.resolve(second));
+  const view = renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const rowA = (await screen.findByText("甲返点")).closest("tr")!;
+  await userEvent.click(within(rowA).getByRole("button", { name: "编辑" }));
+  await userEvent.click(within(rowA).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
+  const rowB = (await screen.findByText("乙返点")).closest("tr")!;
+  const edit = within(rowB).getByRole("button", { name: "编辑" });
+  expect(edit).toBeEnabled();
+  await userEvent.click(edit);
+  await userEvent.click(within(rowB).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith(2, 6, expect.anything()));
+  await act(async () => { finish(first); await pending; });
+  expect(screen.getByText("乙返点")).toBeInTheDocument();
+});
+
 it("资金表单校验期间切换订单后不提交旧订单", async () => {
   const row = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
   vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [row] : []);

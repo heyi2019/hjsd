@@ -138,7 +138,7 @@ export function CashflowModal({
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
         </FieldConfigScope>
       </BusinessRegistrationForm>
-      {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
+      {showDetails && target ? <CashflowDetails key={target.orderId} orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
     </BusinessActionModal>
   );
 }

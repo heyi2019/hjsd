@@ -14,7 +14,6 @@ from app.core.errors import Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.form_values import get_extra_values_bulk
 
 from .schemas import AccountOut
 
@@ -49,7 +48,6 @@ def _account_output(
     account: Account,
     source_order: Order | None = None,
     *,
-    extra_values: dict[str, object] | None = None,
     inventory_operator: str | None = None,
     include_images: bool = True,
 ) -> AccountOut:
@@ -61,7 +59,7 @@ def _account_output(
         values = {column.key: getattr(account, column.key) for column in Account.__table__.columns
                   if column.key in AccountOut.model_fields and column.key not in image_fields}
         output = AccountOut.model_validate(values)
-    output.extra_values = extra_values or {}
+    output.extra_values = dict(account.form_extra or {})
     if source_order is not None:
         output.source_order_id = source_order.id
         output.source_order_no = source_order.order_no
@@ -102,14 +100,10 @@ def _account_outputs(
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
     } if responsible_ids else {})
-    extra_values = get_extra_values_bulk(
-        db, entity_type="account", entity_ids=[account.id for account in accounts]
-    )
     return [
         _account_output(
             account,
             source_orders.get(account.id),
-            extra_values=extra_values.get(account.id),
             include_images=include_images,
             inventory_operator=(
                 "、".join(

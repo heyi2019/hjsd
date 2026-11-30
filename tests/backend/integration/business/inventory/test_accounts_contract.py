@@ -212,14 +212,18 @@ class TestCreateAccountGuards:
         from sqlalchemy import event
 
         account = _account(seeded_db, "source-order-reuse")
+        account.form_extra = {"account_tag": "当前库存值"}
         order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         seeded_db.flush()
         source_queries = []
+        extra_queries = []
 
         def record_sql(_conn, _cursor, statement, _params, _context, _many):
             sql = " ".join(statement.lower().split())
             if "from orders where orders.account_id in" in sql:
                 source_queries.append(sql)
+            if sql.startswith("select stocks.id, stocks.form_extra"):
+                extra_queries.append(sql)
 
         engine = seeded_db.get_bind()
         event.listen(engine, "after_cursor_execute", record_sql)
@@ -232,7 +236,9 @@ class TestCreateAccountGuards:
         row = next(item for item in response.json()["items"] if item["account"]["id"] == account.id)
         assert row["account"]["source_order_id"] == order.id
         assert row["account"]["source_order_no"] == order.order_no
+        assert row["account"]["extra_values"] == {"account_tag": "当前库存值"}
         assert source_queries == []
+        assert extra_queries == []
 
         from app.business.inventory.router_output import _account_outputs
         admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")

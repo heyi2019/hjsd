@@ -831,6 +831,36 @@ describe("OrdersPage：操作与筛选分支", () => {
     await act(async () => finishSave(profitAllocationResponse([])));
   });
 
+  it("分润保存锁定当前订单，但不阻塞其他订单", async () => {
+    let finish!: (result: Awaited<ReturnType<typeof profitAllocationApi.set>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof profitAllocationApi.set>>>((resolve) => { finish = resolve; });
+    vi.mocked(profitAllocationApi.set).mockReturnValueOnce(pending).mockResolvedValueOnce(profitAllocationResponse([]));
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
+    vi.mocked(ordersApi.get).mockImplementation(async (id) => id === 1 ? order1 : order2);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const first = await modalOf(/分润 · HS-2026-0001/);
+    await clickModalOk(first);
+    await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
+    try {
+      expect(within(first).getAllByLabelText("金额")[0]).toBeDisabled();
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(first).not.toBeVisible());
+      await openRowMenu("HS-2026-0001", "分润配置");
+      const reopened = await modalOf(/分润 · HS-2026-0001/);
+      expect(within(reopened).getAllByLabelText("金额")[0]).toBeDisabled();
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(reopened).not.toBeVisible());
+      await openRowMenu("DG-2026-0002", "分润配置");
+      const second = await modalOf(/分润 · DG-2026-0002/);
+      expect(within(second).getAllByLabelText("金额")[0]).toBeEnabled();
+      await clickModalOk(second);
+      await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(2));
+    } finally {
+      await act(async () => { finish(profitAllocationResponse([])); await pending; });
+    }
+  });
+
   it("分润：只展示可分配动作，公司比例由规则配置补入", async () => {
     // 空分润 → 只展示买号、售出、运营；公司 40% 隐藏并由规则配置自动补入。
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00", action_candidates: { BUY: [11], SELL: [22], OPERATION: [33], COMPANY: [] } }));

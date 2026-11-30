@@ -1,5 +1,5 @@
 import { Alert, Button, Form } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import "./OrderAllocationModal.css";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
@@ -11,7 +11,8 @@ import {
   MoneyText,
 } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { Order } from "../../shared/api/types/orders";
@@ -54,8 +55,9 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
     getAllocationSession,
   } = controller;
   const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", allocationForm) ?? [];
-  const write = useAsyncAction();
-  const { clearError } = write;
+  const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
+  const [writeError, setWriteError] = useState<NormalizedError | null>(null);
+  const clearError = useCallback(() => setWriteError(null), []);
   const [showOrderDetail, setShowOrderDetail] = useState(false);
   const editedInputs = useRef<Record<number, "rate" | "amount">>({});
   const configuredPeople = useRef<RemainderRecipient[]>([]);
@@ -102,6 +104,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
     const rows = values.allocations ?? [];
     const session = getAllocationSession();
     await write.run(async () => {
+      clearError();
       try {
         if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
         const amountsChanged = Object.values(editedInputs.current).some((input) => input === "amount");
@@ -129,7 +132,8 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
           if (savedOrder.account_id != null) await loadLedgerDetail(savedOrder, true);
         })().catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
       } catch (error) {
-        if (getAllocationSession() === session) throw error;
+        if (getAllocationSession() === session) setWriteError(normalizeError(error));
+        else appMessage.error(`${actionOrder.order_no}：${normalizeError(error).message}`);
       }
     });
   };
@@ -146,7 +150,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
       onCancel={closeAllocations}
       onOk={() => void allocationForm.submit()}
     >
-      <ErrorBanner error={write.error} />
+      <ErrorBanner error={writeError} />
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
@@ -154,6 +158,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
         wrapperCol={{ flex: "auto" }}
         scope="ALLOCATION"
         form={allocationForm}
+        disabled={write.pending}
         onFinish={(values) => void submitAllocations(values as AllocationFormValues)}
       >
         <Alert

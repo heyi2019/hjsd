@@ -16,7 +16,6 @@ from app.settings.field_definitions.game_types import (
     set_game_type_default,
     update_game_type,
 )
-from app.settings.field_definitions.game_types import _get_game_type_or_404
 
 
 def test_game_type_delete_participates_in_caller_transaction(seeded_db):
@@ -72,9 +71,9 @@ class TestGameTypeService:
         assert created.id not in [it.id for it in active_only]
         assert all(item.is_active for item in active_only)
 
-    def test_get_game_type_or_404_raises(self, seeded_db):
+    def test_update_missing_game_type_raises(self, seeded_db):
         with pytest.raises(NotFound):
-            _get_game_type_or_404(seeded_db, 999999)
+            update_game_type(seeded_db, 999999, actor="pytest", name="不存在")
 
     def test_update_game_type_applies_fields(self, seeded_db):
         created = create_game_type(seeded_db, name="测试类型A", actor="pytest")

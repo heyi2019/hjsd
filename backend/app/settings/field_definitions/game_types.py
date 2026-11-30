@@ -25,8 +25,8 @@ def _lock_game_types(session: Session) -> None:
     session.execute(select(func.pg_advisory_xact_lock(1212831574, 1)))
 
 
-def _get_game_type_or_404(session: Session, game_type_id: int, *, refresh: bool = False) -> GameTypeOption:
-    item = session.scalar(select(GameTypeOption).where(GameTypeOption.id == game_type_id).execution_options(populate_existing=True)) if refresh else session.get(GameTypeOption, game_type_id)
+def _get_game_type_or_404(session: Session, game_type_id: int) -> GameTypeOption:
+    item = session.scalar(select(GameTypeOption).where(GameTypeOption.id == game_type_id).execution_options(populate_existing=True))
     if item is None:
         raise NotFound("游戏类型不存在", details={"game_type_id": game_type_id})
     return item
@@ -101,7 +101,7 @@ def update_game_type(
     channel_regions: list[dict[str, str]] | None = None,
 ) -> GameTypeOption:
     _lock_game_types(session)
-    item = _get_game_type_or_404(session, game_type_id, refresh=True)
+    item = _get_game_type_or_404(session, game_type_id)
     normalized_name = _required_name(name, field="name") if name is not None else None
     if normalized_name is not None:
         duplicate = session.scalar(select(GameTypeOption).where(GameTypeOption.name == normalized_name, GameTypeOption.id != item.id))
@@ -137,7 +137,7 @@ def update_game_type(
 def set_game_type_active(session: Session, game_type_id: int, is_active: bool, *, actor: str) -> GameTypeOption:
     is_active = _required_bool(is_active, field="is_active")
     _lock_game_types(session)
-    item = _get_game_type_or_404(session, game_type_id, refresh=True)
+    item = _get_game_type_or_404(session, game_type_id)
     if not is_active and item.is_default:
         raise Validation("默认游戏类型不能停用", details={"game_type_id": item.id})
     before = _snapshot(item, ("is_active",))
@@ -159,7 +159,7 @@ def set_game_type_active(session: Session, game_type_id: int, is_active: bool, *
 def set_game_type_default(session: Session, game_type_id: int, is_default: bool, *, actor: str) -> GameTypeOption:
     is_default = _required_bool(is_default, field="is_default")
     _lock_game_types(session)
-    item = _get_game_type_or_404(session, game_type_id, refresh=True)
+    item = _get_game_type_or_404(session, game_type_id)
     if is_default and not item.is_active:
         raise Validation("停用的游戏类型不能设为默认")
     before = _snapshot(item, ("is_default",))
@@ -182,7 +182,7 @@ def set_game_type_default(session: Session, game_type_id: int, is_default: bool,
 
 def delete_game_type(session: Session, game_type_id: int, *, actor: str) -> None:
     _lock_game_types(session)
-    item = _get_game_type_or_404(session, game_type_id, refresh=True)
+    item = _get_game_type_or_404(session, game_type_id)
     if item.is_default:
         raise Validation("默认游戏类型不能删除")
     archive_game_references(session, [{"value": item.value, "label": item.name}, *(item.channel_regions or [])], actor=actor)

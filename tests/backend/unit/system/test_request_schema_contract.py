@@ -45,7 +45,7 @@ from app.business.installments.schemas import (
     ScheduleExtendIn,
     ScheduleWaiveIn,
 )
-from app.business.orders.schemas import EventCreate
+from app.business.orders.event_schema import EventCreate
 from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
 from app.customers.schemas import (
     CounterpartyCreate,
@@ -61,8 +61,8 @@ from app.customers.schemas import (
 @pytest.mark.parametrize(("field", "item", "count"), [
     ("events", {"id": 1, "expected_amount": "0", "amount": "0"}, 101),
     ("new_events", {"operation_type": "DESCRIPTION", "occurred_at": "2026-11-20T10:00:00"}, 21),
-    ("cashflows", {"flow_no": "CF0001"}, 101),
-    ("orders", {"order_id": 1}, 21),
+    ("cashflows", {"flow_no": "CF0001", "expected": {}}, 101),
+    ("orders", {"order_id": 1, "expected": {}}, 21),
     ("parties", {"order_id": 1, "entity_type": "customer", "entity_id": 1, "role": "BUYER"}, 51),
 ])
 def test_execution_edit_does_not_limit_batch_record_count(field, item, count):

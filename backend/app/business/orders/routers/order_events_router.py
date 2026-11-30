@@ -21,6 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.orders import schemas
+from app.business.orders.event_schema import EventCreate, EventPostResult
 from app.business.orders.stock_sale_schema import StockSaleIn
 from app.business.orders.event_registration import register_order_event
 from app.business.orders.stock_sale import execute_stock_sale
@@ -56,41 +57,41 @@ def _assert_event_replay_pool_access(db: Session, replay: dict, user: CurrentUse
             raise NotFound("资金账户不存在", details={"pool_id": pool_id})
 
 
-def _event_post_result(db: Session, event: OrderEvent, flow: Cashflow | None) -> schemas.EventPostResult:
+def _event_post_result(db: Session, event: OrderEvent, flow: Cashflow | None) -> EventPostResult:
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all())
-    return schemas.EventPostResult(
+    return EventPostResult(
         event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events)),
         cashflow_no=flow.flow_no if flow else None,
     )
 
 
-@router.post("/orders/{order_id}/stock-sale", response_model=schemas.EventPostResult, status_code=201)
+@router.post("/orders/{order_id}/stock-sale", response_model=EventPostResult, status_code=201)
 def stock_sale(
     order_id: int,
     payload: StockSaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
-) -> schemas.EventPostResult:
+) -> EventPostResult:
     orders_get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:
         _assert_event_replay_pool_access(db, replay, user)
-        return schemas.EventPostResult.model_validate(replay)
+        return EventPostResult.model_validate(replay)
     event, flow = execute_stock_sale(db, order_id, payload, user)
     result = _event_post_result(db, event, flow)
     complete_idempotency(record, result)
     return result
 
 
-@router.post("/orders/{order_id}/events", response_model=schemas.EventPostResult, status_code=201)
+@router.post("/orders/{order_id}/events", response_model=EventPostResult, status_code=201)
 def post_event(
     order_id: int,
-    payload: schemas.EventCreate,
+    payload: EventCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
-) -> schemas.EventPostResult:
+) -> EventPostResult:
     order = orders_get_order(db, order_id, user)
     event_type = payload.event_type.strip().upper()
     if user.has(PERM_FINANCE_ORDER_EVENT_POST) and not user.has(PERM_ORDER_EVENT_POST):
@@ -104,7 +105,7 @@ def post_event(
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/events", key=idempotency_key, payload=payload)
     if replay is not None:
         _assert_event_replay_pool_access(db, replay, user)
-        return schemas.EventPostResult.model_validate(replay)
+        return EventPostResult.model_validate(replay)
     event, flow = register_order_event(db, order, payload, user)
     result = _event_post_result(db, event, flow)
     complete_idempotency(record, result)

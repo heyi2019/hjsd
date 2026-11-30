@@ -12,6 +12,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.business.orders import schemas
+from app.business.orders.event_schema import EventOut
 from app.business.orders.output_labels import _selected_operator_label
 from app.settings.field_definitions.classification import classification_for_order_type
 
@@ -69,10 +70,10 @@ def _event_output(
     event: OrderEvent,
     operator_names: dict[int, str] | None = None,
     cancellable: dict[int, Decimal] | None = None,
-) -> schemas.EventOut:
+) -> EventOut:
     """把审计字段映射为事件响应字段，避免 ORM 属性名泄漏到 API。"""
     selected_operators = _selected_operator_label(event, operator_names)
-    return schemas.EventOut.model_validate(
+    return EventOut.model_validate(
         {
             "id": event.id,
             "event_no": event.event_no,

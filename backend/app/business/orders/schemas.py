@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.business.orders import event_schema
 from app.settings.attachments.schemas import AttachmentOut
 
 
@@ -213,76 +214,10 @@ class OrderLedgerSummaryOut(BaseModel):
     game_types: list[str] = Field(default_factory=list)
 
 
-class EventCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    event_type: str
-    finalize_sale_cancel: bool = False
-    sale_mode: str | None = Field(
-        default=None, description="SELL 的售出方式：FULL / INSTALLMENT"
-    )
-    operation_type: str | None = Field(
-        default=None, description="OPERATE 的运营动作：IMAGE / DESCRIPTION / CONSIGNMENT / UNLIST"
-    )
-    rebate_type: str | None = Field(
-        default=None, description="REBATE 的返点归属：BUY / SELL"
-    )
-    amount: Decimal = Field(default=Decimal("0"))
-    occurred_on: date
-    pool_id: int | None = Field(default=None, description="显式资金账户优先于默认资金账户")
-    portion: str = "PRINCIPAL"
-    delivery_direction: str | None = None
-    offset_event_id: int | None = None
-    reason: str | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    note: str | None = None
-    bound_phone: str | None = Field(default=None, max_length=64)
-    bound_phone_owner: str | None = Field(default=None, max_length=128)
-    # 表单字段配置体系：操作类作用域自定义字段值，落 OrderEvent.form_extra。
-    form_extra: dict[str, object] | None = None
-
-
-class EventOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    event_no: str
-    order_id: int
-    event_type: str
-    sale_mode: str | None = None
-    operation_type: str | None = None
-    rebate_type: str | None = None
-    amount: Decimal
-    occurred_on: date
-    pool_id: int | None = None
-    offset_event_id: int | None = None
-    portion: str
-    delivery_direction: str | None = None
-    is_posted: bool
-    posted_at: datetime | None = None
-    reason: str | None = None
-    operator_user_ids: list[int] | None = None
-    note: str | None = None
-    form_extra: dict[str, object] | None = None
-    import_form_extra: str | None = None
-    import_parent_no: str | None = None
-    import_sequence: int | None = None
-    import_pool_code: str | None = None
-    import_offset_no: str | None = None
-    import_is_posted: str | None = None
-    import_source_type: str | None = None
-    import_source_id: str | None = None
-    created_at: datetime
-    operator: str
-    # 该事件还能被冲销多少：amount − Σ已冲销 CANCEL，夹底 0；CANCEL 自身恒 0。
-    # 由后端下发，避免前端（订单页/库存页）各自再算一遍而口径漂移。
-    cancellable_amount: Decimal = Decimal("0.00")
-
-
 class OrderDetailOut(OrderOut):
     """订单详情：主字段 + 执行、资金、分期与审计摘要。"""
 
-    events: list[EventOut] = Field(default_factory=list)
+    events: list[event_schema.EventOut] = Field(default_factory=list)
     cashflows: list["OrderCashflowOut"] = Field(default_factory=list)
     rebates: list["OrderRebateOut"] = Field(default_factory=list)
     installment: "OrderInstallmentOut | None" = None
@@ -379,15 +314,7 @@ class OrderAuditOut(BaseModel):
     occurred_at: datetime
 
 
-class EventPostResult(BaseModel):
-    event: EventOut
-    cashflow_no: str | None = None
-
-
 __all__ = [
-    "EventCreate",
-    "EventOut",
-    "EventPostResult",
     "CounterpartyDraftInput",
     "CounterpartyRoleInput",
     "CustomerDraftInput",

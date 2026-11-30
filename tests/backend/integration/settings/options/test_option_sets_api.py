@@ -50,6 +50,47 @@ def test_option_set_writes_participate_in_caller_transaction(db, action):
         event.remove(db, "after_commit", after_commit)
 
 
+def test_concurrent_option_set_create_reports_duplicate(v1_engine):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from sqlalchemy.orm import Session
+    from app.core.errors import Validation
+    from app.domain.foundation import AuditLog
+    from app.settings.options.router import create_option_set
+    from app.settings.options.schemas import OptionSetCreate
+
+    code = f"CONCURRENT_{uuid4().hex}"
+    barrier = Barrier(2, timeout=10)
+    def create(_):
+        with Session(v1_engine) as session:
+            def synchronize(_conn, _cursor, statement, _params, _context, _many):
+                if statement.lstrip().upper().startswith("INSERT INTO OPTION_SETS"):
+                    barrier.wait()
+            event.listen(session.connection(), "before_cursor_execute", synchronize)
+            try:
+                create_option_set(OptionSetCreate(code=code, label="并发字典"), session, SimpleNamespace(username="admin"))
+                session.commit()
+                return "created"
+            except Validation as exc:
+                session.rollback()
+                return exc.code
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(create, range(2)))
+        assert sorted(results) == ["DUPLICATE_CODE", "created"]
+        with Session(v1_engine) as session:
+            assert len(session.scalars(select(OptionSet).where(OptionSet.code == code)).all()) == 1
+            assert len(session.scalars(select(AuditLog).where(AuditLog.entity_id == code)).all()) == 1
+    finally:
+        with Session(v1_engine) as session:
+            session.query(AuditLog).filter(AuditLog.entity_id == code).delete()
+            session.query(OptionSet).filter(OptionSet.code == code).delete()
+            session.commit()
+
+
 def test_business_dictionary_shared_overrides_and_stale_write(client, headers, viewer_headers, db):
     url = "/api/business-dictionary"
     initial = client.get(url, headers=viewer_headers)

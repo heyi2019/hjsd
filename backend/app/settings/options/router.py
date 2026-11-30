@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -116,16 +117,16 @@ def create_option_set(
     _, fixed = builtin_option_set_policy()
     if payload.code in fixed:
         raise Validation("系统固定词典由初始化程序维护，不能自行创建", details={"code": payload.code})
-    row = OptionSet(
+    row = db.scalar(insert(OptionSet).values(
         code=payload.code,
         label=payload.label,
         group=payload.group,
         editable=payload.editable,
         options=[item.model_dump() for item in payload.options],
         description=payload.description,
-    )
-    db.add(row)
-    db.flush()
+    ).on_conflict_do_nothing(index_elements=["code"]).returning(OptionSet))
+    if row is None:
+        raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     record_audit(
         db,
         action="OPTION_SET_CREATE",

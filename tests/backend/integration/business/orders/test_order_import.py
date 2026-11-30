@@ -709,6 +709,10 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     execution = seeded_client.get(f"/api/orders/{original.id}/execution-detail", headers=headers)
     assert execution.status_code == 200, execution.text
     assert execution.json()["orders"][0]["latest_sale_event_id"] == latest.id
+    events = execution.json()["orders"][0]["events"]
+    assert execution.json()["detail_view"]["lifecycle"]["sold_at"] == next(
+        event["occurred_at"] for event in events if event["id"] == latest.id
+    )
     export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
     source = load_workbook(BytesIO(export.content))
     target = f"{order_type}0984"

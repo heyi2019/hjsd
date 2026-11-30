@@ -22,6 +22,32 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.audit import record_audit
 
 
+def test_inventory_export_uses_latest_sale_after_resale_and_cancellation(seeded_client, headers, seeded_db):
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest",
+                         account_snapshot={"game_account": "resale-export"})
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
+    for day, amount in [(2, "150"), (4, "180")]:
+        sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=amount,
+                             occurred_on=date(2026, 10, day), actor="pytest")
+        post_event(seeded_db, order.id, event_type="CANCEL", amount=amount, offset_event_id=sale.id,
+                   pool_id=sale.pool_id, occurred_on=date(2026, 10, day + 1), actor="pytest", reason="取消售出")
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    sold_at = detail.json()["detail_view"]["lifecycle"]["sold_at"]
+    assert sold_at.startswith("2026-10-04T")
+    for extension in ("csv", "xlsx"):
+        result = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", headers=headers,
+                                   params={"keyword": "resale-export"})
+        assert result.status_code == 200, result.text
+        if extension == "csv":
+            rows = list(csv.DictReader(io.StringIO(result.text.lstrip("\ufeff"))))
+        else:
+            sheet = list(load_workbook(io.BytesIO(result.content), data_only=True)["库存台账"].values)
+            rows = [dict(zip(sheet[0], row)) for row in sheet[1:]]
+        assert len(rows) == 1 and rows[0]["出售时间"] == sold_at[:16].replace("T", " ")
+
+
 def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, headers, seeded_db):
     from app.domain.foundation import GameTypeOption
     from app.settings.field_definitions.game_types import update_game_type

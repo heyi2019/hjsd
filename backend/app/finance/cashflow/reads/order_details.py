@@ -14,7 +14,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.shared.order_access import get_order
 from app.shared.order_amounts import business_cashflow_filter
-from app.shared.rebate_links import rebate_audit_evidence, rebate_timestamps
+from app.shared.rebate_links import rebate_audit_evidence, rebate_links_match, rebate_timestamps
 
 
 def editable_rows(session: Session, order_id: int, user: CurrentUser, *,
@@ -57,7 +57,7 @@ def editable_rows(session: Session, order_id: int, user: CurrentUser, *,
             continue
         flow = linked[0] if linked else proof[1] if proof else None
         if (flow is None or flow.flow_no in reversed_numbers or not user.can_see_pool(flow.pool_id)
-                or flow.order_id != order_id or flow.direction != "IN" or flow.category != "REBATE" or not event.is_posted
+                or not rebate_links_match(event, flow, order_id=order_id, rebate_no=record.rebate_no)
                 or event.amount != record.amount or flow.amount != record.amount):
             continue
         result.append((flow, record))

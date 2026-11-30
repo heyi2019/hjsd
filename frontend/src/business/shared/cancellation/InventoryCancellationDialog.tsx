@@ -93,7 +93,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope={props.scope} form={props.form} onFinish={props.onFinish}>
+          wrapperCol={{ flex: "auto" }} scope={props.scope} form={props.form} onFinish={props.onFinish} disabled={props.submitting}>
         <div className="inventory-cancellation-note">{props.description}</div>
         <FieldConfigScope scope={props.scope} active={props.open}>
           <AdaptiveFormGrid className="inventory-void-fields">

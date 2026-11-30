@@ -1392,6 +1392,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const form = within(modal).getByLabelText("取消原因").closest("form")!;
     await act(async () => { fireEvent.submit(form); });
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
+    expect(within(modal).getByLabelText("取消原因")).toBeDisabled();
     await act(async () => { fireEvent.submit(form); });
     expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1);
     await act(async () => finish({ ok: true }));
@@ -1551,6 +1552,22 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), "ORDER"));
     // money() 走千分位格式化
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
+  });
+
+  it("取消分期提交期间锁定取消原因", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof installmentsApi.cancel>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof installmentsApi.cancel>>>((resolve) => { finish = resolve; });
+    vi.mocked(installmentsApi.cancel).mockReturnValueOnce(pending);
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
+    vi.mocked(ordersApi.get).mockResolvedValue(order3);
+    await openLedger();
+    await openRowMenu("HS-2026-0003", "取消");
+    const modal = await modalOf(/取消 · INS-1/);
+    await ui.type(within(modal).getByLabelText("取消原因"), "退款取消");
+    await ui.click(within(modal).getByRole("button", { name: /确认取消/ }));
+    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(1));
+    try { expect(within(modal).getByLabelText("取消原因")).toBeDisabled(); }
+    finally { await act(async () => { finish({} as never); await pending; }); }
   });
 
   it("取消分期订单时继续查找后续页的有效合约", async () => {

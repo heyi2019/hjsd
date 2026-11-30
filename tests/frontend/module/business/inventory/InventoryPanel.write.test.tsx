@@ -978,6 +978,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const form = within(modal).getByLabelText("取消原因").closest("form")!;
     fireEvent.submit(form);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
+    expect(within(modal).getByLabelText("取消原因")).toBeDisabled();
     fireEvent.submit(form);
     await act(async () => { await Promise.resolve(); });
     expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1);

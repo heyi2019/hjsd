@@ -199,6 +199,7 @@ def convert_lead(
     stmt = select(Order).where(Order.order_no == normalized_order_no)
     if scope is not None:
         stmt = stmt.where(scope)
+    # 导入撤回先锁订单再检查外部引用；转单持有引用锁至提交，避免关联被并发撤回清空。
     order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
     if order is None:
         raise NotFound("订单不存在", details={"order_no": normalized_order_no})

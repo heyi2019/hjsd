@@ -143,6 +143,49 @@ def test_lead_conversion_waits_for_order_removal(concurrent_customer_factory):
         assert lead.status == "OPEN" and lead.converted_order_id is None
 
 
+def test_import_revert_waits_for_lead_conversion(concurrent_customer_factory):
+    from app.business.orders.importing.execute import execute_order_import
+    from app.business.orders.importing.history import revert_import
+    from app.business.orders.importing.parser import parse_order_import
+    from app.core.security import CurrentUser
+
+    factory = concurrent_customer_factory
+    with factory() as session:
+        employee = session.scalar(select(User).where(User.username == "pytest"))
+        user = CurrentUser.build(id=employee.id, username="pytest", roles=["ADMIN"], owner_scope="ALL")
+        content = "订单号,业务类型,入库时间,订单备注\nDG0957,代挂,2026-07-30,导入备注\n".encode()
+        batch = execute_order_import(session, parse_order_import("订单.csv", content), existing="skip", sections=set(), user=user)
+        customer = create_customer(session, display_name="转单客户", actor="pytest")
+        lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
+        batch_id, lead_id = batch["batch_id"], lead.id
+        session.commit()
+    waiting = Event()
+
+    def revert():
+        with factory() as session:
+            def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                sql = statement.lower()
+                if "from orders" in sql and "for update" in sql:
+                    waiting.set()
+            event.listen(session.connection(), "before_cursor_execute", observe)
+            revert_import(session, batch_id, user)
+            session.commit()
+
+    with factory() as converting, ThreadPoolExecutor(max_workers=1) as executor:
+        convert_lead(converting, lead_id, order_no="DG0957", actor="pytest", user=user)
+        future = executor.submit(revert)
+        assert waiting.wait(10), "撤回未到达订单锁"
+        with pytest.raises(FutureTimeout):
+            future.result(timeout=0.5)
+        converting.commit()
+        with pytest.raises(Validation, match="其他业务关联"):
+            future.result(timeout=10)
+    with factory() as session:
+        order = session.scalar(select(Order).where(Order.order_no == "DG0957"))
+        lead = session.get(CustomerLead, lead_id)
+        assert order is not None and lead.status == "CONVERTED" and lead.converted_order_id == order.id
+
+
 @pytest.mark.parametrize("second_action", ["merge", "create_lead", "update", "disable"])
 def test_customer_merge_serializes_competing_writes(concurrent_customer_factory, second_action):
     factory = concurrent_customer_factory

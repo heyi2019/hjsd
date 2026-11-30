@@ -50,13 +50,7 @@ def _resolve_operator_ids(
         ids = [current_id]
     if not ids:
         raise Validation("至少选择一名操作人", details={"field": "operator_user_ids"})
-    if len(set(ids)) != len(ids):
-        raise Validation("操作人不能重复选择", details={"field": "operator_user_ids"})
-    active_ids = set(
-        session.scalars(select(User.id).where(User.id.in_(ids), User.is_active.is_(True)))
-    )
-    if active_ids != set(ids):
-        raise Validation("所选操作人不存在或已停用", details={"field": "operator_user_ids"})
+    validate_optional_operator_ids(session, ids)
     return ids
 
 

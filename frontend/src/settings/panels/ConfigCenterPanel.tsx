@@ -66,14 +66,10 @@ export function ConfigCenterPanel() {
   };
 
   const deleteDictionary = async (fieldId: number) => {
-    try {
-      await optionSetsApi.deleteCustom(fieldId);
-      setCreatedSets((items) => items.filter((item) => item.field_id !== fieldId));
-      setSelected("order-types");
-      await reloadSets();
-    } catch (error) {
-      setCreateError(normalizeError(error));
-    }
+    await optionSetsApi.deleteCustom(fieldId);
+    setCreatedSets((items) => items.filter((item) => item.field_id !== fieldId));
+    setSelected((current) => current === `custom-${fieldId}` ? "order-types" : current);
+    await reloadSets();
   };
 
   const groups = CONFIG_CENTER_GROUP_ORDER.map((code) => ({
@@ -90,6 +86,7 @@ export function ConfigCenterPanel() {
           <Space wrap>
             <Typography.Text type="secondary">关联字段：{selectedCustom.scope_label} · {selectedCustom.field_label}</Typography.Text>
             {canManageCustom && <ConfirmButton
+              key={selectedCustom.field_id}
               permission="option-set.manage"
               danger
               title={`删除字典「${selectedCustom.label}」？`}

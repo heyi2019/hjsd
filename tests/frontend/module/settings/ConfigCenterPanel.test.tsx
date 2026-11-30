@@ -8,6 +8,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { poolsApi } from "@/shared/api/pools.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { appMessage } from "@/shared/ui/appFeedback";
 import type { OrderType } from "@/shared/api/types/orders";
 import { optionSet, optionSetList } from "@fixtures/api-responses";
 vi.mock("@/shared/api/cashflows.api");
@@ -58,6 +59,52 @@ beforeEach(() => {
 });
 
 describe("ConfigCenterPanel", () => {
+  it("切换自定义字典时关闭旧字典的删除确认", async () => {
+    const field = { order_type_code: "CUSTOMER", scope_label: "客户建档", field_type: "SELECT", is_active: true };
+    vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [
+      { ...field, field_id: 88, field_key: "first", field_label: "字段甲", label: "字典甲" },
+      { ...field, field_id: 89, field_key: "second", field_label: "字段乙", label: "字典乙" },
+    ], available_fields: [] } as never);
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByTestId("center-nav-custom-88"));
+    await userEvent.click(screen.getByRole("button", { name: "删除字典" }));
+    expect(await screen.findByText("删除字典「字典甲」？")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("center-nav-custom-89"));
+    expect(screen.queryByText("删除字典「字典甲」？")).not.toBeInTheDocument();
+    expect(optionSetsApi.deleteCustom).not.toHaveBeenCalled();
+  });
+
+  it("删除完成后保留用户已切换到的页面", async () => {
+    const field = { field_id: 88, label: "字典甲", order_type_code: "CUSTOMER", field_key: "first",
+      field_label: "字段甲", scope_label: "客户建档", field_type: "SELECT", is_active: true };
+    vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [field], available_fields: [] } as never);
+    let finishDelete!: () => void;
+    vi.mocked(optionSetsApi.deleteCustom).mockImplementationOnce(() => new Promise<void>((resolve) => { finishDelete = resolve; }));
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByTestId("center-nav-custom-88"));
+    await userEvent.click(screen.getByRole("button", { name: "删除字典" }));
+    await userEvent.click(await screen.findByRole("button", { name: "删除" }));
+    await waitFor(() => expect(optionSetsApi.deleteCustom).toHaveBeenCalledWith(88));
+    await userEvent.click(screen.getByTestId("center-nav-sequences"));
+    await act(async () => finishDelete());
+    expect(screen.getByTestId("center-nav-sequences")).toHaveClass("config-center__item--active");
+  });
+
+  it("删除失败时提示错误并保留确认框", async () => {
+    const field = { field_id: 88, label: "字典甲", order_type_code: "CUSTOMER", field_key: "first",
+      field_label: "字段甲", scope_label: "客户建档", field_type: "SELECT", is_active: true };
+    vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [field], available_fields: [] } as never);
+    vi.mocked(optionSetsApi.deleteCustom).mockRejectedValueOnce(new Error("删除失败"));
+    const errorMessage = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByTestId("center-nav-custom-88"));
+    await userEvent.click(screen.getByRole("button", { name: "删除字典" }));
+    await userEvent.click(await screen.findByRole("button", { name: "删除" }));
+    await waitFor(() => expect(errorMessage).toHaveBeenCalledWith("删除失败"));
+    expect(screen.getByText("删除字典「字典甲」？")).toBeInTheDocument();
+    errorMessage.mockRestore();
+  });
+
   it("可在业务主数据中维护供货方来源和工作室费用科目", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);

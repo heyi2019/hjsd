@@ -390,12 +390,7 @@ def test_set_values_empty_input_is_noop(seeded_db):
     assert _set(seeded_db, customer.id, []) == {}
 
 
-def test_set_values_rejects_non_customer_entities(seeded_db):
-    # 非人员模块的公共调用点仍允许空入参，但拒绝实际写入。
-    assert set_extra_values(
-        seeded_db, entity_type="order", entity_id=1, values=[]
-    ) == {}
+@pytest.mark.parametrize("values", [[], [("k", "v")]])
+def test_set_values_rejects_unsupported_entities(seeded_db, values):
     with pytest.raises(Validation, match="该实体未启用扩展字段"):
-        set_extra_values(
-            seeded_db, entity_type="order", entity_id=1, values=[("k", "v")]
-        )
+        set_extra_values(seeded_db, entity_type="order", entity_id=1, values=values)

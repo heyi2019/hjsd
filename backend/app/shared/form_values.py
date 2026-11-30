@@ -140,9 +140,7 @@ def set_extra_values(
     values = list(values)
     model = _EXTRA_ENTITY_MODELS.get(entity_type)
     if model is None:
-        if values:
-            raise Validation("该实体未启用扩展字段", details={"entity_type": entity_type})
-        return {}
+        raise Validation("该实体未启用扩展字段", details={"entity_type": entity_type})
     entity = session.get(model, entity_id)
     if entity is None:
         label = {"account": "账号", "customer": "客户", "lead": "需求", "counterparty": "合作方"}.get(entity_type, "实体")

@@ -1,7 +1,5 @@
 """资金账户主数据服务。"""
 from __future__ import annotations
-from collections.abc import Mapping
-from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
@@ -10,9 +8,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
-from app.shared.form_values import set_extra_values
 from app.shared.option_codes import allocate_option_code
-from ._common import _UNSET, _get_pool_or_404, _required_name, _required_pool_type, _snapshot
+from ._common import _get_pool_or_404, _required_name, _required_pool_type, _snapshot
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.id)
@@ -74,7 +71,6 @@ def create_pool(
     pool_type: str = PoolType.OTHER.value,
     is_default: bool = False,
     note: str | None = None,
-    extra_values: Mapping[str, Any] | None = None,
 ) -> Pool:
     """新增资金账户：新增池无需改代码（PRD §1.2）。"""
     normalized_name = _required_name(name, field="name")
@@ -93,13 +89,6 @@ def create_pool(
     if is_default:
         _switch_default_pool(session, pool)
     session.flush()
-    set_extra_values(
-        session,
-        entity_type="pool",
-        entity_id=pool.id,
-        values=(extra_values or {}).items(),
-        require_all=True,
-    )
     record_audit(
         session,
         action=AuditAction.POOL_CREATE,
@@ -118,7 +107,6 @@ def update_pool(
     note: str | None = None,
     pool_type: str | None = None,
     is_default: bool | None = None,
-    extra_values: Mapping[str, Any] | None | object = _UNSET,
 ) -> Pool:
     """V18：`code` 永久不可修改，只有显示名/备注/用途可更新。"""
     pool = _get_pool_or_404(session, pool_id)
@@ -140,13 +128,6 @@ def update_pool(
             pool.is_default = False
     pool.updated_by = actor
     session.flush()
-    if extra_values is not _UNSET:
-        set_extra_values(
-            session,
-            entity_type="pool",
-            entity_id=pool.id,
-            values=(extra_values or {}).items(),
-        )
     record_audit(
         session,
         action=AuditAction.POOL_UPDATE,

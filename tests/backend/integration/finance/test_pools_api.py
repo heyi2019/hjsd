@@ -29,6 +29,20 @@ def test_pool_codes_are_automatic_and_never_reused(client, headers):
     assert third.json()["code"] == "pool_03"
 
 
+def test_pool_rejects_removed_extra_values_and_returns_only_supported_fields(client, headers):
+    invalid = client.post(POOLS, json={"name": "旧字段账户", "extra_values": {}}, headers=headers)
+    assert invalid.status_code == 422, invalid.text
+    created = client.post(POOLS, json={"name": "正常账户"}, headers=headers)
+    assert created.status_code == 201, created.text
+    assert "extra_values" not in created.json()
+    pool_id = created.json()["id"]
+    invalid_update = client.patch(f"{POOLS}/{pool_id}", json={"extra_values": {}}, headers=headers)
+    assert invalid_update.status_code == 422, invalid_update.text
+    listed = client.get(POOLS, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert all("extra_values" not in item for item in listed.json())
+
+
 def test_auth_required(client):
     response = client.get(POOLS)
     assert response.status_code == 401

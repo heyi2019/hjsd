@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import CurrentUser
 from app.core.actor import actor_name as _actor
-from app.shared.form_values import get_extra_values_bulk
 from app.settings.field_definitions import schemas
 from app.settings.field_definitions.pools import (
     create_pool as foundation_create_pool,
@@ -16,7 +15,6 @@ from app.settings.field_definitions.pools import (
     set_pool_status as foundation_set_pool_status,
     update_pool as foundation_update_pool,
 )
-from ..router_output import _pool_output
 from ._router_shared import manage_pools, read_access
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])
@@ -29,13 +27,7 @@ def list_pools(
     _user: CurrentUser = read_access,
 ) -> list[schemas.PoolOut]:
     pools = foundation_list_pools(db, include_disabled=include_disabled, user=_user)
-    extras = get_extra_values_bulk(
-        db, entity_type="pool", entity_ids=[pool.id for pool in pools]
-    )
-    return [
-        schemas.PoolOut.model_validate({**pool.__dict__, "extra_values": extras.get(pool.id, {})})
-        for pool in pools
-    ]
+    return [schemas.PoolOut.model_validate(pool) for pool in pools]
 
 
 @router.post("/pools", response_model=schemas.PoolOut, status_code=201)
@@ -51,9 +43,8 @@ def create_pool(
         pool_type=payload.pool_type,
         is_default=payload.is_default,
         note=payload.note,
-        extra_values=payload.extra_values,
     )
-    return _pool_output(db, pool)
+    return schemas.PoolOut.model_validate(pool)
 
 
 @router.patch("/pools/{pool_id}", response_model=schemas.PoolOut)
@@ -65,7 +56,7 @@ def update_pool(
 ) -> schemas.PoolOut:
     changes = payload.model_dump(exclude_unset=True)
     pool = foundation_update_pool(db, pool_id, actor=_actor(user), **changes)
-    return _pool_output(db, pool)
+    return schemas.PoolOut.model_validate(pool)
 
 
 @router.patch("/pools/{pool_id}/status", response_model=schemas.PoolOut)
@@ -76,7 +67,7 @@ def set_pool_status(
     user: CurrentUser = manage_pools,
 ) -> schemas.PoolOut:
     pool = foundation_set_pool_status(db, pool_id, payload.status.value, actor=_actor(user))
-    return _pool_output(db, pool)
+    return schemas.PoolOut.model_validate(pool)
 
 
 @router.delete("/pools/{pool_id}", status_code=204)

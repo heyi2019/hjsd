@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,7 +21,6 @@ class PoolCreate(RequestModel):
     # 默认资金账户：未显式指定 pool_id 的流水落这里（全局唯一）。
     is_default: bool = False
     note: str | None = None
-    extra_values: dict[str, Any] | None = None
 
 
 class PoolUpdate(RequestModel):
@@ -33,7 +31,6 @@ class PoolUpdate(RequestModel):
     # pool_type 是可扩展注册值，不锁死在首批枚举。
     pool_type: str | None = Field(default=None, min_length=1, max_length=32)
     is_default: bool | None = None
-    extra_values: dict[str, Any] | None = None
 
 
 class PoolStatusUpdate(RequestModel):
@@ -52,7 +49,6 @@ class PoolOut(BaseModel):
     note: str | None = None
     created_at: datetime
     updated_at: datetime
-    extra_values: dict[str, Any] = Field(default_factory=dict)
 
 
 class OrderTypeCreate(RequestModel):

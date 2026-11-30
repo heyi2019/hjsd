@@ -453,6 +453,21 @@ def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client
     assert second.json()["options"] == [{"value": "test_source_02", "label": "闲鱼"}]
 
 
+def test_recreated_dictionary_does_not_reuse_archived_initial_code(client, headers):
+    code = "RECYCLE_SOURCE"
+    url = f"{OPTION_SETS}/{code}"
+    initial = client.post(OPTION_SETS, json={"code": code, "label": "来源", "options": [{"value": "recycle_source_01", "label": "旧来源"}]}, headers=headers)
+    assert initial.status_code == 201, initial.text
+    assert client.delete(url, headers=headers).status_code == 204
+    reused = client.post(OPTION_SETS, json={"code": code, "label": "来源", "options": [{"value": "recycle_source_01", "label": "其他来源"}]}, headers=headers)
+    assert reused.status_code == 422, reused.text
+    recreated = client.post(OPTION_SETS, json={"code": code, "label": "来源"}, headers=headers)
+    assert recreated.status_code == 201, recreated.text
+    added = client.post(f"{url}/items", json={"label": "新来源"}, headers=headers)
+    assert added.status_code == 201, added.text
+    assert added.json()["options"][0]["value"] == "recycle_source_02"
+
+
 def test_removed_dictionary_item_keeps_its_historical_label(client, headers, db):
     from app.settings.lists.services.labels import option_labels_by_code
     assert client.post(OPTION_SETS, json={"code": "TEST_ARCHIVE", "label": "来源"}, headers=headers).status_code == 201

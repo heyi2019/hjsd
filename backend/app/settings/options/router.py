@@ -28,7 +28,7 @@ from app.settings.auth.session import (
 from app.shared.audit import record_audit
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.shared.option_codes import allocate_option_code
-from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items, archived_option_values
 from app.shared.game_references import GAME_REFERENCE_ARCHIVE
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
 from app.settings.options import schemas
@@ -141,6 +141,9 @@ def create_option_set(
     _, fixed = builtin_option_set_policy()
     if payload.code in fixed:
         raise Validation("系统固定词典由初始化程序维护，不能自行创建", details={"code": payload.code})
+    archived = set(archived_option_values(db, payload.code))
+    if any(item["value"] in archived and item["value"] not in {"Y", "N"} for item in options):
+        raise Validation("历史选项编码不能重复使用", details={"code": payload.code})
     row = db.scalar(insert(OptionSet).values(
         code=payload.code,
         label=payload.label,
@@ -284,7 +287,8 @@ def create_option_item(
         value = "N"
     else:
         try:
-            value = allocate_option_code(db, f"option-set:{code}", code, [str(item.get("value", "")) for item in options])
+            used_values = [str(item.get("value", "")) for item in options] + archived_option_values(db, code)
+            value = allocate_option_code(db, f"option-set:{code}", code, used_values)
         except ValueError as exc:
             raise Validation("字典编码无法生成选项编码", details={"code": code}) from exc
     if any(item.get("value") == value for item in options):

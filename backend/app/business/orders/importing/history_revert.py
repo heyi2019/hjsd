@@ -1,0 +1,131 @@
+"""检查关联与后续变更后，在同一事务中撤回订单导入。"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import Session
+
+from app.core.errors import NotFound, PermissionDenied, Validation
+from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
+from app.domain.attachments import Attachment
+from app.domain.base import Base
+from app.domain.foundation import AuditLog, Pool
+from app.domain.notifications import Notification
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
+from app.domain.trade_models.order import Order
+from app.shared.audit import record_audit
+from app.shared.order_access import get_order
+from .history import _CREATE, _ENTITY, _REVERT, _view
+from .history_snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
+
+
+def _restore_value(column, value):
+    if value is None:
+        return None
+    kind = column.type.python_type
+    if kind is datetime:
+        return datetime.fromisoformat(value)
+    if kind is date:
+        return date.fromisoformat(value)
+    if kind is Decimal:
+        return Decimal(value)
+    return value
+
+
+def _check_external_references(session: Session, created: dict[str, list[int]]) -> None:
+    """数据库外键即使配置为 SET NULL 或 CASCADE，也不能悄悄改动批次外数据。"""
+    for table in Base.metadata.tables.values():
+        for foreign_key in table.foreign_keys:
+            target = foreign_key.column.table.name
+            ids = created.get(target, [])
+            if not ids or foreign_key.column.name != "id":
+                continue
+            query = select(1).select_from(table).where(foreign_key.parent.in_(ids))
+            own_ids = created.get(table.name, [])
+            if own_ids:
+                query = query.where(table.c.id.not_in(own_ids))
+            if session.execute(query.limit(1)).first():
+                raise Validation("导入后已有其他业务关联，不能直接撤回")
+
+
+def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
+    with session.begin_nested():
+        entry = session.scalar(select(AuditLog).where(
+            AuditLog.id == batch_id, AuditLog.entity_type == _ENTITY, AuditLog.action == _CREATE,
+        ).with_for_update())
+        if entry is None:
+            raise NotFound("导入记录不存在")
+        if not user.is_admin and entry.actor != user.username:
+            raise PermissionDenied("只能撤回本人导入的记录")
+        if session.scalar(select(AuditLog.id).where(
+            AuditLog.entity_type == _ENTITY, AuditLog.action == _REVERT, AuditLog.entity_id == str(batch_id),
+        )):
+            raise Validation("该批次已经撤回")
+        data = entry.after_json or {}
+        if not data.get("reversible"):
+            raise Validation(data.get("reason") or "该批次不能自动撤回")
+        numbers = data["numbers"]
+        orders = session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id).with_for_update()).all()
+        for order in orders:
+            get_order(session, order.id, user)
+        created, changed = data["created_rows"], data["changed_rows"]
+        cash_ids = created["cashflow"] + [int(key) for key in changed["cashflow"]]
+        earliest_flow: dict[int, date] = {}
+        if cash_ids:
+            if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
+                raise PermissionDenied("当前角色无权撤回订单资金流水")
+            flows = session.scalars(select(Cashflow).where(Cashflow.id.in_(cash_ids))).all()
+            for flow in flows:
+                if not user.can_see_pool(flow.pool_id):
+                    raise PermissionDenied("无权操作导入涉及的资金账户")
+                earliest_flow[flow.pool_id] = min(earliest_flow.get(flow.pool_id, flow.occurred_on), flow.occurred_on)
+            if earliest_flow:
+                # 与对账采用相同的账户锁；等待后再检查快照，避免并发固化旧余额。
+                session.scalars(select(Pool.id).where(Pool.id.in_(earliest_flow)).order_by(Pool.id)
+                                .with_for_update(key_share=True)).all()
+        current = snapshot_orders(session, numbers)
+        if any(number not in current or snapshot_digest(current[number]) != expected for number, expected in data["hashes"].items()):
+            raise Validation("导入后订单或关联记录已发生变化，不能直接撤回")
+        if earliest_flow:
+            latest_snapshots = session.execute(
+                select(BalanceSnapshot.pool_id, func.max(BalanceSnapshot.snapshot_on))
+                .where(BalanceSnapshot.pool_id.in_(earliest_flow))
+                .group_by(BalanceSnapshot.pool_id)
+            ).all()
+            if any(day >= earliest_flow[pool_id] for pool_id, day in latest_snapshots):
+                raise Validation("导入涉及已对账的资金流水，不能直接撤回")
+        created_ids = {name: set(ids) for name, ids in created.items()}
+        references: dict[str, list[str]] = {"order": [], "order_event": [], "cashflow": []}
+        for item in current.values():
+            for table, entity, field in (("orders", "order", "order_no"), ("order_events", "order_event", "event_no"),
+                                         ("cashflow", "cashflow", "flow_no")):
+                references[entity].extend(row[field] for row in item[table].values() if row["id"] in created_ids[table])
+        if references["order"] and session.scalar(select(Notification.id).where(
+            Notification.entity_type == "order", Notification.entity_id.in_(references["order"]),
+        ).limit(1)):
+            raise Validation("导入后已有订单通知，不能直接撤回")
+        for entity, identifiers in references.items():
+            if not identifiers:
+                continue
+            if session.scalar(select(Attachment.id).where(
+                Attachment.entity_type == entity, Attachment.entity_id.in_(identifiers),
+                Attachment.deleted_at.is_(None),
+            ).limit(1)):
+                raise Validation("导入后已上传关联附件，不能直接撤回")
+        for name, rows in changed.items():
+            table = SNAPSHOT_TABLES[name]
+            for row_id, values in rows.items():
+                session.execute(update(table).where(table.c.id == int(row_id)).values(
+                    **{key: _restore_value(table.c[key], value) for key, value in values.items()}
+                ))
+        _check_external_references(session, created)
+        for table in reversed(Base.metadata.sorted_tables):
+            ids = created.get(table.name, [])
+            if ids:
+                session.execute(delete(table).where(table.c.id.in_(ids)))
+        record_audit(session, action=_REVERT, entity_type=_ENTITY, entity_id=entry.id, actor=user.username,
+                     after={"file_name": data.get("file_name", ""), "orders": numbers})
+        session.flush()
+        return _view(entry, True)

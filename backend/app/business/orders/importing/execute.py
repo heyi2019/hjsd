@@ -28,7 +28,8 @@ from .operator_reference import resolve_operators
 from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, reserve_stock_numbers, stock_number
-from .history import capture_before, record_import
+from .history import record_import
+from .history_snapshot import capture_before
 from app.shared.form_field_rules import validate_business_responsible
 from .details import read_details
 from .rebates import import_rebates

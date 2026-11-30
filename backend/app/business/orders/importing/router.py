@@ -21,7 +21,8 @@ from .custom_columns import configured_order_columns
 from .execute import execute_order_import
 from .preview import preview_order_import
 from .schemas import ImportHistoryOut, ImportPreviewOut, ImportResultOut
-from .history import list_imports, revert_import
+from .history import list_imports
+from .history_revert import revert_import
 from .template import build_order_import_template
 
 router = APIRouter(prefix="/order-imports", tags=["订单导入"])

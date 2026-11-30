@@ -128,7 +128,7 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
     from sqlalchemy import create_engine, event, select
     from sqlalchemy.orm import sessionmaker
     from app.business.orders.importing.execute import execute_order_import
-    from app.business.orders.importing.history import revert_import
+    from app.business.orders.importing.history_revert import revert_import
     from app.core.security import CurrentUser
     from app.domain.base import Base
     from app.domain.trade_models.cashflow import BalanceSnapshot

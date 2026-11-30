@@ -91,6 +91,66 @@ def test_concurrent_option_set_create_reports_duplicate(v1_engine):
             session.commit()
 
 
+@pytest.mark.parametrize("archive_kind", ["option", "game"])
+def test_concurrent_first_archive_preserves_both_entries(v1_engine, archive_kind):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from uuid import uuid4
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+    from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+
+    name = f"archive_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    engine = None
+    try:
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f'CREATE DATABASE "{name}"')
+        engine = create_engine(v1_engine.url.set(database=name), pool_size=2)
+        OptionSet.__table__.create(engine)
+        barrier = Barrier(2, timeout=10)
+        def write(index):
+            with Session(engine) as session:
+                def synchronize(_conn, _cursor, statement, _params, _context, _many):
+                    if statement.lstrip().upper().startswith("INSERT INTO OPTION_SETS"):
+                        barrier.wait()
+                event.listen(session.connection(), "before_cursor_execute", synchronize)
+                entry = {"value": f"game_{index}", "label": f"名称{index}"}
+                if archive_kind == "option":
+                    archive_option_items(session, "TEST", [entry], actor="pytest")
+                else:
+                    archive_game_references(session, [entry], actor="pytest")
+                session.commit()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            list(executor.map(write, range(2)))
+        with Session(engine) as session:
+            code = OPTION_ITEM_ARCHIVE if archive_kind == "option" else GAME_REFERENCE_ARCHIVE
+            row = session.scalar(select(OptionSet).where(OptionSet.code == code))
+            assert {item["label"] for item in row.options} == {"名称0", "名称1"}
+        def archive(session, index):
+            entry = {"value": f"game_{index}", "label": f"名称{index}"}
+            if archive_kind == "option":
+                archive_option_items(session, "TEST", [entry], actor="pytest")
+            else:
+                archive_game_references(session, [entry], actor="pytest")
+        with Session(engine, autoflush=False) as stale:
+            stale_row = stale.scalar(select(OptionSet).where(OptionSet.code == code))
+            with Session(engine) as other:
+                archive(other, 2)
+                other.commit()
+            archive(stale, 3)
+            archive(stale, 4)
+            stale.commit()
+            assert {item["label"] for item in stale_row.options} == {f"名称{i}" for i in range(5)}
+    finally:
+        if engine is not None:
+            engine.dispose()
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}"')
+        admin.dispose()
+
+
 def test_business_dictionary_shared_overrides_and_stale_write(client, headers, viewer_headers, db):
     url = "/api/business-dictionary"
     initial = client.get(url, headers=viewer_headers)

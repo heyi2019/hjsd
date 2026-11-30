@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.foundation import GameTypeOption
 from app.domain.options import OptionSet
+from app.shared.option_archive import lock_archive
 
 GAME_REFERENCE_ARCHIVE = "GAME_REFERENCE_ARCHIVE"
 
@@ -13,12 +14,7 @@ GAME_REFERENCE_ARCHIVE = "GAME_REFERENCE_ARCHIVE"
 def archive_game_references(session: Session, values: list[dict[str, str]], *, actor: str) -> None:
     if not values:
         return
-    row = session.scalar(select(OptionSet).where(OptionSet.code == GAME_REFERENCE_ARCHIVE).with_for_update())
-    if row is None:
-        row = OptionSet(code=GAME_REFERENCE_ARCHIVE, label="历史游戏与渠道", group="SYSTEM",
-                        editable=False, options=[], created_by=actor, updated_by=actor)
-        session.add(row)
-        session.flush()
+    row = lock_archive(session, code=GAME_REFERENCE_ARCHIVE, label="历史游戏与渠道", actor=actor)
     entries = {item["value"]: dict(item) for item in row.options or []}
     entries.update({item["value"]: dict(item) for item in values})
     row.options = list(entries.values())

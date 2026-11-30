@@ -10,6 +10,7 @@ import { rebatesApi } from "@/shared/api/rebates.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { resolveMock } from "@fixtures/mock-api";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { inventoryLedgerResponse } from "@fixtures/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 
@@ -22,6 +23,7 @@ export function setupInventoryWrite() {
   clearOptionSetsCache();
   vi.clearAllMocks();
   vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+  seedOrderFormFields();
   seedOptionSets();
   vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: accounts[0],

@@ -37,8 +37,9 @@ export function useOrderFormConfig(orderType: string | undefined): {
     Promise.resolve(orderFormFieldsApi.list(orderType, true))
       .then((rows) => {
         if (cancelled) return;
+        if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
         const map: FieldConfigMap = {};
-        for (const row of rows ?? []) map[row.field_key] = row;
+        for (const row of rows) map[row.field_key] = row;
         setLoaded({ scope: orderType, config: map });
       })
       .catch((cause) => {

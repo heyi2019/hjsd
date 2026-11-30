@@ -66,6 +66,15 @@ async function openTypedModal(orderType: string, onClose = vi.fn(), onCreated = 
 }
 
 describe("CreateBusinessModal.deep：加载失败/取消确认/联动清除", () => {
+  it("字段配置响应缺失时阻止建单，重试后恢复", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValueOnce(undefined as never);
+    await openTypedModal("HS");
+    expect(await screen.findByText(/字段配置加载失败/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /创建订单/ })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /创建订单/ })).toBeEnabled());
+  });
+
   it("字段配置读取失败时阻止建单并可重试", async () => {
     vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce(new Error("字段配置网络错误"));
     await openTypedModal("HS");

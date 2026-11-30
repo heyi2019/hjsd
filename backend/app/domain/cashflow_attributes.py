@@ -9,11 +9,16 @@ from __future__ import annotations
 
 from app.domain.enums import AccountingAttribute, EventType, OrderType
 
+COST_ATTRIBUTES_BY_ORDER_TYPE: dict[str, str] = {
+    OrderType.HS.value: AccountingAttribute.SELF_DIRECT_COST.value,
+    OrderType.TH.value: AccountingAttribute.TH_DIRECT_COST.value,
+}
+
 _ORDER_EVENT_ATTRIBUTES: dict[tuple[str, str], str] = {
-    (OrderType.HS.value, EventType.BUY.value): AccountingAttribute.SELF_DIRECT_COST.value,
+    (OrderType.HS.value, EventType.BUY.value): COST_ATTRIBUTES_BY_ORDER_TYPE[OrderType.HS.value],
     (OrderType.HS.value, EventType.SELL.value): AccountingAttribute.SELF_REVENUE.value,
     (OrderType.HS.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
-    (OrderType.TH.value, EventType.BUY.value): AccountingAttribute.TH_DIRECT_COST.value,
+    (OrderType.TH.value, EventType.BUY.value): COST_ATTRIBUTES_BY_ORDER_TYPE[OrderType.TH.value],
     (OrderType.TH.value, EventType.SELL.value): AccountingAttribute.TH_REVENUE.value,
     (OrderType.TH.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
     (OrderType.DG.value, EventType.SELL.value): AccountingAttribute.DG_REVENUE.value,
@@ -34,4 +39,4 @@ def accounting_attribute_for_order_event(
     return attribute
 
 
-__all__ = ["accounting_attribute_for_order_event"]
+__all__ = ["COST_ATTRIBUTES_BY_ORDER_TYPE", "accounting_attribute_for_order_event"]

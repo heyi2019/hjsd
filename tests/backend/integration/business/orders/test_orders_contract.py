@@ -145,7 +145,9 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
         ).first()
         assert expense is not None
         assert expense.direction == "OUT"
-        assert expense.accounting_attribute in {"SELF_DIRECT_COST", "TH_DIRECT_COST"}
+        assert expense.accounting_attribute == {
+            "HS": "SELF_DIRECT_COST", "TH": "TH_DIRECT_COST",
+        }[order_type]
         list_row = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])[0]
         assert list_row["cost_amount"] == Decimal("110.00")
 

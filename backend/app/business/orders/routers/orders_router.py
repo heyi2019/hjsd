@@ -20,6 +20,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
+from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.settings.field_definitions.pools import require_default_pool
@@ -168,10 +169,9 @@ def create_order(
         # orders 不反向导入 finance，遵守后端分层契约。
         # 初始成本核算属性：回收/提号各归其位（2026-11-18 用户裁决：
         # 「提号就是提号成本」）；DG 代挂无独立成本属性，初始成本落其他支出。
-        initial_cost_attribute = {
-            "HS": AccountingAttribute.SELF_DIRECT_COST.value,
-            "TH": AccountingAttribute.TH_DIRECT_COST.value,
-        }.get(order.order_type, AccountingAttribute.OTHER_EXPENSE.value)
+        initial_cost_attribute = COST_ATTRIBUTES_BY_ORDER_TYPE.get(
+            order.order_type, AccountingAttribute.OTHER_EXPENSE.value,
+        )
         create_cashflow(
             db,
             pool_id=pool_id,

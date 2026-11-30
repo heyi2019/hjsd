@@ -8,16 +8,12 @@ from __future__ import annotations
 import re
 
 from app.core.errors import Validation
+from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import AccountingAttribute
 
 # ------------------------------------------------------------- 订单成本科目白名单
 # （2026-11-18 口径：成本科目必须匹配订单类型——回收成本只归回收、提号成本只归提号；
 # DG 与回收/提号同权但无专属成本科目，两种成本科目均禁用。）
-
-COST_ATTRIBUTES_BY_ORDER_TYPE: dict[str, str] = {
-    "HS": AccountingAttribute.SELF_DIRECT_COST.value,
-    "TH": AccountingAttribute.TH_DIRECT_COST.value,
-}
 
 _COST_ATTRIBUTE_LABELS: dict[str, str] = {
     AccountingAttribute.SELF_DIRECT_COST.value: "回收成本",
@@ -91,7 +87,6 @@ def accounting_attribute_for_manual_cashflow(
 
 
 __all__ = [
-    "COST_ATTRIBUTES_BY_ORDER_TYPE",
     "MANUAL_EXCLUDED_CATEGORIES",
     "STUDIO_EXPENSE_ATTRIBUTE",
     "STUDIO_INCOME_ATTRIBUTE",

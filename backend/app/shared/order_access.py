@@ -14,6 +14,8 @@ installments 四个域直接引用。放在 orders 下导致 policy 反向依赖
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -31,11 +33,18 @@ def get_order(session: Session, order_id: int, user: CurrentUser | None = None) 
     order = session.get(Order, order_id)
     if order is None:
         raise NotFound(f"订单 {order_id} 不存在", details={"order_id": order_id})
-    if user is not None and user.owner_scope != "ALL" and not user.is_admin:
-        visible_ids = owner_scope_ids(session, user)
-        if order.owner_id not in (visible_ids or set()):
-            raise NotFound(f"订单 {order_id} 不存在", details={"order_id": order_id})
+    assert_orders_visible(session, [order], user)
     return order
+
+
+def assert_orders_visible(session: Session, orders: Sequence[Order], user: CurrentUser | None) -> None:
+    """对已读取的订单统一校验范围，批量场景只解析一次团队成员。"""
+    if not orders or user is None or user.owner_scope == "ALL" or user.is_admin:
+        return
+    visible_ids = owner_scope_ids(session, user) or set()
+    for order in orders:
+        if order.owner_id not in visible_ids:
+            raise NotFound(f"订单 {order.id} 不存在", details={"order_id": order.id})
 
 
 def lock_order_reference(session: Session, order_id: int) -> None:
@@ -48,4 +57,4 @@ def lock_order_reference(session: Session, order_id: int) -> None:
 
 
 
-__all__ = ["get_order", "lock_order_reference"]
+__all__ = ["get_order", "assert_orders_visible", "lock_order_reference"]

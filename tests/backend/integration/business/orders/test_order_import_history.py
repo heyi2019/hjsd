@@ -94,6 +94,60 @@ def test_import_revert_rejects_later_business_changes_without_partial_deletion(s
     assert set(seeded_db.scalars(select(Order.order_no).where(Order.order_no.in_(["DG0957", "DG0958"])))) == {"DG0957", "DG0958"}
 
 
+def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_db, headers):
+    from sqlalchemy import event, select
+    from app.business.orders.importing.history_revert import revert_import
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.order import Order
+
+    content = ("订单号,业务类型,入库时间,订单备注\n"
+               "DG0957,代挂,2026-07-30,甲\nDG0958,代挂,2026-07-30,乙\n").encode()
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("订单.csv", content, "text/csv")})
+    assert response.status_code == 200, response.text
+    owner_id = seeded_db.scalar(select(Order.owner_id).where(Order.order_no == "DG0957"))
+    user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
+    reads = []
+
+    def count_team_reads(conn, cursor, statement, parameters, context, executemany):
+        if "FROM users" in statement and "team_ids" in statement:
+            reads.append(statement)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", count_team_reads)
+    try:
+        result = revert_import(seeded_db, response.json()["batch_id"], user)
+    finally:
+        event.remove(connection, "before_cursor_execute", count_team_reads)
+    assert result["status"] == "reverted"
+    assert not seeded_db.scalars(select(Order.id).where(Order.order_no.in_(["DG0957", "DG0958"]))).all()
+    assert len(reads) == 1
+
+
+def test_import_revert_rejects_batch_with_invisible_order(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.business.orders.importing.history_revert import revert_import
+    from app.core.errors import NotFound
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.order import Order
+    from app.domain.users import User
+
+    content = ("订单号,业务类型,入库时间,订单备注\n"
+               "DG0957,代挂,2026-07-30,甲\nDG0958,代挂,2026-07-30,乙\n").encode()
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("订单.csv", content, "text/csv")})
+    assert response.status_code == 200, response.text
+    orders = list(seeded_db.scalars(select(Order).where(Order.order_no.in_(["DG0957", "DG0958"])).order_by(Order.id)))
+    owner_id = orders[0].owner_id
+    other = seeded_db.scalar(select(User).where(User.id != owner_id))
+    orders[1].owner_id = other.id
+    seeded_db.flush()
+    user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="SELF")
+    with pytest.raises(NotFound, match=f"订单 {orders[1].id} 不存在"):
+        revert_import(seeded_db, response.json()["batch_id"], user)
+    assert len(seeded_db.scalars(select(Order.id).where(Order.order_no.in_(["DG0957", "DG0958"]))).all()) == 2
+
+
 @pytest.mark.parametrize("reconciled_on, can_revert", [
     ("2026-07-29", True), ("2026-07-30", False), ("2026-08-04", False),
 ])

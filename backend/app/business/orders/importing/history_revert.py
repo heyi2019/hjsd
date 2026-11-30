@@ -16,7 +16,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
-from app.shared.order_access import get_order
+from app.shared.order_access import assert_orders_visible
 from .history import _CREATE, _ENTITY, _REVERT, _view
 from .history_snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
@@ -68,8 +68,7 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
             raise Validation(data.get("reason") or "该批次不能自动撤回")
         numbers = data["numbers"]
         orders = session.scalars(select(Order).where(Order.order_no.in_(numbers)).order_by(Order.id).with_for_update()).all()
-        for order in orders:
-            get_order(session, order.id, user)
+        assert_orders_visible(session, orders, user)
         created, changed = data["created_rows"], data["changed_rows"]
         cash_ids = created["cashflow"] + [int(key) for key in changed["cashflow"]]
         earliest_flow: dict[int, date] = {}

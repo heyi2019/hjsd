@@ -64,6 +64,7 @@ export function InstallmentActionModal({
           wrapperCol={{ flex: "auto" }}
           scope={scope}
           form={form}
+          disabled={write.pending}
           onFinish={onFinish}
         >
           {intro}

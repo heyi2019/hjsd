@@ -971,9 +971,12 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText("本次实收")).toBeDisabled();
+      expect(within(modal).getByLabelText("收款日期")).toBeDisabled();
       await ui.click(within(modal).getByRole("button", { name: "Close" }));
       await ui.click(within(second).getByRole("button", { name: /登记收款/ }));
       modal = openModal("分期收款");
+      expect(within(modal).getByLabelText("本次实收")).toBeEnabled();
       await ui.type(within(modal).getByLabelText("本次实收"), "30");
       expect(within(modal).getByLabelText("本次实收")).toHaveValue("30");
       expect(within(modal).getByRole("button", { name: /确认收款/ })).not.toHaveClass("ant-btn-loading");

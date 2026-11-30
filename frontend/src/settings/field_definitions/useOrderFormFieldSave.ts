@@ -13,13 +13,14 @@ type FieldSaveOptions = {
   editingId: number | null;
   form: FormInstance;
   needsOptions: boolean;
+  managedOptionField: boolean;
   load: (scope: string) => Promise<void>;
   onSaved: () => void;
   setError: Dispatch<SetStateAction<NormalizedError | null>>;
 };
 
 /** 单个字段草稿的保存、防重与作用域切换保护。 */
-export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, load, onSaved, setError }: FieldSaveOptions) {
+export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, managedOptionField, load, onSaved, setError }: FieldSaveOptions) {
   const session = useRequestSession(`${scope}:${editingId ?? "new"}`);
   const write = useAsyncAction();
   const submit = async (submitted: Record<string, unknown>) => {
@@ -34,6 +35,9 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, lo
           : null;
         const required = condField ? false : Boolean(values.required);
         const rawOptions = needsOptions ? normalizeOptionItems(values.options, true) : [];
+        if (needsOptions && !managedOptionField && rawOptions.length === 0) {
+          throw new Error("选择型字段至少需要一个选项");
+        }
         // 动态主数据字段的空选项表示不修改配置。
         const options = needsOptions && rawOptions.length ? rawOptions : undefined;
         const common = {

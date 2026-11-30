@@ -151,7 +151,7 @@ export function useOrderFormFieldsPanelController({
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
   const { submit, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
-    scope: activeType, editingId, form, needsOptions, load, setError,
+    scope: activeType, editingId, form, needsOptions, managedOptionField, load, setError,
     onSaved: () => { setEditingId(null); form.resetFields(); },
   });
 

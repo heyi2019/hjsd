@@ -278,6 +278,20 @@ describe("OrderFormFieldsPanel", () => {
     })));
   });
 
+  it("清空静态选择字段选项时提示并保留草稿", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({
+      id: 89, field_key: "service_kind", label: "服务类型", field_type: "SELECT", is_custom: true,
+      options: [{ value: "service_kind_01", label: "普通服务" }],
+    })]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑服务类型" }));
+    await ui.click(screen.getByRole("button", { name: "删" }));
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    expect(await screen.findByText("选择型字段至少需要一个选项")).toBeVisible();
+    expect(orderFormFieldsApi.update).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("标签")).toHaveValue("服务类型");
+  });
+
   it("业务必填字段在设置中不能停用或改为选填", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       makeField({ id: 62, field_key: "target", label: "需求目标", required: true, required_locked: true, locked: true, is_custom: false }),

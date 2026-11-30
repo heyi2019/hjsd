@@ -134,7 +134,7 @@ def _execute_order_import(
             account = session.get(Account, order.account_id) if order.account_id is not None else None
             for column, key in (("游戏账号/产品", "game_account"), ("游戏/产品类型", "game_type")):
                 value = record.get(column, "").strip()
-                current = (getattr(account, key, None) if account else None) or snapshot.get(key) or ""
+                current = (getattr(account, key) if account is not None else snapshot.get(key)) or ""
                 accepted = {current}
                 if key == "game_type":
                     if snapshot.get(key) == current:

@@ -410,6 +410,19 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.getAllByRole("button", { name: "冲销" })).toHaveLength(2);
   });
 
+  it("历史流水显示已停用操作人的姓名", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "管理员", is_active: true },
+      { id: 2, username: "former", display_name: "历史员工", is_active: false },
+    ]);
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
+      { ...expenseFlows[0], operator_user_ids: [2] },
+    ] as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+    expect(await within(row).findByText("历史员工")).toBeInTheDocument();
+  });
+
   it("工作室收支可编辑并回填原记录", async () => {
     resolveMockOnce(vi.mocked(cashflowsApi.update), { ...expenseFlows[0], amount: "3200.00" });
     renderLight(<TestStudioExpensePanel />, { user: "admin" });

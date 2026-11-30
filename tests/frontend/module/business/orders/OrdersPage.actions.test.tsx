@@ -1093,7 +1093,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   });
 
   it.each([undefined, "INVALID"])("资金收支方向为 %s 时拒绝写入", async (direction) => {
-    await expect(createOrderCashflow(1, { direction: direction as "IN" | "OUT" | undefined, amount: "100", pool_id: 7, note: "测试" })).rejects.toThrow("请选择有效的资金流向");
+    await expect(createOrderCashflow(1, { direction: direction as "IN" | "OUT" | undefined, amount: "100", pool_id: 7, note: "测试" }, "draft-key", "2026-11-30")).rejects.toThrow("请选择有效的资金流向");
     expect(orderCashflowsApi.create).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,3 @@
-import type { Dayjs } from "dayjs";
 import type { Account } from "../../shared/api/types/accounts";
 import type { Pool } from "../../shared/api/types/finance";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -10,7 +9,6 @@ export type CashflowTarget = {
 };
 
 export type CashflowFormValues = {
-  occurred_on?: Dayjs | string;
   direction?: "IN" | "OUT";
   amount: string;
   pool_id?: number;

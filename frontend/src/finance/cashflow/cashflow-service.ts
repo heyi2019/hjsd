@@ -1,13 +1,9 @@
 import { orderCashflowsApi } from "../../shared/api/orderCashflows.api";
-import { today } from "../../shared/lib/format";
 import type { CashflowFormValues } from "./types";
 
-export async function createOrderCashflow(orderId: number, values: CashflowFormValues, key?: string, fallbackDate = today()): Promise<void> {
+export async function createOrderCashflow(orderId: number, values: CashflowFormValues, key: string, occurredOn: string): Promise<void> {
   const direction = values.direction;
   if (direction !== "IN" && direction !== "OUT") throw new Error("请选择有效的资金流向");
-  const occurredOn = typeof values.occurred_on === "string"
-    ? values.occurred_on.slice(0, 10)
-    : values.occurred_on?.format("YYYY-MM-DD") ?? fallbackDate;
   await orderCashflowsApi.create(orderId, {
     pool_id: values.pool_id,
     occurred_on: occurredOn,

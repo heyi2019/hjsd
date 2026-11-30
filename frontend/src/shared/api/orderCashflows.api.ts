@@ -21,7 +21,7 @@ export type OrderCashflowSnapshot = Pick<OrderCashflowDetail, "amount" | "create
 export type OrderCashflowDetailUpdate = Omit<OrderCashflowSnapshot, "note" | "pool_id" | "direction"> & { note?: string; expected: OrderCashflowSnapshot };
 
 export const orderCashflowsApi = {
-  create: (orderId: number, data: Record<string, unknown>, key?: string) =>
+  create: (orderId: number, data: Record<string, unknown>, key: string) =>
     api.post<Cashflow>(`/orders/${orderId}/cashflows`, data, idempotencyConfig(key)).then((r) => r.data),
   listDetails: (orderId: number, scope: "all" | "manual") =>
     api.get<OrderCashflowDetail[]>(`/orders/${orderId}/cashflow-details`, { params: { scope } }).then((r) => r.data),

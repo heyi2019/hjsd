@@ -98,9 +98,9 @@ describe("useLedgerInlineEdit", () => {
       .mockResolvedValueOnce(detail("最新详情", false));
     function Probe() {
       const ledger = useLedgerInlineEdit();
-      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.loadLedgerOrderDetail(1, 1)}>展开</button>
+      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.loadLedgerDetail({ id: 1, account_id: 1 })}>展开</button>
         <button onClick={() => void ledger.openLedgerEditor(selected)}>编辑</button>
-        <button onClick={() => void ledger.loadLedgerOrderDetail(1, 1, true)}>刷新</button>
+        <button onClick={() => void ledger.loadLedgerDetail({ id: 1, account_id: 1 }, true)}>刷新</button>
         <span>{`预览:${ledger.ledgerOrderDetails[1]?.account.account_images?.[0] ?? "无"}`}</span>
         <span>{`详情:${ledger.ledgerOrderDetails[1]?.account.account_description ?? "无"}`}</span>
         <span>{`草稿:${ledger.editingAccount?.account_description ?? "无"},图片:${ledger.editingAccount?.account_images?.[0] ?? "无"}`}</span></>;
@@ -194,8 +194,8 @@ describe("useLedgerInlineEdit", () => {
     vi.mocked(ordersApi.executionDetail).mockReturnValueOnce(oldRequest).mockResolvedValueOnce(detail("最新详情"));
     function Probe() {
       const ledger = useLedgerInlineEdit();
-      return <><button onClick={() => void ledger.loadLedgerOrderDetail(1, 1)}>读取</button>
-        <button onClick={() => void ledger.loadLedgerOrderDetail(1, 1, true)}>刷新</button>
+      return <><button onClick={() => void ledger.loadLedgerDetail({ id: 1, account_id: 1 })}>读取</button>
+        <button onClick={() => void ledger.loadLedgerDetail({ id: 1, account_id: 1 }, true)}>刷新</button>
         <span>{ledger.ledgerOrderDetails[1]?.account.account_description}</span></>;
     }
     renderLight(<Probe />, { user: "admin" });

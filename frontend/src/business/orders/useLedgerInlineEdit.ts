@@ -205,7 +205,6 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     loadLedgerDetail,
     ledgerOrderDetails,
     ledgerOrderDetailLoading,
-    loadLedgerOrderDetail,
     refreshCachedLedgerDetail,
     openLedgerEditor,
     handleLedgerExpand,

@@ -329,6 +329,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="TH",
             trade_date=date(2026, 10, 18),
+            owner_id=6,
             counterparty_roles=[(counterparty["id"], "PEER")],
             actor="pytest",
         )
@@ -336,6 +337,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="TH",
             trade_date=date(2026, 10, 17),
+            owner_id=1,
             counterparty_roles=[(counterparty["id"], "PEER")],
             actor="pytest",
         )
@@ -344,6 +346,9 @@ class TestListAndGetCustomers:
         )
         post_event(
             seeded_db, order.id, event_type="SELL", amount=450, occurred_on=date(2026, 10, 18), actor="pytest", pool_id=1
+        )
+        post_event(
+            seeded_db, older_order.id, event_type="BUY", amount=20, occurred_on=date(2026, 10, 17), actor="pytest", pool_id=1
         )
 
         from sqlalchemy import event
@@ -361,13 +366,13 @@ class TestListAndGetCustomers:
             detail = get_counterparty_detail(seeded_db, counterparty["id"])
         finally:
             event.remove(connection, "after_cursor_execute", record_query)
-        assert detail["overview"]["cumulative_profit"] == Decimal("350.00")
+        assert detail["overview"]["cumulative_profit"] == Decimal("330.00")
         assert len(order_queries) == 1
         assert "orders.account_snapshot" not in order_queries[0]
         assert "orders.form_extra" not in order_queries[0]
 
         response = seeded_client.get(
-            f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "employee"}
+            f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "admin"}
         )
 
         assert response.status_code == 200, response.text
@@ -375,11 +380,16 @@ class TestListAndGetCustomers:
         assert body["overview"]["order_count"] == 2
         assert body["overview"]["active_order_count"] == 1
         assert body["overview"]["completed_order_count"] == 1
-        assert body["overview"]["cumulative_profit"] == "350.00"
+        assert body["overview"]["cumulative_profit"] == "330.00"
         assert body["orders"][0]["order_no"] == order.order_no
         assert body["orders"][1]["order_no"] == older_order.order_no
         assert body["orders"][0]["roles"] == ["PEER"]
         assert body["orders"][0]["profit"] == "350.00"
+        scoped = seeded_client.get(f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "employee"})
+        assert scoped.status_code == 200, scoped.text
+        assert scoped.json()["overview"]["order_count"] == 1
+        assert scoped.json()["overview"]["cumulative_profit"] == "350.00"
+        assert [row["order_no"] for row in scoped.json()["orders"]] == [order.order_no]
 
     def test_customer_detail_applies_order_owner_scope(self, seeded_db):
         customer = _customer(seeded_db, "范围客户", owner_id=9)

@@ -101,7 +101,7 @@ def get_counterparty(
     user: CurrentUser = read_counterparties,
 ) -> schemas.CounterpartyOut:
     item = parties_get_counterparty(db, counterparty_id)
-    detail = parties_get_counterparty_detail(db, counterparty_id)
+    detail = parties_get_counterparty_detail(db, counterparty_id, user=user)
     return schemas.CounterpartyOut.model_validate({
         **_counterparty_output(item).model_dump(),
         "overview": detail["overview"],

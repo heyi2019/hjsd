@@ -7,18 +7,20 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.security import CurrentUser
 from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCounterpartyRole
 from app.domain.trade_models.order import Order
 from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.scope import owner_scope_filter
 
 from .counterparties import get_counterparty
 
 
-def get_counterparty_detail(session: Session, counterparty_id: int) -> dict[str, Any]:
+def get_counterparty_detail(session: Session, counterparty_id: int, user: CurrentUser | None = None) -> dict[str, Any]:
     """按合作方历史参与关系汇总订单数、利润和成单明细。"""
     counterparty = get_counterparty(session, counterparty_id)
-    rows = session.execute(
+    stmt = (
         select(
             OrderCounterpartyRole.role,
             Order.id,
@@ -29,8 +31,11 @@ def get_counterparty_detail(session: Session, counterparty_id: int) -> dict[str,
         )
         .join(Order, Order.id == OrderCounterpartyRole.order_id)
         .where(OrderCounterpartyRole.counterparty_id == counterparty.id)
-        .order_by(Order.trade_date.desc(), Order.id.desc())
-    ).all()
+    )
+    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
+    if scope is not None:
+        stmt = stmt.where(scope)
+    rows = session.execute(stmt.order_by(Order.trade_date.desc(), Order.id.desc())).all()
 
     orders_by_id: OrderedDict[int, dict[str, Any]] = OrderedDict()
     for role, order_id, order_no, order_type, status, trade_date in rows:

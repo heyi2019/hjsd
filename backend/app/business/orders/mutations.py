@@ -12,7 +12,6 @@ from app.shared.audit import record_audit
 from app.shared.option_snapshots import update_option_label_snapshot
 from app.core.security import CurrentUser
 from app.shared.form_field_rules import validate_form_extra
-from app.shared.form_values import set_extra_values
 from app.shared.order_access import get_order
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -139,9 +138,7 @@ def update_order(
     *,
     actor: str,
     trade_date: date | None | object = _UNSET,
-    account_snapshot: dict[str, Any] | None | object = _UNSET,
     note: str | None | object = _UNSET,
-    extra_values: Mapping[str, Any] | None | object = _UNSET,
     form_extra: Mapping[str, Any] | None | object = _UNSET,
     user: CurrentUser | None = None,
 ) -> Order:
@@ -158,21 +155,6 @@ def update_order(
         ).scalar_one()
     if trade_date is not _UNSET and trade_date is None:
         raise Validation("订单日期不能清空", details={"field": "trade_date"})
-    # trade_date 已放开：不再受「已有登记事件」限制，改日期在下方联动平移账期。
-    accounting_changes = (account_snapshot,)
-    if any(value is not _UNSET for value in accounting_changes):
-        posted = session.scalar(
-            select(OrderEvent.id).where(
-                OrderEvent.order_id == order.id,
-                OrderEvent.is_posted.is_(True),
-            )
-        )
-        if posted is not None:
-            raise Validation("已有登记事件的订单不能修改账号快照，核算数据须通过冲销/更正")
-
-    if account_snapshot is not _UNSET and account_snapshot is not None:
-        raise Validation("订单账号快照当前不支持")
-
     checked_extra = (
         validate_form_extra(session, order_type_code=order.order_type, values=form_extra, existing=order.form_extra)
         if form_extra is not _UNSET and form_extra else None
@@ -197,19 +179,10 @@ def update_order(
         )
     if trade_date is not _UNSET:
         order.trade_date = trade_date
-    if account_snapshot is not _UNSET:
-        order.account_snapshot = account_snapshot
     if note is not _UNSET:
         order.note = note
     order.updated_by = actor
     session.flush()
-    if extra_values is not _UNSET:
-        set_extra_values(
-            session,
-            entity_type="order",
-            entity_id=order.id,
-            values=(extra_values or {}).items(),
-        )
     if checked_extra:
         # 将扩展字段合并进订单 form_extra。
         previous_extra = dict(order.form_extra or {})

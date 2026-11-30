@@ -302,16 +302,6 @@ def test_update_order_records_date_change(seeded_db):
     assert updated.trade_date == TODAY2
 
 
-def test_update_order_rejects_account_snapshot(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
-    seeded_db.commit()
-    with pytest.raises(Validation, match="订单账号快照当前不支持"):
-        update_order(
-            seeded_db, order.id, actor="pytest",
-            account_snapshot={"game_account": "x"}, user=None,
-        )
-
-
 def test_create_order_rejects_invalid_counterparty_role(seeded_db):
     peer = create_counterparty(
         seeded_db, display_name="p", type="PEER", actor="pytest"

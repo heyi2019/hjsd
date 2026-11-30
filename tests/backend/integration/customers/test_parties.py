@@ -16,7 +16,7 @@ from app.customers._common import to_customer_out
 from app.customers.counterparties import assert_counterparty_usable, create_counterparty, set_counterparty_status
 from app.customers.customer_merge import assert_customer_usable, duplicate_candidates, merge_customers
 from app.customers.customer_ops.writes import create_customer, set_customer_status, update_customer
-from app.shared.form_values import get_extra_values, get_extra_values_bulk, set_extra_values
+from app.shared.form_values import set_extra_values
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
@@ -220,9 +220,8 @@ class TestFieldDefinitions:
 
         definition.is_active = False
         seeded_db.commit()
-        assert get_extra_values(
-            seeded_db, entity_type="customer", entity_id=customer.id
-        ) == {"preference": "低价"}
+        seeded_db.refresh(customer)
+        assert customer.form_extra == {"preference": "低价"}
         with pytest.raises(Exception) as exc:
             set_extra_values(
                 seeded_db,
@@ -379,24 +378,8 @@ class TestCustomerExtraValues:
             seeded_db, customer.id, actor="pytest", extra_values={"credit_level": "观察"}
         )
         seeded_db.commit()
-        assert get_extra_values(
-            seeded_db, entity_type="customer", entity_id=customer.id
-        ) == {"budget": 500, "credit_level": "观察"}
-
-    def test_bulk_extra_values_for_list(self, seeded_db):
-        self._defs(seeded_db)
-        first = create_customer(
-            seeded_db, display_name="甲", actor="pytest", extra_values={"budget": 100}
-        )
-        second = create_customer(
-            seeded_db, display_name="乙", actor="pytest", extra_values={"budget": 200}
-        )
-        seeded_db.commit()
-        bulk = get_extra_values_bulk(
-            seeded_db, entity_type="customer", entity_ids=[first.id, second.id]
-        )
-        assert bulk[first.id] == {"budget": 100}
-        assert bulk[second.id] == {"budget": 200}
+        seeded_db.refresh(customer)
+        assert customer.form_extra == {"budget": 500, "credit_level": "观察"}
 
 class TestExtraValuesApi:
     def test_create_and_read_customer_extra_values(self, seeded_client, seeded_db, headers):

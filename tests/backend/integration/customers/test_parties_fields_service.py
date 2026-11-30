@@ -15,7 +15,7 @@ from app.shared import form_values as fields_module
 from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
 from app.customers.customer_ops.writes import create_customer, update_customer
 from app.customers.counterparties import create_counterparty, update_counterparty
-from app.shared.form_values import get_extra_values, get_extra_values_bulk, set_extra_values
+from app.shared.form_values import set_extra_values
 
 validate_strict = partial(validate_field_value, strict=True)
 
@@ -69,7 +69,7 @@ def test_required_extra_write_reads_field_definitions_once(seeded_db):
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert result == {"required_note": "有效值"}
-    assert get_extra_values(seeded_db, entity_type="customer", entity_id=customer.id)["required_note"] == "有效值"
+    assert customer.form_extra["required_note"] == "有效值"
     assert len(statements) == 1
 
 
@@ -223,13 +223,6 @@ def test_definitions_only_include_customer_custom_fields(seeded_db):
     assert fields_module._extra_definitions(seeded_db, "order") == []
 
 
-def test_definitions_required_only_filter(seeded_db):
-    _add_field(seeded_db, "must", required=True)
-    _add_field(seeded_db, "may", required=False)
-    required = fields_module._extra_definitions(seeded_db, "customer", required_only=True)
-    assert [d.field_key for d in required] == ["must"]
-
-
 # --------------------------------------------------------------- 选项读取
 def test_option_values_requires_canonical_objects(seeded_db):
     field = _add_field(
@@ -370,9 +363,8 @@ def test_set_values_merges_without_dropping_history(seeded_db):
     _set(seeded_db, customer.id, [("k1", "v1")])
     saved = _set(seeded_db, customer.id, [("k2", "v2")])
     assert saved == {"k2": "v2"}
-    assert get_extra_values(
-        seeded_db, entity_type="customer", entity_id=customer.id
-    ) == {"k1": "v1", "k2": "v2"}
+    seeded_db.refresh(customer)
+    assert customer.form_extra == {"k1": "v1", "k2": "v2"}
 
 
 def test_set_values_clears_explicit_empty_values(seeded_db):
@@ -380,7 +372,8 @@ def test_set_values_clears_explicit_empty_values(seeded_db):
     customer = _customer(seeded_db)
     _set(seeded_db, customer.id, [("clearable", "原值")])
     _set(seeded_db, customer.id, [("clearable", None)])
-    assert get_extra_values(seeded_db, entity_type="customer", entity_id=customer.id) == {}
+    seeded_db.refresh(customer)
+    assert customer.form_extra == {}
 
 
 def test_set_values_require_all_enforces_required_fields(seeded_db):
@@ -406,37 +399,3 @@ def test_set_values_rejects_non_customer_entities(seeded_db):
         set_extra_values(
             seeded_db, entity_type="order", entity_id=1, values=[("k", "v")]
         )
-
-
-# --------------------------------------------------------------- 读取
-def test_get_values_for_non_customer_returns_empty(seeded_db):
-    assert get_extra_values(
-        seeded_db, entity_type="order", entity_id=1
-    ) == {}
-
-
-def test_get_values_missing_customer_returns_empty(seeded_db):
-    assert get_extra_values(
-        seeded_db, entity_type="customer", entity_id=999999
-    ) == {}
-
-
-def test_bulk_values(seeded_db):
-    _add_field(seeded_db, "k1")
-    first = _customer(seeded_db, "甲")
-    second = _customer(seeded_db, "乙")
-    _set(seeded_db, first.id, [("k1", "a")])
-    bulk = get_extra_values_bulk(
-        seeded_db, entity_type="customer", entity_ids=[first.id, second.id]
-    )
-    assert bulk[first.id] == {"k1": "a"}
-    assert bulk[second.id] == {}
-
-
-def test_bulk_values_empty_and_non_customer(seeded_db):
-    assert get_extra_values_bulk(
-        seeded_db, entity_type="customer", entity_ids=[]
-    ) == {}
-    assert get_extra_values_bulk(
-        seeded_db, entity_type="order", entity_ids=[1, 2]
-    ) == {1: {}, 2: {}}

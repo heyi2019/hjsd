@@ -40,7 +40,7 @@ _EXTRA_ENTITY_MODELS: dict[str, type] = {
 
 
 def _extra_definitions(
-    session: Session, entity_type: str, *, required_only: bool = False, scope: str | None = None
+    session: Session, entity_type: str, *, scope: str | None = None
 ) -> list[OrderFormField]:
     """按实体取设置页对应作用域的自定义字段定义。"""
     scopes = _EXTRA_DEFINITION_SCOPES.get(entity_type)
@@ -57,8 +57,6 @@ def _extra_definitions(
     )
     if entity_type == "account":
         stmt = stmt.where(OrderFormField.section == "ACCOUNT_PRODUCT")
-    if required_only:
-        stmt = stmt.where(OrderFormField.required.is_(True))
     return list(
         session.scalars(stmt.order_by(OrderFormField.sort_order, OrderFormField.id))
     )
@@ -169,31 +167,6 @@ def set_extra_values(
     return saved
 
 
-def get_extra_values(session: Session, *, entity_type: str, entity_id: int) -> dict[str, Any]:
-    model = _EXTRA_ENTITY_MODELS.get(entity_type)
-    if model is None:
-        return {}
-    entity = session.get(model, entity_id)
-    return dict(entity.form_extra or {}) if entity is not None else {}
-
-
-def get_extra_values_bulk(
-    session: Session, *, entity_type: str, entity_ids: Iterable[int]
-) -> dict[int, dict[str, Any]]:
-    """批量读取扩展值：列表页一次查询，避免逐行 N+1。"""
-    ids = list(entity_ids)
-    result: dict[int, dict[str, Any]] = {entity_id: {} for entity_id in ids}
-    if not ids or entity_type not in _EXTRA_ENTITY_MODELS:
-        return result
-    model = _EXTRA_ENTITY_MODELS[entity_type]
-    rows = session.execute(select(model.id, model.form_extra).where(model.id.in_(ids))).all()
-    for customer_id, form_extra in rows:
-        result[customer_id] = dict(form_extra or {})
-    return result
-
-
 __all__ = [
-    "get_extra_values",
-    "get_extra_values_bulk",
     "set_extra_values",
 ]

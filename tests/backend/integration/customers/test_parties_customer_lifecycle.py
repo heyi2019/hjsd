@@ -39,7 +39,7 @@ from app.customers.customer_detail import get_customer_activity_summary, get_cus
 from app.customers.customer_merge import duplicate_candidates, merge_customers
 from app.customers.customer_ops.queries import get_customer, list_customers
 from app.customers.customer_ops.writes import create_customer, set_customer_status, update_customer
-from app.shared.form_values import get_extra_values, set_extra_values
+from app.shared.form_values import set_extra_values
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
@@ -718,12 +718,10 @@ class TestMergeGuards:
             actor="admin",
         )
 
-        assert get_extra_values(
-            seeded_db, entity_type="customer", entity_id=target.id
-        ) == {"preferred_platform": "王者荣耀"}
-        assert get_extra_values(
-            seeded_db, entity_type="customer", entity_id=source.id
-        ) == {"preferred_platform": "王者荣耀"}
+        seeded_db.refresh(target)
+        assert target.form_extra == {"preferred_platform": "王者荣耀"}
+        seeded_db.refresh(source)
+        assert source.form_extra == {"preferred_platform": "王者荣耀"}
 
 
 class TestCustomerDetailRemaining:

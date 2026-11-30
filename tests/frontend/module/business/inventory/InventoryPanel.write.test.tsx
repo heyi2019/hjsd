@@ -677,6 +677,28 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("无错误")).toBeInTheDocument();
     expect(screen.queryByText("旧结果")).not.toBeInTheDocument();
   });
+  it("详情保存后回读其他账号时作废旧缓存", async () => {
+    const detail = { account: accounts[0], orders: [], detail_view: { finance_rows: [] } } as never;
+    const saved = vi.fn();
+    const refreshFailed = vi.fn();
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[1], orders: [] } as never);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    function Probe() {
+      const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: saved, onRefreshFailed: refreshFailed });
+      return <><Form form={editor.invEditExtraForm} />
+        <button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
+        <button onClick={() => void editor.saveInline()}>保存</button>
+        <span>{editor.inlineEditId == null ? "未编辑" : "编辑中"}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("编辑中");
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(refreshFailed).toHaveBeenCalledWith(1, 21));
+    expect(saved).not.toHaveBeenCalled();
+    expect(screen.getByText("未编辑")).toBeInTheDocument();
+  });
   it("详情保存成功但刷新失败时清除已保存草稿并作废旧详情", async () => {
     const detail = { account: accounts[0], orders: [], detail_view: { finance_rows: [] } } as never;
     const refreshFailed = vi.fn();

@@ -18,6 +18,7 @@ import type { EventDraft, OrderDraft, PartyAddition, OrderDetailEditor } from ".
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
 import { editedMoneyError } from "./amount-validation";
 import { useOperationDrafts } from "./use-operation-drafts";
+import { assertExecutionAccount } from "../execution-account";
 
 /**
  * 订单详情编辑器状态机：库存中心和订单台账共用同一份订单级编辑状态。
@@ -224,6 +225,7 @@ export function useOrderDetailEditor(params: {
         });
         try {
           const detail = await ordersApi.executionDetail(sourceOrderId);
+          assertExecutionAccount(detail, id, "订单");
           onSaved(id, detail);
         } catch (refreshError) {
           clearEditor();

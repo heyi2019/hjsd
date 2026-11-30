@@ -13,32 +13,19 @@ from app.domain.parties import Customer, CustomerLead
 from app.shared.scope import owner_scope_filter
 from ._common import apply_created_range
 
-def _get_lead_for_user(
+def get_lead(
     session: Session, lead_id: int, user: CurrentUser | None = None, *, for_update: bool = False
 ) -> CustomerLead:
+    stmt = select(CustomerLead).where(CustomerLead.id == lead_id)
+    scope = owner_scope_filter(CustomerLead.owner_id, user, session) if user is not None else None
+    if scope is not None:
+        stmt = stmt.where(scope)
     if for_update:
-        stmt = select(CustomerLead).where(CustomerLead.id == lead_id)
-        scope = owner_scope_filter(CustomerLead.owner_id, user, session) if user is not None else None
-        if scope is not None:
-            stmt = stmt.where(scope)
-        lead = session.scalar(stmt.with_for_update().execution_options(populate_existing=True))
-    else:
-        lead = session.get(CustomerLead, lead_id)
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    lead = session.scalar(stmt)
     if lead is None:
         raise NotFound("客户需求不存在", details={"lead_id": lead_id})
-    if user is not None:
-        scope = owner_scope_filter(CustomerLead.owner_id, user, session)
-        if scope is not None and not session.scalar(
-            select(CustomerLead.id).where(CustomerLead.id == lead_id, scope)
-        ):
-            raise NotFound("客户需求不存在", details={"lead_id": lead_id})
     return lead
-
-
-def get_lead(
-    session: Session, lead_id: int, user: CurrentUser | None = None
-) -> CustomerLead:
-    return _get_lead_for_user(session, lead_id, user)
 
 
 def _lead_list_stmt(

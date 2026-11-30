@@ -20,7 +20,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
 from ._common import _UNSET, _normalize_extra_values, _required_text, _validate_owner_id
 from .customer_merge import assert_customer_usable
-from .leads_queries import _get_lead_for_user
+from .leads_queries import get_lead
 
 def create_lead(
     session: Session,
@@ -105,7 +105,7 @@ def update_lead(
     operator_user_ids: list[int] | None = None,
     **fields: Any,
 ) -> CustomerLead:
-    lead = _get_lead_for_user(session, lead_id, user, for_update=True)
+    lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("已转单或关闭的需求不可编辑", details={"lead_no": lead.lead_no})
     allowed = {"budget", "target", "owner_id", "note"}
@@ -191,7 +191,7 @@ def convert_lead(
     extra_values: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
 ) -> CustomerLead:
-    lead = _get_lead_for_user(session, lead_id, user, for_update=True)
+    lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以转单", details={"lead_no": lead.lead_no})
     normalized_order_no = _required_text(order_no, message="订单编号不能为空", field="order_no").upper()
@@ -241,7 +241,7 @@ def close_lead(
     extra_values: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
 ) -> CustomerLead:
-    lead = _get_lead_for_user(session, lead_id, user, for_update=True)
+    lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以关闭", details={"lead_no": lead.lead_no})
     normalized = _required_text(reason, message="关闭需求必须填写原因", field="reason")

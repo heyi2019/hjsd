@@ -312,6 +312,23 @@ class TestPartiesLeadGuards:
         scoped = _scoped_user(user)
         with pytest.raises(NotFound):
             get_lead(seeded_db, lead.id, user=scoped)
+        lead.owner_id = user.id
+        seeded_db.flush()
+        from sqlalchemy import event
+        statements = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _many):
+            sql = statement.lower()
+            if sql.lstrip().startswith("select") and "from customer_leads" in sql:
+                statements.append(sql)
+
+        event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+        try:
+            update_lead(seeded_db, lead.id, user=scoped, actor="pytest", note="更新")
+        finally:
+            event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+        assert len(statements) == 1
+        assert "for update" in statements[0]
 
     def test_create_lead_invalid_type(self, seeded_db):
         # 729/730: 非法 request_type -> Validation

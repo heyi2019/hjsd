@@ -29,6 +29,8 @@ def _normalize_code(
 def _required_name(value: str, *, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Validation("名称不能为空", details={"field": field})
+    if "\x00" in value:
+        raise Validation("名称不能包含空字符", details={"field": field})
     return value.strip()
 def _required_pool_type(value: object) -> str:
     if not isinstance(value, str) or not value.strip():

@@ -35,6 +35,20 @@ def _pool(seeded_db, code: str, **kwargs):
     return create_pool(seeded_db, name=f"池-{code}", actor="pytest", **kwargs)
 
 
+def test_master_data_names_reject_null_characters_before_writing(seeded_db):
+    from app.settings.field_definitions.game_types import create_game_type
+
+    operations = (
+        lambda: create_pool(seeded_db, name="账户\x00名称", actor="pytest"),
+        lambda: create_order_type(seeded_db, code="TB", name="类型\x00名称", actor="pytest"),
+        lambda: create_game_type(seeded_db, name="游戏\x00名称", actor="pytest"),
+        lambda: create_game_type(seeded_db, name="游戏名称", actor="pytest", channel_regions=[{"label": "渠道\x00名称"}]),
+    )
+    for operation in operations:
+        with pytest.raises(Validation, match="不能包含空字符"):
+            operation()
+
+
 def test_seed_replay_copies_current_rows_without_writing_empty_tables(db, seed_template, request):
     """种子回放保留所有数据，且不会逐表写入空表。"""
     db.execute(text(

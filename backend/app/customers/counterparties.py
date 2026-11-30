@@ -162,8 +162,10 @@ def count_counterparties(
     return int(session.scalar(stmt) or 0)
 
 
-def get_counterparty(session: Session, counterparty_id: int) -> Counterparty:
-    item = session.get(Counterparty, counterparty_id)
+def get_counterparty(session: Session, counterparty_id: int, *, for_share: bool = False) -> Counterparty:
+    item = (session.scalar(select(Counterparty).where(Counterparty.id == counterparty_id)
+                           .with_for_update(read=True).execution_options(populate_existing=True))
+            if for_share else session.get(Counterparty, counterparty_id))
     if item is None:
         raise NotFound(
             f"合作方 {counterparty_id} 不存在", details={"counterparty_id": counterparty_id}
@@ -260,7 +262,7 @@ def set_counterparty_status(
 def assert_counterparty_usable(
     session: Session, counterparty_id: int, *, expected_type: str | None = None
 ) -> Counterparty:
-    item = get_counterparty(session, counterparty_id)
+    item = get_counterparty(session, counterparty_id, for_share=True)
     if item.status != CounterpartyStatus.ACTIVE.value:
         raise Validation(
             f"合作方 {item.counterparty_no} 已停用，不可作为新订单参与方",

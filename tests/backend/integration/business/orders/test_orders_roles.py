@@ -148,7 +148,7 @@ def test_add_customer_role_allows_valid_buyer(seeded_db):
 
 @pytest.mark.parametrize("kind", ["customer", "counterparty"])
 def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
     from threading import Event
     from uuid import uuid4
     from sqlalchemy import create_engine, event, func
@@ -197,6 +197,28 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
             assert session.scalar(select(func.count()).select_from(model).where(model.order_id == order_id)) == 1
             audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order_no)).all()
             assert len(audits) == 1 and audits[0].actor == "first"
+        if kind == "counterparty":
+            from app.customers.counterparties import set_counterparty_status
+            checking = Event()
+
+            def add_during_disable():
+                with factory() as session:
+                    def observe_check(_conn, _cursor, statement, _params, _context, _many):
+                        if "from counterparties" in statement.lower():
+                            checking.set()
+                    event.listen(session.connection(), "before_cursor_execute", observe_check)
+                    add(session, order_id, party_id, role, actor="second")
+                    session.commit()
+
+            with factory() as disabling, ThreadPoolExecutor(max_workers=1) as executor:
+                set_counterparty_status(disabling, party_id, False, actor="first")
+                future = executor.submit(add_during_disable)
+                assert checking.wait(10), "并发请求未到达合作方校验"
+                with pytest.raises(FutureTimeout):
+                    future.result(timeout=0.5)
+                disabling.commit()
+                with pytest.raises(Validation, match="已停用"):
+                    future.result(timeout=10)
     finally:
         if engine is not None:
             engine.dispose()

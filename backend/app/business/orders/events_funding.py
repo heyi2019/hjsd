@@ -13,10 +13,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 
-from ..shared.cancellation_model import (
-    get_cancellation_offset as _get_offset_event,
-    cancellation_direction_for_offset_type,
-)
+from ..shared.cancellation_model import cancellation_direction_for_offset_type
 from .events_rules import _assert_pool_active
 
 
@@ -25,27 +22,25 @@ def _resolve_event_funding_context(
     order: Order,
     *,
     event_type: str,
-    offset_event_id: int | None,
+    offset: OrderEvent | None,
     pool_id: int | None,
     money: Any,
     has_cashflow: bool,
     portion: str,
     user: CurrentUser | None,
-) -> tuple[Any | None, bool, str | None, int | None, str]:
+) -> tuple[bool, str | None, int | None, str]:
     """冲销解析 + 资金池/会计属性路由 + 冲销方向：只读校验与派生，口径与原内联版本一致。
 
-    返回 (offset, cancel_fully_consumed, accounting_attribute,
+    返回 (cancel_fully_consumed, accounting_attribute,
     resolved_pool_id, cancel_direction)，供后续事件落库与现金流派生复用。
     """
-    offset = None
     cancel_fully_consumed = False
-    if event_type == EventType.CANCEL.value and offset_event_id is not None:
-        offset = _get_offset_event(session, offset_event_id, order_id=order.id)
+    if offset is not None:
         if pool_id is not None and pool_id != offset.pool_id:
             raise Validation(
                 "冲销必须沿用被冲销事件的资金账户",
                 details={
-                    "offset_event_id": offset_event_id,
+                    "offset_event_id": offset.id,
                     "offset_pool_id": offset.pool_id,
                     "pool_id": pool_id,
                 },
@@ -62,7 +57,7 @@ def _resolve_event_funding_context(
             raise Validation(
                 f"超过被冲销事件剩余可冲销金额 {remaining}",
                 details={
-                    "offset_event_id": offset_event_id,
+                    "offset_event_id": offset.id,
                     "remaining": str(remaining),
                     "amount": str(money),
                 },
@@ -94,7 +89,6 @@ def _resolve_event_funding_context(
     if offset is not None:
         cancel_direction = cancellation_direction_for_offset_type(offset.event_type)
     return (
-        offset,
         cancel_fully_consumed,
         accounting_attribute,
         resolved_pool_id,

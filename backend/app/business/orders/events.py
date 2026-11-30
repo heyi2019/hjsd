@@ -120,7 +120,7 @@ def post_event(
         user=user,
     )
 
-    _assert_event_allowed(
+    offset = _assert_event_allowed(
         session,
         order,
         event_type,
@@ -168,7 +168,6 @@ def post_event(
             details={"field": "pool_id"},
         )
     (
-        offset,
         cancel_fully_consumed,
         accounting_attribute,
         resolved_pool_id,
@@ -177,7 +176,7 @@ def post_event(
         session,
         order,
         event_type=event_type,
-        offset_event_id=offset_event_id,
+        offset=offset,
         pool_id=pool_id,
         money=money,
         has_cashflow=has_cashflow,

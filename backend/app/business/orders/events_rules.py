@@ -111,7 +111,7 @@ def _assert_event_allowed(
     offset_event_id: int | None = None,
     reason: str | None = None,
     allow_unbound_import: bool = False,
-) -> None:
+) -> OrderEvent | None:
     """按业务类型限制事件组合，避免只依赖资金账户解析间接拦截非法动作。"""
     if order.order_type == OrderType.HS.value and event_type == EventType.BUY.value and order.account_id is None and not allow_unbound_import:
         # 回收订单在建单时必须已完成账号绑定；事件登记不再补建库存账号。
@@ -171,8 +171,8 @@ def _assert_event_allowed(
                 "事件型 CANCEL 必须指定 offset_event_id",
                 details={"field": "offset_event_id"},
             )
-        if offset_event_id is not None:
-            get_cancellation_offset(session, offset_event_id, order_id=order.id)
+        return get_cancellation_offset(session, offset_event_id, order_id=order.id)
+    return None
 
 
 

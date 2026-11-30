@@ -157,7 +157,6 @@ def _execute_order_import(
                 changes["form_extra"] = {**(order.form_extra or {}), **custom_values}
                 if operators is not None:
                     changes["form_extra"]["business_responsible_ids"] = operators
-                changes["form_extra_scope"] = number[:2]
             if changes:
                 update_order(session, order.id, actor=user.username, user=user, **changes)
             updated += 1

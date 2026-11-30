@@ -143,7 +143,6 @@ def update_order(
     note: str | None | object = _UNSET,
     extra_values: Mapping[str, Any] | None | object = _UNSET,
     form_extra: Mapping[str, Any] | None | object = _UNSET,
-    form_extra_scope: str | None = None,
     user: CurrentUser | None = None,
 ) -> Order:
     """受控编辑订单主字段。
@@ -174,6 +173,10 @@ def update_order(
     if account_snapshot is not _UNSET and account_snapshot is not None:
         raise Validation("订单账号快照当前不支持")
 
+    checked_extra = (
+        validate_form_extra(session, order_type_code=order.order_type, values=form_extra, existing=order.form_extra)
+        if form_extra is not _UNSET and form_extra else None
+    )
     before = {
         "trade_date": order.trade_date,
         "account_snapshot": order.account_snapshot,
@@ -207,16 +210,11 @@ def update_order(
             entity_id=order.id,
             values=(extra_values or {}).items(),
         )
-    if form_extra is not _UNSET and form_extra:
+    if checked_extra:
         # 将扩展字段合并进订单 form_extra。
-        checked = (
-            validate_form_extra(session, order_type_code=form_extra_scope, values=form_extra, existing=order.form_extra)
-            if form_extra_scope else dict(form_extra)
-        )
         previous_extra = dict(order.form_extra or {})
-        order.form_extra = {**previous_extra, **checked}
-        scopes = tuple(dict.fromkeys(scope for scope in (form_extra_scope, order.order_type) if scope))
-        order.option_label_snapshot = update_option_label_snapshot(session, order.option_label_snapshot, previous_extra, order.form_extra, scopes=scopes) or None
+        order.form_extra = {**previous_extra, **checked_extra}
+        order.option_label_snapshot = update_option_label_snapshot(session, order.option_label_snapshot, previous_extra, order.form_extra, scopes=(order.order_type,)) or None
     record_audit(
         session,
         action=AuditAction.ORDER_UPDATE,

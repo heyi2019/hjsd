@@ -456,7 +456,7 @@ def test_detail_import_rechecks_readonly_values_after_preview(seeded_client, see
                                   files={"file": ("订单.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     preview = submit("preview")
     assert preview.status_code == 200 and not preview.json()["detail_errors"], preview.text
-    update_order(seeded_db, order.id, actor="other", form_extra={"business_responsible_ids": [2]}, form_extra_scope="DG")
+    update_order(seeded_db, order.id, actor="other", form_extra={"business_responsible_ids": [2]})
     seeded_db.commit()
     rejected = submit("execute")
     assert rejected.status_code == 422, rejected.text

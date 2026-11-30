@@ -186,7 +186,11 @@ def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(s
                          form_extra={"custom_features": ["custom_features_01"]})
     field.options = [{"value": "custom_features_01", "label": "新甲"}, {"value": "custom_features_02", "label": "新乙"}]
     seeded_db.flush()
-    update_order(seeded_db, order.id, actor="pytest", form_extra_scope=None,
+    from app.core.errors import Validation
+    with pytest.raises(Validation):
+        update_order(seeded_db, order.id, actor="pytest", form_extra={"custom_features": ["unknown"]})
+    assert order.form_extra["custom_features"] == ["custom_features_01"]
+    update_order(seeded_db, order.id, actor="pytest",
                  form_extra={"custom_features": ["custom_features_01", "custom_features_02"]})
     seeded_db.commit()
     assert order.option_label_snapshot["custom_features"] == {"custom_features_01": "原甲", "custom_features_02": "新乙"}

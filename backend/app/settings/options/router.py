@@ -1,15 +1,11 @@
-"""options.router：选项词典的只读查询与管理端点。
-
-- 读取（GET）仅要求已登录：筛选器被库存/资金等页面广泛使用，不能仅限管理员。
-- 写入（POST/PUT/DELETE）要求 `option-set.manage`，并写审计（entity_type=option_set）。
-"""
+"""选项词典的管理端点：写入要求管理权限并记录审计。"""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,7 +18,6 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import (
-    get_current_user,
     require_permissions,
 )
 from app.shared.audit import record_audit
@@ -33,13 +28,11 @@ from app.shared.game_references import GAME_REFERENCE_ARCHIVE
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
+from app.settings.options.output import option_set_output
 from app.shared.reminder_config import validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
 
-# 读端点也要走真实依赖：裸函数默认值不会被 FastAPI 解析为依赖，
-# 会导致鉴权被静默跳过（user 收到函数对象本身）。
-_read_access = Depends(get_current_user)
 _write_access = require_permissions(PERM_OPTION_SET_MANAGE)
 SPECIAL_OPTION_BEHAVIORS = {
     ("CUSTOMER_SOURCE", "其他"): "OTHER",
@@ -70,17 +63,6 @@ def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
     return incoming
 
 
-def _output(row: OptionSet) -> schemas.OptionSetOut:
-    result = schemas.OptionSetOut.model_validate(row)
-    if row.code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE":
-        return result.model_copy(update={
-            "editable": False,
-            "options": [schemas.OptionItem(**item) for item in accounting_attribute_options()],
-        })
-    _, fixed = builtin_option_set_policy()
-    return result.model_copy(update={"editable": False}) if row.code in fixed else result
-
-
 def _audit_snapshot(row: OptionSet) -> dict:
     return {"label": row.label, "group": row.group, "editable": row.editable,
             "options": row.options, "description": row.description}
@@ -93,43 +75,6 @@ def _locked_option_set(db: Session, code: str) -> OptionSet:
     if row is None:
         raise HTTPException(status_code=404, detail="选项词典不存在")
     return row
-
-
-@router.get("/option-sets", response_model=schemas.OptionSetListOut)
-def list_option_sets(
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = _read_access,
-    group: str | None = Query(default=None),
-    editable: bool | None = Query(default=None),
-) -> schemas.OptionSetListOut:
-    """列出全部选项词典；可按分组 / 是否可编辑过滤。前端缓存后按 code 取用。"""
-    del user
-    stmt = select(OptionSet).where(OptionSet.code != BUSINESS_DICTIONARY_TEXT).order_by(OptionSet.group, OptionSet.code)
-    if group is not None:
-        stmt = stmt.where(OptionSet.group == group)
-    if editable is not None:
-        _, fixed = builtin_option_set_policy()
-        if editable:
-            stmt = stmt.where(OptionSet.editable.is_(True), OptionSet.code.not_in(fixed))
-        else:
-            stmt = stmt.where(or_(OptionSet.editable.is_(False), OptionSet.code.in_(fixed)))
-    rows = db.scalars(stmt).all()
-    return schemas.OptionSetListOut(
-        items=[_output(row) for row in rows]
-    )
-
-
-@router.get("/option-sets/{code}", response_model=schemas.OptionSetOut)
-def get_option_set(
-    code: str,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = _read_access,
-) -> schemas.OptionSetOut:
-    del user
-    row = db.scalars(select(OptionSet).where(OptionSet.code == code)).first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="选项词典不存在")
-    return _output(row)
 
 
 @router.post("/option-sets", response_model=schemas.OptionSetOut, status_code=status.HTTP_201_CREATED)
@@ -172,7 +117,7 @@ def create_option_set(
         after=_audit_snapshot(row),
     )
     db.flush()
-    return _output(row)
+    return option_set_output(row)
 
 
 @router.put("/option-sets/{code}", response_model=schemas.OptionSetOut)
@@ -194,7 +139,7 @@ def update_option_set(
     if payload.options is not None:
         if payload.expected_options is None:
             raise Validation("更新选项时必须提供原选项", details={"field": "expected_options"})
-        current_options = [item.model_dump() for item in (_output(row).options or [])]
+        current_options = [item.model_dump() for item in (option_set_output(row).options or [])]
         if [item.model_dump() for item in payload.expected_options] != current_options:
             raise Conflict("选项已被修改，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     _, fixed = builtin_option_set_policy()
@@ -266,7 +211,7 @@ def update_option_set(
         after=_audit_snapshot(row),
     )
     db.flush()
-    return _output(row)
+    return option_set_output(row)
 
 
 @router.post("/option-sets/{code}/items", response_model=schemas.OptionSetOut, status_code=status.HTTP_201_CREATED)
@@ -308,7 +253,7 @@ def create_option_item(
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="option_set", entity_id=row.code,
                  actor=getattr(user, "username", "system"), before={"options": before}, after={"options": row.options})
     db.flush()
-    return _output(row)
+    return option_set_output(row)
 
 
 @router.delete("/option-sets/{code}", status_code=204, response_model=None)
@@ -339,6 +284,3 @@ def delete_option_set(
     db.delete(row)
     db.flush()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-__all__ = ["router"]

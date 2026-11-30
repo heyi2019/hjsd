@@ -1,0 +1,54 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import CurrentUser
+from app.domain.options import OptionSet
+from app.settings.auth.session import get_current_user
+from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
+from app.settings.options import schemas
+from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
+from app.settings.options.output import option_set_output
+
+router = APIRouter(tags=["option-sets"])
+_read_access = Depends(get_current_user)
+
+
+@router.get("/option-sets", response_model=schemas.OptionSetListOut)
+def list_option_sets(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = _read_access,
+    group: str | None = Query(default=None),
+    editable: bool | None = Query(default=None),
+) -> schemas.OptionSetListOut:
+    """列出全部选项词典；可按分组 / 是否可编辑过滤。前端缓存后按 code 取用。"""
+    del user
+    stmt = select(OptionSet).where(OptionSet.code != BUSINESS_DICTIONARY_TEXT).order_by(OptionSet.group, OptionSet.code)
+    if group is not None:
+        stmt = stmt.where(OptionSet.group == group)
+    if editable is not None:
+        _, fixed = builtin_option_set_policy()
+        if editable:
+            stmt = stmt.where(OptionSet.editable.is_(True), OptionSet.code.not_in(fixed))
+        else:
+            stmt = stmt.where(or_(OptionSet.editable.is_(False), OptionSet.code.in_(fixed)))
+    rows = db.scalars(stmt).all()
+    return schemas.OptionSetListOut(
+        items=[option_set_output(row) for row in rows]
+    )
+
+
+@router.get("/option-sets/{code}", response_model=schemas.OptionSetOut)
+def get_option_set(
+    code: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = _read_access,
+) -> schemas.OptionSetOut:
+    del user
+    row = db.scalars(select(OptionSet).where(OptionSet.code == code)).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="选项词典不存在")
+    return option_set_output(row)

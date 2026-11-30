@@ -40,6 +40,7 @@ from app.settings.users.router import router as users_router
 from app.settings.users.teams_router import router as teams_router
 from app.settings.attachments.router import router as attachments_router
 from app.settings.options.dictionary_router import router as dictionary_router
+from app.settings.options.query_router import router as options_query_router
 from app.settings.options.router import router as options_router
 from app.workbench.overview.router import router as workbench_router
 from app.settings.lists.router import router as lists_router
@@ -184,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_router, prefix=settings.api_prefix)
     app.include_router(teams_router, prefix=settings.api_prefix)
     app.include_router(attachments_router, prefix=settings.api_prefix)
+    app.include_router(options_query_router, prefix=settings.api_prefix)
     app.include_router(options_router, prefix=settings.api_prefix)
     app.include_router(dictionary_router, prefix=settings.api_prefix)
     app.include_router(workbench_router, prefix=settings.api_prefix)

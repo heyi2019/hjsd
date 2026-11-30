@@ -9,6 +9,7 @@ import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
 import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
 import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
+import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import { OrderDetailDeliverySection } from "@/business/shared/order_detail/OrderDetailDeliverySection";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
@@ -66,6 +67,19 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each(["上架", "下架"])("%s 弹窗切换订单后恢复默认操作人", async (action) => {
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
+      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    }) as never);
+    const renderAction = (orderId: number) => action === "上架"
+      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={orderId} onClose={() => undefined} onCreated={() => undefined} />
+      : <OrderPlatformOffsaleModal account={{ ...accounts[0], source_order_id: orderId } as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
+    const view = renderLight(renderAction(21), { user: "admin" });
+    const operator = await screen.findByRole("combobox", { name: "操作人" });
+    await waitFor(() => expect(operator.closest(".ant-select")).toHaveTextContent("管理员"));
+    view.rerender(renderAction(22));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
   it.each([null, "DISTRIBUTION"])("账号经营模式为 %s 时按订单展示业务模式", async (businessMode) => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: { ...accounts[0], business_mode: businessMode },

@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { DatePicker, Form, InputNumber } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -83,6 +83,12 @@ export function OrderConsignmentModal(props: {
     }
   };
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
+  }, [actionKey, form, open]);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
@@ -90,8 +96,6 @@ export function OrderConsignmentModal(props: {
     setListed([]);
     setListingReady(false);
     setSourceOrderId(props.orderId ?? props.account?.source_order_id ?? null);
-    form.resetFields();
-    form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
     const employeeToken = employeesRequest.start();
     void employeesApi.list().then((items) => {
       if (employeesRequest.isCurrent(employeeToken)) setEmployees(items.filter((item) => item.is_active));
@@ -212,7 +216,7 @@ export function OrderConsignmentModal(props: {
           <CfgItem name="listed_at" label="上架时间" rules={[{ required: true, message: "请选择上架时间" }]}>
             <DatePicker aria-label="上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
           <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>
           <section aria-label="已上架记录">
             <h4>已上架记录</h4>

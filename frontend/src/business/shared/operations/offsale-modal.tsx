@@ -1,6 +1,6 @@
 import { DatePicker, Form, Input } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -63,7 +63,7 @@ export function OrderPlatformOffsaleModal(props: {
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVOID" : undefined);
   const { labels } = useOrderFormSectionLabels(open ? "INVOID" : undefined);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) form.resetFields();
   }, [form, open, props.account?.id, props.account?.source_order_id]);
 
@@ -183,7 +183,7 @@ export function OrderPlatformOffsaleModal(props: {
           <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
             <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
           </CfgItem>
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
           <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inv-platform-offsale" /></SectionLabelsContext.Provider>
         </BusinessRegistrationForm>
       </FieldConfigContext.Provider>

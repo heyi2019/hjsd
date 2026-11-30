@@ -18,7 +18,7 @@ def _lock_row(session: Session, model: type[Any], row_id: int) -> None:
     ).first()
 
 
-def _next_suffix(used: set[str], prefix: str, fallback: str) -> str:
+def _next_suffix(used: set[str], prefix: str) -> str:
     """从已用编号里取最大序号 +1，保证号段单调、永不复用。
 
     2026-11-29 口径：编号「创建后不可改、不可复用」（shared/numbering.py）。
@@ -32,7 +32,7 @@ def _next_suffix(used: set[str], prefix: str, fallback: str) -> str:
         suffix = number[len(prefix):]
         if suffix.isdigit():
             max_seq = max(max_seq, int(suffix))
-    return f"{prefix}{max_seq + 1:02d}" if max_seq else fallback
+    return f"{prefix}{max_seq + 1:02d}"
 
 
 def event_no(session: Session, *, order_no: str, order_id: int, event_type: str) -> str:
@@ -44,7 +44,7 @@ def event_no(session: Session, *, order_no: str, order_id: int, event_type: str)
         )
     ).all())
     prefix = f"{order_no}-EV-{event_type}-"
-    return _next_suffix(used, prefix, f"{prefix}01")
+    return _next_suffix(used, prefix)
 
 
 def installment_no(session: Session, *, order_no: str, order_id: int) -> str:
@@ -71,7 +71,7 @@ def rebate_no(session: Session, *, order_no: str, order_id: int) -> str:
         select(RebateRecord.rebate_no).where(RebateRecord.source_order_id == order_id)
     ).all())
     prefix = f"{order_no}-RB"
-    return _next_suffix(used, prefix, f"{prefix}01")
+    return _next_suffix(used, prefix)
 
 
 __all__ = [

@@ -407,10 +407,12 @@ def test_order_cashflow_idempotency_is_per_order(seeded_client, seeded_db, heade
     replay = seeded_client.post(path, json=payload, headers=request_headers)
     conflict = seeded_client.post(path, json={**payload, "amount": "101"}, headers=request_headers)
     another = seeded_client.post(f"/api/orders/{second_order.id}/cashflows", json=payload, headers=request_headers)
+    missing = seeded_client.post(path, json=payload, headers=headers)
     assert first.status_code == replay.status_code == another.status_code == 201
     assert first.json() == replay.json()
     assert first.json()["id"] != another.json()["id"]
     assert conflict.status_code == 409
+    assert missing.status_code == 422
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.note == "订单幂等")).all()) == 2
 
 

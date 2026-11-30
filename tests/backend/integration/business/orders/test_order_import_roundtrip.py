@@ -20,7 +20,7 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
-    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers=headers, json={
+    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": 1, "occurred_on": "2026-10-17", "direction": "OUT",
         "category": "OTHER", "amount": "25", "note": "入口登记",
     })

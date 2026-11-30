@@ -508,7 +508,7 @@ class TestFinanceApi:
                 "amount": "100.00",
                 "note": "补登记收入",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
         flow = created.json()

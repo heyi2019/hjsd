@@ -295,7 +295,7 @@ def test_router_create_order_cashflow_rejects_order_mismatch(seeded_db):
                 pool_id=1, occurred_on=TODAY, direction="OUT",
                 category="OTHER", amount=Decimal("10"), order_id=2,
             ),
-            db=seeded_db, user=_all_scope_user(),
+            db=seeded_db, user=_all_scope_user(), idempotency_key="order-mismatch",
         )
 
 

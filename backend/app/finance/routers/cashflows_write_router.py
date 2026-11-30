@@ -65,9 +65,9 @@ def create_cashflow(
 def create_order_cashflow(
     order_id: int,
     payload: schemas.CashflowCreate,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_rebate,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> schemas.CashflowOut:
     """登记订单关联的收入/支出资金明细，不新增业务事件。"""
     if payload.order_id is not None and payload.order_id != order_id:
@@ -75,10 +75,9 @@ def create_order_cashflow(
             "资金明细关联订单与路径订单不一致",
             details={"field": "order_id", "order_id": order_id},
         )
-    if idempotency_key is not None:
-        if not user.can_see_pool(payload.pool_id):
-            raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-        get_order(db, order_id, user)
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/cashflows", key=idempotency_key, payload=payload)
     if replay is not None:
         return schemas.CashflowOut.model_validate(replay)

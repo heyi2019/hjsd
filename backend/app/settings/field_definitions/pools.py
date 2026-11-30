@@ -177,6 +177,8 @@ def _has_cashflow(session: Session, pool_id: int) -> bool:
     return bool(session.scalar(select(select(Cashflow.id).where(Cashflow.pool_id == pool_id).exists())))
 def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     """V17：有流水的池禁止物理删除，只能停用。"""
+    # 与账户编辑和默认切换先取得同一全局锁，再按账户锁等待记账。
+    session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
     session.execute(select(func.pg_advisory_xact_lock(1212831573, pool_id)))
     pool = session.get(Pool, pool_id, populate_existing=True)
     if pool is None:

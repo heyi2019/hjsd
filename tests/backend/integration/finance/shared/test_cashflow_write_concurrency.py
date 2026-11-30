@@ -919,7 +919,7 @@ def test_concurrent_default_pool_switches_keep_one_default(v1_engine, concurrenc
 
 
 def test_pool_delete_waits_for_cashflow_then_rejects(v1_engine, concurrency_schema_template):
-    from app.settings.field_definitions.pools import create_pool, delete_pool
+    from app.settings.field_definitions.pools import create_pool, delete_pool, update_pool
 
     database = f"heijin_pool_delete_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -988,6 +988,36 @@ def test_pool_delete_waits_for_cashflow_then_rejects(v1_engine, concurrency_sche
         with factory() as session:
             assert session.get(Pool, other_id) is None
             assert not session.scalars(select(Cashflow).where(Cashflow.pool_id == other_id)).all()
+            editing = create_pool(session, name="待删除编辑账户", actor="pytest")
+            editing_id = editing.id
+            session.commit()
+
+        ready, begin_edit, edit_lock_attempted = Event(), Event(), Event()
+
+        def edit_after_delete():
+            with factory() as session:
+                item = session.get(Pool, editing_id)
+                expected = {key: getattr(item, key) for key in ("name", "pool_type", "note", "is_default")}
+                ready.set()
+                assert begin_edit.wait(10)
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "pg_advisory_xact_lock" in statement.lower():
+                        edit_lock_attempted.set()
+                event.listen(session.connection(), "before_cursor_execute", before)
+                with pytest.raises(AppError, match="资金账户不存在"):
+                    update_pool(session, editing_id, actor="pytest", expected=expected, name="不应保存")
+                session.rollback()
+
+        with factory() as remover, ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(edit_after_delete)
+            assert ready.wait(10)
+            delete_pool(remover, editing_id, actor="pytest")
+            begin_edit.set()
+            assert edit_lock_attempted.wait(10)
+            with pytest.raises(FutureTimeout):
+                future.result(timeout=0.3)
+            remover.commit()
+            future.result(timeout=10)
     finally:
         engine.dispose()
         with admin.connect() as connection:

@@ -1,8 +1,10 @@
 """订单详情事件、流水与操作人查询装配。"""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,6 +20,19 @@ from app.shared.order_amounts import is_deposit_loss_flow
 from app.business.orders.router_outputs._shared import cancellable_by_event
 
 from .execution_schemas import ExecutionCashflowOut, ExecutionEventOut
+
+if TYPE_CHECKING:
+    from .execution_schemas import AccountExecutionOrderOut
+
+
+def latest_operation(orders: Iterable[AccountExecutionOrderOut], operation_type: str) -> Any | None:
+    events = (
+        event
+        for order in orders
+        for event in order.events
+        if event.event_type == "OPERATE" and event.operation_type == operation_type
+    )
+    return max(events, key=lambda event: event.occurred_at or datetime.min, default=None)
 
 
 @dataclass(frozen=True)

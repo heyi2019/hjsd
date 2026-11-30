@@ -5,21 +5,18 @@
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from app.core.money import to_money
 from app.domain.enums import OrderType
 from app.business.shared.listing_state import operation_platform_text
 
 from .extras import build_detail_extras
 from .finance_rows import build_finance_rows
 from .formatting import format_event_operator
+from .lifecycle import build_lifecycle
+from .operations import build_operation_rows
 from .schemas import (
     DetailExecutionRowOut,
-    DetailLifecycleOut,
-    DetailOperationRowOut,
     DetailPartyOut,
     OrderDetailViewOut,
 )
@@ -67,40 +64,6 @@ def _event_platform(order: AccountExecutionOrderOut, event: Any, has_system_unli
     if scope == "SYSTEM" or (scope is None and has_system_unlisted):
         return "本系统"
     return _consignment_platform(order)
-
-
-def _latest_operation(orders: Iterable[AccountExecutionOrderOut], operation_type: str) -> Any | None:
-    events = [
-        event
-        for order in orders
-        for event in order.events
-        if event.event_type == "OPERATE" and event.operation_type == operation_type
-    ]
-    return max(events, key=lambda event: event.occurred_at or datetime.min, default=None)
-
-
-def _operation_rows(
-    orders: list[AccountExecutionOrderOut],
-    *,
-    account_description: str | None = None,
-    account_images: list[str] | None = None,
-) -> list[DetailOperationRowOut]:
-    consignment = _latest_operation(orders, "CONSIGNMENT")
-    unlist = _latest_operation(orders, "UNLIST")
-    description = _latest_operation(orders, "DESCRIPTION")
-    image = _latest_operation(orders, "IMAGE")
-    consignment_platform = operation_platform_text(consignment.operation_type, consignment.form_extra) if consignment else ""
-    price = consignment.form_extra.get("consignment_price") if consignment else None
-    listed_content = consignment_platform
-    if price not in (None, ""):
-        listed_content = f"{listed_content} / 寄售价 ¥{to_money(price):,.2f}" if listed_content else f"寄售价 ¥{to_money(price):,.2f}"
-    unlisted_content = operation_platform_text(unlist.operation_type, unlist.form_extra) if unlist else ""
-    return [
-        DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=format_event_operator(consignment) if consignment else "-", event_id=consignment.id if consignment else None),
-        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=format_event_operator(unlist) if unlist else "-", event_id=unlist.id if unlist else None),
-        DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=description.occurred_at if description else None, operator=format_event_operator(description) if description else "-", event_id=description.id if description else None),
-        DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=image.occurred_at if image else None, operator=format_event_operator(image) if image else "-", event_id=image.id if image else None),
-    ]
 
 
 def _execution_rows(orders: list[AccountExecutionOrderOut]) -> list[DetailExecutionRowOut]:
@@ -168,33 +131,13 @@ def build_detail_view(
     action_model_rebate_nos: set[str] | None = None,
     deposit_loss_flow_nos: set[str] | None = None,
 ) -> OrderDetailViewOut:
-    sell = max(
-        (event for order in orders for event in order.events if event.event_type == "SELL"),
-        key=lambda event: event.id,
-        default=None,
-    )
-    unlisted = _latest_operation(orders, "UNLIST")
-    removed_times = [unlisted.occurred_at] if unlisted and unlisted.occurred_at else []
-    for order in orders:
-        value = order.extra_values.get("platform_unlisted_at")
-        if order.status != "CANCELLED" or not isinstance(value, str):
-            continue
-        try:
-            timestamp = datetime.fromisoformat(value)
-        except ValueError:
-            continue
-        if timestamp.tzinfo is None:
-            removed_times.append(timestamp)
     notes = next((order.note.strip() for order in orders if order.order_type != "DG" and order.note and order.note.strip()), "-")
     return OrderDetailViewOut(
         execution_rows=_execution_rows(orders),
         finance_rows=build_finance_rows(orders, action_model_rebate_nos=action_model_rebate_nos,
                                         deposit_loss_flow_nos=deposit_loss_flow_nos),
-        operation_rows=_operation_rows(orders, account_description=account_description, account_images=account_images),
-        lifecycle=DetailLifecycleOut(
-            sold_at=sell.occurred_at if sell else None,
-            removed_at=max(removed_times, default=None),
-        ),
+        operation_rows=build_operation_rows(orders, account_description=account_description, account_images=account_images),
+        lifecycle=build_lifecycle(orders),
         order_notes=notes,
         parties=_parties(orders),
         extras=build_detail_extras(orders),

@@ -1,14 +1,36 @@
 """订单事件入参与上下文校验。"""
+from collections.abc import Mapping
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_bool
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.enums import EventType, IN_STOCK_ORDER_TYPES, OperationType, OrderStatus, Portion, RebateType, SaleMode
+from app.domain.enums import AccountStatus, EventType, IN_STOCK_ORDER_TYPES, OperationType, OrderStatus, Portion, RebateType, SaleMode
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
+from ..shared.listing_state import active_listings, validate_unique_platforms
+def _assert_consignment_listing(
+    session: Session, order: Order, *, event_type: str, operation_type: str | None,
+    form_extra: Mapping[str, Any] | None,
+) -> None:
+    if event_type != EventType.OPERATE.value or operation_type != "CONSIGNMENT":
+        return
+    if order.account_id is not None:
+        account = session.execute(
+            select(Account).where(Account.id == order.account_id).execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if account is not None and account.status == AccountStatus.VOID.value:
+            raise Validation("账号已出库，不能登记寄售上架")
+    platforms = (form_extra or {}).get("consignment_platforms") or []
+    validate_unique_platforms(platforms)
+    active_platforms = {platform for _, platform in active_listings(session, order.id)}
+    if isinstance(platforms, list) and any(isinstance(platform, str) and platform.strip() in active_platforms for platform in platforms):
+        raise Validation("该平台已上架，请先下架后再重新上架")
 
 
 

@@ -18,21 +18,18 @@ from app.core.time import now_second
 from app.core.state_machine import ORDER_TRANSITIONS, transition
 from app.domain.enums import (
     AuditAction,
-    AccountStatus,
     CashflowSourceType,
     Direction,
     EventType,
     IN_STOCK_ORDER_TYPES,
 )
-from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments.create_details.link import link_recovered_sale
-from ..shared.listing_state import active_listings, validate_unique_platforms
 from .delivery import post_delivery
 from .events_form import _build_event_form_context, _build_event_form_extra
 from .events_funding import _resolve_event_funding_context
-from .events_validation import _assert_event_context, _normalize_event_input
+from .events_validation import _assert_consignment_listing, _assert_event_context, _normalize_event_input
 from .events_rules import (
     _apply_account_effect,
     _assert_event_allowed,
@@ -113,18 +110,7 @@ def post_event(
     order = session.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
-    if event_type == EventType.OPERATE.value and operation_type == "CONSIGNMENT" and order.account_id is not None:
-        account = session.execute(
-            select(Account).where(Account.id == order.account_id).execution_options(populate_existing=True)
-        ).scalar_one_or_none()
-        if account is not None and account.status == AccountStatus.VOID.value:
-            raise Validation("账号已出库，不能登记寄售上架")
-    if event_type == EventType.OPERATE.value and operation_type == "CONSIGNMENT":
-        platforms = (form_extra or {}).get("consignment_platforms") or []
-        validate_unique_platforms(platforms)
-        active_platforms = {platform for _, platform in active_listings(session, order.id)}
-        if isinstance(platforms, list) and any(isinstance(platform, str) and platform.strip() in active_platforms for platform in platforms):
-            raise Validation("该平台已上架，请先下架后再重新上架")
+    _assert_consignment_listing(session, order, event_type=event_type, operation_type=operation_type, form_extra=form_extra)
     can_reopen_for_buy = _assert_event_context(
         session,
         order,

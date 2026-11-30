@@ -83,7 +83,6 @@ class InstallmentCreate(RequestModel):
     first_due_on: date
     note: str | None = None
     schedule: list[ScheduleCreate] | None = None
-    extra_values: dict[str, Any] | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
@@ -161,7 +160,6 @@ class InstallmentOut(BaseModel):
     delivered_on: date | None = None
     first_due_on: date | None = None
     note: str | None = None
-    extra_values: dict[str, Any] = Field(default_factory=dict)
     form_extra: dict[str, Any] | None = None
     order: InstallmentOrderOut
     schedules: list[ScheduleOut] = Field(default_factory=list)

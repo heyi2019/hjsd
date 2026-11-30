@@ -13,7 +13,6 @@ from app.domain.trade_models.order import Order
 from app.business.installments import schemas
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
-from app.shared.form_values import get_extra_values_bulk
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )
@@ -23,7 +22,6 @@ INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
     ("installment_note", "备注", True),
     ("installment_delivered_on", "交付时间", True),
     ("installment_first_due_on", "首期到期日", True),
-    ("installment_extra_values", "合约扩展字段", True),
     ("installment_form_extra", "操作扩展字段", True),
     ("installment_schedule", "期次明细", True),
     ("installment_dispositions", "处置记录", True),
@@ -63,9 +61,6 @@ def _installment_outputs(
 ) -> list[schemas.InstallmentOut]:
     if not items:
         return []
-    extras = get_extra_values_bulk(
-        db, entity_type="installment", entity_ids=[item.id for item in items]
-    )
     order_ids = {item.order_id for item in items}
     orders = {
         order.id: order
@@ -100,7 +95,6 @@ def _installment_outputs(
         schemas.InstallmentOut.model_validate({
             **item.__dict__,
             "operator": item.created_by,
-            "extra_values": extras.get(item.id, {}),
             "order": order_context[item.order_id],
             "schedules": [
                 _schedule_output(row, item.status)

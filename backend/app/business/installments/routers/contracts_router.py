@@ -151,7 +151,6 @@ def export_installments_csv(
         row["installment_note"] = row.get("note")
         row["installment_delivered_on"] = row.get("delivered_on")
         row["installment_first_due_on"] = row.get("first_due_on")
-        row["installment_extra_values"] = detail_json(row.get("extra_values") or {}, value_labels)
         row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, value_labels)
         row["installment_schedule"] = detail_json(
             [item.model_copy(update={"available_actions": []}).model_dump(mode="json") for item in output.schedules],
@@ -165,12 +164,11 @@ def export_installments_csv(
     if is_workbook:
         config = configs.get_config(db, "INSTALLMENT")
         main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] != "actions"]
-        main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] not in {"installment_extra_values", "installment_form_extra"})
+        main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] != "installment_form_extra")
         supplement_rows = []
         for row in rows:
-            for key, category in (("installment_extra_values", "合约扩展字段"), ("installment_form_extra", "操作扩展字段")):
-                value = json.loads(row[key])
-                supplement_rows.extend({"inst_no": row["inst_no"], "category": category, "field": field, "value": item} for field, item in readable_details(value))
+            value = json.loads(row["installment_form_extra"])
+            supplement_rows.extend({"inst_no": row["inst_no"], "category": "操作扩展字段", "field": field, "value": item} for field, item in readable_details(value))
         schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python")} for output in outputs for schedule in output.schedules]
         disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
         related_ids = {row["related_order_id"] for row in disposition_rows if row["related_order_id"] is not None}
@@ -196,7 +194,7 @@ def export_installments_csv(
         meta = {"column_count": sum(bool(visible) for _, _, visible in main_columns)}
     else:
         for row in rows:
-            for key in ("installment_extra_values", "installment_form_extra", "installment_schedule", "installment_dispositions"):
+            for key in ("installment_form_extra", "installment_schedule", "installment_dispositions"):
                 row[key] = readable_value(json.loads(row[key]))
         content, meta = build_list_csv(db, "INSTALLMENT", rows, extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS, readable_values=True)
     record_audit(
@@ -246,7 +244,7 @@ def create_stock_sale(
         adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,
         actor=_actor(user), user=user, note=payload.note,
         schedule=[entry.model_dump() for entry in payload.schedule] if payload.schedule else None,
-        extra_values=payload.extra_values, operator_user_ids=payload.operator_user_ids,
+        operator_user_ids=payload.operator_user_ids,
     )
     if payload.down_payment > 0:
         inst_pay(db, item.id, amount=payload.down_payment, paid_on=payload.paid_on, period_no=0,
@@ -279,7 +277,6 @@ def create_installment(
         user=user,
         note=payload.note,
         schedule=[item.model_dump() for item in payload.schedule] if payload.schedule else None,
-        extra_values=payload.extra_values,
         operator_user_ids=payload.operator_user_ids,
     )
     return _installment_output(db, item)

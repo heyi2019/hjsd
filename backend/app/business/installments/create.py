@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -15,7 +14,6 @@ from app.shared.audit import record_audit
 from app.shared.business_numbering import installment_no as order_installment_no
 from app.core.security import CurrentUser
 from app.shared.order_access import get_order
-from app.shared.form_values import set_extra_values
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, Validation
@@ -64,7 +62,6 @@ def create_installment(
     actor: str,
     note: str | None = None,
     schedule: list[dict[str, Any]] | None = None,
-    extra_values: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
     adjust_final_period: bool = False,
     operator_user_ids: list[int] | None = None,
@@ -246,14 +243,6 @@ def create_installment(
             )
         )
     session.flush()
-    set_extra_values(
-        session,
-        entity_type="installment",
-        entity_id=installment.id,
-        values=(extra_values or {}).items(),
-        require_all=True,
-    )
-
     if account is not None and account.status == AccountStatus.WAITING.value:
         # 分期状态归 installments.status；账号一旦签约即视为已售，库存归属由
         # stock.inventory_status 独立标记为出库。

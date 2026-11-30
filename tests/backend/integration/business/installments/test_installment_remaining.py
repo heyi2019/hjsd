@@ -55,7 +55,6 @@ def _output(seeded_db, contract: Installment):
     return schemas.InstallmentOut.model_validate(
         {
             **contract.__dict__,
-            "extra_values": {},
             "order": {
                 "id": order.id,
                 "order_no": order.order_no,
@@ -112,6 +111,21 @@ def test_list_endpoint_ships_remaining_receivable(seeded_client, seeded_db, head
     assert Decimal(items[0]["remaining_receivable"]) <= Decimal(
         items[0]["total_receivable"]
     )
+    assert "extra_values" not in items[0]
+
+
+def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded_db, headers):
+    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    payload = {"order_id": order.id, "contract_type": "PICKUP_SALE", "principal": "100",
+               "periods": 1, "per_period": "100", "first_due_on": TODAY.isoformat()}
+    invalid = seeded_client.post("/api/installments", headers=headers, json={**payload, "extra_values": {}})
+    assert invalid.status_code == 422, invalid.text
+    stock_sale = seeded_client.post("/api/installments/stock-sale", headers=headers,
+                                   json={**payload, "contract_type": "STOCK_SALE", "paid_on": TODAY.isoformat(), "extra_values": {}})
+    assert stock_sale.status_code == 422, stock_sale.text
+    saved = seeded_client.post("/api/installments", headers=headers, json=payload)
+    assert saved.status_code == 201, saved.text
+    assert "extra_values" not in saved.json()
 
 
 def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):
@@ -126,6 +140,7 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     header = rows[0]
     # 列表列注册表里「剩余」列 key 是 remaining，导出必须真的填上值（不是空列）。
     assert "剩余" in header
+    assert "合约扩展字段" not in header
     index = header.index("剩余")
     contract_rows = [row for row in rows[1:] if contract.inst_no in row]
     assert contract_rows, "导出应包含刚创建的合约"

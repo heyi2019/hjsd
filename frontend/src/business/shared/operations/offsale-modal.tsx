@@ -101,7 +101,10 @@ export function OrderPlatformOffsaleModal(props: {
       return;
     }
     const selected = props.records.find((record) => record.id === values.listing_id);
-    if (!selected) return;
+    if (!selected) {
+      setError({ message: "该上架记录已不存在，请重新选择下架平台" });
+      return;
+    }
     await write.run(async () => {
       setError(null);
       try {

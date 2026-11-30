@@ -223,6 +223,18 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
   });
 
+  it("已选择的平台记录消失后提交时提示重新选择", async () => {
+    const records = consignmentListings(consignmentDetail.orders);
+    const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
+    await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
+    await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.type(screen.getByLabelText("下架原因"), "交易结束");
+    rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />);
+    await ui.click(screen.getByRole("button", { name: "确认下架" }));
+    expect(await screen.findByText("该上架记录已不存在，请重新选择下架平台")).toBeInTheDocument();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
   it("上一单下架完成后，不清空新订单的下架表单", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
     vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

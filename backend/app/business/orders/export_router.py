@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
 from app.core.database import get_db
-from app.core.errors import Validation
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -20,63 +19,21 @@ from app.settings.auth.session import (
 from app.domain.enums import AuditAction
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
-from app.settings.lists.scopes import UI_ONLY_KEYS
-from app.settings.lists.export_values import (
-    inject_custom_columns,
-    merge_static_value_labels,
-)
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
-from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.business.orders.queries import list_orders as orders_list_orders
 from app.business.orders.query_params import order_list_filters
 from app.business.orders.ledger_export_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.list_payload import order_list_payload
-from app.business.orders.export_columns import (
-    CASHFLOW_EXPORT_COLUMNS,
-    DETAIL_COLUMNS_MOVED_TO_SHEETS,
-    DETAIL_EXPORT_HEADER_GROUPS,
-    DETAIL_EXPORT_SUB_GROUPS,
-    ORDER_DETAIL_EXPORT_COLUMNS,
-    ORDER_EVENT_EXPORT_COLUMNS,
-    REBATE_EXPORT_COLUMNS,
-)
-from app.business.orders.export_fields import (
-    _cashflow_export_rows,
-    _order_detail_export_fields,
-    _order_event_export_rows,
-    _rebate_export_rows,
-)
-
-from app.business.orders.export_readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
-from app.business.orders.export_references import _detail_value_labels, _pool_name_map, iter_order_export_details, user_name_map
+from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
+from app.business.orders.export_fields import _order_detail_export_fields
+from app.business.orders.export_identity import import_identity_columns
+from app.business.orders.export_references import _detail_value_labels, iter_order_export_details, user_name_map
+from app.business.orders.export_workbook import build_order_workbook
 
 
 export_router = APIRouter(tags=["ORD-01/02 订单与事件"])
 read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 export_access = require_permissions(PERM_REPORT_EXPORT)
-
-
-def _import_identity_columns(config: dict, *, include_profit_rule: bool = False) -> list[tuple[str, str, bool]]:
-    """回流导入所需的身份及规则核对字段；其余台账列遵循可见列配置。"""
-    visible = [column for column in config["columns"] if column.get("is_visible")]
-    keys = {column["key"] for column in visible}
-    labels = {column["label"] for column in visible}
-    result = []
-    required = [("order_no", "订单号"), ("trade_date", "业务日期"), ("inventory_type", "业务类型")]
-    if include_profit_rule:
-        required.append(("profit_rule", "分润规则"))
-    for key, label in required:
-        if key in keys:
-            continue
-        if label in labels:
-            raise Validation("自定义列名与导入必要字段重复", details={"column": label})
-        result.append((key, label, True))
-    # 未绑定库存的历史订单没有入库操作人，但仍可能有业务操作人。
-    if "business_operator" not in keys:
-        if "业务操作人" in labels:
-            raise Validation("自定义列名与导入必要字段重复", details={"column": "业务操作人"})
-        result.append(("business_operator", "业务操作人", True))
-    return result
 
 
 @export_router.get("/orders/export.csv")
@@ -102,7 +59,7 @@ def export_orders_csv(
         db,
         "LEDGER",
         rows,
-        extra_columns=[*_import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
+        extra_columns=[*import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
         include_row_type=mode == "full",
         readable_values=mode == "visible",
     )
@@ -132,140 +89,14 @@ def export_orders_xlsx(
     """
     orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     rows = order_list_payload(db, orders)
-    value_labels = merge_static_value_labels(
-        {
-            **list_labels.get_value_labels(db, "LEDGER"),
-            **_detail_value_labels(db),
-        }
-    )
-    main_value_labels = merge_static_value_labels(value_labels, scope_code="LEDGER")
-    names = user_name_map(db)
-    prepare_ledger_export_rows(rows)
-    detail_rows: list[dict[str, object]] = []
-    event_rows: list[dict[str, object]] = []
-    cashflow_rows: list[dict[str, object]] = []
-    rebate_rows: list[dict[str, object]] = []
-    pool_names = _pool_name_map(db)
-    for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user), strict=True):
-        order_no = row.get("order_no")
-        detail_rows.append({"order_no": order_no, **_order_detail_export_fields(
-            detail, value_labels, names, profile, include_separate_details=False,
-        )})
-        event_rows.extend(_order_event_export_rows(order_no, detail))
-        cashflow_rows.extend(_cashflow_export_rows(order_no, detail, pool_names))
-        rebate_rows.extend(_rebate_export_rows(order_no, detail))
-
-    config = configs.get_config(db, "LEDGER")
-    main_columns = [
-        (column["key"], column["label"], column["is_visible"])
-        for column in config["columns"]
-        if column["key"] not in UI_ONLY_KEYS
-    ]
-    main_columns.extend(_import_identity_columns(config, include_profit_rule=mode == "full"))
-    main_rows = inject_custom_columns(rows, config)
-    custom_keys = {column["key"] for column in config["columns"] if column.get("custom")}
-
-    supplement_rows = []
-    if mode == "readable":
-        main_rows, event_rows, supplement_rows = prepare_readable_rows(main_rows, detail_rows, event_rows)
-
-    workbook = new_workbook(write_only=True)
-    write_sheet(
-        workbook,
-        title="主订单信息",
-        rows=main_rows,
-        columns=main_columns,
-        value_labels={key: labels for key, labels in main_value_labels.items() if key not in custom_keys},
-    )
-    write_sheet(
-        workbook,
-        title="详情信息",
-        rows=detail_rows,
-        columns=[
-            ("order_no", "订单号", True),
-            *(
-                column
-                for column in ORDER_DETAIL_EXPORT_COLUMNS
-                if column[0] not in DETAIL_COLUMNS_MOVED_TO_SHEETS and (mode != "readable" or column[0] not in READABLE_STRUCTURED_KEYS)
-            ),
-        ],
-        value_labels=value_labels,
-        header_groups={
-            key: value
-            for key, value in DETAIL_EXPORT_HEADER_GROUPS.items()
-            if key not in DETAIL_COLUMNS_MOVED_TO_SHEETS
-        },
-        sub_header_groups=DETAIL_EXPORT_SUB_GROUPS,
-    )
-
-    # 三类明细各占一个 sheet：一单多行，列即字段，便于筛选与求和
-    option_labels = list_labels.option_labels_by_code(
-        db,
-        (
-            "ORDER_EVENT_TYPE",
-            "FUND_FLOW_DIRECTION",
-            "REBATE_TYPE",
-        ),
-    )
-    # 操作明细保留回流所需字段，并按字段翻译可读文案。
-    write_sheet(
-        workbook,
-        title="操作明细",
-        rows=event_rows,
-        columns=[column for column in ORDER_EVENT_EXPORT_COLUMNS if mode != "readable" or column[0] != "import_form_extra"],
-        value_labels={
-            "event_type": option_labels.get("ORDER_EVENT_TYPE", {}),
-            "operation_type": value_labels["operation_type"],
-            "delivery_direction": value_labels["delivery_direction"],
-            "sale_mode": value_labels["sale_mode"],
-            "portion": value_labels["portion"],
-        },
-    )
-    # 资金明细：类别使用资金原因编码（SALE/INSTALLMENT_PAYMENT 等），不复用订单事件编码；
-    # 现金性质与方向重复，已从列里移除，不再需要该枚举
-    write_sheet(
-        workbook,
-        title="资金明细",
-        rows=cashflow_rows,
-        columns=CASHFLOW_EXPORT_COLUMNS,
-        value_labels={
-            "category": option_labels.get("ORDER_EVENT_TYPE", {}),
-            "direction": option_labels.get("FUND_FLOW_DIRECTION", {}),
-        },
-    )
-    write_sheet(
-        workbook,
-        title="返点明细",
-        rows=rebate_rows,
-        columns=REBATE_EXPORT_COLUMNS,
-        value_labels={
-            "rebate_type": option_labels.get("REBATE_TYPE", {}),
-        },
-    )
-    if mode == "readable":
-        write_sheet(workbook, title="补充明细", rows=supplement_rows, columns=[
-            ("order_no", "订单号", True), ("category", "类别", True),
-            ("field", "项目", True), ("value", "内容", True),
-        ])
-    content = xlsx_bytes(workbook)
+    content, workbook_meta = build_order_workbook(db, orders, rows, _user, mode)
     record_audit(
         db,
         action=AuditAction.LIST_EXPORT,
         entity_type="list_export",
         entity_id="LEDGER",
         actor=_user.username,
-        after={
-            "rows": len(rows),
-            "column_count": sum(1 for _key, _label, visible in main_columns if visible),
-            "format": "xlsx",
-            "mode": mode,
-            "sheets": ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"] + (["补充明细"] if mode == "readable" else []),
-            "detail_rows": {
-                "events": len(event_rows),
-                "cashflows": len(cashflow_rows),
-                "rebates": len(rebate_rows),
-            },
-        },
+        after={"rows": len(rows), **workbook_meta},
     )
     return file_response(content, f"订单台账-{date.today().isoformat()}.xlsx", XLSX_MEDIA_TYPE)
 

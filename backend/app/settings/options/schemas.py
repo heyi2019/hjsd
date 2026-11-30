@@ -93,7 +93,6 @@ class OptionSetOut(BaseModel):
     options: List[OptionItem] | None = None
     description: str | None = None
 
-
 class OptionSetListOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -105,12 +104,19 @@ class OptionSetCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    code: str
+    code: str = Field(min_length=1, max_length=64)
     label: str
     group: str = "GENERAL"
     editable: bool = True
     options: List[OptionItem] = []
     description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        if value != value.strip():
+            raise ValueError("字典编码首尾不能有空白")
+        return value
 
 
 class OptionSetUpdate(BaseModel):

@@ -776,6 +776,7 @@ def test_history_archives_cannot_be_edited_via_option_api(seeded_db, seeded_clie
     [{"value": "A", "label": "一"}, {"value": "A", "label": "二"}],
     [{"value": "A", "label": "一"}, {"value": "B", "label": "一"}],
     [{"value": "", "label": "一"}],
+    [{"value": " A ", "label": "一"}],
     [{"value": "A", "label": "   "}],
 ])
 def test_option_set_rejects_ambiguous_options(client, headers, options):
@@ -786,6 +787,12 @@ def test_option_set_rejects_ambiguous_options(client, headers, options):
     updated = client.put(f"{OPTION_SETS}/VALID_OPTIONS", json={"options": options, "expected_options": []}, headers=headers)
     assert updated.status_code == 422, updated.text
     assert client.get(f"{OPTION_SETS}/VALID_OPTIONS", headers=headers).json()["options"] == []
+
+
+@pytest.mark.parametrize("code", [" CUSTOMER_SOURCE ", "", "A" * 65])
+def test_option_set_code_rejects_invalid_values(client, headers, code):
+    response = client.post(OPTION_SETS, json={"code": code, "label": "测试"}, headers=headers)
+    assert response.status_code == 422, response.text
 
 
 def test_editable_option_cannot_change_code_via_bulk_update(client, headers):

@@ -59,6 +59,8 @@ def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
     labels = [item["label"].strip() for item in incoming]
     if any(not value for value in values):
         raise Validation("字典项编码不能为空")
+    if any(item["value"] != value for item, value in zip(incoming, values)):
+        raise Validation("字典项编码首尾不能有空白")
     if any(not label for label in labels):
         raise Validation("展示文案不能为空")
     if len(set(values)) != len(values) or len(set(labels)) != len(labels):

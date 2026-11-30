@@ -433,6 +433,23 @@ describe("InventoryPanel：写入与长路径", () => {
     await act(async () => resolveOld({ account: { ...accounts[0], account_description: "过时详情" }, orders: [] } as never));
     expect(screen.getByText("无缓存")).toBeInTheDocument();
   });
+  it.each(["订单详情", "编辑详情"])("%s 返回其他账号时不写入缓存", async (mode) => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[1], orders: [] } as never);
+    function Probe() {
+      const [, setRows] = useState<InventoryOrderRow[]>([]);
+      const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+      const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: vi.fn() });
+      return <><button onClick={() => void (mode === "订单详情"
+        ? cache.loadOrderExecution(21, 1)
+        : cache.loadEditorExecution(accounts[0] as Account, 21))}>读取</button>
+        <span>{error?.message}</span>
+        <span>{`缓存:${Object.keys(cache.executionDetails).length}/${Object.keys(cache.orderExecutionDetails).length}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "读取" }));
+    expect(await screen.findByText("账号详情与当前库存不一致，请刷新后重试")).toBeVisible();
+    expect(screen.getByText("缓存:0/0")).toBeInTheDocument();
+  });
   it("库存移除后挂起的订单详情不阻止重新读取", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
     vi.mocked(ordersApi.executionDetail)

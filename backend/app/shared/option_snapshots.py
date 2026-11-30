@@ -30,9 +30,11 @@ def option_label_maps(session: Session, groups: set[str]) -> dict[tuple[str, str
                 continue
             value = str(item.get("value", ""))
             if row.code == OPTION_ITEM_ARCHIVE:
-                group, separator, value = value.rpartition(":")
-                if not separator or group not in groups:
-                    continue
+                for group in groups:
+                    prefix = f"{group}:"
+                    if value.startswith(prefix):
+                        labels[(group, value[len(prefix):])] = str(item.get("label", ""))
+                continue
             else:
                 group = row.code
             labels[(group, value)] = str(item.get("label", ""))

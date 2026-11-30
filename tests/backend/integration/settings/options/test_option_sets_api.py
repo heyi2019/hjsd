@@ -468,6 +468,16 @@ def test_recreated_dictionary_does_not_reuse_archived_initial_code(client, heade
     assert added.json()["options"][0]["value"] == "recycle_source_02"
 
 
+def test_archived_option_with_colon_keeps_historical_label(seeded_db):
+    from app.shared.option_archive import archive_option_items
+    from app.shared.option_snapshots import option_label_maps
+
+    archive_option_items(seeded_db, "CUSTOMER_SOURCE", [{"value": "source:partner", "label": "旧来源"}], actor="pytest")
+    seeded_db.flush()
+    labels = option_label_maps(seeded_db, {"CUSTOMER_SOURCE"})
+    assert labels[("CUSTOMER_SOURCE", "source:partner")] == "旧来源"
+
+
 def test_removed_dictionary_item_keeps_its_historical_label(client, headers, db):
     from app.settings.lists.services.labels import option_labels_by_code
     assert client.post(OPTION_SETS, json={"code": "TEST_ARCHIVE", "label": "来源"}, headers=headers).status_code == 201

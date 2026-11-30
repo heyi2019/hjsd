@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -47,7 +47,6 @@ export function setupInventoryWrite() {
   resolveMock(vi.mocked(customersApi.page), { items: [{ id: 7, display_name: "买家A", status: "ACTIVE" }], total: 1, limit: 500, offset: 0 });
   vi.mocked(customersApi.options).mockResolvedValue([{ id: 7, customer_no: "C0007", display_name: "买家A" }]);
   resolveMock(vi.mocked(poolsApi.list), [{ id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" }]);
-  vi.mocked(counterpartiesApi.list).mockResolvedValue([]);
   resolveMock(vi.mocked(rebatesApi.create), { id: 31 });
   vi.mocked(rebatesApi.list).mockResolvedValue([{
     id: 41,

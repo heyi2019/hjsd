@@ -229,7 +229,6 @@ beforeEach(() => {
   seedOrderFormFields();
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([]);
   vi.mocked(customersApi.options).mockResolvedValue([]);
-  vi.mocked(counterpartiesApi.list).mockResolvedValue([]);
   vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
   vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
   ui = userEvent.setup({ pointerEventsCheck: 0 });

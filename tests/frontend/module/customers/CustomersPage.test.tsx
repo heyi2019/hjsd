@@ -89,7 +89,6 @@ beforeEach(() => {
     return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
   });
   vi.mocked(customersApi.summary).mockResolvedValue(customerSummary({ month_count: 1, today_count: 1 }));
-  vi.mocked(counterpartiesApi.list).mockResolvedValue([]);
   vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
   vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
   vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {
@@ -836,7 +835,6 @@ describe("CustomersPage：行内动作", () => {
       const items = await vi.mocked(customerRows)(params);
       return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
     });
-    vi.mocked(counterpartiesApi.list).mockResolvedValue(counterparties as unknown as never);
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs as unknown as never);
     vi.mocked(customersApi.detail).mockResolvedValue(detail as unknown as never);
@@ -1168,7 +1166,6 @@ describe("CustomersPage：权限门控与写操作", () => {
       const items = await vi.mocked(customerRows)(params);
       return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
     });
-    vi.mocked(counterpartiesApi.list).mockResolvedValue([]);
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs);
     vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {

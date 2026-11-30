@@ -51,8 +51,6 @@ export const counterpartiesApi = {
     const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { bypassCache: true } : {}) };
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },
-  list: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[] }) =>
-    api.get<Counterparty[]>("/counterparties", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Counterparty>>("/counterparties/page", {
       params: { limit: 10, offset: 0, ...params },

@@ -121,7 +121,6 @@ beforeEach(() => {
   setupLedgerApi();
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([]);
   vi.mocked(customersApi.options).mockResolvedValue([]);
-  vi.mocked(counterpartiesApi.list).mockResolvedValue([]);
   vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);
   vi.mocked(employeesApi.list).mockResolvedValue([

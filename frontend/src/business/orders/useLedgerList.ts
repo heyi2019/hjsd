@@ -240,8 +240,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     };
   }, [active, initializedQueryKey, initialQueryKey, loadSummary, queryFilters, searchRevision, summarySequence]);
 
-  const filteredOrders = orders;
-
   return {
     orders,
     ledgerSummary,
@@ -285,7 +283,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     orderBusinessModeOptions,
     inventoryStatusOptions,
     gameTypeOptions,
-    filteredOrders,
     load: reloadCurrent,
   };
 }

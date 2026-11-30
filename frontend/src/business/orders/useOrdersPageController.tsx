@@ -30,7 +30,7 @@ export function useOrdersPageController(params: {
     setActiveTab(normalizedInitialTab);
   }, [normalizedInitialTab]);
 
-  // —— 列表域：加载 / 筛选 / 分页 / 排序 / 导出 / 选项词典 / 派生 filteredOrders ——
+  // —— 列表域：加载 / 筛选 / 分页 / 排序 / 导出 / 选项词典 ——
   const list = useLedgerList({ active: active && activeTab === "ledger", initialMine, initialFilters: initialLedgerFilters });
   const { setOrders, load } = list;
 

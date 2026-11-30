@@ -28,6 +28,7 @@ from .inventory import imports_inventory, inventory_entry_time, stock_number, ve
 from .ledger_reference import ledger_reference_values, reference_errors, reference_labels
 from .parser import ImportTable
 from .preview_details import SECTION_LABELS, preview_details, validate_financial_details
+from .preview_inventory import validate_inventory_duplicates
 from .reference_codes import resolve_new_account_references
 from app.settings.field_definitions.pools import require_default_pool
 
@@ -280,7 +281,7 @@ def preview_order_import(
     )
     _validate_new_references(results, records, detail_values, reference_error)
     if inventory_mode:
-        _validate_inventory_duplicates(session, results, records, resolve_reference)
+        validate_inventory_duplicates(session, results, records, resolve_reference)
     validate_financial_details(tables, records, sections, actions, detail_errors)
     return {"rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}
 
@@ -301,42 +302,4 @@ def _validate_new_references(
             error = reference_error(game_type, channel)
             if error is not None:
                 result["errors"].append(error)
-                result["action"] = "error"
-
-
-def _validate_inventory_duplicates(
-    session: Session,
-    results: list[dict],
-    records: list[dict],
-    resolve_reference: Callable[[str, str | None], tuple[str, str | None]],
-) -> None:
-    """检查本批次及已有库存中的重复在库账号。"""
-    unsold: dict[str, list[tuple[dict, str | None]]] = {}
-    for result, record in zip(results, records, strict=True):
-        identifier = record.get("游戏账号/产品", "").strip()
-        if result["action"] not in {"create", "inventory"} or not identifier:
-            continue
-        finance = historical_finance(record, result["order_no"][:2])
-        if finance is not None and finance.sale_amount is not None:
-            continue
-        game_name = record.get("游戏/产品类型", "").strip()
-        try:
-            game_value = resolve_reference(game_name, None)[0] if game_name else None
-        except Validation:
-            continue
-        unsold.setdefault(identifier, []).append((result, game_value or None))
-    waiting_by_identifier: dict[str, list[Account]] = {}
-    if unsold:
-        for account in session.scalars(select(Account).where(
-            Account.game_account.in_(unsold), Account.status == "WAITING",
-        )).all():
-            waiting_by_identifier.setdefault(account.game_account, []).append(account)
-    for identifier, candidates in unsold.items():
-        by_game = Counter(game for _result, game in candidates)
-        missing_game = by_game.get(None, 0)
-        for result, game in candidates:
-            duplicated_file = (len(candidates) > 1 if game is None else by_game[game] > 1 or missing_game > 0)
-            duplicated_stock = any(game is None or account.game_type == game for account in waiting_by_identifier.get(identifier, []))
-            if duplicated_file or duplicated_stock:
-                result["errors"].append("游戏账号已在库或在文件中重复在库")
                 result["action"] = "error"

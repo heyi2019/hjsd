@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { buildEventEdits, buildOrderEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
+import { buildEventEdits, buildOrderEdits, buildProfileEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
+import type { Account } from "@/shared/api/types/accounts";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "@/business/shared/order_detail/editing/editor-utils";
 import { resolveExecutionPlatform } from "@/business/shared/order_detail/OrderDetail.shared";
 import { mergeLedgerOrderWithDetail } from "@/business/orders/useLedgerInlineEdit";
 
 describe("详情编辑保存载荷", () => {
+  it("账号编辑只提交变更字段及对应原值，区分账号和表单扩展字段", () => {
+    const original = { id: 1, status: "WAITING", cost_amount: "100.00", created_by: "admin", note: "原备注", game_type: "game_01", extra_values: { a: "旧", b: "保留", c: "删除" } } as Account;
+    const edited = { ...original, note: "新备注", extra_values: { a: "新", b: "保留" } };
+    expect(buildProfileEdits(original, edited, original.extra_values!, { b: "修改", c: "删除" })).toEqual({
+      profile: { note: "新备注", extra_values: { a: "新", c: null }, form_extra: { b: "修改" } },
+      expectedProfile: { note: "原备注", extra_values: { a: "旧", c: "删除" }, form_extra: { b: "保留" } },
+    });
+  });
+
   it("大量事件编辑只需线性匹配原记录，并保持草稿顺序", () => {
     let reads = 0;
     const events = Array.from({ length: 200 }, (_, index) => ({

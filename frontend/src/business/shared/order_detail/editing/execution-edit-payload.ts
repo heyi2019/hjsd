@@ -1,5 +1,27 @@
 import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../../shared/api/types/account-execution";
+import type { Account } from "../../../../shared/api/types/accounts";
 import type { OrderDraft } from "./editor-types";
+
+/** 保持变更与原值字段一一对应，用于服务端并发校验。 */
+export function buildProfileEdits(original: Account, edited: Account, originalExtras: Record<string, unknown>, formExtras: Record<string, unknown>) {
+  const fields = ["game_account", "game_type", "game_password", "camp_account", "channel_region", "bound_phone", "has_secondary", "secondary_images", "wallet_realname", "wallet_realname_images", "account_description", "account_images", "note"] as const;
+  const same = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  const changedFields = fields.filter((field) => !same(edited[field], original[field]));
+  const changedAccountKeys = [...new Set([...Object.keys(originalExtras), ...Object.keys(edited.extra_values ?? {})])]
+    .filter((key) => !same(edited.extra_values?.[key], originalExtras[key]));
+  const changedFormKeys = Object.keys(formExtras).filter((key) => !same(formExtras[key], originalExtras[key]));
+  const profile = {
+    ...Object.fromEntries(changedFields.map((field) => [field, edited[field] ?? null])),
+    ...(changedAccountKeys.length ? { extra_values: Object.fromEntries(changedAccountKeys.map((key) => [key, edited.extra_values?.[key] ?? null])) } : {}),
+    form_extra: Object.fromEntries(changedFormKeys.map((key) => [key, formExtras[key] ?? null])),
+  };
+  const expectedProfile = {
+    ...Object.fromEntries(changedFields.map((field) => [field, original[field] ?? null])),
+    ...(changedAccountKeys.length ? { extra_values: Object.fromEntries(changedAccountKeys.map((key) => [key, originalExtras[key] ?? null])) } : {}),
+    form_extra: Object.fromEntries(changedFormKeys.map((key) => [key, originalExtras[key] ?? null])),
+  };
+  return { profile, expectedProfile };
+}
 
 export type ExecutionEventDraft = {
   id: number;

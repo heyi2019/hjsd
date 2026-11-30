@@ -13,7 +13,7 @@ import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../../../shared/hooks/useEmployeeOptions";
 import { useReferenceList } from "../../../../shared/hooks/useReferenceList";
-import { buildEventEdits, buildOperationEventCreates, buildOrderEdits } from "./execution-edit-payload";
+import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProfileEdits } from "./execution-edit-payload";
 import type { EventDraft, OperationDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
 import { defaultOperatorUserIds, propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
 import { editedMoneyError } from "./amount-validation";
@@ -235,27 +235,10 @@ export function useOrderDetailEditor(params: {
     await saveAction.run(async () => {
       try {
         const extraValues = await invEditExtraForm.validateFields();
-        const { id, extra_values } = editingAccount;
+        const { id } = editingAccount;
         const original = originalAccount.current;
         if (!original) throw new Error("编辑资料已失效，请重新打开");
-        const fields = ["game_account", "game_type", "game_password", "camp_account", "channel_region", "bound_phone", "has_secondary", "secondary_images", "wallet_realname", "wallet_realname_images", "account_description", "account_images", "note"] as const;
-        const same = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
-        const changedFields = fields.filter((field) => !same(editingAccount[field], original[field]));
-        const changedAccountKeys = [...new Set([...Object.keys(originalAccountExtras.current), ...Object.keys(extra_values ?? {})])]
-          .filter((key) => !same(extra_values?.[key], originalAccountExtras.current[key]));
-        const changedFormKeys = Object.keys(extraValues?.form_extra ?? {})
-          .filter((key) => !same(extraValues.form_extra[key], originalAccountExtras.current[key]));
-        const changedAccountExtras = Object.fromEntries(changedAccountKeys.map((key) => [key, extra_values?.[key] ?? null]));
-        const profile = {
-          ...Object.fromEntries(changedFields.map((field) => [field, editingAccount[field] ?? null])),
-          ...(changedAccountKeys.length ? { extra_values: changedAccountExtras } : {}),
-          form_extra: Object.fromEntries(changedFormKeys.map((key) => [key, extraValues.form_extra[key] ?? null])),
-        };
-        const expectedProfile = {
-          ...Object.fromEntries(changedFields.map((field) => [field, original[field] ?? null])),
-          ...(changedAccountKeys.length ? { extra_values: Object.fromEntries(changedAccountKeys.map((key) => [key, originalAccountExtras.current[key] ?? null])) } : {}),
-          form_extra: Object.fromEntries(changedFormKeys.map((key) => [key, originalAccountExtras.current[key] ?? null])),
-        };
+        const { profile, expectedProfile } = buildProfileEdits(original, editingAccount, originalAccountExtras.current, extraValues?.form_extra ?? {});
         const detail = getOriginalDetail(id);
         const originalEvents = detail?.orders.flatMap((order) => order.events) ?? [];
         const events = buildEventEdits(originalEvents, eventDrafts);

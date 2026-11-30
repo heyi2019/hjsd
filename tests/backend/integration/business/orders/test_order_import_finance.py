@@ -462,6 +462,27 @@ def test_operational_events_import_with_stable_unlisting_reference(seeded_client
     repeated = submit("update")
     assert repeated.status_code == 200, repeated.text
     assert len(seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()) == 2
+    for event in rows:
+        event.form_extra = {**event.form_extra, "consignment_platform_labels": {"千寻": "千寻历史名称"}}
+    seeded_db.commit()
+    for mode in ("full", "readable"):
+        exported = seeded_client.get("/api/orders/export.xlsx", headers=headers,
+                                     params={"keyword": order.order_no, "mode": mode})
+        assert exported.status_code == 200, exported.text
+        sheet = list(load_workbook(BytesIO(exported.content), data_only=True)["操作明细"].values)
+        actual = {row["运营动作"]: row["平台"] for row in (dict(zip(sheet[0], values)) for values in sheet[1:])}
+        assert actual == {"CONSIGNMENT": "千寻历史名称", "UNLIST": "千寻历史名称"}
+
+
+def test_export_system_unlisting_uses_its_own_scope():
+    from app.business.orders.export_fields import _order_event_export_rows
+
+    rows = _order_event_export_rows("DG0001", {"form_extra": {"platform_unlist_scope": "PLATFORM"}, "events": [
+        {"event_type": "OPERATE", "operation_type": "UNLIST", "form_extra": {
+            "platform_unlist_scope": "SYSTEM", "consignment_platforms": ["平台甲"],
+        }},
+    ]})
+    assert rows[0]["platform"] == "本系统"
 
 
 def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client, seeded_db, headers):

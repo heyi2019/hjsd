@@ -101,10 +101,21 @@ def _translate_responsible_ids(
 def _event_platform(event: dict, detail: dict) -> str | None:
     """事件的「平台」列（寄售平台口径），与库存视角的执行明细同口径。
 
-    - 非下架事件：无寄售平台语义，记「-」；
-    - 下架（CANCEL）事件按「下架方式」区分：系统下架记「本系统」，平台下架记寄售平台，
-      缺寄售平台时记「-」。
+    运营事件读取该事件的平台及名称快照；取消订单事件沿用订单上的下架信息。
     """
+    if event.get("event_type") == "OPERATE":
+        extra = event.get("form_extra") or {}
+        if event.get("operation_type") == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
+            return "本系统"
+        labels = extra.get("consignment_platform_labels")
+        labels = labels if isinstance(labels, dict) else {}
+        platforms = extra.get("consignment_platforms")
+        if not isinstance(platforms, list):
+            return "-"
+        return "、".join(
+            labels.get(value.strip()) or value.strip()
+            for value in platforms if isinstance(value, str) and value.strip()
+        ) or "-"
     if event.get("event_type") != "CANCEL":
         return "-"
     extra = detail.get("form_extra") or {}

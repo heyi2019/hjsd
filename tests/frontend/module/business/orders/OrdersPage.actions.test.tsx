@@ -1562,9 +1562,57 @@ it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
   await ui.click(within(rowB).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(2, 12, expect.anything()));
   await act(async () => { finish(first); await pending; });
+  expect(message.success).toHaveBeenCalledWith("ZC00011 资金明细已更新");
   expect(screen.getByText("乙费用")).toBeInTheDocument();
   expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1 }));
   expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 2 }));
+});
+
+it("切换订单后旧流水撤销成功时提示流水号", async () => {
+  const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
+  const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  vi.mocked(orderCashflowsApi.removeDetail).mockReturnValue(pending);
+  const changed = vi.fn();
+  const view = renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />, { user: "admin" });
+  const row = (await screen.findByText("甲费用")).closest("tr")!;
+  await ui.click(within(row).getByRole("button", { name: "删除" }));
+  await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+  await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledTimes(1));
+  view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />);
+  await screen.findByText("乙费用");
+  await act(async () => { finish(); await pending; });
+  expect(message.success).toHaveBeenCalledWith("ZC00011 误登记已撤销");
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1 }));
+  expect(screen.getByText("乙费用")).toBeInTheDocument();
+});
+
+it.each(["保存", "撤销"])("切换订单后旧流水%s失败时提示流水号", async (action) => {
+  const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
+  const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  let reject!: (reason: Error) => void;
+  const pending = new Promise<never>((_resolve, rejectPromise) => { reject = rejectPromise; });
+  vi.mocked(orderCashflowsApi.updateDetail).mockReturnValue(pending);
+  vi.mocked(orderCashflowsApi.removeDetail).mockReturnValue(pending);
+  const view = renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} showDetails onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+  const row = (await screen.findByText("甲费用")).closest("tr")!;
+  if (action === "保存") {
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    await ui.click(within(row).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledTimes(1));
+  } else {
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledTimes(1));
+  }
+  view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={() => undefined} />);
+  await screen.findByText("乙费用");
+  await act(async () => { reject(new Error("写入失败")); await pending.catch(() => undefined); });
+  expect(message.error).toHaveBeenCalledWith(expect.stringMatching(/^ZC00011：.*写入失败$/));
+  expect(screen.getByText("乙费用")).toBeInTheDocument();
 });
 
 it("资金收支明细查询入口登记的收支并可行内编辑", async () => {

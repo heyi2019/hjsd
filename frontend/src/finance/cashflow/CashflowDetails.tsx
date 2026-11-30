@@ -68,8 +68,10 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     return request.invalidate;
   }, [canRead, orderId, request, revision, scope]);
 
-  const refreshParent = () => {
-    void Promise.resolve().then(onChanged).catch(() => appMessage.warning("资金明细已更新，但订单刷新失败，请手动刷新"));
+  const refreshParent = (token: number, flowNo: string) => {
+    void Promise.resolve().then(onChanged).catch(() => appMessage.warning(
+      `${request.isCurrent(token) ? "" : `${flowNo} `}资金明细已更新，但订单刷新失败，请手动刷新`,
+    ));
   };
   const save = async () => {
     if (!target || write.pending) return;
@@ -88,11 +90,11 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
           setRows((current) => current.map((row) => row.id === updated.id ? updated : row));
           setTarget(null);
         }
-        appMessage.success("资金明细已更新");
-        refreshParent();
+        appMessage.success(`${request.isCurrent(token) ? "" : `${target.flow_no} `}资金明细已更新`);
+        refreshParent(token, target.flow_no);
       } catch (cause) {
         if (request.isCurrent(token)) setError(normalizeError(cause));
-        else appMessage.error(normalizeError(cause).message);
+        else appMessage.error(`${target.flow_no}：${normalizeError(cause).message}`);
       }
     });
   };
@@ -106,11 +108,11 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
           setRows((current) => current.filter((item) => item.id !== row.id));
           setTarget(null);
         }
-        appMessage.success("误登记已撤销");
-        refreshParent();
+        appMessage.success(`${request.isCurrent(token) ? "" : `${row.flow_no} `}误登记已撤销`);
+        refreshParent(token, row.flow_no);
       } catch (cause) {
         if (request.isCurrent(token)) setError(normalizeError(cause));
-        else appMessage.error(normalizeError(cause).message);
+        else appMessage.error(`${row.flow_no}：${normalizeError(cause).message}`);
       }
     });
   };

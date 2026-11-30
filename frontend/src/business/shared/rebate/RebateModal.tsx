@@ -46,9 +46,11 @@ export function InventoryRebateModal(props: {
 }) {
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const createWrite = useKeyedAsyncAction("rebate-create", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
-  const editWrite = useKeyedAsyncAction("rebate-edit", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
-  const deleteWrite = useKeyedAsyncAction("rebate-delete", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const accountKey = `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`;
+  const sourceOrderId = props.account?.source_order_id;
+  const createWrite = useKeyedAsyncAction("rebate-create", accountKey);
+  const editWrite = useKeyedAsyncAction("rebate-edit", accountKey);
+  const deleteWrite = useKeyedAsyncAction("rebate-delete", accountKey);
   const submitting = createWrite.pending;
   const editSubmitting = editWrite.pending;
   const [editError, setEditError] = useState<{ message: string; code?: string } | null>(null);
@@ -63,15 +65,14 @@ export function InventoryRebateModal(props: {
   const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const detailsRequest = useLatestRequest();
   const employeesRequest = useLatestRequest();
-  const session = useRequestSession(props.account);
+  const session = useRequestSession(accountKey);
   const idempotency = useIdempotencyDraft();
   const open = Boolean(props.account);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVREBATE" : undefined);
   const { labels } = useOrderFormSectionLabels(open ? "INVREBATE" : undefined);
 
   useEffect(() => {
-    if (!open || !props.account) return;
-    const sourceOrderId = props.account.source_order_id;
+    if (!open) return;
     setLoading(false);
     setError(null);
     setDetail(null);
@@ -108,7 +109,7 @@ export function InventoryRebateModal(props: {
     return () => {
       detailsRequest.invalidate();
     };
-  }, [detailsRequest, editForm, form, open, props.account]);
+  }, [accountKey, detailsRequest, editForm, form, open, sourceOrderId]);
 
   useEffect(() => {
     if (!open) return;

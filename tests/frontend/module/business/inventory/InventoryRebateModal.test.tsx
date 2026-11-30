@@ -38,6 +38,13 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("同一账号刷新对象时保留返点登记草稿", async () => {
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const amount = await screen.findByLabelText("返点金额");
+    fireEvent.change(amount, { target: { value: "88" } });
+    rerender(<InventoryRebateModal account={{ ...accounts[0] }} onClose={() => undefined} onCreated={() => undefined} />);
+    expect(await screen.findByLabelText("返点金额")).toHaveValue("88");
+  });
   it("切换到没有来源订单的账号时清除上一账号返点明细", async () => {
     const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const table = await screen.findByRole("table", { name: "返点明细表" });

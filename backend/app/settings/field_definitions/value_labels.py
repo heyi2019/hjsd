@@ -15,6 +15,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # SaleMode
     "sale_mode": {"FULL": "全款", "INSTALLMENT": "分期"},
+    "delivery_direction": {"BUY": "买号", "SELL": "卖号"},
     # OperationType（前端 labels.ts 同域文案）
     "operation_type": {
         "IMAGE": "更新图片",

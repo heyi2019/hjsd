@@ -42,9 +42,9 @@ def test_detail_export_keeps_text_that_matches_another_fields_code():
     labels = {"business_mode": {"SELF": "自营"}, "custom_choice": {"SELF": "选项"}}
     result = json.loads(detail_json({
         "note": "SELF", "custom_choice": "SELF", "event_type": "SELL",
-        "unknown_field": ["SELF"],
+        "delivery_direction": "BUY", "unknown_field": ["SELF"],
     }, labels))
-    assert result == {"备注": "SELF", "custom_choice": "选项", "动作": "售出", "unknown_field": ["SELF"]}
+    assert result == {"备注": "SELF", "custom_choice": "选项", "动作": "售出", "交付方向": "买号", "unknown_field": ["SELF"]}
 
 
 def test_delivery_export_translates_stable_dictionary_codes():

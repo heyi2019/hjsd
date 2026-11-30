@@ -37,7 +37,7 @@ const FIXED_OPTIONS = [
 
 export function ListColumnsPanel() {
   const {
-    scopes, activeScope, rows, error, saving, addOpen, selectedField, customLabel,
+    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
@@ -262,13 +262,15 @@ export function ListColumnsPanel() {
       <Modal
         title="新增自定义列"
         open={addOpen}
-        onCancel={() => setAddOpen(false)}
+        onCancel={() => { if (!saving) setAddOpen(false); }}
         onOk={() => void submitAdd()}
         okText="确认新增"
+        confirmLoading={saving}
         okButtonProps={{ disabled: !selectedField || saving }}
         cancelText="取消"
         destroyOnHidden
       >
+        <ErrorBanner error={addError} />
         <Typography.Paragraph type="secondary">
           从候选里选一个字段，把它作为一列加到当前列表：可以是表单自定义字段（SELECT
           值会翻成中文），也可以是「数据中已有值」的历史字段（按原值展示）。

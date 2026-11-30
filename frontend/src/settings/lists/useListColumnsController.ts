@@ -5,6 +5,7 @@ import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig } from ".
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { updateListColumnScope } from "../../shared/lib/listColumns";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
 
 export function useListColumnsController() {
@@ -17,6 +18,8 @@ export function useListColumnsController() {
   // 新增自定义列弹窗状态
   const [addOpen, setAddOpen] = useState(false);
   const [fieldOptions, setFieldOptions] = useState<ListCustomFieldOption[]>([]);
+  const [addError, setAddError] = useState<NormalizedError | null>(null);
+  const addSession = useRequestSession(addOpen);
   const [selectedField, setSelectedField] = useState<string | undefined>();
   const [customLabel, setCustomLabel] = useState("");
   /** 批量操作勾选：所有列（含身份列）均可勾选切换显示，与单行隐藏按钮同口径。 */
@@ -50,6 +53,16 @@ export function useListColumnsController() {
   useEffect(() => {
     if (loadedScopes) applyScopes(loadedScopes, activeScopeRef.current || undefined);
   }, [applyScopes, loadedScopes]);
+
+  useEffect(() => {
+    if (!addOpen) return;
+    const token = addSession.start();
+    void listColumnsApi.customFields().then((items) => {
+      if (addSession.isCurrent(token)) setFieldOptions(items);
+    }).catch((err) => {
+      if (addSession.isCurrent(token)) setAddError(normalizeError(err));
+    });
+  }, [addOpen, addSession]);
 
   const reloadPanel = useCallback(async () => {
     setMutationError(null);
@@ -158,17 +171,12 @@ export function useListColumnsController() {
   };
 
   /** 打开新增弹窗时才拉候选字段（全部启用中的表单自定义字段）。 */
-  const openAdd = async () => {
+  const openAdd = () => {
     setAddOpen(true);
     setSelectedField(undefined);
     setCustomLabel("");
     setFieldOptions([]);
-    try {
-      setFieldOptions(await listColumnsApi.customFields());
-      setMutationError(null);
-    } catch (err) {
-      setMutationError(normalizeError(err));
-    }
+    setAddError(null);
   };
 
   const submitAdd = async () => {
@@ -176,14 +184,16 @@ export function useListColumnsController() {
       appMessage.info("请先选择一个字段");
       return;
     }
+    const token = addSession.current();
+    setAddError(null);
     try {
       const saved = await saveScope(
         (scope) => listColumnsApi.addCustom(scope, selectedField, customLabel),
         "自定义列已新增",
       );
-      if (saved) setAddOpen(false);
+      if (saved && addSession.isCurrent(token)) setAddOpen(false);
     } catch (err) {
-      appMessage.error(normalizeError(err).message);
+      if (addSession.isCurrent(token)) setAddError(normalizeError(err));
     }
   };
 
@@ -216,7 +226,7 @@ export function useListColumnsController() {
 
 
   return {
-    scopes, activeScope, rows, error, saving, addOpen, selectedField, customLabel,
+    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,

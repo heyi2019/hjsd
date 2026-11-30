@@ -318,6 +318,41 @@ describe("ListColumnsPanel", () => {
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
   });
 
+  it("候选字段加载失败时在弹窗内显示错误", async () => {
+    vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    const dialog = await screen.findByRole("dialog", { name: "新增自定义列" });
+    expect(await within(dialog).findByText("候选字段加载失败")).toBeInTheDocument();
+  });
+
+  it("重新打开弹窗后不接受上次候选字段请求的结果", async () => {
+    let finishOld!: (value: Awaited<ReturnType<typeof listColumnsApi.customFields>>) => void;
+    vi.mocked(listColumnsApi.customFields).mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "新增自定义列" })).getByRole("button", { name: "取消" }));
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    await waitFor(() => expect(listColumnsApi.customFields).toHaveBeenCalledTimes(2));
+    await act(async () => { finishOld([]); });
+    await userEvent.click(screen.getByRole("combobox", { name: "自定义列来源字段" }));
+    expect(await screen.findByTitle("VIP 标签（vip_tag）")).toBeInTheDocument();
+  });
+
+  it("新增失败时在弹窗内显示错误", async () => {
+    vi.mocked(listColumnsApi.addCustom).mockRejectedValueOnce(new Error("新增列失败"));
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "自定义列来源字段" }));
+    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    const dialog = screen.getByRole("dialog", { name: "新增自定义列" });
+    await userEvent.click(within(dialog).getByRole("button", { name: /确认新增/ }));
+    expect(await within(dialog).findByText("新增列失败")).toBeInTheDocument();
+  });
+
   it("新增列可自定义列名", async () => {
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());

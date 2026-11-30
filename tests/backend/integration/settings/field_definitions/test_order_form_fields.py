@@ -171,9 +171,8 @@ def test_update_field_label_required_options(seeded_db):
         {"value": "支付宝", "label": "支付宝"},
     ]
 
-def test_update_dynamic_select_field_rename_with_empty_options(seeded_db):
-    """动态字典字段（库内 options 为空，如 game_type/payment_pool_id）编辑改名时
-    前端会回传空选项数组，不应被「选择型字段至少需要一个选项」拦截（回归）。"""
+def test_update_dynamic_select_field_rename_without_options(seeded_db):
+    """动态字典字段省略选项时，更新名称不会改变数据来源。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="dynamic_pick",
@@ -190,7 +189,7 @@ def test_update_dynamic_select_field_rename_with_empty_options(seeded_db):
 
     updated = field_writes.update_order_form_field(
         seeded_db, dynamic.id, actor="admin",
-        label="动态选择改名", options=[], required=False,
+        label="动态选择改名", required=False,
         required_when=None, sort_order=0,
     )
     seeded_db.commit()
@@ -230,8 +229,8 @@ def test_fixed_term_field_label_cannot_be_renamed(seeded_db):
     assert updated.label == "资金账户"
     assert updated.required is False
 
-def test_update_dynamic_multiselect_field_rename_with_empty_options(seeded_db):
-    """MULTI_SELECT 动态字典字段同样按「未变更」处理（与 SELECT 对称覆盖）。"""
+def test_update_dynamic_multiselect_field_rename_without_options(seeded_db):
+    """MULTI_SELECT 动态字典省略选项时保持数据来源。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="dynamic_multi",
@@ -248,7 +247,7 @@ def test_update_dynamic_multiselect_field_rename_with_empty_options(seeded_db):
 
     updated = field_writes.update_order_form_field(
         seeded_db, dynamic.id, actor="admin",
-        label="动态多选改名", options=[], required=False,
+        label="动态多选改名", required=False,
         required_when=None, sort_order=0,
     )
     seeded_db.commit()

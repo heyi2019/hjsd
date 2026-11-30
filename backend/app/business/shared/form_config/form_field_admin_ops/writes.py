@@ -216,13 +216,8 @@ def update_order_form_field(
                        for item in raw_options):
                     raise Validation("字段选项编码不可修改，新增选项只需填写名称", details={"field": "options"})
             next_options = _normalize_field_options(next_type, _allocate_field_options(session, definition.order_type_code, definition.field_key, raw_options, next_options))
-        elif not next_options:
-            # 动态字典字段（game_type/customer_id/pool_id 等）库内 options 为空，
-            # 前端编辑改名时会把空选项数组一并回传 → 按「未变更」处理，
-            # 避免单纯改名被「选择型字段至少需要一个选项」误拦（新增路径仍强制非空）。
-            pass
         else:
-            raise Validation("选择型字段至少需要一个选项", details={"field": "options"})
+            next_options = _normalize_field_options(next_type, raw_options)
     before = {
         "label": definition.label,
         "field_type": definition.field_type,

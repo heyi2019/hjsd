@@ -682,6 +682,16 @@ describe("OrderFormFieldsPanel", () => {
     },
   );
 
+  it("编辑动态字典字段时省略选项", async () => {
+    const field = makeField({ id: 131, field_key: "game_type", label: "游戏类型", field_type: "SELECT", options: null, locked: true, is_custom: false });
+    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([field]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await screen.findByText("游戏类型");
+    await ui.click(screen.getByRole("button", { name: "编辑游戏类型" }));
+    await ui.click(screen.getByRole("button", { name: /保存字段/ }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(131, expect.objectContaining({ options: undefined })));
+  });
+
   it("行内必填开关切换调用 update 并刷新", async () => {
     vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
       makeField({ id: 50, field_key: "vip", label: "VIP字段", required: false, is_custom: true }),

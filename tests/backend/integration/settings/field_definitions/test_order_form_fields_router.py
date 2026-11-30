@@ -104,8 +104,8 @@ def test_router_update_flow_direction_accepts_literal_string(seeded_client, head
     assert upd.status_code == 200
     assert upd.json()["flow_direction"] == "OUT"
 
-def test_router_dynamic_field_rename_with_empty_options(seeded_client, seeded_db, headers):
-    """路由层回归：动态字典字段编辑改名时前端回传 options=[]，应 200 而非 422。"""
+def test_router_dynamic_field_rename_omits_options(seeded_client, seeded_db, headers):
+    """动态字典更新不传选项；显式空选项应拒绝。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="rt_dynamic",
@@ -120,10 +120,12 @@ def test_router_dynamic_field_rename_with_empty_options(seeded_client, seeded_db
     seeded_db.add(dynamic)
     seeded_db.commit()
 
+    rejected = seeded_client.patch(f"/api/order-form-fields/{dynamic.id}", headers=headers, json={"options": []})
+    assert rejected.status_code == 422
     resp = seeded_client.patch(
         f"/api/order-form-fields/{dynamic.id}",
         headers=headers,
-        json={"label": "路由动态字段改名", "options": [], "required": False,
+        json={"label": "路由动态字段改名", "required": False,
               "required_when": None, "sort_order": 0},
     )
     assert resp.status_code == 200, resp.text
@@ -131,8 +133,8 @@ def test_router_dynamic_field_rename_with_empty_options(seeded_client, seeded_db
     assert body["label"] == "路由动态字段改名"
     assert body["options"] in (None, [])
 
-def test_router_dynamic_multiselect_rename_with_empty_options(seeded_client, seeded_db, headers):
-    """路由层回归：MULTI_SELECT 动态字典字段编辑改名时前端回传 options=[]，应 200。"""
+def test_router_dynamic_multiselect_rename_omits_options(seeded_client, seeded_db, headers):
+    """多选动态字典更新采用相同选项契约。"""
     dynamic = OrderFormField(
         order_type_code="HS",
         field_key="rt_dynamic_multi",
@@ -147,10 +149,12 @@ def test_router_dynamic_multiselect_rename_with_empty_options(seeded_client, see
     seeded_db.add(dynamic)
     seeded_db.commit()
 
+    rejected = seeded_client.patch(f"/api/order-form-fields/{dynamic.id}", headers=headers, json={"options": []})
+    assert rejected.status_code == 422
     resp = seeded_client.patch(
         f"/api/order-form-fields/{dynamic.id}",
         headers=headers,
-        json={"label": "路由动态多选改名", "options": [], "required": False,
+        json={"label": "路由动态多选改名", "required": False,
               "required_when": None, "sort_order": 0},
     )
     assert resp.status_code == 200, resp.text

@@ -140,7 +140,7 @@ export function OrderTypesPanel() {
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={createForm} onFinish={create} initialValues={{ sort_order: 0 }}>
+          wrapperCol={{ flex: "auto" }} form={createForm} onFinish={create} disabled={createAction.pending} initialValues={{ sort_order: 0 }}>
           <CfgItem name="code" label="代码" rules={[
             { required: true, message: "请输入类型代码" },
             { pattern: /^[A-Z0-9]{2,10}$/, message: "2-10 位大写字母或数字，创建后不可修改" },
@@ -170,7 +170,7 @@ export function OrderTypesPanel() {
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update}>
+          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={editAction.pending}>
           <Form.Item label="代码"><Input value={editTarget?.code} disabled /></Form.Item>
           <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
           <CfgItem name="is_zero_principal" label="零本金" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></CfgItem>

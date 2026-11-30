@@ -45,6 +45,30 @@ beforeEach(() => {
 });
 
 describe("OrderTypesPanel 业务类型主数据", () => {
+  it("新建类型提交期间锁定输入", async () => {
+    vi.mocked(orderTypesApi.create).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新建类型" }));
+    const modal = (await screen.findByText("新建业务类型")).closest(".ant-modal-content") as HTMLElement;
+    await ui.type(await within(modal).findByLabelText("代码"), "TB");
+    const name = within(modal).getByLabelText("名称");
+    await ui.type(name, "测试类型");
+    await ui.click(within(modal).getByRole("button", { name: "创建" }));
+    await waitFor(() => expect(orderTypesApi.create).toHaveBeenCalledTimes(1));
+    expect(name).toBeDisabled();
+  });
+
+  it("编辑类型提交期间锁定输入", async () => {
+    vi.mocked(orderTypesApi.update).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(within(await rowOf("HS")).getByRole("button", { name: "编辑" }));
+    const modal = (await screen.findByText(/编辑业务类型 · HS/)).closest(".ant-modal-content") as HTMLElement;
+    const name = within(modal).getByLabelText("名称");
+    await ui.click(within(modal).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(orderTypesApi.update).toHaveBeenCalledTimes(1));
+    expect(name).toBeDisabled();
+  });
+
   it("加载并渲染列表（启用状态）", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
     expect(await screen.findByText("HS")).toBeInTheDocument();

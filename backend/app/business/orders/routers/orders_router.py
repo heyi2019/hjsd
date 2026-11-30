@@ -1,6 +1,4 @@
 """订单创建与查询接口。"""
-from datetime import date
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -20,7 +18,7 @@ from app.settings.auth.session import (
 )
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.orders.create_schema import OrderCancelIn, OrderCreate
-from app.business.orders.query_params import order_list_filters
+from app.business.orders.query_params import order_ledger_filters, order_list_filters
 from app.business.orders.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
 from app.business.orders.detail_schema import OrderDetailOut
 from app.shared.order_access import get_order as orders_get_order
@@ -64,33 +62,11 @@ def list_orders(
     )
 @router.get("/orders/ledger-summary", response_model=OrderLedgerSummaryOut)
 def order_ledger_summary_endpoint(
-    mine: bool = Query(default=False),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
-    order_type: str | None = Query(default=None),
-    business_mode: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    account_status: str | None = Query(default=None),
-    keyword: str | None = Query(default=None, max_length=128),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    sale_operator_ids: list[int] | None = Query(default=None),
+    filters: dict = Depends(order_ledger_filters),
     db: Session = Depends(get_db),
     user: CurrentUser = read_orders,
 ) -> OrderLedgerSummaryOut:
-    counts = order_ledger_summary(
-        db,
-        order_type=order_type,
-        business_mode=business_mode,
-        game_type=game_type,
-        account_status=account_status,
-        keyword=keyword,
-        inventory_operator_ids=inventory_operator_ids,
-        sale_operator_ids=sale_operator_ids,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        user=user,
-        mine=mine,
-    )
+    counts = order_ledger_summary(db, **filters, user=user)
     return OrderLedgerSummaryOut(**counts)
 @router.post("/orders", response_model=OrderOut, status_code=201)
 def create_order(

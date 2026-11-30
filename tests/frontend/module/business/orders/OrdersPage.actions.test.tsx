@@ -1458,7 +1458,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() =>
       expect(ordersApi.postEvent).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ event_type: "CANCEL", finalize_sale_cancel: true, offset_event_id: 102, amount: "300", form_extra_scope: "ORDERCANC" }),
+        expect.objectContaining({ event_type: "CANCEL", finalize_sale_cancel: true, offset_event_id: 102, amount: "300" }),
         expect.stringMatching(/^[0-9a-f]{32}$/),
       )
     );

@@ -1214,7 +1214,6 @@ describe("InventoryPanel：写入与长路径", () => {
     await waitFor(() => expect(vi.mocked(ordersApi.postEvent)).toHaveBeenCalledWith(21, expect.objectContaining({
       event_type: "OPERATE",
       operation_type: "CONSIGNMENT",
-      form_extra_scope: "CONSIGN",
       operator_user_ids: [1],
       form_extra: expect.objectContaining({ receipt: "寄售凭据" }),
     }), expect.stringMatching(/^[0-9a-f]{32}$/)));

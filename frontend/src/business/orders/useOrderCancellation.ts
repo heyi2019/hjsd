@@ -190,7 +190,6 @@ export function useOrderCancellation(params: {
               operator_user_ids: operatorUserIds,
               reason: values.reason,
               note: cancelScope === "INVREFUND" ? "取消：冲销入库并入账" : "取消：原路退款",
-              form_extra_scope: cancelScope,
               form_extra: formExtra,
             }, idempotency.get(session).key);
             success(cancelScope === "INVREFUND"

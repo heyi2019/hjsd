@@ -269,7 +269,6 @@ class EventCreate(BaseModel):
     note: str | None = None
     bound_phone: str | None = Field(default=None, max_length=64)
     bound_phone_owner: str | None = Field(default=None, max_length=128)
-    form_extra_scope: str | None = Field(default=None, min_length=2, max_length=16)
     # 表单字段配置体系：操作类作用域自定义字段值，落 OrderEvent.form_extra。
     form_extra: dict[str, object] | None = None
 

@@ -377,8 +377,11 @@ def test_sale_cancel_event_cannot_change_field_scope(seeded_db, seeded_client, h
     seeded_db.commit()
     payload = {"event_type": "CANCEL", "finalize_sale_cancel": True, "amount": "50",
                "occurred_on": "2026-11-02", "offset_event_id": sale.id, "pool_id": sale.pool_id,
-               "reason": "退货", "form_extra_scope": "REFUND"}
+               "reason": "退货"}
     url = f"/api/orders/{order.id}/events"
+    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers=headers)
+    assert invalid.status_code == 422, invalid.text
+    assert "form_extra_scope" in invalid.text
     missing = seeded_client.post(url, json=payload, headers=headers)
     assert missing.status_code == 422, missing.text
     assert "取消凭据" in missing.text
@@ -394,8 +397,11 @@ def test_consignment_event_cannot_change_field_scope(seeded_db, seeded_client, h
                             label="上架凭据", required=True, actor="pytest")
     seeded_db.commit()
     payload = {"event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": "2026-11-02",
-               "form_extra_scope": "REFUND", "form_extra": {"consignment_platforms": ["测试平台"]}}
+               "form_extra": {"consignment_platforms": ["测试平台"]}}
     url = f"/api/orders/{order.id}/events"
+    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers=headers)
+    assert invalid.status_code == 422, invalid.text
+    assert "form_extra_scope" in invalid.text
     missing = seeded_client.post(url, json=payload, headers=headers)
     assert missing.status_code == 422, missing.text
     assert "上架凭据" in missing.text

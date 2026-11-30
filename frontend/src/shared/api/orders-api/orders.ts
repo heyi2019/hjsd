@@ -208,7 +208,6 @@ export const ordersApi = {
       note?: string;
       bound_phone?: string;
       bound_phone_owner?: string;
-      form_extra_scope?: string;
       form_extra?: Record<string, unknown>;
     },
     key?: string,

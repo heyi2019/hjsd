@@ -234,7 +234,7 @@ def post_event(
             user=user,
         )
     else:
-        form_scope = payload.form_extra_scope
+        form_scope = None
         if event_type == "CANCEL":
             offset = db.get(OrderEvent, payload.offset_event_id) if payload.offset_event_id else None
             form_scope = "INVREFUND" if offset is not None and offset.event_type == "BUY" else "ORDERCANC"

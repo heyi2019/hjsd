@@ -123,7 +123,6 @@ export function OrderConsignmentModal(props: {
           occurred_on: listedAt.format("YYYY-MM-DD"),
           operator_user_ids: values.operator_user_ids,
           note: `寄售上架：${platformLabel}`,
-          form_extra_scope: "CONSIGN",
           form_extra: {
             ...formExtraOrUndefined(values.form_extra),
             consignment_platforms: [values.platform_ids],

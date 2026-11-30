@@ -113,7 +113,6 @@ export function OrderPlatformOffsaleModal(props: {
           reason: values.reason.trim(),
           operator_user_ids: values.operator_user_ids,
           note: `寄售下架：${selected.platformLabel ?? selected.platform}`,
-          form_extra_scope: "INVOID",
           form_extra: {
             ...formExtraOrUndefined(values.form_extra),
             consignment_event_id: selected.eventId,

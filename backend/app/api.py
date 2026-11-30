@@ -37,6 +37,7 @@ from app.business.shared.form_config.form_fields_router import router as order_f
 from app.customers.router import router as parties_router
 from app.settings.auth.router import router as auth_router, admin_router as users_router, teams_router
 from app.settings.attachments.router import router as attachments_router
+from app.settings.options.dictionary_router import router as dictionary_router
 from app.settings.options.router import router as options_router
 from app.workbench.overview.router import router as workbench_router
 from app.settings.lists.router import router as lists_router
@@ -182,6 +183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(teams_router, prefix=settings.api_prefix)
     app.include_router(attachments_router, prefix=settings.api_prefix)
     app.include_router(options_router, prefix=settings.api_prefix)
+    app.include_router(dictionary_router, prefix=settings.api_prefix)
     app.include_router(workbench_router, prefix=settings.api_prefix)
     app.include_router(lists_router, prefix=settings.api_prefix)
 

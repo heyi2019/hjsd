@@ -44,7 +44,7 @@ def test_business_dictionary_write_does_not_commit_inside_request(db):
     """调用方回滚时，配置和审计应随请求事务一同撤销。"""
     from types import SimpleNamespace
     from app.domain.foundation import AuditLog
-    from app.settings.options.router import get_business_dictionary, update_business_dictionary
+    from app.settings.options.dictionary_router import get_business_dictionary, update_business_dictionary
     from app.settings.options.schemas import BusinessDictionaryUpdate
 
     actor = SimpleNamespace(username="admin")

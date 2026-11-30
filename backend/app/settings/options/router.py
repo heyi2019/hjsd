@@ -1,4 +1,4 @@
-"""options.router：选项词典的只读查询 + 管理端点（D 类筛选器 / 业务字典）。
+"""options.router：选项词典的只读查询与管理端点。
 
 - 读取（GET）仅要求已登录：筛选器被库存/资金等页面广泛使用，不能仅限管理员。
 - 写入（POST/PUT/DELETE）要求 `option-set.manage`，并写审计（entity_type=option_set）。
@@ -17,7 +17,6 @@ from app.core.errors import AppError, ErrorCode, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
-    PERM_FIELD_DEFINITION_MANAGE,
     PERM_OPTION_SET_MANAGE,
     CurrentUser,
 )
@@ -31,16 +30,7 @@ from app.shared.option_codes import allocate_option_code
 from app.shared.option_archive import archive_option_items
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
 from app.settings.options import schemas
-from app.settings.options.business_dictionary import (
-    BUSINESS_DICTIONARY_TEXT,
-    get_business_dictionary as load_business_dictionary,
-    update_business_dictionary as save_business_dictionary,
-)
-from app.settings.options.custom_dictionaries import (
-    create_custom_dictionary,
-    delete_custom_dictionary,
-    list_custom_dictionaries,
-)
+from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.shared.reminder_config import validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
@@ -49,19 +39,6 @@ router = APIRouter(tags=["option-sets"])
 # 会导致鉴权被静默跳过（user 收到函数对象本身）。
 _read_access = Depends(get_current_user)
 _write_access = require_permissions(PERM_OPTION_SET_MANAGE)
-_custom_write_access = require_permissions(PERM_OPTION_SET_MANAGE, PERM_FIELD_DEFINITION_MANAGE)
-@router.get("/business-dictionary", response_model=schemas.BusinessDictionaryOut)
-def get_business_dictionary(db: Annotated[Session, Depends(get_db)], user: CurrentUser = _read_access) -> schemas.BusinessDictionaryOut:
-    del user
-    return schemas.BusinessDictionaryOut.model_validate(load_business_dictionary(db))
-
-
-@router.put("/business-dictionary", response_model=schemas.BusinessDictionaryOut)
-def update_business_dictionary(payload: schemas.BusinessDictionaryUpdate, db: Annotated[Session, Depends(get_db)], user: CurrentUser = _write_access) -> schemas.BusinessDictionaryOut:
-    return schemas.BusinessDictionaryOut.model_validate(save_business_dictionary(
-        db, overrides=payload.overrides, expected_revision=payload.expected_revision, actor=user.username,
-    ))
-
 SPECIAL_OPTION_BEHAVIORS = {
     ("CUSTOMER_SOURCE", "其他"): "OTHER",
     ("SUPPLIER_SOURCE", "其他"): "OTHER",
@@ -160,36 +137,6 @@ def create_option_set(
     db.commit()
     db.refresh(row)
     return _output(row)
-
-
-@router.get("/custom-dictionaries", response_model=schemas.CustomDictionaryCatalog)
-def get_custom_dictionaries(
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = _read_access,
-) -> schemas.CustomDictionaryCatalog:
-    del user
-    return schemas.CustomDictionaryCatalog.model_validate(list_custom_dictionaries(db))
-
-
-@router.post("/custom-dictionaries", response_model=schemas.CustomDictionaryOut, status_code=status.HTTP_201_CREATED)
-def add_custom_dictionary(
-    payload: schemas.CustomDictionaryCreate,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = _custom_write_access,
-) -> schemas.CustomDictionaryOut:
-    return schemas.CustomDictionaryOut.model_validate(create_custom_dictionary(
-        db, field_id=payload.field_id, label=payload.label, actor=user.username,
-    ))
-
-
-@router.delete("/custom-dictionaries/{field_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_custom_dictionary(
-    field_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = _custom_write_access,
-) -> Response:
-    delete_custom_dictionary(db, field_id=field_id, actor=user.username)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/option-sets/{code}", response_model=schemas.OptionSetOut)

@@ -283,6 +283,7 @@ export function ListColumnsPanel() {
           <Typography.Text strong>来源字段</Typography.Text>
           <Select
             aria-label="自定义列来源字段"
+            disabled={saving}
             showSearch
             optionFilterProp="label"
             placeholder="选择字段（表单自定义 / 数据中已有值）"
@@ -295,6 +296,7 @@ export function ListColumnsPanel() {
           <Typography.Text strong>列名（可留空，默认用字段标签）</Typography.Text>
           <Input
             aria-label="自定义列列名"
+            disabled={saving}
             value={customLabel}
             maxLength={64}
             placeholder={selectedOptionLabel ?? "如：会员等级"}

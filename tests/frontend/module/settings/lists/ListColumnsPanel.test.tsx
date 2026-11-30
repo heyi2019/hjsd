@@ -344,6 +344,20 @@ describe("ListColumnsPanel", () => {
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
   });
 
+  it("新增列提交期间锁定字段和列名", async () => {
+    vi.mocked(listColumnsApi.addCustom).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    const dialog = within(screen.getByRole("dialog", { name: "新增自定义列" }));
+    await userEvent.click(dialog.getByRole("combobox", { name: "自定义列来源字段" }));
+    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(dialog.getByRole("button", { name: "确认新增" }));
+    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledTimes(1));
+    expect(dialog.getByRole("combobox", { name: "自定义列来源字段" })).toBeDisabled();
+    expect(dialog.getByRole("textbox", { name: "自定义列列名" })).toBeDisabled();
+  });
+
   it("候选字段加载失败时在弹窗内显示错误", async () => {
     vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
     renderLight(<ListColumnsPanel />);

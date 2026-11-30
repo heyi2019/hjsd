@@ -1,4 +1,4 @@
-"""installments._shared：分期服务共用的数值校验、表单合并、期间推进与合约读取。
+"""installments._shared：分期服务共用的表单合并、期间推进与合约读取。
 """
 
 from __future__ import annotations
@@ -6,22 +6,14 @@ from __future__ import annotations
 from calendar import monthrange
 from collections.abc import Mapping
 from datetime import date
-from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.shared.form_field_rules import validate_form_extra
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.errors import (
-    NotFound,
-    Validation,
-)
-from app.core.money import (
-    require_non_negative,
-    require_positive,
-    to_money,
-)
+from app.core.errors import NotFound
+from app.core.money import to_money
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -51,21 +43,6 @@ def _restore_when_overdue_cleared(session: Session, installment: Installment) ->
     if outstanding_overdue is None:
         action = "RESUME_PAID" if to_money(installment.paid_amount) > 0 else "RESUME_UNPAID"
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, action, entity="分期合约")
-
-def _non_negative(value: Any, *, field: str) -> Decimal:
-    try:
-        return require_non_negative(value, field=field)
-    except ValueError as exc:
-        raise Validation(str(exc), details={"field": field, "value": str(value)}) from exc
-
-
-def _positive(value: Any, *, field: str) -> Decimal:
-    try:
-        return require_positive(value, field=field)
-    except ValueError as exc:
-        raise Validation(str(exc), details={"field": field, "value": str(value)}) from exc
-
-
 
 
 def _merge_form_extra(

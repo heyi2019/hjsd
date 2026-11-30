@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
 from app.shared.business_numbering import installment_no as order_installment_no
 from app.core.security import CurrentUser
@@ -28,7 +29,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.business.installments._shared import _add_months, _non_negative
+from app.business.installments._shared import _add_months
 from app.shared.installment_amounts import total_receivable
 
 from app.business.installments.create_details.link import link_recovered_sale
@@ -165,17 +166,17 @@ def create_installment(
         if period_no < 1 or period_no > periods or period_no in schedule_dates:
             raise Validation("分期计划期次必须从 1 开始且不能重复", details={"period_no": period_no})
         schedule_dates[period_no] = item["due_on"]
-        schedule_rates[period_no] = _non_negative(item.get("service_fee_rate", 0), field="service_fee_rate")
+        schedule_rates[period_no] = non_negative_amount(item.get("service_fee_rate", 0), field="service_fee_rate")
 
-    principal_amount = _non_negative(principal, field="principal")
-    down_payment_amount = _non_negative(down_payment, field="down_payment")
-    per_period_service_fee_amount = _non_negative(
+    principal_amount = non_negative_amount(principal, field="principal")
+    down_payment_amount = non_negative_amount(down_payment, field="down_payment")
+    per_period_service_fee_amount = non_negative_amount(
         per_period_service_fee, field="per_period_service_fee"
     )
     # 显式传值优先（含显式 0 = 不收服务费）；省略（None）按不收服务费处理。
     resolved_service_fee = service_fee if service_fee is not None else Decimal("0")
-    service_fee_amount = _non_negative(resolved_service_fee, field="service_fee")
-    per_period_amount = _non_negative(per_period, field="per_period")
+    service_fee_amount = non_negative_amount(resolved_service_fee, field="service_fee")
+    per_period_amount = non_negative_amount(per_period, field="per_period")
     total_schedule_amount = down_payment_amount + per_period_amount * periods
     adjustment = _assert_installment_amounts(
         down_payment_amount=down_payment_amount,

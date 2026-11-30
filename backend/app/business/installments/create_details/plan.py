@@ -4,9 +4,9 @@ from __future__ import annotations
 from typing import Any
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from pydantic import ValidationError as PydanticValidationError
+from app.core.input_validation import non_negative_amount
 from app.core.errors import Validation
 from app.business.installments.create_schema import ScheduleCreate
-from app.business.installments._shared import _non_negative
 
 def sale_installment_plan(
     *,
@@ -17,9 +17,9 @@ def sale_installment_plan(
     per_period: Any = None,
 ) -> dict[str, Any]:
     """Calculate the stock-sale installment plan using Decimal money values."""
-    sale = _non_negative(sale_amount, field="sale_amount")
-    down = _non_negative(down_payment, field="down_payment")
-    fee = _non_negative(service_fee, field="service_fee")
+    sale = non_negative_amount(sale_amount, field="sale_amount")
+    down = non_negative_amount(down_payment, field="down_payment")
+    fee = non_negative_amount(service_fee, field="service_fee")
     if periods <= 0:
         raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})
     if down > sale:
@@ -27,7 +27,7 @@ def sale_installment_plan(
     base = sale - down
     total = base + fee
     suggested = (total / Decimal(periods)).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
-    supplied = None if per_period is None else _non_negative(per_period, field="per_period")
+    supplied = None if per_period is None else non_negative_amount(per_period, field="per_period")
     effective = suggested if supplied is None else supplied
     last = total - effective * (periods - 1)
     return {

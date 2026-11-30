@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import non_negative_amount, positive_amount
 from app.shared.audit import record_audit
 from app.shared.option_snapshots import option_label_maps
 from app.shared.business_numbering import event_no as next_event_no
@@ -28,7 +29,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments.create_details.link import link_recovered_sale
-from ..shared.validation import _non_negative_money, _positive_money
 from ..shared.listing_state import active_listings, validate_unique_platforms
 from .delivery import post_delivery
 from .events_form import _build_event_form_extra
@@ -172,11 +172,11 @@ def post_event(
     # 初始买入(BUY)对应的号价/成本允许为 0：提号表单将该字段设为选填时前端以 0 兜底，
     # 此处需放行 0；其余资金事件金额必须为正数，以保持账务完整。
     if not has_cashflow:
-        money = _non_negative_money(amount, field="amount")
+        money = non_negative_amount(amount, field="amount")
     elif event_type == EventType.BUY.value:
-        money = _non_negative_money(amount, field="amount")
+        money = non_negative_amount(amount, field="amount")
     else:
-        money = _positive_money(amount, field="amount")
+        money = positive_amount(amount, field="amount")
     if installment_sale and pool_id is not None:
         raise Validation(
             "分期售出只登记 SELL 业务事实，资金账户与金额应在分期收款时填写",

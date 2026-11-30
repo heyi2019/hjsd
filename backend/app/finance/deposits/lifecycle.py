@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
 from app.core.time import now_second
@@ -25,7 +26,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.form_field_rules import validate_form_extra
 
-from .._common import _positive, _text
+from .._common import _text
 from ._shared import (
     _assert_returnable,
     _deposit_actions,
@@ -49,7 +50,7 @@ def return_deposit(
 ) -> Deposit:
     deposit = _locked_deposit(session, deposit_id, user)
     _assert_returnable(deposit, "退还")
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     outstanding = _outstanding(deposit)
     if money > outstanding:
         raise Validation(
@@ -229,7 +230,7 @@ def lose_deposit(
     )
     if label in {"DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL", "DEPOSIT_LOSS", "TRANSFER"}:
         raise Validation("押金损失费用分类不能使用系统分类", details={"field": "category"})
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     outstanding = _outstanding(deposit)
     if money > outstanding:
         raise Validation(

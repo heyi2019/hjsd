@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
 from app.shared.order_amounts import business_cashflow_filter
 from app.core.errors import NotFound, Validation
@@ -21,7 +22,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconcil
 from app.shared.form_field_rules import validate_form_extra
 from app.settings.field_definitions.pools import assert_pool_usable
 
-from .._common import _non_negative, _text
+from .._common import _text
 
 # --------------------------------------------------------------------- 日对账
 def _system_balance_as_of(session: Session, pool_id: int, reconciled_on: date) -> Decimal:
@@ -65,7 +66,7 @@ def create_reconciliation(
         message="对账账户不能为空",
         type_message="对账账户必须为文本",
     )
-    statement = _non_negative(statement_balance, field="statement_balance")
+    statement = non_negative_amount(statement_balance, field="statement_balance")
     # 同账户的对账检查与首次快照写入必须串行；不阻塞流水外键检查。
     session.execute(select(Pool.id).where(Pool.id == pool.id).with_for_update(key_share=True)).scalar_one()
     duplicate = session.scalar(

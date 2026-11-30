@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.shared.numbering import allocate_flow_no
@@ -17,7 +18,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.shared.form_field_rules import validate_form_extra
 from app.settings.field_definitions.pools import assert_pool_usable
 
-from ._common import _positive
 
 def create_transfer(
     session: Session,
@@ -39,7 +39,7 @@ def create_transfer(
         not user.can_see_pool(source_pool_id) or not user.can_see_pool(target_pool_id)
     ):
         raise NotFound("资金账户不存在", details={"pool_id": source_pool_id})
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     source = assert_pool_usable(session, source_pool_id)
     target = assert_pool_usable(session, target_pool_id)
     # 两条流水通过统一来源引用成对关联，流水号按收支方向进入全局序列。

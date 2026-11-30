@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction
@@ -19,7 +20,7 @@ from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from .._shared import _merge_form_extra, _positive, _restore_when_overdue_cleared, get_installment
+from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
 from app.shared.installment_amounts import total_receivable
 
 def pay(
@@ -60,7 +61,7 @@ def pay(
             details={"inst_no": installment.inst_no, "status": installment.status},
         )
 
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     remaining_total = total_receivable(installment) - to_money(installment.paid_amount)
     if money > remaining_total:
         raise Validation(

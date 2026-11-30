@@ -6,13 +6,13 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.finance._common import _positive
 from app.finance.cashflow.reads.order_details import detail_outputs, editable_rows
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
@@ -59,7 +59,7 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
         raise Validation("创建时间不能包含时区")
     if rebate and payload.note is not None:
         raise Validation("返点备注不能修改")
-    amount = _positive(payload.amount, field="amount")
+    amount = positive_amount(payload.amount, field="amount")
     time_changed = payload.created_at.replace(microsecond=0) != before["created_at"]
     operators_changed = payload.operator_user_ids != (flow.operator_user_ids or [])
     operators = validate_optional_operator_ids(session, payload.operator_user_ids) if operators_changed else None

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
@@ -30,7 +31,6 @@ from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.customers.counterparties import assert_counterparty_usable
 
-from .._common import _positive
 from ._shared import (
     _can_see_pool,
     _deposit_actions,
@@ -65,7 +65,7 @@ def create_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> Deposit:
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     normalized_ledger_type = _normalize_ledger_type(
         ledger_type, source_order_id=source_order_id
     )
@@ -180,7 +180,7 @@ def update_deposit(
     user: CurrentUser | None = None,
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
-    money = _positive(amount, field="amount")
+    money = positive_amount(amount, field="amount")
     normalized_ledger_type = _normalize_ledger_type(
         ledger_type, source_order_id=source_order_id
     )

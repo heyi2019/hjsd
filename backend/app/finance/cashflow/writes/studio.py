@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
@@ -23,7 +24,7 @@ from app.finance.attributes import (
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.shared.operation_operators import validate_optional_operator_ids
-from app.finance._common import _positive, _text
+from app.finance._common import _text
 from app.finance.cashflow.writes._shared import _get_cashflow
 
 
@@ -88,7 +89,7 @@ def _normalize_studio_cashflow_fields(
         normalized_direction,
         normalized_accounting_attribute,
         label,
-        _positive(amount, field="amount"),
+        positive_amount(amount, field="amount"),
     )
 
 

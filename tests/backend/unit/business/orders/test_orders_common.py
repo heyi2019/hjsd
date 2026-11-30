@@ -6,14 +6,14 @@ from decimal import Decimal
 import pytest
 
 from app.core.errors import Validation
-from app.business.shared.validation import _non_negative_money
+from app.core.input_validation import non_negative_amount
 
 
 def test_non_negative_money_rejects_negative_value():
     with pytest.raises(Validation):
-        _non_negative_money(Decimal("-1"), field="amount")
+        non_negative_amount(Decimal("-1"), field="amount")
 
 
 def test_non_negative_money_rejects_non_numeric_string():
     with pytest.raises(Validation):
-        _non_negative_money("not-a-number", field="amount")
+        non_negative_amount("not-a-number", field="amount")

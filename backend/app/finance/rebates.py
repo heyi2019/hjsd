@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.shared.business_numbering import rebate_no as order_rebate_no
 from app.core.errors import ErrorCode, NotFound, Validation
@@ -27,7 +28,6 @@ from app.business.orders.events import post_event
 from app.shared.form_field_rules import validate_form_extra
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.finance.rebate_access import LockedRebate, lock_rebate_links
-from ._common import _positive
 
 # --------------------------------------------------------------------- 返点
 def create_rebate(
@@ -86,7 +86,7 @@ def create_rebate(
     if pool_id is not None and user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = require_default_pool(session) if pool_id is None else assert_pool_usable(session, pool_id)
-    amount = _positive(amount, field="amount")
+    amount = positive_amount(amount, field="amount")
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
     field_context = {
         "source_order_id": source_order_id, "rebate_type": rebate_type, "amount": amount,
@@ -195,7 +195,7 @@ def update_locked_rebate(
         if collected_on is not None and collected_on != collected_at.date():
             raise Validation("返点日期与返点时间不一致")
         collected_on = collected_at.date()
-    new_amount = _positive(amount, field="amount") if amount is not None else record.amount
+    new_amount = positive_amount(amount, field="amount") if amount is not None else record.amount
     previous_at = (action_event.posted_at or action_event.created_at).replace(
         year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
     before = {"amount": str(record.amount), "collected_on": str(record.collected_on), "note": record.note,

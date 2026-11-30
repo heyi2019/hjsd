@@ -9,6 +9,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.shared.numbering import allocate_flow_no
@@ -29,7 +30,7 @@ from app.finance.attributes import (
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import validate_form_extra
-from app.finance._common import _positive, _text
+from app.finance._common import _text
 from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
 
@@ -123,7 +124,7 @@ def create_cashflow(
             category=label, amount=amount,
         )
     else:
-        money = _positive(amount, field="amount")
+        money = positive_amount(amount, field="amount")
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)
     scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value else form_extra_scope
     if scope is None and form_extra is not None:

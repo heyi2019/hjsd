@@ -24,8 +24,8 @@ export function loadOptionSets(): Promise<OptionSetMap> {
     .then((res) => {
       if (requestGeneration !== generation) return loadOptionSets();
       const map: OptionSetMap = {};
-      // 防御：接口返回空/未打桩（如单测未 mock）时按空词典处理，避免整页白屏。
-      for (const set of (res as { items?: Array<{ code: string; options?: OptionItem[] }> } | undefined)?.items ?? []) {
+      if (!res || !Array.isArray(res.items)) throw new Error("选项词典数据不完整，请重新加载");
+      for (const set of res.items) {
         map[set.code] = set.options ?? [];
       }
       cache = map;

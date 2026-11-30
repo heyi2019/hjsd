@@ -15,7 +15,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Account } from "@/shared/api/types/accounts";
 import type { EmployeeOption } from "@/shared/api/types/org";
-import { clearOptionSetsCache, useOptionSet } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache, loadOptionSets, useOptionSet } from "@/shared/lib/optionSets";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "@/shared/forms/configurable-field/context";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
@@ -202,6 +202,13 @@ describe("基础资料变更后的选项", () => {
       }));
     });
     expect(await screen.findByText("新团队")).toBeInTheDocument();
+  });
+
+  it("字典响应缺少列表时不缓存为空字典，后续可重新加载", async () => {
+    clearOptionSetsCache();
+    vi.spyOn(optionSetsApi, "list").mockResolvedValueOnce({} as never).mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never);
+    await expect(loadOptionSets()).rejects.toThrow();
+    await expect(loadOptionSets()).resolves.toMatchObject({ PAYMENT_PLATFORM: [{ value: "new", label: "新平台" }] });
   });
 
   it("选项字典更新后，已打开页面使用新选项，旧请求不能覆盖新选项", async () => {

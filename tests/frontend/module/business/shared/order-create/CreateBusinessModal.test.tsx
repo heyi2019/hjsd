@@ -106,6 +106,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(client.currentUser).mockRejectedValue(new Error("backend unavailable"));
   clearOptionSetsCache();
+  vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });
   seedOrderFormFields();
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);
   resolveMock(vi.mocked(poolsApi.list), [{ id: 1, name: "主账户", code: "MAIN", status: "ACTIVE" }]);

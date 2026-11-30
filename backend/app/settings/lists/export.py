@@ -19,8 +19,7 @@ from app.core.report_csv import report_csv
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists import export_values
 from app.settings.lists.export_labels import CASHFLOW_VALUE_LABELS
-
-UI_ONLY_KEYS = frozenset({"actions"})
+from app.settings.lists.scopes import UI_ONLY_KEYS
 
 
 def build_list_csv(

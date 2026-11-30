@@ -20,10 +20,8 @@ from app.settings.auth.session import (
 )
 from app.domain.enums import AuditAction
 from app.settings.lists.services import configs, labels as list_labels
-from app.settings.lists.export import (
-    UI_ONLY_KEYS,
-    build_list_csv,
-)
+from app.settings.lists.export import build_list_csv
+from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.export_values import (
     inject_custom_columns,
     merge_static_value_labels,

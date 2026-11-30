@@ -39,6 +39,7 @@ from app.business.shared.operations.sale import apply_sale_details, sale_form_co
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json, inject_custom_columns, readable_details, readable_value
+from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.core.actor import actor_name as _actor
@@ -163,7 +164,7 @@ def export_installments_csv(
     is_workbook = request.url.path.endswith(".xlsx")
     if is_workbook:
         config = configs.get_config(db, "INSTALLMENT")
-        main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] != "actions"]
+        main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] not in UI_ONLY_KEYS]
         main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] != "installment_form_extra")
         supplement_rows = []
         for row in rows:

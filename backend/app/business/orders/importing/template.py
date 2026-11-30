@@ -15,8 +15,7 @@ from app.business.orders.export_columns import (
 )
 from app.core.errors import Validation
 from app.domain.enums import AccountingAttribute
-from app.settings.lists.export import UI_ONLY_KEYS
-from app.settings.lists.scopes import LIST_SCOPES
+from app.settings.lists.scopes import LIST_SCOPES, UI_ONLY_KEYS
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from .parser import MAX_COLUMNS, MAX_ROWS
 

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+UI_ONLY_KEYS = frozenset({"actions"})
+
 
 @dataclass(frozen=True)
 class ListColumn:

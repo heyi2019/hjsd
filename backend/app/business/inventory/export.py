@@ -15,6 +15,7 @@ from app.business.shared.order_detail.view.execution_export import load_order_ex
 from app.business.inventory.schemas import AccountOut
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export_values import readable_value
+from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 
 
@@ -184,7 +185,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     if len(pairs) != len(accounts):
         raise ValueError("库存与账号数量不匹配")
     config = configs.get_config(db, "INVENTORY")
-    columns = [column for column in config["columns"] if column["is_visible"] and column["key"] != "actions"]
+    columns = [column for column in config["columns"] if column["is_visible"] and column["key"] not in UI_ONLY_KEYS]
     labels = list_labels.get_value_labels(db, "INVENTORY")
     game_labels, _channel_labels = game_reference_labels(db)
     output = io.StringIO()

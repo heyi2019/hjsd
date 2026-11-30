@@ -19,11 +19,6 @@ describe("寄售上架状态", () => {
       eventId: 8, platform: "当前平台", price: "120.00", listedAt: "2026-11-02 10:05" }]);
   });
 
-  it("缺少上架状态时报告错误，不能当成空列表", () => {
-    const incomplete = { ...order(), active_consignments: undefined } as unknown as AccountExecutionOrder;
-    expect(() => consignmentListings([incomplete])).toThrow("上架状态不可用，请重新加载");
-  });
-
   it("多个事件保留各自标识", () => {
     const source = order({ active_consignments: [
       { event_id: 7, platform: "千寻", price: null, listed_at: "2026-11-02T10:05:00" },

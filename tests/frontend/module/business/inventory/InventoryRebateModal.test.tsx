@@ -80,7 +80,7 @@ describe("InventoryRebateModal", () => {
     let finishFirst!: (value: Awaited<ReturnType<typeof rebatesApi.list>>) => void;
     const first = new Promise<Awaited<ReturnType<typeof rebatesApi.list>>>((resolve) => { finishFirst = resolve; });
     const detail = (account: typeof accounts[number]) => ({
-      account, orders: [{ order_id: account.source_order_id, order_type: "HS", events: [] }],
+      account, orders: [{ active_consignments: [], order_id: account.source_order_id, order_type: "HS", events: [] }],
     }) as never;
     const rebate = (id: number, orderId: number, amount: string) => ({
       id, rebate_no: `RB${id}`, source_order_id: orderId, rebate_type: "BUY", channel: "买号返点", amount, status: "OPEN", collected_on: "2026-10-17", operator: "管理员",
@@ -115,7 +115,7 @@ describe("InventoryRebateModal", () => {
     let finish!: (value: Awaited<ReturnType<typeof rebatesApi.create>>) => void;
     vi.mocked(rebatesApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce({} as never);
     vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: id === 21 ? accounts[0] : accounts[1], orders: [{ order_id: id, order_type: "HS", events: [] }],
+      account: id === 21 ? accounts[0] : accounts[1], orders: [{ active_consignments: [], order_id: id, order_type: "HS", events: [] }],
     }) as never);
     vi.mocked(rebatesApi.list).mockResolvedValue([]);
     const onClose = vi.fn();
@@ -260,7 +260,7 @@ describe("InventoryRebateModal", () => {
     seedOrderFormFields();
     resolveMock(vi.mocked(ordersApi.executionDetail), {
       account: accounts[1],
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 22, order_no: "TH0002", order_type: "TH", trade_date: "2026-10-15", created_at: "2026-10-15T10:19:00", status: "ACTIVE",
         events: [{ id: 32, event_no: "EV0002", event_type: "BUY", amount: "200.00", occurred_on: "2026-10-15", occurred_at: "2026-10-15T10:20:00", portion: "PRINCIPAL", is_posted: true, operator: "admin" }],
       }],
@@ -274,7 +274,7 @@ describe("InventoryRebateModal", () => {
     seedOrderFormFields();
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { ...accounts[0], inventory_type: "CONSIGNMENT" },
-      orders: [{ order_id: 21, order_no: "DG0001", order_type: "DG", status: "ACTIVE", events: [] }],
+      orders: [{ active_consignments: [], order_id: 21, order_no: "DG0001", order_type: "DG", status: "ACTIVE", events: [] }],
     } as never);
     renderLight(<InventoryRebateModal account={{ ...accounts[0], inventory_type: "CONSIGNMENT" }} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     expect(await screen.findByLabelText(/^卖号返点/)).toBeChecked();

@@ -223,7 +223,7 @@ describe("OrderDetail", () => {
   it("编辑草稿重渲染时复用运营记录，详情快照变化时更新", async () => {
     let reads = 0;
     const operation = { key: "consignment", action: "上架平台", get content() { reads += 1; return "平台甲"; }, occurred_at: null, operator: "-", event_id: null };
-    const detail = { account, orders: [{ order_id: 1, order_no: "HS1", order_type: "HS", events: [] }],
+    const detail = { account, orders: [{ active_consignments: [], order_id: 1, order_no: "HS1", order_type: "HS", events: [] }],
       detail_view: { operation_rows: [operation], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
       finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const { rerender } = renderLight(<OrderDetail row={account} detail={detail} contextOrderId={1} loading={false} editing={account} orderDrafts={{}} />);
@@ -316,7 +316,7 @@ describe("OrderDetail", () => {
 
   it("按动作展示操作人，资金明细不展示成本", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -372,7 +372,7 @@ describe("OrderDetail", () => {
   it("参与方按角色与名称展示，并可打开客户中心卡片", async () => {
     const onPartyClick = vi.fn();
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -446,8 +446,8 @@ describe("OrderDetail", () => {
     const detail = {
       account,
       orders: [
-        { order_id: 2, order_no: "HS0002", order_type: "HS", operator: "其他订单人员", events: [] },
-        {
+        { active_consignments: [], order_id: 2, order_no: "HS0002", order_type: "HS", operator: "其他订单人员", events: [] },
+        { active_consignments: [],
           order_id: 1,
           order_no: `${orderType}0001`,
           order_type: orderType,
@@ -474,7 +474,7 @@ describe("OrderDetail", () => {
 
   it("编辑执行明细时操作员选择器保持可读宽度", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -510,7 +510,7 @@ describe("OrderDetail", () => {
 
   it("编辑详情时缺失的操作人统一默认当前员工", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -563,7 +563,7 @@ describe("OrderDetail", () => {
   it("入库执行行沿用建单业务操作人并支持多选编辑", async () => {
     const onOrderExtraChange = vi.fn();
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -621,7 +621,7 @@ describe("OrderDetail", () => {
     const onOrderExtraChange = vi.fn();
     const onEventEdit = vi.fn();
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS0001",
         order_type: "HS",
@@ -654,7 +654,7 @@ describe("OrderDetail", () => {
 
   it("编辑入库操作人时账号资料同步展示未保存的人员", async () => {
     const detail = {
-      orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", operator: "张三", operator_user_ids: [7], events: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: "HS0001", order_type: "HS", operator: "张三", operator_user_ids: [7], events: [] }],
       detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
@@ -673,7 +673,7 @@ describe("OrderDetail", () => {
   it("编辑态账号输入与运营动作字段都绑定可编辑状态", async () => {
     const detail = {
       account: { ...account, game_account: "原账号" },
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 21,
         order_no: "DG0021",
         order_type: "DG",
@@ -746,7 +746,7 @@ describe("OrderDetail", () => {
   it("新增上架行按动作分组插入，并且可以删除新增行", async () => {
     const onRemoveOperationRow = vi.fn();
     const detail = {
-      orders: [{ order_id: 1, order_no: "DG0001", order_type: "DG", created_at: "2026-10-15T10:19:00", events: [], rebates: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: "DG0001", order_type: "DG", created_at: "2026-10-15T10:19:00", events: [], rebates: [] }],
       detail_view: {
         operation_rows: [
           { key: "consignment", action: "上架平台", content: "千寻", occurred_at: null, operator: "-", event_id: null },
@@ -784,13 +784,13 @@ describe("OrderDetail", () => {
 
   it("未显式传订单 ID 时使用库存来源订单编辑参与方", async () => {
     const sourceAccount = { ...account, source_order_id: 22, source_order_no: "HS0022" } as Account;
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={sourceAccount} detail={detail} loading={false} editing={sourceAccount} employees={[]} />);
     expect(await screen.findByRole("combobox", { name: "选择卖家" })).toBeInTheDocument();
   });
 
   it("订单参与方按关键词向后端搜索客户", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "远端客户" ? [{ id: 33, customer_no: "C033", display_name: "远端客户" }] : []);
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const select = await screen.findByRole("combobox", { name: "选择卖家" });
@@ -799,7 +799,7 @@ describe("OrderDetail", () => {
   });
 
   it("新建参与方前精确查找已有客户并复用", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.mocked(customersApi.options).mockImplementation(async (name, exact) => exact && name === "已有卖家" ? [{ id: 9, customer_no: "C009", display_name: "已有卖家" }] : []);
     const create = vi.spyOn(customersApi, "create");
     const onPartyEdit = vi.fn();
@@ -813,7 +813,7 @@ describe("OrderDetail", () => {
   });
 
   it("其他入口更新参与方草稿时保留当前正在输入的客户搜索词", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const { rerender } = renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={{}} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(seller).toBeEnabled());
@@ -824,7 +824,7 @@ describe("OrderDetail", () => {
   });
 
   it("本地修改后仍同步同一订单来自其他入口的参与方草稿", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "客户甲" }, { id: 2, customer_no: "C002", display_name: "客户乙" }]);
     const { rerender } = renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={{}} onPartyEdit={vi.fn()} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
@@ -838,7 +838,7 @@ describe("OrderDetail", () => {
   });
 
   it("重新挂载订单详情时从待保存草稿恢复参与方选择", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "原卖家", role: "SELLER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "原卖家", role: "SELLER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);
     const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 1, role: "SELLER", operation: "remove" as const }, { entity_type: "customer" as const, entity_id: 3, role: "SELLER", display_name: "新客户" }] };
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
@@ -847,7 +847,7 @@ describe("OrderDetail", () => {
   });
 
   it("移除合作方时同时撤销该合作方的草稿角色", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PLATFORM", display_name: "合作方甲" }] };
     const onPartyEdit = vi.fn();
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={onPartyEdit} />);
@@ -860,14 +860,14 @@ describe("OrderDetail", () => {
   });
 
   it("恢复草稿时保留仍有其他角色的合作方", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }, { id: 7, display_name: "合作方甲", role: "PLATFORM" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "合作方甲", role: "PEER" }, { id: 7, display_name: "合作方甲", role: "PLATFORM" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const partyDrafts = { 22: [{ entity_type: "counterparty" as const, entity_id: 7, role: "PEER", operation: "remove" as const }] };
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} />);
     expect(await screen.findByText("合作方甲", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
 
   it("订单详情刷新时保留尚未保存的参与方选择", async () => {
-    const detail = () => ({ orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    const detail = () => ({ orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 3, customer_no: "C003", display_name: "新客户" }]);
     const onPartyEdit = vi.fn();
     const { rerender } = renderApp(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
@@ -882,7 +882,7 @@ describe("OrderDetail", () => {
   });
 
   it("编辑参与方时保留已有客户角色，并按原角色移除买家", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "卖家", role: "SELLER" }, { id: 2, display_name: "买家", role: "BUYER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [{ id: 1, display_name: "卖家", role: "SELLER" }, { id: 2, display_name: "买家", role: "BUYER" }], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "卖家" }, { id: 2, customer_no: "C002", display_name: "买家" }, { id: 3, customer_no: "C003", display_name: "新客户" }]);
     const onPartyEdit = vi.fn();
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
@@ -905,7 +905,7 @@ describe("OrderDetail", () => {
     ["TH", ["选择买家"], true],
     ["DG", ["选择委托方"], true],
   ])("%s 订单按业务类型显示参与方角色", async (orderType, customerLabels, hasPartner) => {
-    const detail = { orders: [{ order_id: 22, order_no: "TEST0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TEST0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);
     vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
@@ -914,7 +914,7 @@ describe("OrderDetail", () => {
   });
 
   it.each([ ["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"] ])("%s 新建参与方请求期间快速重复点击只创建一次", async (orderType, selectName, buttonName) => {
-    const detail = { orders: [{ order_id: 22, order_no: "TEST0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TEST0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);
     vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
     let finish!: (value: never) => void;
@@ -932,7 +932,7 @@ describe("OrderDetail", () => {
   });
 
   it.each([ ["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"] ])("%s 新建参与方完成时，不写入后来切换的订单", async (orderType, selectName, buttonName) => {
-    const detail = (id: number) => ({ orders: [{ order_id: id, order_no: `TEST${id}`, order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `TEST${id}`, order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);
     vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
     let finish!: (value: never) => void;
@@ -951,7 +951,7 @@ describe("OrderDetail", () => {
   });
 
   it("切换订单后，旧订单的客户搜索结果不能覆盖新订单候选", async () => {
-    const detail = (id: number) => ({ orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `HS${id}`, order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
     let finishOld!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;
     const old = new Promise<Awaited<ReturnType<typeof customersApi.options>>>((resolve) => { finishOld = resolve; });
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "旧" ? old : [{ id: 2, customer_no: "C002", display_name: "新订单候选" }]);
@@ -968,7 +968,7 @@ describe("OrderDetail", () => {
   });
 
   it("客户搜索返回时保留请求期间在另一角色新选的客户", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     let finishSearch!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof customersApi.options>>>((resolve) => { finishSearch = resolve; });
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "查询" ? pending : [{ id: 1, customer_no: "C001", display_name: "待选客户" }]);
@@ -986,7 +986,7 @@ describe("OrderDetail", () => {
   });
 
   it("参与方多选支持输入新名字并在下拉中新建", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([]);
     const create = vi.spyOn(customersApi, "create").mockResolvedValue({ customer: { id: 10, customer_no: "C010", display_name: "新卖家", status: "ACTIVE" }, duplicate_candidates: [] } as never);
     const onPartyEdit = vi.fn();
@@ -1000,7 +1000,7 @@ describe("OrderDetail", () => {
   });
 
   it("客户名单加载失败时保留渠道方选择，并可重试客户加载", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockRejectedValueOnce(new Error("客户名单读取失败")).mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "已有客户" }]);
     vi.spyOn(customersApi, "create");
     vi.spyOn(counterpartiesApi, "options").mockResolvedValue([{ id: 2, counterparty_no: "CP002", display_name: "渠道甲", type: "PEER", status: "ACTIVE" }] as never);
@@ -1018,7 +1018,7 @@ describe("OrderDetail", () => {
   });
 
   it("渠道方名单加载失败时保留客户选择，并可重试渠道方加载", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockResolvedValue([{ id: 1, customer_no: "C001", display_name: "已有客户" }]);
     vi.spyOn(counterpartiesApi, "options").mockRejectedValueOnce(new Error("渠道名单读取失败")).mockResolvedValue([{ id: 2, counterparty_no: "CP002", display_name: "渠道甲", type: "PEER", status: "ACTIVE" }] as never);
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
@@ -1034,7 +1034,7 @@ describe("OrderDetail", () => {
   });
 
   it("合作方搜索保留历史已选项，新建前精确查找首批以外的同名记录", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "历史合作方", role: "PEER" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [{ id: 7, display_name: "历史合作方", role: "PEER" }], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const options = vi.spyOn(counterpartiesApi, "options").mockImplementation(async (_type, _keyword, exact) => exact ? [{ id: 99, counterparty_no: "CP099", display_name: "末尾同行" }] : []);
     const create = vi.spyOn(counterpartiesApi, "create").mockResolvedValue({ id: 100, counterparty_no: "CP100", display_name: "末尾同行", type: "PEER", status: "ACTIVE" });
     const onPartyEdit = vi.fn();
@@ -1051,7 +1051,7 @@ describe("OrderDetail", () => {
   });
 
   it("合作方搜索较早的响应不能覆盖较新的关键词", async () => {
-    const detail = { orders: [{ order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     let resolveOld!: (value: Awaited<ReturnType<typeof counterpartiesApi.options>>) => void;
     const old = new Promise<Awaited<ReturnType<typeof counterpartiesApi.options>>>((resolve) => { resolveOld = resolve; });
     vi.spyOn(counterpartiesApi, "options").mockImplementation(async (_type, keyword) => keyword === "旧" ? old : keyword === "新" ? [{ id: 2, counterparty_no: "CP2", display_name: "新渠道" }] : []);
@@ -1073,7 +1073,7 @@ describe("OrderDetail", () => {
 
   it("客户较多时下拉只渲染可见选项，仍能搜索末尾客户", async () => {
     const customers = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, customer_no: `C${index + 1}`, display_name: `客户${index + 1}`, status: "ACTIVE" }));
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword ? customers.filter((item) => item.display_name.includes(keyword)).slice(0, 20) : customers.slice(0, 20));
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const select = await screen.findByRole("combobox", { name: "选择卖家" });
@@ -1090,7 +1090,7 @@ describe("OrderDetail", () => {
     const last = { id: 501, customer_no: "C501", display_name: "末尾客户", status: "ACTIVE" };
     vi.spyOn(customersApi, "options").mockImplementation(async (keyword) => keyword === "末尾客户" ? [last] : first.slice(0, 20));
     vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
-    const detail = { orders: [{ order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const select = await screen.findByRole("combobox", { name: "选择卖家" });
     await userEvent.click(select);
@@ -1100,7 +1100,7 @@ describe("OrderDetail", () => {
 
   it("编辑参与方时按订单类型提供客户或渠道方的新建与选择控件", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 22,
         order_no: "HS0022",
         order_type: "HS",
@@ -1141,7 +1141,7 @@ describe("OrderDetail", () => {
     });
     const detail = {
       account: { ...account, extra_values: { account_tag: "旧标签" } },
-      orders: [{ order_id: 31, order_no: "DG0031", order_type: "DG", created_at: "2026-10-15T10:19:00", extra_values: { delivery_note: "旧交付备注" }, events: [] }],
+      orders: [{ active_consignments: [], order_id: 31, order_no: "DG0031", order_type: "DG", created_at: "2026-10-15T10:19:00", extra_values: { delivery_note: "旧交付备注" }, events: [] }],
       detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [{ key: "delivery_note", label: "交付备注", value: "旧交付备注", section: "DELIVER" }] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
@@ -1161,7 +1161,7 @@ describe("OrderDetail", () => {
   it("编辑态交付字段以账号草稿为唯一来源，不回退到旧订单快照", async () => {
     const detail = {
       account: { ...account, bound_phone: "新手机号" },
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 33,
         order_no: "HS0033",
         order_type: "HS",
@@ -1182,7 +1182,7 @@ describe("OrderDetail", () => {
 
   it("编辑详情不再展示时间联动入口，时间直接在操作明细中修改", async () => {
     const detail = {
-      orders: [{ order_id: 32, order_no: "HS0032", order_type: "HS", created_at: "2026-10-15T10:19:00", events: [] }],
+      orders: [{ active_consignments: [], order_id: 32, order_no: "HS0032", order_type: "HS", created_at: "2026-10-15T10:19:00", events: [] }],
       detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
@@ -1199,7 +1199,7 @@ describe("OrderDetail", () => {
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([row]);
     const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockResolvedValue({ ...row, amount: "88.50" });
     const changed = vi.fn();
-    const detail = { orders: [{ order_id: 36, order_no: "HS0036", order_type: "HS", events: [] }], detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [] }], detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account} onCashflowChanged={changed} employees={[{ id: 1, username: "admin", display_name: "管理员", is_active: true }]} />, { user: "admin" });
     const financeRow = (await screen.findByText("旧备注")).closest("tr")!;
     await userEvent.click(within(financeRow).getByRole("button", { name: "编辑" }));
@@ -1217,7 +1217,7 @@ describe("OrderDetail", () => {
   it("没有事件记录时操作明细备注仍可编辑", async () => {
     const detail = {
       account,
-      orders: [{ order_id: 34, order_no: "DG0034", order_type: "DG", created_at: "2026-10-15T10:19:00", operator: "admin", events: [] }],
+      orders: [{ active_consignments: [], order_id: 34, order_no: "DG0034", order_type: "DG", created_at: "2026-10-15T10:19:00", operator: "admin", events: [] }],
       detail_view: {
         operation_rows: [],
         execution_rows: [{ key: "34-inventory-entry", order_id: 34, category: "INBOUND", action: "代挂入库", occurred_at: "2026-10-15T10:19:00", amount: "-", operator: "admin", note: "-", platform: "-" }],
@@ -1242,7 +1242,7 @@ describe("OrderDetail", () => {
   it("没有运营事件时描述和作图内容仍可编辑", async () => {
     const detail = {
       account: { ...account, account_description: "旧描述", account_images: [] },
-      orders: [{ order_id: 35, order_no: "DG0035", order_type: "DG", created_at: "2026-10-15T10:19:00", events: [] }],
+      orders: [{ active_consignments: [], order_id: 35, order_no: "DG0035", order_type: "DG", created_at: "2026-10-15T10:19:00", events: [] }],
       detail_view: {
         operation_rows: [
           { key: "consignment", action: "上架平台", content: "-", occurred_at: null, operator: "-", event_id: null },
@@ -1273,7 +1273,7 @@ describe("OrderDetail", () => {
   it("售出动作登记在来源订单时仍展示卖号交付", async () => {
     const detail = {
       account,
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 32,
         order_no: "HS0032",
         order_type: "HS",
@@ -1305,7 +1305,7 @@ describe("OrderDetail", () => {
 
   it("编辑旧订单时已归档渠道仍显示原名称", async () => {
     const oldAccount = { ...account, source_order_no: "HS0001", game_type: "game_01", channel_region: "channel_13" } as Account;
-    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "game_01", channel_region_snapshot: "channel_13", game_type_label: "王者荣耀", channel_region_label: "旧渠道", events: [] }] } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "game_01", channel_region_snapshot: "channel_13", game_type_label: "王者荣耀", channel_region_label: "旧渠道", events: [] }] } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={oldAccount} detail={detail} loading={false} editing={oldAccount} employees={[]} />);
     await settleFieldConfig();
     const selector = await screen.findByRole("combobox", { name: "编辑渠道区服" });
@@ -1314,7 +1314,7 @@ describe("OrderDetail", () => {
 
   it("账号资料变更后不再显示其他编码的历史名称", async () => {
     const changed = { ...account, source_order_no: "HS0001", game_type: "NEW_GAME", channel_region: "NEW_REGION" } as Account;
-    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "OLD_GAME", channel_region_snapshot: "OLD_REGION", game_type_label: "原游戏", channel_region_label: "原渠道", events: [] }] } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "OLD_GAME", channel_region_snapshot: "OLD_REGION", game_type_label: "原游戏", channel_region_label: "原渠道", events: [] }] } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={changed} detail={detail} loading={false} employees={[]} />);
     await settleFieldConfig();
     const profile = document.querySelector(".order-detail__section--profile") as HTMLElement;
@@ -1363,7 +1363,7 @@ describe("OrderDetail", () => {
   it("无寄售平台的初始代挂单只显示未登记的运营动作", async () => {
     const consignmentAccount = { ...account, inventory_type: "CONSIGNMENT" } as unknown as Account;
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 129,
         order_no: "DG-FE129-BASE",
         order_type: "DG",
@@ -1386,7 +1386,7 @@ describe("OrderDetail", () => {
   it("明确平台的代挂动作在运营信息中展示平台", async () => {
     const consignmentAccount = { ...account, inventory_type: "CONSIGNMENT" } as unknown as Account;
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 130,
         order_no: "DG-FE129-LISTED",
         order_type: "DG",
@@ -1427,7 +1427,7 @@ describe("OrderDetailImageGallery", () => {
     const load = vi.spyOn(ordersApi, "executionImage").mockResolvedValue("data:image/png;base64,original");
     const previewAccount = { ...account, secondary_images: ["data:image/jpeg;base64,thumbnail"] };
     const detail = { account: previewAccount, image_previews: true, image_versions: { secondary_images: ["version-1"] },
-      orders: [{ order_id: 35, order_no: "HS-35", order_type: "HS", events: [] }] } as unknown as AccountExecutionDetail;
+      orders: [{ active_consignments: [], order_id: 35, order_no: "HS-35", order_type: "HS", events: [] }] } as unknown as AccountExecutionDetail;
     renderLight(<OrderDetail row={previewAccount} detail={detail} contextOrderId={35} loading={false} />, { user: "admin" });
     expect(load).not.toHaveBeenCalled();
     fireEvent.click(screen.getByAltText("二次图片 1"));

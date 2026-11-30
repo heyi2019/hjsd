@@ -90,7 +90,12 @@ export const ordersApi = {
     api.get<AccountExecutionDetail>(`/orders/${orderId}/execution-detail`, options ? {
       ...(options.fresh ? { refreshCache: true } : {}),
       ...(options.imagePreviews ? { params: { image_previews: true } } : {}),
-    } as CacheAwareRequestConfig : undefined).then((r) => r.data),
+    } as CacheAwareRequestConfig : undefined).then((r) => {
+      if (!Array.isArray(r.data.orders) || r.data.orders.some((order) => !Array.isArray(order.active_consignments))) {
+        throw new Error("上架状态不可用，请重新加载");
+      }
+      return r.data;
+    }),
   executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string) =>
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: (orderId: number, payload: OrderExecutionEditPayload) =>

@@ -93,9 +93,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
   });
 
   it("后端未返回上架状态时提示重试，不能当作空记录继续上架", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValueOnce({
-      account: { id: 1, status: "WAITING" }, orders: [{ order_id: 22, status: "ACTIVE", events: [] }],
-    } as never);
+    vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("上架状态不可用，请重新加载"));
     renderConsignment();
     expect(await screen.findByText(/上架状态不可用/)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeDisabled();
@@ -363,7 +361,7 @@ describe("OrderDetailDeliverySection", () => {
     }] : []);
     const props = {
       meta: { sourceOrderNo: "HS-0001" } as never,
-      detail: { orders: [{ order_id: 21, order_no: "HS-0001", order_type: "HS", extra_values: { delivery_tags: ["A", "B"], old_delivery: "历史交付" }, events: [] }] } as never,
+      detail: { orders: [{ active_consignments: [], order_id: 21, order_no: "HS-0001", order_type: "HS", extra_values: { delivery_tags: ["A", "B"], old_delivery: "历史交付" }, events: [] }] } as never,
     };
     const view = renderLight(<OrderDetailDeliverySection {...props} />);
     expect(await screen.findByText("交付标签")).toBeInTheDocument();
@@ -378,7 +376,7 @@ describe("OrderDetailDeliverySection", () => {
   });
   it("FE-265：订单详情回显交易平台、中介类型和包赔类型", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 21,
         order_no: "HS-FE265",
         order_type: "HS",
@@ -432,7 +430,7 @@ describe("OrderDetailDeliverySection", () => {
     ] as never);
     const onOrderExtraChange = vi.fn();
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 25,
         order_no: "HS-FE268",
         order_type: "HS",
@@ -473,7 +471,7 @@ describe("OrderDetailDeliverySection", () => {
       <OrderDetailDeliverySection
         meta={{ sourceOrderNo: "HS-FE269" } as never}
         detail={{
-          orders: [{ order_id: 26, order_no: "HS-FE269", order_type: "HS", created_at: "2026-11-02T10:00:00", extra_values: {}, events: [] }],
+          orders: [{ active_consignments: [], order_id: 26, order_no: "HS-FE269", order_type: "HS", created_at: "2026-11-02T10:00:00", extra_values: {}, events: [] }],
         } as never}
         editing
         employees={[{ id: 7, username: "lisi", display_name: "李三（三三）", is_active: true }]}
@@ -497,7 +495,7 @@ describe("OrderDetailDeliverySection", () => {
 
   it("FE-266：交付操作人回显员工姓名，未加载时不泄露原始 ID", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 22,
         order_no: "HS-FE266",
         order_type: "HS",
@@ -535,7 +533,7 @@ describe("OrderDetailDeliverySection", () => {
     }] as never : []);
     const detail = {
       orders: [
-        {
+        { active_consignments: [],
           order_id: 23,
           order_no: "HS-FE267",
           order_type: "HS",
@@ -593,7 +591,7 @@ describe("OrderDetailDeliverySection", () => {
 
   it("FE-268：仅有代挂订单时卖号交付仍展示交付表格", async () => {
     const detail = {
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 25,
         order_no: "DG-FE268",
         order_type: "DG",

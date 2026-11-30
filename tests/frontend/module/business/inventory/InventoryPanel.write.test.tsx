@@ -222,7 +222,7 @@ describe("InventoryPanel：写入与长路径", () => {
 
   it("修改入库执行时间只提交事件，由后端同步关联流水", async () => {
     const event = { id: 7, event_type: "BUY", amount: "100.00", note: null, occurred_at: "2026-10-01T10:00:00", form_extra: {} } as never;
-    const detail = { account: accounts[0], orders: [{ order_id: 21, events: [event] }], detail_view: { finance_rows: [
+    const detail = { account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [event] }], detail_view: { finance_rows: [
       { flow_no: "CF7", event_id: 7, direction: "支出", amount: "100.00", occurred_at: "2026-10-01T10:00:00", note: "原备注" },
     ] } } as never;
     vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
@@ -514,7 +514,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const account = () => saved ? { ...accounts[0], game_account: "acc-updated" } : accounts[0];
     vi.mocked(stocksApi.inventoryLedger).mockImplementation(async () => inventoryLedgerResponse(serverVisible ? [{ ...item, account: account() }] : []) as never);
     vi.mocked(ordersApi.executionDetail).mockImplementation(async () => ({
-      account: account(), orders: [{ order_id: 21, events: [] }], detail_view: { finance_rows: [] },
+      account: account(), orders: [{ active_consignments: [], order_id: 21, events: [] }], detail_view: { finance_rows: [] },
     }) as never);
     vi.mocked(ordersApi.updateExecution).mockImplementation(async () => { saved = true; return { ok: true }; });
     function ControllerProbe() {
@@ -695,7 +695,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const first = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { finishFirst = resolve; });
     const secondAccount = { ...accounts[1], status: "WAITING" };
     const detail = (account: typeof accounts[number], orderId: number, orderNo: string) => ({
-      account, orders: [{ order_id: orderId, order_no: orderNo, events: [], cashflows: [] }],
+      account, orders: [{ active_consignments: [], order_id: orderId, order_no: orderNo, events: [], cashflows: [] }],
     }) as never;
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([
       { account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", account_id: 1, account_status: "WAITING", status: "ACTIVE" } },
@@ -717,7 +717,7 @@ describe("InventoryPanel：写入与长路径", () => {
     let finishFirst!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
     const first = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { finishFirst = resolve; });
     const detail = (account: typeof accounts[number], id: number, orderNo: string) => ({
-      account, orders: [{ order_id: id, order_no: orderNo, events: [], cashflows: [] }],
+      account, orders: [{ active_consignments: [], order_id: id, order_no: orderNo, events: [], cashflows: [] }],
     }) as never;
     vi.mocked(ordersApi.executionDetail).mockImplementation((id) => id === 21 ? first : Promise.resolve(detail(accounts[1], 22, "TH0002")));
     function Probe() {
@@ -832,7 +832,7 @@ describe("InventoryPanel：写入与长路径", () => {
     let finishPools!: (value: Awaited<ReturnType<typeof poolsApi.list>>) => void;
     const delayedDetail = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve, reject) => { finishDetail = resolve; rejectDetail = reject; });
     const delayedPools = new Promise<Awaited<ReturnType<typeof poolsApi.list>>>((resolve) => { finishPools = resolve; });
-    const detail = (amount: string) => ({ account: accounts[0], orders: [{
+    const detail = (amount: string) => ({ account: accounts[0], orders: [{ active_consignments: [],
       order_id: 21, order_no: `HS-${amount}`, events: [],
       cashflows: [{ flow_no: "CF0001", occurred_on: "2026-10-15", direction: "OUT", amount }],
     }] }) as never;
@@ -876,7 +876,7 @@ describe("InventoryPanel：写入与长路径", () => {
   });
 
   it("库存退款金额拒绝超过两位小数", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, events: [{ id: 101, event_type: "BUY", amount: "100.00", cancellable_amount: "100.00", portion: "PRINCIPAL", is_posted: true }] }] } as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [{ id: 101, event_type: "BUY", amount: "100.00", cancellable_amount: "100.00", portion: "PRINCIPAL", is_posted: true }] }] } as never);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
@@ -890,7 +890,7 @@ describe("InventoryPanel：写入与长路径", () => {
 
   it("库存退款大额超过剩余一分时提示并阻止提交", async () => {
     const amount = "9999999999999999.98";
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, events: [{ id: 101, event_type: "BUY", amount, cancellable_amount: amount, portion: "PRINCIPAL", is_posted: true }] }] } as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [{ id: 101, event_type: "BUY", amount, cancellable_amount: amount, portion: "PRINCIPAL", is_posted: true }] }] } as never);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
@@ -909,7 +909,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const first = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { finishFirst = resolve; });
     const secondAccount = { ...accounts[1], status: "WAITING" };
     const detail = (account: typeof accounts[number], orderId: number, eventId: number, amount: string) => ({
-      account, orders: [{ order_id: orderId, events: [{ id: eventId, event_type: "BUY", amount, cancellable_amount: amount, portion: "PRINCIPAL", is_posted: true }] }],
+      account, orders: [{ active_consignments: [], order_id: orderId, events: [{ id: eventId, event_type: "BUY", amount, cancellable_amount: amount, portion: "PRINCIPAL", is_posted: true }] }],
     }) as never;
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([
       { account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", account_id: 1, account_status: "WAITING", status: "ACTIVE" } },
@@ -947,7 +947,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
     await ui.click(within(screen.getByText("acc-2").closest("tr")!).getByRole("button", { name: "售出" }));
     expect(await screen.findByRole("dialog", { name: "售出提号账号" })).toBeInTheDocument();
-    await act(async () => finishFirst({ account: accounts[0], orders: [{ order_id: 21, events: [] }] } as never));
+    await act(async () => finishFirst({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [] }] } as never));
     expect(screen.queryByRole("dialog", { name: /取消入库登记/ })).toBeNull();
     expect(screen.getByRole("dialog", { name: "售出提号账号" })).toBeInTheDocument();
   });
@@ -955,7 +955,7 @@ describe("InventoryPanel：写入与长路径", () => {
   it("库存取消提交中重复确认只发送一次", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.inventoryOffsale>>) => void;
     vi.mocked(ordersApi.inventoryOffsale).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, events: [] }] } as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [] }] } as never);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
@@ -973,7 +973,7 @@ describe("InventoryPanel：写入与长路径", () => {
   it("旧库存取消失败时不会把错误写进新的页面操作", async () => {
     let fail!: (error: Error) => void;
     vi.mocked(ordersApi.inventoryOffsale).mockReturnValue(new Promise((_, reject) => { fail = reject; }));
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, events: [] }] } as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [] }] } as never);
     const setError = vi.fn();
     const notifyError = vi.spyOn(appMessage, "error");
     function Probe() {
@@ -1017,7 +1017,7 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(poolsApi.list).mockRejectedValue(new Error("账户加载失败"));
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: accounts[0],
-      orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [] }],
+      orders: [{ active_consignments: [], order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [] }],
       detail_view: { operation_rows: [], finance_rows: [{ key: "CF1", flow_no: "CF1", type: "成本", direction: "支出", amount: "100.00", occurred_at: "2026-10-15T10:20:00", pool_id: 1, pool_name: "原账户", note: "", operator: "admin" }], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
     } as never);
     renderLight(<InventoryPanel />, { user: "admin" });
@@ -1044,7 +1044,7 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     const account = { ...accounts[0], extra_values: { check_note: "原凭据" } };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
-      account, orders: [{ order_id: 21, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", note: "原订单备注", extra_values: { bound_phone_owner: "原绑定人" }, events: [] }],
+      account, orders: [{ active_consignments: [], order_id: 21, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", note: "原订单备注", extra_values: { bound_phone_owner: "原绑定人" }, events: [] }],
       detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
     } as never);
     vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });

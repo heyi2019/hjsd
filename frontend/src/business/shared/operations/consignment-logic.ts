@@ -21,7 +21,7 @@ export function availableConsignmentPlatforms<T extends { value: string }>(optio
 
 /** 展示服务端返回的当前上架记录，未加载到状态时不推测。 */
 export function activeConsignmentListings(order: AccountExecutionOrder): ConsignmentListing[] {
-  return (order.active_consignments ?? []).map((item) => ({
+  return order.active_consignments.map((item) => ({
     id: `${order.order_id}:${item.event_id}:${item.platform}`,
     orderId: order.order_id,
     orderNo: order.order_no,
@@ -34,11 +34,10 @@ export function activeConsignmentListings(order: AccountExecutionOrder): Consign
 }
 
 export function consignmentListings(orders: AccountExecutionOrder[]): ConsignmentListing[] {
-  if (orders.some((order) => !Array.isArray(order.active_consignments))) throw new Error("上架状态不可用，请重新加载");
   return orders.flatMap(activeConsignmentListings);
 }
 
 /** 订单是否仍有当前寄售上架记录。 */
 export function isActiveConsignmentListing(order: AccountExecutionOrder): boolean {
-  return (order.active_consignments?.length ?? 0) > 0;
+  return order.active_consignments.length > 0;
 }

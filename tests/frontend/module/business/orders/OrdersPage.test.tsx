@@ -690,7 +690,7 @@ describe("OrdersPage：四类订单台账", () => {
         created_by: "admin",
         created_at: "2026-10-01T09:30:00",
       },
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 1,
         order_no: "HS-2026-0001",
         order_type: "HS",
@@ -754,7 +754,7 @@ describe("OrdersPage：四类订单台账", () => {
         created_at: "2026-10-01T09:30:00",
       },
       orders: [
-        {
+        { active_consignments: [],
           order_id: 8,
           order_no: "TH-2026-0174",
           order_type: "TH",
@@ -764,7 +764,7 @@ describe("OrdersPage：四类订单台账", () => {
           extra_values: { intermediary_platform: "旧平台" },
           events: [],
         },
-        {
+        { active_consignments: [],
           order_id: 9,
           order_no: "TH-2026-0179",
           order_type: "TH",
@@ -1112,7 +1112,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { id: 99, stock_no: "KU_00001", game_account: "acc-99", game_type: "原神", status: "WAITING", inventory_type: "RECOVERY" },
-      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
       finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
     } as never);
   });
@@ -1142,7 +1142,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   it("只读订单详情加载员工列表并回显交付操作人", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { id: 99, stock_no: "KU_00001", game_account: "acc-99", game_type: "原神", status: "WAITING", inventory_type: "RECOVERY" },
-      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", extra_values: { delivery_responsible_ids: [1] }, events: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", extra_values: { delivery_responsible_ids: [1] }, events: [] }],
       finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
     } as never);
     renderLight(<OrdersPage />, { user: "admin" });
@@ -1156,7 +1156,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   it("详情请求未返回时展开后编辑也复用同一请求", async () => {
     const detail = {
       account: { id: 99, stock_no: "KU_00001", game_account: "acc-99", game_type: "原神", status: "WAITING", inventory_type: "RECOVERY" },
-      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", events: [] }],
       finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
     };
     let resolveFirst: (value: unknown) => void = () => undefined;

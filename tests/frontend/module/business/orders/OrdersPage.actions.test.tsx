@@ -248,7 +248,7 @@ beforeEach(() => {
   vi.mocked(notificationsApi.markReadBatch).mockResolvedValue({ read_ids: [12], read_at: "2026-11-23T10:00:00", next_read_id: null });
   vi.mocked(ordersApi.executionDetail).mockResolvedValue({
     account: { id: order1.account_id, stock_no: "KU_00001", game_account: "seller-001", game_type: "原神", status: "WAITING", inventory_type: "RECOVERY" },
-    orders: [{ order_id: order1.id, order_no: order1.order_no, order_type: order1.order_type, trade_date: order1.trade_date, status: order1.status, events: [] }],
+    orders: [{ active_consignments: [], order_id: order1.id, order_no: order1.order_no, order_type: order1.order_type, trade_date: order1.trade_date, status: order1.status, events: [] }],
     finance_summary: { total_income: "0", total_expense: "0", net_profit: "0" },
   } as never);
   vi.mocked(ordersApi.cancel).mockResolvedValue({ ...order1, status: "CANCELLED" });
@@ -1143,7 +1143,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/资金收支 · DG-2026-0002/);
     await act(async () => finish({
       account: { id: 5, source_order_id: 1, inventory_type: "RECOVERY", status: "WAITING" },
-      orders: [{ order_id: 1, order_no: order1.order_no, order_type: "HS", events: [] }],
+      orders: [{ active_consignments: [], order_id: 1, order_no: order1.order_no, order_type: "HS", events: [] }],
       detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
     } as never));
     expect(modal).toBeVisible();

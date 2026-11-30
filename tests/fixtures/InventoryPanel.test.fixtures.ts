@@ -72,6 +72,7 @@ export const resetInventoryPanelMocks = () => {
     },
     orders: [{
       order_id: 21,
+      active_consignments: [],
       order_no: "HS0001",
       order_type: "HS",
       trade_date: "2026-10-15",
@@ -114,6 +115,7 @@ export const resetInventoryPanelMocks = () => {
       }],
     }, {
       order_id: 22,
+      active_consignments: [],
       order_no: "DG0001",
       order_type: "DG",
       trade_date: "2026-10-12",
@@ -123,6 +125,7 @@ export const resetInventoryPanelMocks = () => {
       events: [],
     }, {
       order_id: 23,
+      active_consignments: [],
       order_no: "HS0002",
       order_type: "HS",
       trade_date: "2026-10-16",

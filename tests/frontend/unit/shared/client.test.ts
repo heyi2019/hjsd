@@ -17,6 +17,19 @@ import {
   setDevUser,
 } from "@/shared/api/client";
 
+it("订单详情拒绝缺失上架状态的响应，并接受空上架列表", async () => {
+  const get = vi.spyOn(api, "get");
+  try {
+    get.mockResolvedValueOnce({ data: { orders: [{ order_id: 1 }] } } as never);
+    await expect(ordersApi.executionDetail(1)).rejects.toThrow("上架状态不可用，请重新加载");
+    const valid = { orders: [{ order_id: 1, active_consignments: [] }] };
+    get.mockResolvedValueOnce({ data: valid } as never);
+    await expect(ordersApi.executionDetail(1)).resolves.toEqual(valid);
+  } finally {
+    get.mockRestore();
+  }
+});
+
 it("三种资金写入接口通过请求头传递幂等键", async () => {
   const oldAdapter = api.defaults.adapter;
   const captured: Array<{ url?: string; key: unknown }> = [];

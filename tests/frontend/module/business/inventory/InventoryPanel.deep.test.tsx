@@ -58,7 +58,7 @@ const installmentRow = {
 const sellDetail = {
   account: soldRow,
   orders: [
-    {
+    { active_consignments: [],
       order_id: 55,
       status: "COMPLETED",
       events: [{ id: 901, event_type: "SELL", amount: "500.00", portion: "PRINCIPAL", occurred_on: "2026-10-05", is_posted: true }],
@@ -68,12 +68,12 @@ const sellDetail = {
 
 const noSaleDetail = {
   account: soldRow,
-  orders: [{ order_id: 55, status: "COMPLETED", events: [{ id: 900, event_type: "BUY", amount: "500.00", portion: "PRINCIPAL", occurred_on: "2026-10-04", is_posted: true }] }],
+  orders: [{ active_consignments: [], order_id: 55, status: "COMPLETED", events: [{ id: 900, event_type: "BUY", amount: "500.00", portion: "PRINCIPAL", occurred_on: "2026-10-04", is_posted: true }] }],
 } as unknown as AccountExecutionDetail;
 
 const installmentDetail = {
   account: installmentRow,
-  orders: [{ order_id: 77, status: "ACTIVE", events: [] }],
+  orders: [{ active_consignments: [], order_id: 77, status: "ACTIVE", events: [] }],
 } as unknown as AccountExecutionDetail;
 
 const consignmentRow = {
@@ -300,7 +300,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("取消弹窗要求退回金额和收款账户，并按填写值冲销", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: inStockRow,
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 21,
         order_type: "HS",
         status: "ACTIVE",
@@ -339,7 +339,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("回收账号全额取消入库后提示退出库存", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: inStockRow,
-      orders: [{
+      orders: [{ active_consignments: [],
         order_id: 21,
         order_type: "HS",
         status: "ACTIVE",
@@ -362,7 +362,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("未售出账号没有买入流水时可零退款取消", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: inStockRow, orders: [{ order_id: 21, order_type: "HS", status: "ACTIVE", events: [] }] } as unknown as AccountExecutionDetail);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: inStockRow, orders: [{ active_consignments: [], order_id: 21, order_type: "HS", status: "ACTIVE", events: [] }] } as unknown as AccountExecutionDetail);
     vi.mocked(poolsApi.list).mockResolvedValue([]);
     await openPanel([inStockRow]);
     await clickOperation(rowOf(1), "取消");
@@ -381,7 +381,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       { id: 902, order_type_code: scope, field_key: "optional_number", label: "可选数字", field_type: "NUMBER",
         required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "BUSINESS" },
     ] : []);
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: inStockRow, orders: [{
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: inStockRow, orders: [{ active_consignments: [],
       order_id: 21, order_type: "HS", status: "ACTIVE", events: [],
     }] } as unknown as AccountExecutionDetail);
     vi.mocked(poolsApi.list).mockResolvedValue([]);

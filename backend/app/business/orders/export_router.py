@@ -1,6 +1,5 @@
 """订单台账 CSV / XLSX 导出接口。"""
 from datetime import date
-import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -25,8 +24,6 @@ from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.export_values import (
     inject_custom_columns,
     merge_static_value_labels,
-    readable_details,
-    readable_value,
 )
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
@@ -50,6 +47,7 @@ from app.business.orders.export_fields import (
     _rebate_export_rows,
 )
 
+from app.business.orders.export_readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
 from app.business.orders.export_references import _account_export_profiles, _detail_value_labels, _pool_name_map, user_name_map
 
 _DETAIL_BATCH_SIZE = 500
@@ -243,35 +241,9 @@ def export_orders_xlsx(
     main_rows = inject_custom_columns(rows, config)
     custom_keys = {column["key"] for column in config["columns"] if column.get("custom")}
 
-    structured_keys = {
-        "detail_order_extra", "detail_installment", "detail_installment_schedule",
-        "detail_links", "detail_attachments", "detail_audit",
-        "detail_buy_delivery_responsible", "detail_sell_delivery_responsible",
-    }
     supplement_rows = []
     if mode == "readable":
-        event_rows = [row for row in event_rows if row.get("event_type") != "REBATE"]
-        main_rows = [{key: readable_value(value) for key, value in row.items()} for row in main_rows]
-        detail_labels = {key: label for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
-        for row in detail_rows:
-            for key in structured_keys:
-                raw = row.pop(key, None)
-                if raw is None:
-                    continue
-                try:
-                    value = json.loads(raw)
-                except (TypeError, ValueError):
-                    value = raw
-                supplement_rows.extend({"order_no": row["order_no"], "category": detail_labels[key], "field": field, "value": item} for field, item in readable_details(value))
-        for row in event_rows:
-            raw = row.pop("import_form_extra", None)
-            if not raw:
-                continue
-            try:
-                value = json.loads(raw)
-            except (TypeError, ValueError):
-                value = raw
-            supplement_rows.extend({"order_no": row["order_no"], "category": f"操作 {row.get('event_no') or ''}", "field": field, "value": item} for field, item in readable_details(value))
+        main_rows, event_rows, supplement_rows = prepare_readable_rows(main_rows, detail_rows, event_rows)
 
     workbook = new_workbook(write_only=True)
     write_sheet(
@@ -290,7 +262,7 @@ def export_orders_xlsx(
             *(
                 column
                 for column in ORDER_DETAIL_EXPORT_COLUMNS
-                if column[0] not in DETAIL_COLUMNS_MOVED_TO_SHEETS and (mode != "readable" or column[0] not in structured_keys)
+                if column[0] not in DETAIL_COLUMNS_MOVED_TO_SHEETS and (mode != "readable" or column[0] not in READABLE_STRUCTURED_KEYS)
             ),
         ],
         value_labels=value_labels,

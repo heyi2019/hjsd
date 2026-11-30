@@ -167,7 +167,7 @@ def add_custom_column(
 
 
 def bind_custom_column_source(session: Session, scope_code: str, column_key: str, *, source_scope: str, actor: str) -> dict[str, Any]:
-    """为自定义列指定来源，保留列配置和历史选项快照。"""
+    """为自定义列指定来源，保留列配置及新来源未覆盖的历史选项。"""
     if get_scope(scope_code) is None:
         raise NotFound(f"列表 {scope_code} 不存在", details={"scope": scope_code})
     column = session.scalar(select(ListCustomColumn).where(
@@ -182,13 +182,21 @@ def bind_custom_column_source(session: Session, scope_code: str, column_key: str
     ))
     if field is None and not (source_scope == "DATA" and _has_data_extra_key(session, column.source_key)):
         raise Validation("字段来源无效或已停用", details={"field_key": column.source_key, "source_scope": source_scope})
+    if field is not None and field.field_type != column.field_type:
+        raise Validation("字段来源类型与原列不一致", details={"field_key": column.source_key, "source_scope": source_scope})
+    if source_scope == "DATA" and column.field_type != "TEXT":
+        raise Validation("只有文本列可以绑定数据中已有值", details={"field_key": column.source_key})
     previous_scope = column.source_scope
+    previous_labels = dict(column.value_labels or {})
     column.source_scope = source_scope
+    if field is not None and source_scope != previous_scope:
+        column.value_labels = {**previous_labels, **(_value_labels(field.options) or {})} or None
     column.updated_by = actor
     session.flush()
     record_audit(session, action=AuditAction.LIST_COLUMNS_UPDATE, entity_type=_AUDIT_ENTITY_TYPE,
                  entity_id=f"{scope_code}.{column_key}", actor=actor,
-                 before={"source_scope": previous_scope}, after={"source_scope": source_scope})
+                 before={"source_scope": previous_scope, "value_labels": previous_labels},
+                 after={"source_scope": source_scope, "value_labels": column.value_labels})
     return get_config(session, scope_code)
 
 

@@ -121,10 +121,11 @@ def test_ambiguous_historical_column_keeps_its_snapshot(seeded_db):
 
 def test_historical_column_can_bind_source_without_losing_settings(seeded_client, headers, viewer_headers, seeded_db):
     from app.domain.lists import ListColumnConfig, ListCustomColumn
-    _seed_custom_field(seeded_db, field_key="shared_choice", scope="TH", options=[{"value": "B", "label": "提号"}])
-    _seed_custom_field(seeded_db, field_key="shared_choice", scope="HS", options=[{"value": "C", "label": "回收"}])
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="TH", options=[{"value": "B", "label": "提号"}, {"value": "A", "label": "提号甲"}])
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="HS", options=[{"value": "C", "label": "回收"}, {"value": "A", "label": "回收甲"}])
+    _seed_custom_field(seeded_db, field_key="shared_choice", scope="DG", field_type="TEXT", options=[])
     seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:shared_choice", source_key="shared_choice",
-                                   label="历史列", field_type="SELECT", value_labels={"OLD": "原值"}))
+                                   label="历史列", field_type="SELECT", value_labels={"OLD": "原值", "A": "历史甲"}))
     seeded_db.add(ListColumnConfig(scope="LEDGER", column_key="extra:shared_choice", is_visible=False,
                                    sort_order=40, fixed="left"))
     seeded_db.flush()
@@ -134,19 +135,23 @@ def test_historical_column_can_bind_source_without_losing_settings(seeded_client
     invalid = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
                                json={"source_scope": "DG"})
     assert invalid.status_code == 422
+    assert "类型" in invalid.text
     result = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
                                json={"source_scope": "TH"})
     assert result.status_code == 200, result.text
     column = next(item for item in result.json()["columns"] if item["key"] == "extra:shared_choice")
     assert column["source_scope"] == "TH"
-    assert column["value_labels"] == {"OLD": "原值", "B": "提号"}
+    assert column["value_labels"] == {"OLD": "原值", "A": "提号甲", "B": "提号"}
     assert column["label"] == "历史列" and not column["is_visible"] and column["fixed"] == "left"
     changed = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,
                                 json={"source_scope": "HS"})
     assert changed.status_code == 200, changed.text
     changed_column = next(item for item in changed.json()["columns"] if item["key"] == "extra:shared_choice")
-    assert changed_column["value_labels"] == {"OLD": "原值", "C": "回收"}
+    assert changed_column["value_labels"] == {"OLD": "原值", "A": "回收甲", "B": "提号", "C": "回收"}
     assert changed_column["label"] == "历史列" and not changed_column["is_visible"]
+    audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == "LEDGER.extra:shared_choice").order_by(AuditLog.id)).all()
+    assert audits[-1].before_json["value_labels"]["A"] == "提号甲"
+    assert audits[-1].after_json["value_labels"]["A"] == "回收甲"
 
 
 def test_data_only_keys_become_candidates_and_addable(seeded_client, headers, seeded_db):

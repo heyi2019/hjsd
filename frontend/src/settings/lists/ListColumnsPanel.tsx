@@ -280,7 +280,7 @@ export function ListColumnsPanel() {
       >
         <ErrorBanner error={addError} />
         <Typography.Paragraph type="secondary">
-          {bindingColumn ? "请选择该历史列对应的表单来源；原列名、显示设置和历史选项名称会保留。" : <>
+          {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
           从候选里选一个字段，把它作为一列加到当前列表：可以是表单自定义字段（SELECT
           值会翻成中文），也可以是「数据中已有值」的历史字段（按原值展示）。
           列值取自行数据的扩展字段（form_extra / extra_values）；若该列表的行没有这个字段值，

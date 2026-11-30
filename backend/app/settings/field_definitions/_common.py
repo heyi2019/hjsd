@@ -1,7 +1,4 @@
-"""settings.field_definitions._common：资金账户 / 业务类型 / 路由 / 编号序列的 Service 层。
-所有写操作在同一个 Service 事务内完成：**业务落库 + 审计写盘**，失败整体回滚。
-业务类型与资金账户都是主数据：新增业务/新增池不需要改代码、不改表（V32/V33）。
-"""
+"""设置主数据写入使用的校验与快照工具。"""
 from __future__ import annotations
 import re
 from collections.abc import Sequence
@@ -12,7 +9,6 @@ from app.domain.foundation import OrderTypeDef, Pool
 # 业务代码为紧凑大写字母数字（HS / TB2）。
 ORDER_TYPE_CODE_PATTERN = re.compile(r"^[A-Z0-9]{2,10}$")
 SEQUENCE_PREFIX_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
-_UNSET = object()
 # --------------------------------------------------------------------- 内部工具
 def _snapshot(obj: Any, fields: Sequence[str]) -> dict[str, Any]:
     return {name: getattr(obj, name, None) for name in fields}

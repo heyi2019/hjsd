@@ -20,7 +20,7 @@ from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
-from app.finance import transfers
+from app.finance import transfer_create
 
 
 TODAY = date(2026, 10, 17)
@@ -192,7 +192,7 @@ def test_list_cashflows_transfer_source(seeded_db):
         amount=Decimal("100"),
         actor="pytest",
     )
-    transfers.create_transfer(
+    transfer_create.create_transfer(
         seeded_db, source_pool_id=1, target_pool_id=seeded_db.scalar(select(Pool).where(Pool.code == "pool_02")).id,
         amount=Decimal("10"), occurred_on=TODAY, actor="pytest",
     )

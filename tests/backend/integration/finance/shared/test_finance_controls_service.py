@@ -7,11 +7,9 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.domain.foundation import Pool
-from app.finance import transfers
+from app.finance import transfer_create
 from app.finance.reconciliation import create as reconciliation
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.reconciliation.create import create_reconciliation
-from app.finance.transfers import create_transfer, repair_transfer
 
 
 TODAY = date(2026, 10, 17)
@@ -44,7 +42,7 @@ def test_transfer_module_creates_symmetric_cashflows(seeded_db):
         amount=Decimal("100"),
         actor="pytest",
     )
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=pools[0].id,
         target_pool_id=pools[1].id,
@@ -55,9 +53,3 @@ def test_transfer_module_creates_symmetric_cashflows(seeded_db):
 
     assert result["amount"] == Decimal("25.00")
     assert {flow.direction for flow in result["cashflows"]} == {"IN", "OUT"}
-
-
-def test_finance_facade_re_exports_control_entries():
-    assert create_reconciliation is reconciliation.create_reconciliation
-    assert create_transfer is transfers.create_transfer
-    assert repair_transfer is transfers.repair_transfer

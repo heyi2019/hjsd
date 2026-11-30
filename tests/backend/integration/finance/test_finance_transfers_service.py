@@ -13,7 +13,8 @@ from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
-from app.finance import transfers
+from app.finance import transfer_create
+from app.finance import transfer_repair
 from app.finance.balances import pool_balance
 
 
@@ -45,7 +46,7 @@ def _seed_available_cash(seeded_db, pool):
 def _make_single_side(seeded_db, *, source, target):
     """造一笔完整池间划转后删除 target 边，留下 source 单边记录。"""
     _seed_available_cash(seeded_db, source)
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=source.id,
         target_pool_id=target.id,
@@ -63,7 +64,7 @@ def test_create_transfer_uses_directional_global_flow_numbers(seeded_db):
     invest, profit = _pools(seeded_db)
     _seed_available_cash(seeded_db, invest)
 
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=invest.id,
         target_pool_id=profit.id,
@@ -79,7 +80,7 @@ def test_create_transfer_uses_directional_global_flow_numbers(seeded_db):
 def test_create_transfer_rejects_same_pool(seeded_db):
     invest, _ = _pools(seeded_db)
     with pytest.raises(Validation, match="转出池与转入池不能相同"):
-        transfers.create_transfer(
+        transfer_create.create_transfer(
             seeded_db,
             source_pool_id=invest.id,
             target_pool_id=invest.id,
@@ -93,7 +94,7 @@ def test_create_transfer_allows_negative_source_balance(seeded_db):
     invest, profit = _pools(seeded_db)
     _seed_available_cash(seeded_db, invest)
 
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=invest.id,
         target_pool_id=profit.id,
@@ -112,7 +113,7 @@ def test_create_transfer_allows_negative_source_balance(seeded_db):
 
 def test_repair_transfer_rejects_unknown(seeded_db):
     with pytest.raises(NotFound, match="划转 .* 不存在"):
-        transfers.repair_transfer(
+        transfer_repair.repair_transfer(
             seeded_db,
             "TRF-NOWHERE",
             counterpart_pool_id=1,
@@ -125,7 +126,7 @@ def test_repair_transfer_rejects_same_counterpart_pool(seeded_db):
     invest, profit = _pools(seeded_db)
     tid = _make_single_side(seeded_db, source=invest, target=profit)
     with pytest.raises(Validation, match="修复对端资金账户不能与原资金账户相同"):
-        transfers.repair_transfer(
+        transfer_repair.repair_transfer(
             seeded_db,
             tid,
             counterpart_pool_id=invest.id,
@@ -137,7 +138,7 @@ def test_repair_transfer_rejects_same_counterpart_pool(seeded_db):
 def test_repair_transfer_completes_single_side(seeded_db):
     invest, profit = _pools(seeded_db)
     tid = _make_single_side(seeded_db, source=invest, target=profit)
-    repaired = transfers.repair_transfer(
+    repaired = transfer_repair.repair_transfer(
         seeded_db,
         tid,
         counterpart_pool_id=profit.id,
@@ -159,7 +160,7 @@ def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
     original.form_extra = {"legacy_note": "保留"}
     seeded_db.flush()
 
-    repaired = transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
+    repaired = transfer_repair.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
         actor="pytest", reason="补齐")
     outgoing, incoming = repaired["cashflows"]
     assert (outgoing.direction, incoming.direction) == ("OUT", "IN")
@@ -167,7 +168,7 @@ def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
     assert outgoing.form_extra == {"legacy_note": "保留"}
     assert incoming.form_extra is None
     with pytest.raises(Validation, match="已完整"):
-        transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
+        transfer_repair.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
             actor="pytest", reason="重复")
 
 
@@ -183,7 +184,7 @@ def test_repair_transfer_rejects_pool_not_visible_to_user(seeded_db):
         owner_scope="SELF",
     )
     with pytest.raises(NotFound, match="资金账户不存在"):
-        transfers.repair_transfer(
+        transfer_repair.repair_transfer(
             seeded_db,
             tid,
             counterpart_pool_id=profit.id,
@@ -197,7 +198,7 @@ def test_repair_transfer_completes_in_direction_single_side(seeded_db):
     """单边剩余行为 IN 方向时，补齐的边应为 OUT 方向（覆盖 elif 分支）。"""
     invest, profit = _pools(seeded_db)
     _seed_available_cash(seeded_db, invest)
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=invest.id,
         target_pool_id=profit.id,
@@ -208,7 +209,7 @@ def test_repair_transfer_completes_in_direction_single_side(seeded_db):
     # 删除 OUT 边，只留下 IN 方向的单边记录
     seeded_db.delete(result["cashflows"][0])
     seeded_db.flush()
-    repaired = transfers.repair_transfer(
+    repaired = transfer_repair.repair_transfer(
         seeded_db,
         result["transfer_id"],
         counterpart_pool_id=invest.id,
@@ -226,7 +227,7 @@ def test_repair_transfer_rejects_multiple_rows_same_transfer(seeded_db):
     """同一 transfer_id 出现第三行（非 0/1/2 行）应命中 len(rows) != 1 防御分支。"""
     invest, profit = _pools(seeded_db)
     _seed_available_cash(seeded_db, invest)
-    result = transfers.create_transfer(
+    result = transfer_create.create_transfer(
         seeded_db,
         source_pool_id=invest.id,
         target_pool_id=profit.id,
@@ -247,7 +248,7 @@ def test_repair_transfer_rejects_multiple_rows_same_transfer(seeded_db):
     seeded_db.add(third)
     seeded_db.flush()
     with pytest.raises(Validation, match="不是单边记录"):
-        transfers.repair_transfer(
+        transfer_repair.repair_transfer(
             seeded_db,
             tid,
             counterpart_pool_id=profit.id,
@@ -283,7 +284,7 @@ def test_repair_transfer_rejects_invalid_direction(seeded_db):
         seeded_db.add(bad)
         seeded_db.flush()
         with pytest.raises(Validation, match="单边划转方向无效"):
-            transfers.repair_transfer(
+            transfer_repair.repair_transfer(
                 seeded_db,
                 bad_tid,
                 counterpart_pool_id=profit.id,

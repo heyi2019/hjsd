@@ -24,11 +24,11 @@
       "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
         "files": 143,
-        "cases": 2577,
+        "cases": 2774,
         "kinds": {
           "unit": {
             "files": 30,
-            "cases": 504,
+            "cases": 527,
             "byArea": {
               "business": 7,
               "customers": 1,
@@ -40,7 +40,7 @@
           },
           "integration": {
             "files": 113,
-            "cases": 2073,
+            "cases": 2247,
             "byArea": {
               "business": 50,
               "customers": 8,

@@ -22,10 +22,8 @@ from app.finance.reconciliation.queries import (
 )
 from app.finance.reconciliation.create import create_reconciliation as finance_create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation as finance_resolve_reconciliation
-from app.finance.transfers import (
-    create_transfer as finance_create_transfer,
-    repair_transfer as finance_repair_transfer,
-)
+from app.finance.transfer_create import create_transfer as finance_create_transfer
+from app.finance.transfer_repair import repair_transfer as finance_repair_transfer
 from app.shared.operation_operators import list_operation_operators_bulk
 
 from app.core.actor import actor_name as _actor

@@ -73,7 +73,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
     <section className="inventory-rebate-details ui-stack" aria-label="返点明细">
       <Typography.Text strong>返点明细</Typography.Text>
       <ErrorBanner error={editError} />
-      <Form form={editForm} name={`rebate-edit-${formId}`} component={false}>
+      <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting}>
         <DataTable<Rebate>
           ariaLabel="返点明细表"
           className="inventory-rebate-table"

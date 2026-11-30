@@ -270,7 +270,7 @@ export function InventoryRebateModal(props: {
         <RebateRegistrationForm
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
           form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds}
-          employees={employees} labels={labels} onSubmit={submit}
+          employees={employees} labels={labels} onSubmit={submit} submitting={submitting}
         />
       )}
       {!loading ? (

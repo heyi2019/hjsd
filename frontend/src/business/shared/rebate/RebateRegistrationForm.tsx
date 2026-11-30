@@ -18,7 +18,7 @@ export type RebateValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, employees, labels, onSubmit }: {
+export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, employees, labels, onSubmit, submitting }: {
   config: ReturnType<typeof useOrderFormConfig>["config"];
   configReady: boolean;
   configError: ReturnType<typeof useOrderFormConfig>["error"];
@@ -30,6 +30,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
   employees: EmployeeOption[];
   labels: Record<string, string>;
   onSubmit: (values: RebateValues) => void | Promise<void>;
+  submitting: boolean;
 }) {
   return (
   <FieldConfigContext.Provider value={config}>
@@ -41,6 +42,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       scope="INVREBATE"
       name={`rebate-create-${formId}`}
       form={form}
+      disabled={submitting}
       className="inventory-rebate-form ui-form-spaced"
       onFinish={onSubmit}
     >

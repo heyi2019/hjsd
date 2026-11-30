@@ -172,8 +172,10 @@ describe("InventoryRebateModal", () => {
     fireEvent.change(amount, { target: { value: "100" } });
     await ui.click(screen.getByRole("button", { name: "确认登记" }));
     await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledTimes(1));
+    expect(amount).toBeDisabled();
     rerender(<InventoryRebateModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
     await waitFor(() => expect(screen.getByText("acc-2")).toBeInTheDocument());
+    expect(screen.getByLabelText("返点金额")).toBeEnabled();
     expect(screen.getByRole("button", { name: "确认登记" })).not.toHaveClass("ant-btn-loading");
     rerender(<InventoryRebateModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />);
     await screen.findByText("acc-1");
@@ -229,6 +231,8 @@ describe("InventoryRebateModal", () => {
     await ui.click(within(table).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(1));
     expect(within(table).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
+    expect(within(table).getByLabelText("编辑返点金额")).toBeDisabled();
+    expect(within(table).getByLabelText("编辑返点时间")).toBeDisabled();
     await act(async () => rejectUpdate(new Error("保存失败，请重试")));
     expect(await screen.findByText(/保存失败，请重试/)).toBeInTheDocument();
     resolveMock(vi.mocked(rebatesApi.update), { id: 41, rebate_no: "HS0001-RB01", amount: "1200.00" });

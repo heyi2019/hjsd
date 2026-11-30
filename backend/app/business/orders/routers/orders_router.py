@@ -24,6 +24,7 @@ from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.settings.field_definitions.pools import require_default_pool
 from app.business.orders.create_schema import OrderCancelIn, OrderCreate
+from app.business.orders.query_params import order_list_filters
 from app.business.orders.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
 from app.business.orders.detail_schema import OrderDetailOut
 from app.shared.order_access import get_order as orders_get_order
@@ -51,54 +52,16 @@ update_orders = require_permissions(PERM_ORDER_UPDATE)
 
 @router.get("/orders", response_model=PageOut[OrderListOut])
 def list_orders(
-    order_type: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
-    owner_id: int | None = Query(default=None, gt=0),
-    pool_id: int | None = Query(default=None, gt=0),
-    keyword: str | None = Query(default=None, max_length=128),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    sale_operator_ids: list[int] | None = Query(default=None),
-    business_mode: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    account_status: str | None = Query(default=None),
-    sort_desc: bool | None = Query(default=None),
-    mine: bool = Query(default=False),
+    filters: dict = Depends(order_list_filters),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
 ) -> list[OrderListOut]:
-    orders = orders_list_orders(
-        db,
-        order_type=order_type,
-        status=status,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        owner_id=owner_id,
-        pool_id=pool_id,
-        keyword=keyword,
-        inventory_operator_ids=inventory_operator_ids,
-        sale_operator_ids=sale_operator_ids,
-        business_mode=business_mode,
-        game_type=game_type,
-        account_status=account_status,
-        sort_desc=sort_desc,
-        mine=mine,
-        limit=limit,
-        offset=offset,
-        user=_user,
-    )
+    orders = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
     return PageOut(
         items=[OrderListOut.model_validate(item) for item in order_list_payload(db, orders)],
-        total=count_orders(
-            db, order_type=order_type, status=status, trade_date_from=trade_date_from,
-            trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,
-            keyword=keyword, business_mode=business_mode, game_type=game_type,
-            account_status=account_status, inventory_operator_ids=inventory_operator_ids,
-            sale_operator_ids=sale_operator_ids, user=_user, mine=mine,
-        ),
+        total=count_orders(db, **{key: value for key, value in filters.items() if key != "sort_desc"}, user=_user),
         limit=limit,
         offset=offset,
     )

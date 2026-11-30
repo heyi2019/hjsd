@@ -28,6 +28,7 @@ from app.settings.lists.export_values import (
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.business.orders.queries import list_orders as orders_list_orders
+from app.business.orders.query_params import order_list_filters
 from app.business.orders.ledger_export_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.orders.router_outputs.detail import _order_details_output
@@ -84,46 +85,14 @@ def _import_identity_columns(config: dict, *, include_profit_rule: bool = False)
 @export_router.get("/orders/export.csv")
 def export_orders_csv(
     mode: Literal["full", "visible"] = Query(default="full"),
-    order_type: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
-    owner_id: int | None = Query(default=None, gt=0),
-    pool_id: int | None = Query(default=None, gt=0),
-    keyword: str | None = Query(default=None, max_length=128),
-    business_mode: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    account_status: str | None = Query(default=None),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    sale_operator_ids: list[int] | None = Query(default=None),
-    sort_desc: bool | None = Query(default=None),
-    mine: bool = Query(default=False),
+    filters: dict = Depends(order_list_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
     _exporter: CurrentUser = export_access,
 ) -> Response:
     """订单台账按「设置 → 列表字段」的可见列导出 CSV：同 /orders 筛选口径，全量不分页。
     mine=true 时与「我的订单」视图一致，只导出我负责/我执行的订单。"""
-    orders = orders_list_orders(
-        db,
-        order_type=order_type,
-        status=status,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        owner_id=owner_id,
-        pool_id=pool_id,
-        keyword=keyword,
-        business_mode=business_mode,
-        game_type=game_type,
-        account_status=account_status,
-        inventory_operator_ids=inventory_operator_ids,
-        sale_operator_ids=sale_operator_ids,
-        sort_desc=sort_desc,
-        mine=mine,
-        limit=None,
-        offset=0,
-        user=_user,
-    )
+    orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     rows = order_list_payload(db, orders)
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
@@ -159,20 +128,7 @@ def export_orders_csv(
 @export_router.get("/orders/export.xlsx")
 def export_orders_xlsx(
     mode: Literal["full", "readable"] = Query(default="full"),
-    order_type: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
-    owner_id: int | None = Query(default=None, gt=0),
-    pool_id: int | None = Query(default=None, gt=0),
-    keyword: str | None = Query(default=None, max_length=128),
-    business_mode: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    account_status: str | None = Query(default=None),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    sale_operator_ids: list[int] | None = Query(default=None),
-    sort_desc: bool | None = Query(default=None),
-    mine: bool = Query(default=False),
+    filters: dict = Depends(order_list_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
     _exporter: CurrentUser = export_access,
@@ -182,26 +138,7 @@ def export_orders_xlsx(
     与 /orders/export.csv 同筛选口径、同全量不分页口径；两个 sheet 靠「订单号」关联，
     故详情 sheet 首列固定带订单号。详情 sheet 用两级表头，一级板块为真合并单元格。
     """
-    orders = orders_list_orders(
-        db,
-        order_type=order_type,
-        status=status,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        owner_id=owner_id,
-        pool_id=pool_id,
-        keyword=keyword,
-        business_mode=business_mode,
-        game_type=game_type,
-        account_status=account_status,
-        inventory_operator_ids=inventory_operator_ids,
-        sale_operator_ids=sale_operator_ids,
-        sort_desc=sort_desc,
-        mine=mine,
-        limit=None,
-        offset=0,
-        user=_user,
-    )
+    orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     rows = order_list_payload(db, orders)
     value_labels = merge_static_value_labels(
         {

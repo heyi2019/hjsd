@@ -866,6 +866,31 @@ def test_order_exports_have_no_total_limit(seeded_client, headers, monkeypatch):
     assert seen == [None, None]
 
 
+def test_order_list_and_exports_forward_the_same_filters(seeded_client, headers, monkeypatch):
+    from app.business.orders.queries import list_orders
+
+    seen = []
+    def spy(db, **kwargs):
+        seen.append({key: value for key, value in kwargs.items() if key not in {"user", "limit", "offset"}})
+        return list_orders(db, **kwargs)
+    monkeypatch.setattr("app.business.orders.export_router.orders_list_orders", spy)
+    monkeypatch.setattr("app.business.orders.routers.orders_router.orders_list_orders", spy)
+    params = {
+        "order_type": "HS", "status": "ACTIVE", "trade_date_from": "2026-01-01",
+        "trade_date_to": "2026-12-31", "owner_id": 1, "pool_id": 1,
+        "keyword": "example", "business_mode": "SELF", "game_type": "game_01",
+        "account_status": "WAITING", "inventory_operator_ids": [1, 2],
+        "sale_operator_ids": [2, 3], "sort_desc": False, "mine": True,
+    }
+    for path in ("/api/orders", "/api/orders/export.csv", "/api/orders/export.xlsx"):
+        response = seeded_client.get(path, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+    assert len(seen) == 3
+    assert seen[0] == seen[1] == seen[2]
+    assert seen[0]["inventory_operator_ids"] == [1, 2]
+    assert seen[0]["sale_operator_ids"] == [2, 3]
+
+
 def test_stocks_export_has_no_total_limit(seeded_client, headers, monkeypatch):
     """库存导出不截断结果。"""
     from app.business.inventory.inventory import list_accounts

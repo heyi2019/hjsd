@@ -155,7 +155,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       {employeeBanner}
       <ErrorBanner error={customersError} onRetry={() => { if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); void searchCustomers(failedCustomerSearch.current); }} retrying={customersLoading} />
       <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm scope="LEAD" form={createForm} onFinish={createLead}>
+        <BusinessRegistrationForm scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
           <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customersLoading} onSearch={(value) => { customersRequest.invalidate(); if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); customerSearchTimer.current = setTimeout(() => void searchCustomers(value), 300); }} options={customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
           <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select /></CfgItem>
@@ -173,6 +173,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       {employeeBanner}
       <FieldConfigScope scope="LEADCLOSE" active={Boolean(closeTarget)}>
         <BusinessRegistrationForm
+          disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
@@ -191,6 +192,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       {employeeBanner}
       <FieldConfigScope scope="LEADCONVERT" active={Boolean(convertTarget)}>
         <BusinessRegistrationForm
+          disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}

@@ -17,12 +17,9 @@ from app.shared.option_snapshots import option_label_maps, update_option_label_s
 from app.core.security import CurrentUser
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.field_definitions.sequences import next_order_no
-from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
-from app.business.inventory._common import validate_account_profile_scope
 from app.business.inventory.profile import get_account
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from sqlalchemy import select
@@ -30,15 +27,14 @@ from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.form_config import OrderFormField
 from app.domain.enums import AuditAction, OrderStatus, OrderType
 
 from app.business.orders._shared import (
     _create_inline_inventory_account,
-    _normalize_account_snapshot,
     _validate_existing_account_context,
     _validate_participant_roles,
 )
+from app.business.orders.create_inputs import prepare_order_inputs
 from app.business.orders.create_roles.guards import (
     _assert_no_duplicate_inventory_account,
 )
@@ -84,76 +80,11 @@ def create_order(
             code=ErrorCode.ORDER_TYPE_DISABLED,
             details={"order_type": order_type},
         )
-    # 账号资料的唯一输入是 account_snapshot；库存账号引用只传 account_id。
-    if account_snapshot is not None and account_id is not None:
-        raise Validation(
-            "账号快照与库存账号不能同时提交",
-            details={"account_snapshot": True, "account_id": account_id},
-        )
-    if account_snapshot is not None and definition.code not in OrderType.values():
-        raise Validation(f"业务类型 {definition.code} 不支持订单账号快照")
-    if account_snapshot is not None:
-        account_snapshot = _normalize_account_snapshot(
-            account_snapshot, allow_missing_account=imported_order_no is not None
-        )
-        game_labels, channel_labels = game_reference_labels(session)
-        game_value = account_snapshot.get("game_type")
-        channel_value = account_snapshot.get("channel_region")
-        if game_value in game_labels:
-            account_snapshot["game_type_label"] = game_labels[game_value]
-        if channel_value in channel_labels:
-            account_snapshot["channel_region_label"] = channel_labels[channel_value]
-        validate_account_profile_scope(
-            BUSINESS_CLASSIFICATION[definition.code]["business_type"],
-            account_snapshot.get("account_description"), None,
-        )
-    # 账号/产品扩展值以库存账号为事实来源；落订单前拆出账号字段，避免订单与库存双写。
-    snapshot_extra = dict((account_snapshot or {}).get("extra_values") or {})
-    submitted_extra = dict(form_extra or {})
-    merged_extra = {**snapshot_extra, **submitted_extra}
-    if account_snapshot is not None and "bound_phone" in account_snapshot and "bound_phone" not in merged_extra:
-        merged_extra["bound_phone"] = account_snapshot.get("bound_phone")
-    form_extra = validate_form_extra(
-        session,
-        order_type_code=definition.code,
-        values=merged_extra,
-        context={
-            **(account_snapshot or {}),
-            "has_secondary": (
-                "Y" if (account_snapshot or {}).get("has_secondary") is True
-                else "N" if (account_snapshot or {}).get("has_secondary") is False
-                else None
-            ),
-            "game_account_note": (account_snapshot or {}).get("note"),
-            "trade_date": trade_date,
-            "note": note,
-        },
+    account_snapshot, form_extra = prepare_order_inputs(
+        session, order_type=definition.code, account_snapshot=account_snapshot, account_id=account_id,
+        form_extra=form_extra, trade_date=trade_date, note=note,
+        historical_import=imported_order_no is not None,
     )
-    validate_business_responsible(
-        session,
-        order_type_code=definition.code,
-        values=merged_extra,
-    )
-    account_field_keys = set(session.scalars(
-        select(OrderFormField.field_key).where(
-            OrderFormField.order_type_code == definition.code,
-            OrderFormField.is_custom.is_(True),
-            OrderFormField.is_active.is_(True),
-            OrderFormField.section == "ACCOUNT_PRODUCT",
-        )
-    ).all())
-    if account_snapshot is not None:
-        account_values = {
-            **snapshot_extra,
-            **{key: value for key, value in form_extra.items() if key in account_field_keys},
-        }
-        if account_values:
-            account_snapshot["extra_values"] = account_values
-        else:
-            account_snapshot.pop("extra_values", None)
-        form_extra = {
-            key: value for key, value in form_extra.items() if key not in account_field_keys
-        }
     if account_id is not None:
         account = get_account(session, account_id, user)
         _validate_existing_account_context(

@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from _execution_snapshot import event_original
 from sqlalchemy import select
 
 from app.business.orders import schemas
@@ -113,7 +114,7 @@ def test_editing_consignment_keeps_platform_name_snapshots_in_sync(seeded_db, se
         return seeded_client.patch(url, headers=headers, json={"events": [{
             "id": listing.id, "expected_amount": "0", "amount": "0",
             "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]},
-        }]})
+         "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
 
     unchanged = edit("intermediary_platform_02")
     assert unchanged.status_code == 200, unchanged.text

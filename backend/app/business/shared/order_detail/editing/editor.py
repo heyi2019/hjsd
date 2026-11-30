@@ -66,12 +66,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         raise Validation("同一订单不能重复修改")
 
     for item in payload.events:
-        if item.expected is not None:
-            fields = {field for field in ("occurred_at", "form_extra", "operator_user_ids") if getattr(item, field) is not None}
-            if "note" in item.model_fields_set:
-                fields.add("note")
-            if not fields <= item.expected.keys():
-                raise Validation("执行记录的并发检查字段不完整")
+        fields = {field for field in ("occurred_at", "form_extra", "operator_user_ids") if getattr(item, field) is not None}
+        if "note" in item.model_fields_set:
+            fields.add("note")
+        if fields and (item.expected is None or not fields <= item.expected.keys()):
+            raise Validation("执行记录的并发检查字段不完整")
     for item in payload.cashflows:
         fields = {field for field in ("amount", "pool_id", "occurred_at", "operator_user_ids") if getattr(item, field) is not None}
         if "note" in item.model_fields_set:

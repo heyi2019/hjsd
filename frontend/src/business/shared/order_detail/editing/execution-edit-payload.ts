@@ -35,7 +35,7 @@ export type ExecutionEventDraft = {
 
 export type ExecutionEventEdit = {
   id: number;
-  expected?: Record<string, unknown>;
+  expected: Record<string, unknown>;
   expected_amount: string;
   amount: string;
   note: string | null;

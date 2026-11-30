@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from _execution_snapshot import event_original
 from sqlalchemy import select
 
 from app.business.inventory.profile import create_account
@@ -81,7 +82,7 @@ def test_duplicate_platforms_in_single_listing_rejected_on_create_and_edit(seede
     create = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [], "new_events": [{"operation_type": "CONSIGNMENT", "occurred_at": "2026-10-02T11:00:00", "form_extra": {"consignment_platforms": duplicate}}]})
     assert create.status_code == 422, create.text
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台乙"]})
-    edit = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": duplicate}}]})
+    edit = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": duplicate}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert edit.status_code == 422, edit.text
 
 
@@ -91,7 +92,7 @@ def test_edit_listing_cannot_change_to_another_active_platform(seeded_client, se
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     first, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台乙"]})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": first.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": first.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, first.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
 
 
@@ -105,7 +106,7 @@ def test_existing_listing_operation_type_cannot_be_changed(seeded_client, seeded
     extra = {"consignment_platforms": ["平台甲"]}
     if new_type is not None:
         extra["operation_type"] = new_type
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": extra}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": extra, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert active_listings(seeded_db, order.id) == {(listing.id, "平台甲")}
 
@@ -123,7 +124,7 @@ def test_linked_unlisting_target_cannot_be_changed(seeded_client, seeded_db, hea
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
     extra = {"operation_type": "UNLIST", "consignment_event_id": listing.id, "consignment_platforms": ["平台甲"], "platform_unlist_scope": "PLATFORM"}
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra=extra)
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "form_extra": {**extra, **change}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "form_extra": {**extra, **change}, "expected": event_original(seeded_db, unlisting.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
 
 
@@ -134,7 +135,7 @@ def test_unlinked_unlisting_cannot_gain_listing_association(seeded_client, seede
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"], "consignment_event_id": listing.id}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"], "consignment_event_id": listing.id}, "expected": event_original(seeded_db, unlisting.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert active_listings(seeded_db, order.id) == {(listing.id, "平台甲")}
 
@@ -145,7 +146,7 @@ def test_linked_unlisting_time_remains_editable(seeded_client, seeded_db, header
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台甲"], "platform_unlist_scope": "PLATFORM"})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00"}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": unlisting.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00", "expected": event_original(seeded_db, unlisting.id, 'occurred_at')}]})
     assert response.status_code == 200, response.text
     seeded_db.refresh(unlisting)
     assert unlisting.occurred_on == date(2026, 10, 3)
@@ -196,7 +197,7 @@ def test_edit_platform_unlisting_cannot_be_changed_to_system(seeded_client, seed
     account = create_account(seeded_db, game_account=f"edit-system-unlist-{order_type}", business_mode="SELF" if order_type == "HS" else "DISTRIBUTION", inventory_type={"HS": "RECOVERY", "TH": "PICKUP", "DG": "CONSIGNMENT"}[order_type], actor="pytest")
     order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     event, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "SYSTEM"}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "SYSTEM"}, "expected": event_original(seeded_db, event.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
 
 
@@ -206,9 +207,9 @@ def test_existing_system_unlisting_target_locked_but_time_editable(seeded_client
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     event, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"platform_unlist_scope": "SYSTEM"})
     url = f"/api/orders/{order.id}/execution-edit"
-    response = seeded_client.patch(url, headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]}}]})
+    response = seeded_client.patch(url, headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "UNLIST", "platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"]}, "expected": event_original(seeded_db, event.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
-    response = seeded_client.patch(url, headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00"}]})
+    response = seeded_client.patch(url, headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "occurred_at": "2026-10-03T11:00:00", "expected": event_original(seeded_db, event.id, 'occurred_at')}]})
     assert response.status_code == 200, response.text
 
 
@@ -256,7 +257,7 @@ def test_order_detail_edit_keeps_new_time_when_platform_and_time_change_together
             "amount": "0.00",
             "occurred_at": "2026-10-02T11:20:00",
             "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]},
-        }]},
+         "expected": event_original(seeded_db, event.id, 'form_extra', 'occurred_at')}]},
     )
 
     assert response.status_code == 200, response.text
@@ -273,7 +274,7 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["旧平台"]})
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"], "platform_unlist_scope": "PLATFORM"})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
@@ -287,7 +288,7 @@ def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, se
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [" 旧平台 "]})
     unlisting, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"]})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
@@ -301,7 +302,7 @@ def test_listing_draft_conflict_checks_do_not_rescan_all_drafts(seeded_client, s
     account = create_account(seeded_db, game_account="listing-draft-scan", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listings = [post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [f"原平台{i}"]})[0] for i in range(20)]
-    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [f"新平台{i}"]}} for i, listing in enumerate(listings)]
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [f"新平台{i}"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for i, listing in enumerate(listings)]
     drafts += [{"id": 100000 + i, "expected_amount": "0", "amount": "0"} for i in range(100)]
     original_getattribute = ExecutionEditItem.__getattribute__
     reads = 0
@@ -323,7 +324,7 @@ def test_listing_drafts_reject_conflicting_new_platforms(seeded_client, seeded_d
     account = create_account(seeded_db, game_account="listing-draft-collision", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     first, second = [post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [name]})[0] for name in ("原甲", "原乙")]
-    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}} for listing, platform in ((first, "新甲"), (second, " 新甲 "))]
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for listing, platform in ((first, "新甲"), (second, " 新甲 "))]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 422, response.text
     assert "该平台已上架" in response.text
@@ -336,8 +337,8 @@ def test_inactive_listing_draft_does_not_mask_later_conflict(seeded_client, seed
     first, second = [post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [name]})[0] for name in ("原甲", "原乙")]
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": second.id, "consignment_platforms": ["原乙"], "platform_unlist_scope": "PLATFORM"})
     drafts = [
-        {"id": first.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}},
-        {"id": second.id, "expected_amount": "1", "amount": "1", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}},
+        {"id": first.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}, "expected": event_original(seeded_db, first.id, 'form_extra')},
+        {"id": second.id, "expected_amount": "1", "amount": "1", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}, "expected": event_original(seeded_db, second.id, 'form_extra')},
     ]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 409, response.text
@@ -349,7 +350,7 @@ def test_repeated_listing_draft_is_rejected_before_platform_conflict(seeded_clie
     account = create_account(seeded_db, game_account="listing-duplicate-draft", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     first, second = [post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [name]})[0] for name in ("原甲", "原乙")]
-    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}} for listing, platform in ((first, "新甲"), (second, "其他"), (second, " 新甲 "))]
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for listing, platform in ((first, "新甲"), (second, "其他"), (second, " 新甲 "))]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 422, response.text
     assert "同一执行记录不能重复修改" in response.text
@@ -360,7 +361,7 @@ def test_duplicate_drafts_for_same_listing_are_rejected_without_mutation(seeded_
     account = create_account(seeded_db, game_account="listing-self-duplicate-draft", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["原平台"]})
-    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}} for platform in ("新甲", "新乙")]
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [platform]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for platform in ("新甲", "新乙")]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 422, response.text
     assert "同一执行记录不能重复修改" in response.text
@@ -389,7 +390,7 @@ def test_batch_linked_unlisting_conflict_matches_in_linear_time(seeded_client, s
 
     linked = [LinkedEvent(10000 + index) for index in range(200)]
     monkeypatch.setattr(editing_events, "_linked_unlistings", lambda _db, _event: linked)
-    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}}]
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]
     drafts.extend({"id": 20000 + index, "expected_amount": "0", "amount": "0"} for index in range(200))
     drafts.append({"id": 10199, "expected_amount": "0", "amount": "0"})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
@@ -404,6 +405,6 @@ def test_cannot_reduce_partially_unlisted_multi_platform_record(seeded_client, s
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["平台甲", "平台乙"]})
     post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台甲"], "platform_unlist_scope": "PLATFORM"})
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert seeded_db.get(OrderEvent, listing.id).form_extra["consignment_platforms"] == ["平台甲", "平台乙"]

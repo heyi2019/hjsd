@@ -22,6 +22,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from _execution_snapshot import event_original
 from sqlalchemy import select
 
 from app.core.money import to_money
@@ -144,7 +145,7 @@ def test_editing_sale_date_rematches_profit_rule(seeded_client, seeded_db, heade
     assert seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()["profit_rule"] == "profit_allocation_rule_01"
     edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
         "id": sale.id, "expected_amount": "160", "amount": "160", "occurred_at": f"{new_day.isoformat()}T12:00:00",
-    }]})
+     "expected": event_original(seeded_db, sale.id, 'occurred_at')}]})
     assert edited.status_code == 200, edited.text
     detail = seeded_client.get(f"/api/orders/{order.id}", headers=headers).json()
     assert detail["trade_date"] == old_day.isoformat()
@@ -261,7 +262,7 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     order_id, event_id, rebate_id, deposit_id = order.id, event.id, rebate.id, deposit.id
     seeded_db.commit()
 
-    events = [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-10-15T12:00:00"}] if override_event else []
+    events = [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-10-15T12:00:00", "expected": event_original(seeded_db, event_id, 'occurred_at')}] if override_event else []
     order_view = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()["orders"][0]
     response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
         "events": events, "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00", "expected": {"occurred_at": order_view["occurred_at"]}}],

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from io import BytesIO
 import pytest
+from _execution_snapshot import event_original
 from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
@@ -222,7 +223,7 @@ def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, se
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
     edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
         "id": event.id, "expected_amount": "150", "amount": "150", "occurred_at": "2026-10-02T15:10:00",
-    }]})
+     "expected": event_original(seeded_db, event.id, 'occurred_at')}]})
     assert edited.status_code == 200, edited.text
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": "HS0984"})
     item = listed.json()["items"][0]

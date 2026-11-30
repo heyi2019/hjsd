@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 import pytest
+from _execution_snapshot import event_original
 from sqlalchemy import select
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
@@ -288,7 +289,7 @@ class TestInstallmentsApi:
         assert seeded_db.get(Order, order.id).form_extra["sell_delivery_responsible_ids"] == [1]
         edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
             "events": [{"id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount),
-                        "form_extra": {**event.form_extra, "sale_receipt": "凭据B"}}],
+                        "form_extra": {**event.form_extra, "sale_receipt": "凭据B"}, "expected": event_original(seeded_db, event.id, 'form_extra')}],
         })
         assert edited.status_code == 200, edited.text
         detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)

@@ -7,6 +7,7 @@ from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
+from _execution_snapshot import event_original
 from sqlalchemy import create_engine, event, inspect, select
 from sqlalchemy.orm import sessionmaker
 
@@ -179,7 +180,7 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
                         reached.set()
                 event.listen(session.connection(), "before_cursor_execute", before)
                 user = CurrentUser(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
-                payload = ExecutionEditRequest.model_validate({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-11-02T12:00:00"}]})
+                payload = ExecutionEditRequest.model_validate({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-11-02T12:00:00", "expected": event_original(session, event_id, 'occurred_at')}]})
                 edit_execution_detail(session, order_id, payload, user)
                 session.commit()
 
@@ -1032,7 +1033,7 @@ def test_pool_disable_and_order_cashflow_edit_do_not_deadlock(v1_engine, concurr
                 event.listen(session.connection(), "after_cursor_execute", after)
                 user = CurrentUser(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
                 payload = ExecutionEditRequest.model_validate({"events": [], "cashflows": [{
-                    "flow_no": flow_no, "pool_id": pool_id, "note": "并发更正",
+                    "flow_no": flow_no, "pool_id": pool_id, "note": "并发更正", "expected": {"pool_id": pool_id, "note": ""},
                 }]})
                 edit_execution_detail(session, order_id, payload, user)
                 session.commit()

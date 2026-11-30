@@ -5,6 +5,7 @@ from _deposit_test_data import deposit_counterparty
 from datetime import date
 from decimal import Decimal
 import pytest
+from _execution_snapshot import event_original
 
 from sqlalchemy import event as sqlalchemy_event, select
 from sqlalchemy.orm import Session
@@ -62,6 +63,21 @@ def test_order_edit_requires_original_values(seeded_client, seeded_db, headers):
     assert response.status_code == 422, response.text
     seeded_db.expire_all()
     assert seeded_db.get(Order, order.id).note == "原备注"
+
+
+@pytest.mark.parametrize("change", [{"note": "新备注"}, {"operator_user_ids": [1]}, {"occurred_at": "2026-10-02T12:00:00"}, {"form_extra": {"receipt": "新凭据"}}])
+def test_event_edit_requires_original_non_amount_fields(seeded_client, seeded_db, headers, change):
+    account = create_account(seeded_db, game_account="event-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    event, _flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest", note="原备注")
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [{"id": event.id, "expected_amount": "100", "amount": "100", **change}],
+    })
+    assert response.status_code == 422, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event.id).note == "原备注"
+    assert not seeded_db.get(OrderEvent, event.id).operator_user_ids
 
 
 @pytest.mark.parametrize("kind", ["event", "cashflow"])
@@ -280,7 +296,7 @@ def test_order_edit_updates_event_flow_and_cost_without_changing_time(seeded_cli
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
     original_time = event.occurred_on
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100.00", "amount": "150.00", "note": "修改"}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100.00", "amount": "150.00", "note": "修改", "expected": event_original(seeded_db, event.id, 'note')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(Account, account.id).cost_amount == Decimal("150")
@@ -310,6 +326,9 @@ def test_multi_flow_event_edit_preserves_each_linked_flow(seeded_client, seeded_
     seeded_db.commit()
     change = {"amount": "120"} if edit == "amount" else ({"occurred_at": "2026-10-02T12:00:00"} if edit == "time" else ({"operator_user_ids": [1]} if edit == "operator" else {"note": "核对备注"}))
     event_item = {"id": event_id, "expected_amount": "100", "amount": "100", **change}
+    event_fields = [field for field in change if field != "amount"]
+    if event_fields:
+        event_item["expected"] = event_original(seeded_db, event_id, *event_fields)
     flow_item = {"flow_no": flow_no, **change, "expected": _cashflow_original(first, *change)}
     response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers,
                                    json={"events": [event_item] if entry == "event" else [],
@@ -588,7 +607,7 @@ def test_order_edit_saves_profile_and_amount_together(seeded_client, seeded_db, 
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "expected_profile": {"game_account": "before-edit"}, "events": [{"id": event.id, "expected_amount": "100", "amount": "150", "note": "ok"}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"profile": {"game_account": "after-edit"}, "expected_profile": {"game_account": "before-edit"}, "events": [{"id": event.id, "expected_amount": "100", "amount": "150", "note": "ok", "expected": event_original(seeded_db, event.id, 'note')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(Account, account.id).game_account == "after-edit"
@@ -641,7 +660,7 @@ def test_edit_execution_operator_preserves_time_and_records_actual_editor(seeded
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
     timestamp = event.created_at
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [1, 2]}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [1, 2], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     updated = seeded_db.get(OrderEvent, event.id)
@@ -670,7 +689,7 @@ def test_edit_event_operator_updates_linked_cashflow_operators(seeded_client, se
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [{"id": event.id, "expected_amount": "200.00", "amount": "200.00", "operator_user_ids": [1, 2]}]},
+        json={"events": [{"id": event.id, "expected_amount": "200.00", "amount": "200.00", "operator_user_ids": [1, 2], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]},
     )
 
     assert response.status_code == 200, response.text
@@ -812,7 +831,7 @@ def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client,
     payload = {"events": [], "cashflows": []}
     if entry in {"event", "both"}:
         payload["events"].append({"id": event_id, "expected_amount": "100", "amount": "125.50", "note": None,
-                                  "occurred_at": "2026-10-02T12:34:00", "operator_user_ids": [1]})
+                                  "occurred_at": "2026-10-02T12:34:00", "operator_user_ids": [1], "expected": event_original(seeded_db, event_id, 'note', 'occurred_at', 'operator_user_ids')})
     if entry in {"cashflow", "both"}:
         payload["cashflows"].append({"flow_no": flow_no, "amount": "125.50", "note": note, "expected": _cashflow_original(flow, "amount", "note", "occurred_at", "operator_user_ids"),
                                      "occurred_at": "2026-10-02T12:34:00", "operator_user_ids": [1]})
@@ -933,7 +952,7 @@ def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(se
     event_id, flow_id, recon_id, original_balance = action.id, flow.id, recon.id, recon.system_balance
     seeded_db.commit()
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [
-        {"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": f"2026-10-{new_day:02d}T12:00:00"},
+        {"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": f"2026-10-{new_day:02d}T12:00:00", "expected": event_original(seeded_db, event_id, 'occurred_at')},
     ]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
@@ -957,7 +976,7 @@ def test_order_detail_rebate_date_edit_syncs_all_records(seeded_client, seeded_d
     rebate_id, event_id, flow_id = rebate.id, action.id, flow.id
     seeded_db.commit()
     when = "2026-10-02T12:00:00"
-    payload = ({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": when}]}
+    payload = ({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": when, "expected": event_original(seeded_db, event_id, 'occurred_at')}]}
                if entry == "event" else {"events": [], "cashflows": [{"flow_no": flow.flow_no, "occurred_at": when, "expected": _cashflow_original(flow, "occurred_at")}]})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
     assert response.status_code == 200, response.text
@@ -979,7 +998,7 @@ def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, 
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     rebate_id, event_id, flow_id, flow_no = rebate.id, event.id, flow.id, flow.flow_no
     seeded_db.commit()
-    payload = ({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "note": "修正说明", "operator_user_ids": [1]}]}
+    payload = ({"events": [{"id": event_id, "expected_amount": "100", "amount": "100", "note": "修正说明", "operator_user_ids": [1], "expected": event_original(seeded_db, event_id, 'note', 'operator_user_ids')}]}
                if entry == "event" else {"events": [], "cashflows": [{"flow_no": flow_no, "note": "修正说明", "operator_user_ids": [1], "expected": {"note": flow.note or "", "operator_user_ids": flow.operator_user_ids or []}}]})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
     assert response.status_code == 200, response.text
@@ -1148,7 +1167,7 @@ def test_edit_execution_operator_can_clear_all_selected_users(seeded_client, see
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": []}]},
+        json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]},
     )
 
     assert response.status_code == 200, response.text
@@ -1162,7 +1181,7 @@ def test_operator_selection_rejects_unknown_users(seeded_client, seeded_db, head
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [999999]}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [999999], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]})
     assert response.status_code == 422
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event.id).operator_user_ids is None
@@ -1174,7 +1193,7 @@ def test_zero_amount_execution_can_change_operators_without_cashflow(seeded_clie
     event = OrderEvent(order_id=order.id, event_no="ZERO-OP-001", event_type="DELIVER", amount=Decimal("0"), portion="GROSS", occurred_on=date(2026, 10, 1), is_posted=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(event)
     seeded_db.commit()
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "operator_user_ids": [1, 2]}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "0", "amount": "0", "operator_user_ids": [1, 2], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event.id).operator_user_ids == [1, 2]
@@ -1190,7 +1209,7 @@ def test_operator_edit_does_not_change_existing_cashflow_amount(seeded_client, s
     ))
     flow.amount = Decimal("90")
     seeded_db.commit()
-    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [1, 2]}]})
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": event.id, "expected_amount": "100", "amount": "100", "operator_user_ids": [1, 2], "expected": event_original(seeded_db, event.id, 'operator_user_ids')}]})
     assert response.status_code == 200, response.text
     seeded_db.expire_all()
     assert seeded_db.get(Cashflow, flow.id).amount == Decimal("90")

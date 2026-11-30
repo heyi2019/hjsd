@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { PoolsPanel } from "@/settings/panels/PoolsPanel";
 import { poolsApi } from "@/shared/api/pools.api";
 
@@ -32,6 +33,7 @@ let ui: ReturnType<typeof userEvent.setup>;
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
+  seedOrderFormFields();
   vi.mocked(poolsApi).list.mockResolvedValue(pools);
   vi.spyOn(message, "success").mockImplementation((() => undefined) as never);
   vi.spyOn(message, "error").mockImplementation((() => undefined) as never);

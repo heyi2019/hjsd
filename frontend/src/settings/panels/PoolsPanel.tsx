@@ -160,7 +160,7 @@ export function PoolsPanel() {
         permission="pool.manage"
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
-        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit}>
+        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={creating}>
           <CfgItem name="name" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>
@@ -181,7 +181,7 @@ export function PoolsPanel() {
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update}>
+          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={updating}>
           <Form.Item label="代码"><Input value={editing?.code} disabled /></Form.Item>
           <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
           <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptions} /></CfgItem>

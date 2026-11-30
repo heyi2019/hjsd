@@ -80,6 +80,17 @@ describe("设置面板：资金账户", () => {
 });
 
 describe("PoolsPanel：失败态与空态", () => {
+  it("新增资金账户期间锁定输入", async () => {
+    vi.mocked(poolsApi.create).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await screen.findByText("HJ_CUSTODY");
+    const name = screen.getByPlaceholderText("显示名");
+    await ui.type(name, "新账户");
+    await ui.click(screen.getByRole("button", { name: "新增资金账户" }));
+    await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(1));
+    expect(name).toBeDisabled();
+  });
+
   it("账户版本冲突时保留输入并可放弃后加载最新资料", async () => {
     vi.mocked(poolsApi.update).mockRejectedValueOnce({
       isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "资金账户已被其他人修改" } },
@@ -109,6 +120,7 @@ describe("PoolsPanel：失败态与空态", () => {
     const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(poolsApi.update).toHaveBeenCalled());
+    expect(within(dialog).getByDisplayValue("托管池")).toBeDisabled();
     await ui.keyboard("{Escape}");
     expect(within(dialog).getByDisplayValue("托管池")).toBeInTheDocument();
     finish(pools[0]);

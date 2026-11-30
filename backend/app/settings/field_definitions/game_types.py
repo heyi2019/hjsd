@@ -104,7 +104,7 @@ def update_game_type(
     _lock_game_types(session)
     item = _get_game_type_or_404(session, game_type_id)
     if expected != _snapshot(item, ("name", "sort_order", "channel_regions")):
-        raise Conflict("游戏类型已被其他人修改，请重新加载后再编辑")
+        raise Conflict("游戏类型已被其他人修改，请重新加载后再编辑", code=ErrorCode.VERSION_CONFLICT)
     normalized_name = _required_name(name, field="name") if name is not None else None
     if normalized_name is not None:
         duplicate = session.scalar(select(GameTypeOption).where(GameTypeOption.name == normalized_name, GameTypeOption.id != item.id))

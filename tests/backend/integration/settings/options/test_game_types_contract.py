@@ -115,6 +115,7 @@ class TestGameTypeApi:
         assert first.status_code == 200, first.text
         stale = seeded_client.patch(f"/api/game-types/{created['id']}", json={"expected": snapshot, "name": "旧表单名称", "channel_regions": snapshot["channel_regions"]}, headers=headers)
         assert stale.status_code == 409
+        assert stale.json()["code"] == "VERSION_CONFLICT"
         current = next(item for item in seeded_client.get("/api/game-types", headers=headers).json() if item["id"] == created["id"])
         assert [item["label"] for item in current["channel_regions"]] == ["原渠道", "新渠道"]
         assert current["name"] == "并发游戏"

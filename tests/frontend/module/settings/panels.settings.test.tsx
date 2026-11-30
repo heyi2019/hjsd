@@ -239,6 +239,11 @@ describe("设置面板：游戏类型", () => {
     })));
     expect(await screen.findByText(/游戏类型已被其他人修改/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("王者荣耀");
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByText(/游戏类型已被其他人修改/)).not.toBeInTheDocument());
+    expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("王者荣耀");
+    await ui.click(screen.getByRole("button", { name: "编辑新名称" }));
+    expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("新名称");
   });
 });
 

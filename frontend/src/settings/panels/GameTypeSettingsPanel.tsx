@@ -64,6 +64,7 @@ export function GameTypeSettingsPanel() {
 
   const startEditing = (row: GameTypeOption) => {
     if (submitInFlight.current || runInFlight.current) return;
+    setMutationError(null);
     setEditingId(row.id);
     setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
     form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
@@ -162,7 +163,7 @@ export function GameTypeSettingsPanel() {
 
   return (
     <section className="game-type-settings-panel">
-      <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
+      <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
       <Typography.Paragraph type="secondary">
         新建订单和账号时使用这里的标准选项，支持模糊搜索；每个游戏类型可配置对应的渠道／区服。勾选默认后，新建表单会自动带出该类型。默认项不能停用。
       </Typography.Paragraph>

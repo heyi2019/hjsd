@@ -81,7 +81,8 @@ def _normalize_studio_cashflow_fields(
         raise Validation("工作室支出必须使用运营费用科目", details={"field": "accounting_attribute"})
     if normalized_direction == Direction.IN.value and normalized_accounting_attribute != STUDIO_INCOME_ATTRIBUTE:
         raise Validation("工作室收入必须使用回收收入科目", details={"field": "accounting_attribute"})
-    if label in MANUAL_EXCLUDED_CATEGORIES:
+    # 历史手工流水可能使用过取消押金分类，仍在报表中保留；新写入不得再使用。
+    if label in MANUAL_EXCLUDED_CATEGORIES or label == "DEPOSIT_CANCEL":
         raise Validation("该科目不属于工作室手工收支", details={"field": "category"})
     return (
         normalized_direction,

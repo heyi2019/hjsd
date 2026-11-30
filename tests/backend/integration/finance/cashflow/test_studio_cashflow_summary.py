@@ -178,6 +178,7 @@ def test_studio_create_rejects_invisible_flows_and_defaults_income_attribute(see
         {"accounting_attribute": "OPERATING_EXPENSE"},
         {"direction": "OUT", "accounting_attribute": "SELF_REVENUE"},
         {"category": "REBATE", "accounting_attribute": "SELF_REVENUE"},
+        {"category": "DEPOSIT_CANCEL", "accounting_attribute": "SELF_REVENUE"},
     ):
         response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, **changes})
         assert response.status_code == 422, response.text
@@ -188,6 +189,20 @@ def test_studio_create_rejects_invisible_flows_and_defaults_income_attribute(see
     summary = _summary(seeded_client, headers)
     assert [item["flow_no"] for item in summary["items"]] == [response.json()["flow_no"]]
     assert Decimal(summary["income"]) == Decimal("100.00")
+
+
+def test_historical_studio_cancel_category_remains_visible_and_can_be_corrected(seeded_client, seeded_db, headers):
+    flow = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="25")
+    flow.category = "DEPOSIT_CANCEL"
+    seeded_db.flush()
+    summary = _summary(seeded_client, headers)
+    assert [item["flow_no"] for item in summary["items"]] == [flow.flow_no]
+    assert Decimal(summary["expense"]) == Decimal("25.00")
+    payload = {"pool_id": flow.pool_id, "occurred_on": TODAY.isoformat(), "direction": "OUT",
+               "accounting_attribute": "OPERATING_EXPENSE", "category": "房租", "amount": "25"}
+    response = seeded_client.put(f"/api/cashflows/{flow.id}", headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["category"] == "房租"
 
 
 def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, seeded_db, headers):

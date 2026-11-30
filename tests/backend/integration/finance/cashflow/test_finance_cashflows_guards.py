@@ -277,11 +277,12 @@ def test_update_cashflow_rejects_studio_income_attribute(seeded_db):
             accounting_attribute="OPERATING_EXPENSE",
         )
 
-def test_update_cashflow_rejects_excluded_category(seeded_db):
+@pytest.mark.parametrize("category", ["TRANSFER", "DEPOSIT_CANCEL"])
+def test_update_cashflow_rejects_excluded_category(seeded_db, category):
     flow = _studio_flow(seeded_db)
     with pytest.raises(Validation, match="该科目不属于工作室手工收支"):
         _assert_update_fail(
-            seeded_db, flow, category="TRANSFER",
+            seeded_db, flow, category=category,
             accounting_attribute="OPERATING_EXPENSE",
         )
 

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.shared.audit import record_audit
@@ -444,3 +445,24 @@ def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
     second = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers=request_headers)
     assert first.status_code == second.status_code == 201, (first.text, second.text)
     assert first.json()["event"]["id"] == second.json()["event"]["id"]
+
+
+@pytest.mark.parametrize("explicit_pool", [False, True])
+def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers, explicit_pool):
+    from app.business.orders import schemas
+    from app.business.orders.routers.order_events_router import stock_sale
+    from app.core.errors import NotFound
+
+    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": f"sale-replay-access-{explicit_pool}"})
+    admin = DEV_USERS["admin"]
+    order.owner_id = admin.id
+    seeded_db.commit()
+    payload = {"amount": "100", "occurred_on": D.isoformat()}
+    if explicit_pool:
+        payload["pool_id"] = 1
+    key = "sale-replay-access"
+    response = seeded_client.post(f"/api/orders/{order.id}/stock-sale", json=payload, headers={**headers, "Idempotency-Key": key})
+    assert response.status_code == 201, response.text
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    with pytest.raises(NotFound, match="资金"):
+        stock_sale(order.id, schemas.StockSaleIn(**payload), seeded_db, revoked, key)

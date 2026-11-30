@@ -16,7 +16,7 @@ from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.order_access import get_order
 from app.core.database import get_db
 from app.core.schemas import PageOut
-from app.core.errors import PermissionDenied
+from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_FINANCE_READ,
@@ -29,6 +29,7 @@ from app.settings.auth.session import (
 )
 from app.domain.enums import AuditAction, OrderType
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import Cashflow
 from app.business.installments import schemas
 from app.business.installments import create as inst_create
 from app.business.installments.create_details.plan import sale_installment_plan
@@ -219,8 +220,17 @@ def create_stock_sale(
     if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
         raise PermissionDenied("当前角色无权登记售出及分期收款")
     get_order(db, payload.order_id, user)
+    if idempotency_key is not None and payload.down_payment > 0 and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{payload.order_id}/installment-stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:
+        if payload.down_payment > 0:
+            flow = db.scalar(select(Cashflow).where(
+                Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == replay["inst_no"],
+                Cashflow.category == "INSTALLMENT_PAYMENT",
+            ).order_by(Cashflow.id.asc()).limit(1))
+            if flow is None or not user.can_see_pool(flow.pool_id):
+                raise NotFound("资金流水不存在")
         return schemas.InstallmentOut.model_validate(replay)
     apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)

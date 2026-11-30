@@ -1284,3 +1284,29 @@ def test_stock_installment_retry_returns_same_contract(seeded_client, seeded_db,
     assert first.status_code == second.status_code == 201, (first.text, second.text)
     assert first.json()["id"] == second.json()["id"]
     assert len(seeded_db.scalars(select(Installment).where(Installment.order_id == order.id)).all()) == 1
+
+
+@pytest.mark.parametrize("explicit_pool", [False, True])
+def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, headers, explicit_pool):
+    from app.business.installments import schemas
+    from app.business.installments.routers.contracts_router import create_stock_sale
+    from app.core.errors import NotFound
+    from app.core.security import DEV_USERS
+
+    account = _account(seeded_db, f"installment-replay-access-{explicit_pool}")
+    order = _order(seeded_db, order_type="HS", account_id=account.id)
+    admin = DEV_USERS["admin"]
+    _buy(seeded_db, order.id, "100")
+    order.owner_id = admin.id
+    pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
+    seeded_db.commit()
+    payload = {"order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
+               "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(), "operator_user_ids": [1]}
+    if explicit_pool:
+        payload["pool_id"] = pool.id
+    key = "installment-replay-access"
+    response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": key}, json=payload)
+    assert response.status_code == 201, response.text
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    with pytest.raises(NotFound, match="资金"):
+        create_stock_sale(schemas.StockSaleIn(**payload), seeded_db, revoked, key)

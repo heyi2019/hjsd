@@ -49,6 +49,19 @@ post_events = require_permissions(
 )
 update_orders = require_permissions(PERM_ORDER_UPDATE)
 
+
+def _assert_event_replay_pool_access(db: Session, replay: dict, user: CurrentUser) -> None:
+    pool_ids = {replay["event"]["pool_id"]}
+    if replay["cashflow_no"] is not None:
+        flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == replay["cashflow_no"]))
+        if flow is None:
+            raise NotFound("资金流水不存在")
+        pool_ids.add(flow.pool_id)
+    for pool_id in pool_ids:
+        if pool_id is not None and not user.can_see_pool(pool_id):
+            raise NotFound("资金账户不存在", details={"pool_id": pool_id})
+
+
 @router.post("/orders/{order_id}/inventory-offsale")
 def inventory_offsale(
     order_id: int,
@@ -159,6 +172,7 @@ def stock_sale(
     orders_get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:
+        _assert_event_replay_pool_access(db, replay, user)
         return schemas.EventPostResult.model_validate(replay)
     apply_sale_details(db, order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)
@@ -204,15 +218,7 @@ def post_event(
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/events", key=idempotency_key, payload=payload)
     if replay is not None:
-        pool_ids = {replay["event"]["pool_id"]}
-        if replay["cashflow_no"] is not None:
-            flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == replay["cashflow_no"]))
-            if flow is None:
-                raise NotFound("资金流水不存在")
-            pool_ids.add(flow.pool_id)
-        for pool_id in pool_ids:
-            if pool_id is not None and not user.can_see_pool(pool_id):
-                raise NotFound("资金账户不存在", details={"pool_id": pool_id})
+        _assert_event_replay_pool_access(db, replay, user)
         return schemas.EventPostResult.model_validate(replay)
     if payload.finalize_sale_cancel:
         order = db.execute(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)).scalar_one()

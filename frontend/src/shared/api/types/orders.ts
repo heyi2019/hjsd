@@ -113,7 +113,6 @@ export interface OrderRebate {
   rebate_no: string;
   rebate_type: string;
   channel?: string | null;
-  rate: string;
   amount: string;
   collected_on: string;
   note?: string | null;

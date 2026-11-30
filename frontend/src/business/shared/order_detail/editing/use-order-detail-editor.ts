@@ -14,9 +14,10 @@ import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../../../shared/hooks/useEmployeeOptions";
 import { useReferenceList } from "../../../../shared/hooks/useReferenceList";
 import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProfileEdits } from "./execution-edit-payload";
-import type { EventDraft, OperationDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
-import { defaultOperatorUserIds, propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
+import type { EventDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
+import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
 import { editedMoneyError } from "./amount-validation";
+import { useOperationDrafts } from "./use-operation-drafts";
 
 /**
  * 订单详情编辑器状态机：库存中心和订单台账共用同一份订单级编辑状态。
@@ -35,8 +36,6 @@ export function useOrderDetailEditor(params: {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [eventDrafts, setEventDrafts] = useState<Record<number, EventDraft>>({});
-  const [operationDrafts, setOperationDrafts] = useState<Record<string, OperationDraft>>({});
-  const operationDraftSequence = useRef(0);
   const [orderDrafts, setOrderDrafts] = useState<Record<number, OrderDraft>>({});
   const [partyDrafts, setPartyDrafts] = useState<Record<number, PartyAddition[]>>({});
   const { employees, error: employeeError, reload: reloadEmployees, reloadFresh: reloadFreshEmployees } = useEmployeeOptions(false);
@@ -47,6 +46,8 @@ export function useOrderDetailEditor(params: {
   const originalAccountExtras = useRef<Record<string, unknown>>({});
   const saveAction = useAsyncAction();
   const savingAccount = saveAction.pending;
+  const { operationDrafts, clearOperationDrafts, updateOperationDraft, addOperationDraft, removeOperationDraft } =
+    useOperationDrafts(employees, username, saveAction.isPending);
   const openVersion = useLatestRequest();
   const openingEditor = useRef(false);
 
@@ -84,7 +85,7 @@ export function useOrderDetailEditor(params: {
     setInlineEditId(null);
     setEditingAccount(null);
     setEventDrafts({});
-    setOperationDrafts({});
+    clearOperationDrafts();
     setOrderDrafts({});
     setPartyDrafts({});
     originalAccount.current = null;
@@ -103,7 +104,7 @@ export function useOrderDetailEditor(params: {
     setInlineEditId(null);
     setEditingAccount({ ...account });
     setEventDrafts({});
-    setOperationDrafts({});
+    clearOperationDrafts();
     setOrderDrafts({});
     setPartyDrafts({});
     invEditExtraForm.resetFields();
@@ -152,42 +153,6 @@ export function useOrderDetailEditor(params: {
         ...changes,
       },
     }));
-  }
-
-  function updateOperationDraft(key: string, changes: Partial<OperationDraft>) {
-    if (saveAction.isPending()) return;
-    setOperationDrafts((current) => ({
-      ...current,
-      [key]: {
-        ...(current[key] ?? { occurred_at: "", form_extra: {} }),
-        ...changes,
-      },
-    }));
-  }
-
-  function addOperationDraft(operationType: NonNullable<OperationDraft["operation_type"]>) {
-    if (saveAction.isPending()) return;
-    operationDraftSequence.current += 1;
-    const key = `new:${operationType.toLowerCase()}:${operationDraftSequence.current}`;
-    setOperationDrafts((current) => ({
-      ...current,
-      [key]: {
-        occurred_at: "",
-        form_extra: {},
-        operation_type: operationType,
-        operator_user_ids: defaultOperatorUserIds(employees, username),
-      },
-    }));
-  }
-
-  function removeOperationDraft(key: string) {
-    if (saveAction.isPending()) return;
-    setOperationDrafts((current) => {
-      if (!(key in current)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
   }
 
   function updateEditingAccount(changes: Partial<Account>) {

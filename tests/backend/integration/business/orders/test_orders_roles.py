@@ -145,6 +145,65 @@ def test_add_customer_role_allows_valid_buyer(seeded_db):
     peer_audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == pickup.order_no))
     assert peer_audit.after_json == {"entity_type": "counterparty", "entity_id": peer.id, "role": "PEER"}
 
+
+@pytest.mark.parametrize("kind", ["customer", "counterparty"])
+def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from uuid import uuid4
+    from sqlalchemy import create_engine, event, func
+    from sqlalchemy.orm import sessionmaker
+    from app.domain.base import Base
+    from app.domain.parties import OrderCounterpartyRole
+    from app.settings.field_definitions.seeds import seed_foundation
+
+    name = f"heijin_participant_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    engine = None
+    try:
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
+        engine = create_engine(v1_engine.url.set(database=name), pool_size=4)
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            order = create_order(session, order_type="TH", trade_date=TODAY, actor="pytest")
+            party = (create_customer(session, display_name="并发客户", actor="pytest") if kind == "customer"
+                     else create_counterparty(session, display_name="并发同行", type="PEER", actor="pytest"))
+            order_id, order_no, party_id = order.id, order.order_no, party.id
+            session.commit()
+        model = OrderCustomerRole if kind == "customer" else OrderCounterpartyRole
+        add = add_customer_role if kind == "customer" else add_counterparty_role
+        role = "BUYER" if kind == "customer" else "PEER"
+        reached = Event()
+
+        def concurrent_add():
+            with factory() as session:
+                def observe(_conn, _cursor, statement, _params, _context, _many):
+                    if statement.lower().lstrip().startswith("insert into " + model.__tablename__):
+                        reached.set()
+                event.listen(session.connection(), "before_cursor_execute", observe)
+                add(session, order_id, party_id, role, actor="second")
+                session.commit()
+
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            add(first, order_id, party_id, role, actor="first")
+            future = executor.submit(concurrent_add)
+            assert reached.wait(10), "并发请求未到达关系写入"
+            first.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            assert session.scalar(select(func.count()).select_from(model).where(model.order_id == order_id)) == 1
+            audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order_no)).all()
+            assert len(audits) == 1 and audits[0].actor == "first"
+    finally:
+        if engine is not None:
+            engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.dispose()
+
 def test_add_customer_role_rejects_disabled_customer(seeded_db):
     """停用客户不得作为新订单参与方（原实现缺 assert_customer_usable）。"""
     order = _hs_order(seeded_db)

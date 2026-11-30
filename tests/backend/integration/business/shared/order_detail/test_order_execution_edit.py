@@ -147,6 +147,13 @@ def test_batch_party_edits_reuse_locked_order(seeded_client, seeded_db, headers)
     ]})
     assert repeated.status_code == 200, repeated.text
     assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()) == 2
+    replace = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [], "parties": [
+        {"order_id": order.id, "entity_type": "customer", "entity_id": customers[0].id, "role": "SELLER", "operation": "add"},
+        {"order_id": order.id, "entity_type": "customer", "entity_id": customers[0].id, "role": "SELLER", "operation": "remove"},
+        {"order_id": order.id, "entity_type": "customer", "entity_id": customers[0].id, "role": "SELLER", "operation": "add"},
+    ]})
+    assert replace.status_code == 200, replace.text
+    assert seeded_db.scalar(select(OrderCustomerRole.id).where(OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == customers[0].id)) is not None
 
 
 def test_party_batch_rejects_other_order_and_rolls_back(seeded_client, seeded_db, headers):

@@ -1,7 +1,7 @@
 """订单参与方角色构造与追加写入（客户 / 合作方）。"""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
@@ -40,18 +40,13 @@ def add_customer_role(
     _validate_participant_roles(order.order_type, [(customer_id, role)], [])
     assert_customer_usable(session, customer_id, user=user)
     from app.domain.parties import OrderCustomerRole
-    from sqlalchemy import select
-
-    existing = session.scalar(
-        select(OrderCustomerRole.id).where(
-            OrderCustomerRole.order_id == order_id,
-            OrderCustomerRole.customer_id == customer_id,
-            OrderCustomerRole.role == role,
-        )
+    session.flush()
+    inserted = session.scalar(
+        insert(OrderCustomerRole).values(order_id=order_id, customer_id=customer_id, role=role)
+        .on_conflict_do_nothing(index_elements=["order_id", "customer_id", "role"])
+        .returning(OrderCustomerRole.id)
     )
-    if existing is None:
-        session.add(_customer_role(order_id, customer_id, role))
-        session.flush()
+    if inserted is not None:
         record_audit(session, action="ORDER_UPDATE", entity_type="order_participant", entity_id=order.order_no,
                      actor=actor, after={"entity_type": "customer", "entity_id": customer_id, "role": role})
     return order
@@ -66,17 +61,14 @@ def add_counterparty_role(
     _validate_participant_roles(order.order_type, [], [(counterparty_id, role)])
     assert_counterparty_usable(session, counterparty_id, expected_type=role)
     from app.domain.parties import OrderCounterpartyRole
+    session.flush()
 
-    existing = session.scalar(
-        select(OrderCounterpartyRole.id).where(
-            OrderCounterpartyRole.order_id == order_id,
-            OrderCounterpartyRole.counterparty_id == counterparty_id,
-            OrderCounterpartyRole.role == role,
-        )
+    inserted = session.scalar(
+        insert(OrderCounterpartyRole).values(order_id=order_id, counterparty_id=counterparty_id, role=role)
+        .on_conflict_do_nothing(index_elements=["order_id", "counterparty_id", "role"])
+        .returning(OrderCounterpartyRole.id)
     )
-    if existing is None:
-        session.add(_counterparty_role(order_id, counterparty_id, role))
-        session.flush()
+    if inserted is not None:
         record_audit(session, action="ORDER_UPDATE", entity_type="order_participant", entity_id=order.order_no,
                      actor=actor, after={"entity_type": "counterparty", "entity_id": counterparty_id, "role": role})
     return order

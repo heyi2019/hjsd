@@ -94,6 +94,16 @@ def test_report_csv_includes_visible_columns_when_values_are_missing():
     assert _header(text) == ["row_type", "订单号", "备注"]
 
 
+def test_readable_order_supplement_follows_detail_column_order():
+    from app.business.orders.export_readable import prepare_readable_rows
+
+    detail = {"order_no": "HS0001", "detail_audit": '{"记录":"审计"}',
+              "detail_installment": '{"金额":"100"}', "detail_order_extra": '{"备注":"内容"}',
+              "detail_buy_delivery_responsible": '["甲"]', "detail_sell_delivery_responsible": '["乙"]'}
+    _, _, rows = prepare_readable_rows([], [detail], [])
+    assert [row["category"] for row in rows] == ["订单扩展字段", "买号交付-交付操作人", "卖号交付-交付操作人", "分期合约", "审计记录"]
+
+
 def test_report_csv_translates_enum_values_and_keeps_row_type():
     """值中文：命中的码翻译，row_type / 金额保持原样。"""
     report = {

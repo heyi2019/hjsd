@@ -19,9 +19,10 @@ def prepare_readable_rows(main_rows: list[dict], detail_rows: list[dict], event_
     supplement_rows: list[dict] = []
     event_rows = [row for row in event_rows if row.get("event_type") != "REBATE"]
     main_rows = [{key: readable_value(value) for key, value in row.items()} for row in main_rows]
-    detail_labels = {key: label for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
     for row in detail_rows:
-        for key in READABLE_STRUCTURED_KEYS:
+        for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS:
+            if key not in READABLE_STRUCTURED_KEYS:
+                continue
             raw = row.pop(key, None)
             if raw is None:
                 continue
@@ -29,7 +30,7 @@ def prepare_readable_rows(main_rows: list[dict], detail_rows: list[dict], event_
                 value = json.loads(raw)
             except (TypeError, ValueError):
                 value = raw
-            supplement_rows.extend({"order_no": row["order_no"], "category": detail_labels[key], "field": field, "value": item} for field, item in readable_details(value))
+            supplement_rows.extend({"order_no": row["order_no"], "category": label, "field": field, "value": item} for field, item in readable_details(value))
     for row in event_rows:
         raw = row.pop("import_form_extra", None)
         if not raw:

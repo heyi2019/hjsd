@@ -142,6 +142,11 @@ def test_batch_party_edits_reuse_locked_order(seeded_client, seeded_db, headers)
     audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()
     assert {entry.before_json["entity_id"] for entry in audits} == {customer.id for customer in customers}
     assert all(entry.actor == "admin" and entry.after_json is None for entry in audits)
+    repeated = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [], "parties": [
+        {"order_id": order.id, "entity_type": "customer", "entity_id": customers[0].id, "role": "SELLER", "operation": "remove"}
+    ]})
+    assert repeated.status_code == 200, repeated.text
+    assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()) == 2
 
 
 def test_party_batch_rejects_other_order_and_rolls_back(seeded_client, seeded_db, headers):
@@ -172,6 +177,7 @@ def test_party_batch_rejects_other_order_and_rolls_back(seeded_client, seeded_db
     assert response.status_code == 404, response.text
     seeded_db.expire_all()
     assert seeded_db.scalar(select(OrderCustomerRole.id).where(OrderCustomerRole.order_id == order_id, OrderCustomerRole.customer_id == customer_id)) is not None
+    assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)) is None
 
 
 def test_execution_edit_enforces_required_account_custom_fields(seeded_client, seeded_db, headers):

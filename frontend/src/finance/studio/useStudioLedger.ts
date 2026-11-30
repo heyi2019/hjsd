@@ -3,6 +3,7 @@ import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
+import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
@@ -53,8 +54,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
         offset: (page - 1) * pageSize,
       });
       if (seq !== loadSeqRef.current) return;
-      if (![result.income, result.expense, result.net].every((value) =>
-        typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value))
+      if (![result.income, result.expense, result.net].every(isDecimalString)
         || !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.items)) {
         throw new Error("工作室收支汇总数据不完整，请重新加载");
       }

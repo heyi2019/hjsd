@@ -9,6 +9,16 @@
  * 一律走后端字段，不在前端重算。
  */
 
+/** 校验接口返回的十进制字符串，不转换为浮点数。 */
+export function isDecimalString(value: unknown): value is string {
+  return typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value);
+}
+
+/** 校验最多两位小数的金额字符串。 */
+export function isMoneyString(value: unknown): value is string {
+  return isDecimalString(value) && (value.split(".")[1]?.length ?? 0) <= 2;
+}
+
 /** 元 → 分。非数字返回 NaN，由调用方判空（不要静默当 0，否则错误输入会被吞掉）。 */
 export function toCents(value: unknown): number {
   if (value === null || value === undefined || value === "") return 0;

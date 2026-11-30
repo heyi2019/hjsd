@@ -6,6 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
 import { ACCOUNTING_ATTRIBUTE_LABEL } from "../../shared/lib/labels";
+import { isDecimalString } from "../../shared/lib/money";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 收支方向固定两项（Direction 枚举），不依赖词典。 */
@@ -78,8 +79,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
       if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
         throw new Error("资金流水数据不完整，请重新加载");
       }
-      if (typeof result.total_in !== "string" || typeof result.total_out !== "string"
-        || !/^-?\d+(?:\.\d+)?$/.test(result.total_in) || !/^-?\d+(?:\.\d+)?$/.test(result.total_out)) {
+      if (!isDecimalString(result.total_in) || !isDecimalString(result.total_out)) {
         throw new Error("资金流水汇总数据不完整，请重新加载");
       }
       const lastPage = Math.max(1, Math.ceil(result.total / requestedPage.pageSize));

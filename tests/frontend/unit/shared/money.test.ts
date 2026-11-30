@@ -2,11 +2,25 @@ import { describe, expect, it } from "vitest";
 import { moneyRules } from "@/shared/lib/validators";
 import {
   compareMoney,
+  isDecimalString,
+  isMoneyString,
   sumMoney,
   toCents,
 } from "@/shared/lib/money";
 
 describe("shared/lib/money：前端金额一律按整数分运算", () => {
+  it("校验服务端小数字符串并按需限制金额精度", () => {
+    for (const value of ["0", "-1.23", "9999999999999999.99"]) {
+      expect(isDecimalString(value)).toBe(true);
+      expect(isMoneyString(value)).toBe(true);
+    }
+    expect(isDecimalString("1.234")).toBe(true);
+    expect(isMoneyString("1.234")).toBe(false);
+    for (const value of [null, 1, "", ".5", "1.", "1e3", " 1.00", "NaN"]) {
+      expect(isDecimalString(value)).toBe(false);
+      expect(isMoneyString(value)).toBe(false);
+    }
+  });
   it("金额格式与业务整数位数上限共用校验规则", async () => {
     const rule = moneyRules("金额", { maxIntegerDigits: 16 })[0];
     if (!("validator" in rule) || !rule.validator) throw new Error("缺少金额校验");

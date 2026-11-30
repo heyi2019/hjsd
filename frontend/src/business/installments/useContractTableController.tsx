@@ -4,6 +4,7 @@ import type { Installment, InstallmentTotals } from "../../shared/api/types/inst
 import { normalizeError } from "../../shared/api/client";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useListViewColumns } from "../../shared/lib/listColumns";
+import { isMoneyString } from "../../shared/lib/money";
 import { useSession } from "../../shared/state/session";
 import type { Permission } from "../../shared/state/session";
 import { useContractActions } from "./useContractActions";
@@ -82,9 +83,8 @@ export function useContractTableController(params: { contractType: string; reloa
     };
     await installmentsApi.totals(rangeParams)
       .then((summary) => {
-        const validAmount = (value: unknown) => typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value);
-        if (!summary || !validAmount(summary.total_receivable) || !validAmount(summary.total_paid)
-            || !validAmount(summary.total_remaining) || !Number.isSafeInteger(summary.total_count)
+        if (!summary || !isMoneyString(summary.total_receivable) || !isMoneyString(summary.total_paid)
+            || !isMoneyString(summary.total_remaining) || !Number.isSafeInteger(summary.total_count)
             || summary.total_count < 0 || !Number.isSafeInteger(summary.overdue_count)
             || summary.overdue_count < 0 || summary.overdue_count > summary.total_count) {
           throw new Error("分期合计数据不完整，请重新加载");

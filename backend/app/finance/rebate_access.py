@@ -14,7 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.order import OrderEvent
 from app.shared.order_access import lock_order_reference
-from app.shared.rebate_links import active_rebate_filter, rebate_audit_evidence
+from app.shared.rebate_links import active_rebate_filter, rebate_audit_evidence, rebate_links_match
 from app.shared.scope import owner_scope_filter
 
 
@@ -104,12 +104,8 @@ def lock_rebate_links(
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
     action_event = session.scalar(select(OrderEvent).where(OrderEvent.id == event_id).with_for_update().execution_options(populate_existing=True))
     flow = session.scalar(select(Cashflow).where(Cashflow.id == flow_id).with_for_update().execution_options(populate_existing=True))
-    if (action_event is None or flow is None or action_event.order_id != source_order_id
-            or action_event.event_no != event_no or action_event.event_type != "REBATE" or not action_event.is_posted
-            or action_event.source_type not in (None, "", "REBATE") or action_event.source_id not in (None, "", record.rebate_no)
-            or flow.order_id != source_order_id or flow.direction != "IN" or flow.category != "REBATE"
-            or flow.source_type != "ORDER_EVENT" or flow.source_id not in (None, "", action_event.event_no)
-            or flow.pool_id != pool_id):
+    if (action_event is None or flow is None or action_event.event_no != event_no or flow.pool_id != pool_id
+            or not rebate_links_match(action_event, flow, order_id=source_order_id, rebate_no=record.rebate_no)):
         raise Conflict("返点关联信息已变化或不匹配，请先核对")
     if (action_event.source_type != "REBATE" or not action_event.source_id or not flow.source_id) and not audited:
         raise Validation("返点关联缺失且没有可靠审计凭据，请先核对", details={"rebate_record_id": rebate_id})

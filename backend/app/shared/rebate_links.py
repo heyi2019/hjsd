@@ -61,6 +61,16 @@ class RebateAuditEvidence(NamedTuple):
     with_existing_flow: set[str]
 
 
+def rebate_links_match(event: OrderEvent, flow: Cashflow, *, order_id: int, rebate_no: str) -> bool:
+    """核对返点事件及收入流水是否属于同一订单和凭证链。"""
+    return (
+        event.order_id == order_id and event.event_type == "REBATE" and event.is_posted
+        and event.source_type in (None, "", "REBATE") and event.source_id in (None, "", rebate_no)
+        and flow.order_id == order_id and flow.direction == "IN" and flow.category == "REBATE"
+        and flow.source_type == "ORDER_EVENT" and flow.source_id in (None, "", event.event_no)
+    )
+
+
 def rebate_audit_evidence(session: Session, candidates: dict[str, int]) -> RebateAuditEvidence:
     """一次读取创建审计，分别返回可验证关联和已存在的审计流水。"""
     if not candidates:
@@ -92,10 +102,7 @@ def rebate_audit_evidence(session: Session, candidates: dict[str, int]) -> Rebat
     for number, (event_no, flow_no) in pairs.items():
         event, flow = events.get(event_no), flows.get(flow_no)
         if (event_counts[event_no] != 1 or flow_counts[flow_no] != 1 or event is None or flow is None
-                or event.order_id != candidates[number] or event.event_type != "REBATE" or not event.is_posted
-                or event.source_type not in (None, "", "REBATE") or event.source_id not in (None, "", number)
-                or flow.order_id != candidates[number] or flow.direction != "IN" or flow.category != "REBATE"
-                or flow.source_type != "ORDER_EVENT" or flow.source_id not in (None, "", event_no)):
+                or not rebate_links_match(event, flow, order_id=candidates[number], rebate_no=number)):
             continue
         result[number] = (event, flow)
     return RebateAuditEvidence(result, with_existing_flow)

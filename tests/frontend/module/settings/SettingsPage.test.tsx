@@ -128,6 +128,31 @@ it("业务字典编辑说明后保存并更新页面", async () => {
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
 });
 
+it("业务字典保存冲突后重新加载最新版本", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setUpTextareaLayout();
+  let updated = false;
+  vi.mocked(client.api.get).mockImplementation((path, config) => {
+    if (path !== "/business-dictionary") return Promise.resolve({ data: [] }) as never;
+    const fresh = updated && (config as { refreshCache?: boolean } | undefined)?.refreshCache;
+    return Promise.resolve({ data: fresh
+      ? { overrides: { "business_mode.self": "其他用户的新说明" }, revision: "v2" }
+      : { overrides: {}, revision: "v1" } }) as never;
+  });
+  vi.mocked(client.api.put).mockImplementationOnce(() => {
+    updated = true;
+    return Promise.reject(new Error("版本已变化"));
+  }).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v3" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await ui.click(await screen.findByRole("button", { name: "放弃修改并重新加载" }));
+  expect(await screen.findByText("其他用户的新说明")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(client.api.put).toHaveBeenLastCalledWith("/business-dictionary", expect.objectContaining({ expected_revision: "v2" })));
+});
+
 it("业务字典读取并保存稳定标识，保留未知配置", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();

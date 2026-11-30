@@ -1,6 +1,7 @@
 import { Alert, Button, Card, Input, Modal, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { api, normalizeError } from "../../shared/api/client";
+import type { CacheAwareRequestConfig } from "../../shared/api/getCache";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { BUSINESS_DICTIONARY_ENTRIES } from "./businessDictionaryData";
@@ -27,7 +28,7 @@ export function BusinessDictionaryPanel() {
   useEffect(() => {
     let current = true;
     setLoadError(null);
-    api.get<DictionaryDocument>("/business-dictionary").then(({ data }) => {
+    api.get<DictionaryDocument>("/business-dictionary", { refreshCache: true } as CacheAwareRequestConfig).then(({ data }) => {
       if (!current) return;
       if (typeof data?.revision !== "string") throw new Error("业务字典数据格式无效");
       setDocumentState(data);

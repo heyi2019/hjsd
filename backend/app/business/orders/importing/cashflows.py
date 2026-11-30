@@ -75,7 +75,7 @@ def import_cashflows(
             raise Validation("核算属性无效，请填写系统核算属性编码", details=details)
         try:
             amount = to_money(row.get("金额", ""))
-            raw_date = (row.get("时间") or row.get("发生日期") or "").strip()
+            raw_date = row.get("时间", "").strip()
             occurred = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
             raw_created = row.get("创建时间", "").strip()
             created_at = datetime.fromisoformat(raw_created) if raw_created else None

@@ -100,7 +100,7 @@ def import_events(
         seen.add(event_no)
         try:
             amount = to_money(row.get("金额", "") or "0")
-            raw_date = (row.get("动作时间") or row.get("发生日期") or "").strip()
+            raw_date = row.get("动作时间", "").strip()
             occurred = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
             extra = json.loads(row.get("运营详情(JSON)") or "{}")
             if not isinstance(extra, dict):

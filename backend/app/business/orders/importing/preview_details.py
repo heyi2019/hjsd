@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 
 from .details import read_details
 from .events import _EVENT
-from .parser import ImportTable, detail_records
+from .parser import CSV_DETAIL_FIELDS, ImportTable, detail_records
 
 SECTION_LABELS = {"details": "详情信息", "events": "操作明细", "cashflows": "资金明细", "rebates": "返点明细"}
 
@@ -92,6 +92,10 @@ def validate_financial_details(
         for sheet, row_number, item in detail_rows:
             if actions.get(item.get("订单号", "").strip().upper()) == "skip":
                 continue
+            if name in tables:
+                old_column, current_column = CSV_DETAIL_FIELDS[name]
+                if item.get(old_column, "").strip():
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{old_column}不是此表的字段，请使用{current_column}"})
             if name == "events" and item.get("动作", "").strip().upper() not in _EVENT:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:

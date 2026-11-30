@@ -1,12 +1,61 @@
 """ORDERIMPORT-05 订单导入资金与事件。"""
 from __future__ import annotations
 
+import json
 from io import BytesIO
 import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing import parser
 from app.core.errors import Validation
+
+
+@pytest.mark.parametrize(("section", "label", "source", "target"), [
+    ("events", "操作明细", "发生日期", "动作时间"),
+    ("cashflows", "资金明细", "发生日期", "时间"),
+    ("rebates", "返点明细", "金额", "返点金额"),
+])
+def test_csv_detail_names_are_normalized_for_import(section, label, source, target):
+    tables = {"main": parser.ImportTable(("订单号", label), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
+    records = [{"订单号": "DG0001", label: json.dumps([{source: "123"}], ensure_ascii=False)}]
+    rows = parser.detail_records(tables, records, section=section, label=label)
+    assert rows == [("订单台账", 2, {"订单号": "DG0001", target: "123"})]
+
+
+def test_csv_detail_rejects_conflicting_source_and_normalized_value():
+    tables = {"main": parser.ImportTable(("订单号", "返点明细"), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
+    records = [{"订单号": "DG0001", "返点明细": json.dumps([{"金额": "10", "返点金额": "20"}], ensure_ascii=False)}]
+    with pytest.raises(Validation, match="不一致"):
+        parser.detail_records(tables, records, section="rebates", label="返点明细")
+
+
+@pytest.mark.parametrize(("section", "sheet", "columns", "values", "legacy", "current"), [
+    ("events", "操作明细", ["订单号", "事件号", "动作", "发生日期"], ["DG0987", "DG0987-EV-OPERATE-01", "运营", "2026-10-17"], "发生日期", "动作时间"),
+    ("cashflows", "资金明细", ["订单号", "流水号", "来源类型", "发生日期"], ["DG0987", "SR09870", "MANUAL", "2026-10-17"], "发生日期", "时间"),
+    ("rebates", "返点明细", ["订单号", "返点单号", "返点类型", "金额"], ["DG0987", "DG0987-RB01", "卖号返点", "12.50"], "金额", "返点金额"),
+])
+def test_xlsx_import_preview_rejects_legacy_financial_columns(seeded_client, seeded_db, headers, section, sheet, columns, values, legacy, current):
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order
+
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0987", "2026-10-17", "代挂"])
+    detail = book.create_sheet(sheet)
+    detail.append(columns)
+    detail.append(values)
+    output = BytesIO()
+    book.save(output)
+    data = {"existing": "skip", "sections": section}
+    upload = ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files={"file": upload})
+    assert preview.status_code == 200, preview.text
+    assert any(legacy in item["message"] and current in item["message"] for item in preview.json()["detail_errors"])
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files={"file": upload})
+    assert result.status_code == 422, result.text
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0987")) is None
 
 def test_import_update_keeps_existing_order_date_and_cashflow_dates(seeded_client, seeded_db, headers):
     from datetime import date

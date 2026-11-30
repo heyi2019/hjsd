@@ -78,7 +78,7 @@ def import_rebates(
             if len(flows) != 1 or len(reversals) != 1:
                 raise Validation("已撤销返点缺少唯一的原收入及冲销流水", details={"sheet": sheet, "row": row_number})
         try:
-            amount = to_money(row.get("返点金额") or row.get("金额", ""))
+            amount = to_money(row.get("返点金额", ""))
             raw_date = row.get("收到日期", "").strip()
             collected = date.fromisoformat(raw_date) if len(raw_date) == 10 else datetime.fromisoformat(raw_date).date()
             raw_time = row.get("返点时间", "").strip()

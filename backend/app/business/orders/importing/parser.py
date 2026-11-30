@@ -23,6 +23,7 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_COLUMNS = 256
+CSV_DETAIL_FIELDS = {"events": ("发生日期", "动作时间"), "cashflows": ("发生日期", "时间"), "rebates": ("金额", "返点金额")}
 _SHEETS = {
     "主订单信息": ("main", 1),
     "详情信息": ("details", 3),
@@ -210,6 +211,14 @@ def detail_records(
             raise Validation(f"{label}必须是明细对象数组", details={"sheet": source.sheet, "row": source.row}) from exc
         for value in values:
             row = {str(key): "" if item is None else str(item) for key, item in value.items()}
+            if section in CSV_DETAIL_FIELDS:
+                source_key, target_key = CSV_DETAIL_FIELDS[section]
+                if source_key in row:
+                    source_value = row.pop(source_key)
+                    if row.get(target_key) and source_value and row[target_key] != source_value:
+                        raise Validation(f"{label}的{source_key}与{target_key}不一致", details={"sheet": source.sheet, "row": source.row})
+                    if not row.get(target_key):
+                        row[target_key] = source_value
             row["订单号"] = record["订单号"]
             result.append((source.sheet, source.row, row))
     return result

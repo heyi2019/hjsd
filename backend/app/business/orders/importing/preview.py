@@ -16,11 +16,13 @@ from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
+from app.shared.game_references import game_reference_labels
 from app.shared.form_field_rules import validate_business_responsible
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
+from .account_reference import account_reference_mismatches
 from .custom_columns import configured_order_columns, read_custom_order_values
 from .events import _operators
 from .ledger_finance import FINANCE_COLUMNS, PRICE_COLUMNS, historical_finance
@@ -132,7 +134,8 @@ def preview_order_import(
     )).all()} if inventory_mode and stock_frequencies else {}
     existing_accounts = {item.id: item for item in session.scalars(select(Account).where(
         Account.id.in_([order.account_id for order in visible_orders.values() if order.account_id is not None])
-    )).all()} if existing == "inventory" and visible_orders else {}
+    )).all()} if existing in {"update", "inventory"} and visible_orders else {}
+    game_labels = game_reference_labels(session)[0] if existing == "update" and visible_orders else {}
     events_by_order: dict[int, list[OrderEvent]] = {}
     if existing == "inventory" and visible_orders:
         for event in session.scalars(select(OrderEvent).where(OrderEvent.order_id.in_([order.id for order in visible_orders.values()]))).all():
@@ -196,6 +199,11 @@ def preview_order_import(
                                              existing_order=visible_orders.get(number) if action == "update" else None)
                 except Validation as exc:
                     errors.append(exc.message)
+            if action == "update" and number in visible_orders:
+                current_order = visible_orders[number]
+                current_account = existing_accounts.get(current_order.account_id)
+                for column in account_reference_mismatches(current_order, current_account, record, game_labels):
+                    errors.append(f"{column}与当前账号资料不一致，请在订单详情中修改")
             readonly_labels = ledger_labels if action == "update" and number in references else set()
             if readonly_labels:
                 reference_record = record

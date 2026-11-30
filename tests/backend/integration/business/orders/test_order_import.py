@@ -569,6 +569,10 @@ def test_existing_order_import_checks_current_account_instead_of_old_snapshot(se
     seeded_db.commit()
     content = (f"订单号,业务类型,游戏账号/产品,游戏/产品类型,订单备注\n"
                f"{order.order_no},回收,快照账号,{game.value},导入备注\n").encode()
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},
+                                 files={"file": ("订单.csv", content, "text/csv")})
+    assert preview.status_code == 200
+    assert any("游戏/产品类型" in message for message in preview.json()["rows"][0]["errors"])
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
                                 files={"file": ("订单.csv", content, "text/csv")})
     assert result.status_code == 422

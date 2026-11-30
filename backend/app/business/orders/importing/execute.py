@@ -18,6 +18,7 @@ from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 from app.shared.game_references import game_reference_labels
 
+from .account_reference import account_reference_mismatches
 from .parser import ImportTable
 from .preview import preview_order_import
 from .custom_columns import configured_order_columns, read_custom_order_values
@@ -132,16 +133,9 @@ def _execute_order_import(
                 raise Validation("订单状态已变化，请重新预检", details={"order_no": number})
             snapshot = order.account_snapshot or {}
             account = session.get(Account, order.account_id) if order.account_id is not None else None
-            for column, key in (("游戏账号/产品", "game_account"), ("游戏/产品类型", "game_type")):
-                value = record.get(column, "").strip()
-                current = (getattr(account, key) if account is not None else snapshot.get(key)) or ""
-                accepted = {current}
-                if key == "game_type":
-                    if snapshot.get(key) == current:
-                        accepted.add(snapshot.get("game_type_label"))
-                    accepted.add(game_labels.get(current))
-                if value and value not in accepted:
-                    raise Validation("更新订单的账号资料需在订单详情中处理", details={"order_no": number, "field": column})
+            mismatches = account_reference_mismatches(order, account, record, game_labels)
+            if mismatches:
+                raise Validation("更新订单的账号资料需在订单详情中处理", details={"order_no": number, "field": mismatches[0]})
             for key in ("channel_region", "bound_phone", "has_secondary", "account_description"):
                 current = getattr(account, key, None) if account else snapshot.get(key)
                 accepted = {current}

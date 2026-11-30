@@ -72,6 +72,28 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it.each(["改名称", "改板块键"])("%s保存后响应异常时提示重新读取，不重复保存", async (mode) => {
+    vi.mocked(orderFormFieldsApi.saveSectionLabels).mockResolvedValue(undefined as never);
+    vi.mocked(orderFormFieldsApi.renameSection).mockResolvedValue(undefined as never);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑运营信息" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    await ui.click(edit);
+    if (mode === "改板块键") {
+      const key = screen.getByLabelText("板块键");
+      await ui.clear(key);
+      await ui.type(key, "NEW_OPERATION");
+    }
+    await ui.click(screen.getByRole("button", { name: "保存板块" }));
+    const alert = (await screen.findByText("板块已保存，但返回数据异常，请重新加载")).closest('[role="alert"]') as HTMLElement;
+    expect(screen.queryByRole("button", { name: "保存板块" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增板块" })).toBeDisabled();
+    await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增板块" })).toBeEnabled());
+    expect(orderFormFieldsApi.saveSectionLabels).toHaveBeenCalledTimes(mode === "改名称" ? 1 : 0);
+    expect(orderFormFieldsApi.renameSection).toHaveBeenCalledTimes(mode === "改板块键" ? 1 : 0);
+  });
+
   it("字段刷新失败时保留列表但暂停编辑，重试后恢复", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关" })]);
     vi.mocked(orderFormFieldsApi.update).mockResolvedValue(undefined as never);

@@ -8,6 +8,11 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { DEFAULT_SECTION_ORDER, FIELD_SECTION_OPTIONS } from "./OrderFormFieldsPanel.fragments";
 
+function isSectionLabels(value: unknown): value is Record<string, string> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value)
+    && Object.values(value).every((label) => typeof label === "string"));
+}
+
 /** 管理各作用域的板块配置、编辑草稿和异步请求。 */
 export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, rows, setRows, setError, load }: {
   activeType: string;
@@ -96,6 +101,15 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
         }
         return;
       }
+      if (!isSectionLabels(labels)) {
+        setSectionConfig(null);
+        setSectionError({ message: "板块已保存，但返回数据异常，请重新加载" });
+        setEditingSectionValue(null);
+        setAddingSection(false);
+        setSectionDraft({ value: "", label: "" });
+        if (previousKey && key !== previousKey) void load(scope);
+        return;
+      }
       if (previousKey && key !== previousKey) {
         setRows((current) => current.map((row) => (
           (row.section ?? "EXTRA") === previousKey ? { ...row, section: key } : row
@@ -125,7 +139,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     try {
       const labels = await orderFormFieldsApi.listSectionLabels(code);
       if (seq !== sectionLabelsSeqRef.current || activeTypeRef.current !== code) return;
-      if (!labels || typeof labels !== "object" || Array.isArray(labels) || Object.values(labels).some((value) => typeof value !== "string")) {
+      if (!isSectionLabels(labels)) {
         throw new Error("板块标题数据不完整，请重新加载");
       }
       setSectionConfig({ scope: code, labels });

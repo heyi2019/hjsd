@@ -31,6 +31,37 @@ def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
         get_order(db, flow.order_id, user)
 
 
+def _create_cashflow_result(
+    db: Session, payload: schemas.CashflowCreate, user: CurrentUser, *,
+    order_id: int | None, idempotency_key: str, scope: str, entry_source: str | None = None,
+) -> schemas.CashflowOut:
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=scope, key=idempotency_key, payload=payload)
+    if replay is not None:
+        _assert_replay_access(db, replay, user)
+        return schemas.CashflowOut.model_validate(replay)
+    flow = finance_create_cashflow(
+        db,
+        pool_id=payload.pool_id,
+        occurred_on=payload.occurred_on,
+        direction=payload.direction.strip().upper(),
+        ledger_type=payload.ledger_type.strip().upper(),
+        accounting_attribute=payload.accounting_attribute.strip().upper() if payload.accounting_attribute else None,
+        category=payload.category,
+        amount=payload.amount,
+        operator_user_ids=payload.operator_user_ids,
+        order_id=order_id,
+        note=payload.note,
+        form_extra=payload.form_extra,
+        form_extra_scope="REFUND" if order_id is not None else None,
+        entry_source=entry_source,
+        actor=_actor(user),
+        user=user,
+    )
+    result = _cashflow_out(db, flow)
+    complete_idempotency(record, result)
+    return result
+
+
 @router.post("/cashflows", response_model=schemas.CashflowOut, status_code=201)
 def create_cashflow(
     payload: schemas.CashflowCreate,
@@ -42,34 +73,8 @@ def create_cashflow(
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     if payload.order_id is not None:
         get_order(db, payload.order_id, user)
-    record, replay = reserve_idempotency(db, user_id=user.id, scope="cashflows", key=idempotency_key, payload=payload)
-    if replay is not None:
-        _assert_replay_access(db, replay, user)
-        return schemas.CashflowOut.model_validate(replay)
-    flow = finance_create_cashflow(
-        db,
-        pool_id=payload.pool_id,
-        occurred_on=payload.occurred_on,
-        direction=payload.direction.strip().upper(),
-        ledger_type=payload.ledger_type.strip().upper(),
-        accounting_attribute=(
-            payload.accounting_attribute.strip().upper()
-            if payload.accounting_attribute
-            else None
-        ),
-        category=payload.category,
-        amount=payload.amount,
-        operator_user_ids=payload.operator_user_ids,
-        order_id=payload.order_id,
-        note=payload.note,
-        form_extra=payload.form_extra,
-        form_extra_scope="REFUND" if payload.order_id is not None else None,
-        actor=_actor(user),
-        user=user,
-    )
-    result = _cashflow_out(db, flow)
-    complete_idempotency(record, result)
-    return result
+    return _create_cashflow_result(db, payload, user, order_id=payload.order_id,
+                                   idempotency_key=idempotency_key, scope="cashflows")
 
 
 @router.post("/orders/{order_id}/cashflows", response_model=schemas.CashflowOut, status_code=201)
@@ -89,35 +94,9 @@ def create_order_cashflow(
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     get_order(db, order_id, user)
-    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/cashflows", key=idempotency_key, payload=payload)
-    if replay is not None:
-        _assert_replay_access(db, replay, user)
-        return schemas.CashflowOut.model_validate(replay)
-    flow = finance_create_cashflow(
-        db,
-        pool_id=payload.pool_id,
-        occurred_on=payload.occurred_on,
-        direction=payload.direction.strip().upper(),
-        ledger_type=payload.ledger_type.strip().upper(),
-        accounting_attribute=(
-            payload.accounting_attribute.strip().upper()
-            if payload.accounting_attribute
-            else None
-        ),
-        category=payload.category,
-        amount=payload.amount,
-        operator_user_ids=payload.operator_user_ids,
-        order_id=order_id,
-        note=payload.note,
-        form_extra=payload.form_extra,
-        form_extra_scope="REFUND",
-        entry_source="ORDER_CASHFLOW",
-        actor=_actor(user),
-        user=user,
-    )
-    result = _cashflow_out(db, flow)
-    complete_idempotency(record, result)
-    return result
+    return _create_cashflow_result(db, payload, user, order_id=order_id,
+                                   idempotency_key=idempotency_key, scope=f"orders/{order_id}/cashflows",
+                                   entry_source="ORDER_CASHFLOW")
 
 
 @router.put("/cashflows/{cashflow_id}", response_model=schemas.CashflowOut)

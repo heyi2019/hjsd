@@ -1,15 +1,13 @@
-import { appMessage } from "../../../shared/ui/appFeedback";
 import { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { stocksApi } from "../../../shared/api/stocks.api";
 import type { InventoryStats } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
-import { downloadBlob } from "../../../shared/api/download";
-import { today } from "../../../shared/lib/format";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
+import { useInventoryExport } from "./useInventoryExport";
 
 export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number }) {
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
@@ -32,7 +30,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [exporting, setExporting] = useState(false);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
   const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());
@@ -53,6 +50,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     date_to: dateRange?.[1].format("YYYY-MM-DD"),
     sort_desc: sortDesc,
   }), [businessMode, inventoryType, gameTypeFilter, inventoryOperatorIds, ageGtDays, keyword, dateRange, sortDesc]);
+
+  const { handleExport, exporting } = useInventoryExport(filters);
 
   const queryKey = JSON.stringify([filters, page, pageSize]);
   const queryKeyRef = useRef(queryKey);
@@ -144,20 +143,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     if (type) return typeCounts[type] ?? 0;
     return facetTotal;
   }, [facetTotal, typeCounts]);
-  async function handleExport(mode: "full" | "visible" | "xlsx") {
-    setExporting(true);
-    try {
-      const result = await stocksApi.inventoryLedgerExport({ ...filters, mode: mode === "xlsx" ? "full" : mode, format: mode === "xlsx" ? "xlsx" : "csv" });
-      downloadBlob(result.blob, `库存中心_${today()}.${mode === "xlsx" ? "xlsx" : "csv"}`);
-      if (result.failedDetailCount === null && mode !== "visible") appMessage.warning("导出已完成，明细完整性无法确认，请核对文件");
-      else if (result.failedDetailCount != null && result.failedDetailCount > 0) appMessage.warning(`${result.failedDetailCount} 条明细读取失败，已导出其余可用字段`);
-      else appMessage.success("库存数据已导出");
-    } catch (err) {
-      appMessage.error(normalizeError(err).message);
-    } finally {
-      setExporting(false);
-    }
-  }
 
   return {
     rows, setRows, inventoryStats, businessMode, setBusinessMode,

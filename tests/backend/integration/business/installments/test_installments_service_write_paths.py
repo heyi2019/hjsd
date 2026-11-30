@@ -125,6 +125,9 @@ def test_extend_rejects_earlier_due_on(seeded_db):
         )  # 882-883
 
 def test_extend_resets_overdue_period_to_pending(seeded_db):
+    from datetime import date, timedelta
+
+    future = date.today() + timedelta(days=30)
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id)
     schedule = seeded_db.scalar(
@@ -139,12 +142,12 @@ def test_extend_resets_overdue_period_to_pending(seeded_db):
         seeded_db,
         contract.id,
         period_no=1,
-        new_due_on=FUTURE,
+        new_due_on=future,
         actor="pytest",
         reason="展期",
     )
     assert updated.status == ScheduleStatus.PENDING.value  # 884-887
-    assert updated.due_on == FUTURE
+    assert updated.due_on == future
 
 # --------------------------------------------------------- 提前结清：状态守卫
 def test_settle_early_rejects_settled_contract(seeded_db):

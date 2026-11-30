@@ -46,6 +46,15 @@ def merge_static_value_labels(
     return merged
 
 
+def extra_field_value_labels(value_labels: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """将自定义列映射到扩展字段原键，仅供扩展字段详情翻译。"""
+    result = {key: dict(labels) for key, labels in value_labels.items()}
+    for key, labels in value_labels.items():
+        if key.startswith("extra:"):
+            result.setdefault(key.removeprefix("extra:"), {}).update(labels)
+    return result
+
+
 def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = None) -> str:
     """把详情完整保留为同一 CSV 单元格，并复用列表导出的字典翻译。
 

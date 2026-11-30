@@ -53,6 +53,30 @@ def test_installments_page_limits_results_and_preserves_total(seeded_client, see
     assert all(contract.inst_no in exported.text for contract in contracts)
 
 
+def test_installment_export_translates_custom_option_without_changing_text(seeded_client, seeded_db, headers):
+    import csv
+    import io
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(
+        order_type_code="INVCANCEL", field_key="reason_choice", label="原因选项",
+        field_type="SELECT", options=[{"value": "SELF", "label": "自定义选项"}],
+        is_custom=True, is_active=True, created_by="pytest", updated_by="pytest",
+    ))
+    contract = _contract(seeded_db, _order(seeded_db).id)
+    contract.form_extra = {"reason_choice": "SELF", "free_note": "SELF"}
+    seeded_db.commit()
+    created = seeded_client.post("/api/list-columns/INSTALLMENT/custom", headers=headers,
+                                 json={"field_key": "reason_choice", "label": "原因选项"})
+    assert created.status_code == 200, created.text
+
+    response = seeded_client.get("/api/installments/export.csv", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = csv.DictReader(io.StringIO(response.text.lstrip("\ufeff")))
+    row = next(item for item in rows if item["合约号"] == contract.inst_no)
+    assert row["操作扩展字段"] == "reason_choice：自定义选项；free_note：SELF"
+
+
 def test_installment_export_reuses_detail_queries_and_preserves_schedule_content(seeded_client, seeded_db, headers):
     import csv
     import io

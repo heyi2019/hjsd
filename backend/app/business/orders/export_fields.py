@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from app.core.money import to_money
 from app.business.shared.listing_state import operation_platform_text
-from app.settings.lists.export_values import detail_json
+from app.settings.lists.export_values import detail_json, extra_field_value_labels
 
 # 订单表单里的经办人字段：存用户 id 数组，导出前翻成姓名。
 RESPONSIBLE_ID_KEYS = ("business_responsible_ids", "delivery_responsible_ids", "sell_delivery_responsible_ids", "operation_responsible_ids")
@@ -188,10 +188,7 @@ def _order_detail_export_fields(
     account = account_profile if account_profile is not None else (detail.get("account_snapshot") or {})
     snapshot = detail.get("account_snapshot") or {}
     form_extra = _translate_responsible_ids(detail.get("form_extra") or {}, user_names)
-    history_labels = {key: dict(labels) for key, labels in value_labels.items()}
-    for key, labels in value_labels.items():
-        if key.startswith("extra:"):
-            history_labels.setdefault(key.removeprefix("extra:"), {}).update(labels)
+    history_labels = extra_field_value_labels(value_labels)
     for key, label in (detail.get("option_label_snapshot") or {}).items():
         value = form_extra.get(key)
         if isinstance(value, str) and isinstance(label, str):

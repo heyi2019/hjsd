@@ -38,7 +38,7 @@ from app.business.installments.create_details.plan import sale_installment_plan
 from app.business.installments import queries as inst_queries
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
-from app.settings.lists.export_values import detail_json, inject_custom_columns, readable_details, readable_value
+from app.settings.lists.export_values import detail_json, extra_field_value_labels, inject_custom_columns, readable_details, readable_value
 from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
@@ -131,6 +131,7 @@ def export_installments_csv(
     outputs = _installment_outputs(db, items, include_details=True)
     rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")
+    extra_labels = extra_field_value_labels(value_labels)
     games, _channels = game_reference_labels(db)
     status_options = list_labels.option_labels_by_code(db, ("INSTALLMENT_STATUS", "SCHEDULE_STATUS"))
     contract_status = {"ACTIVE": "还款中", "PENDING": "还款中", "OVERDUE": "逾期", "SETTLED": "已结清", "DELIVERED": "已交付", "DEFAULTED": "违约", "CLOSED": "已关闭", "CANCELLED": "已取消", **status_options.get("INSTALLMENT_STATUS", {})}
@@ -152,7 +153,7 @@ def export_installments_csv(
         row["installment_note"] = row.get("note")
         row["installment_delivered_on"] = row.get("delivered_on")
         row["installment_first_due_on"] = row.get("first_due_on")
-        row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, value_labels)
+        row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, extra_labels)
         row["installment_schedule"] = detail_json(
             [item.model_copy(update={"available_actions": []}).model_dump(mode="json") for item in output.schedules],
             value_labels,

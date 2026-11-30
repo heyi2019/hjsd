@@ -15,7 +15,8 @@ from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )
-from ._shared import _apply_cashflow_filters, _direction_sums, _flow_row
+from ..rows import flow_row
+from ._shared import _apply_cashflow_filters, _direction_sums
 
 def _studio_scope() -> Any:
     """工作室运营账簿的顶层条件。
@@ -154,7 +155,7 @@ def studio_summary(
     for flow, order_no in session.execute(
         list_stmt.order_by(Cashflow.occurred_on.desc() if sort_desc else Cashflow.occurred_on.asc(), Cashflow.id.desc() if sort_desc else Cashflow.id.asc()).limit(limit).offset(offset)
     ).all():
-        rows.append(_flow_row(flow, order_no))
+        rows.append(flow_row(flow, order_no))
 
     # 冲销流水（REVERSAL）的 direction 与原流水相反。若按 direction 直接分组，
     # 「支出冲销」会被算成收入、「收入冲销」被算成支出，净额虽归零但收入/支出两栏

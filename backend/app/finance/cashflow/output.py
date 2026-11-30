@@ -11,13 +11,14 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.finance.cashflow_schemas import CashflowOut
+from app.finance.cashflow.rows import flow_row
 
 
-def _cashflow_outputs(db: Session, flows: list) -> list[CashflowOut]:
-    numbers = [flow.get("flow_no") if isinstance(flow, dict) else flow.flow_no for flow in flows]
+def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[CashflowOut]:
+    numbers = [flow.get("flow_no") for flow in flows]
     operator_ids = {
         user_id for flow in flows
-        for user_id in ((flow.get("operator_user_ids") if isinstance(flow, dict) else flow.operator_user_ids) or [])
+        for user_id in (flow.get("operator_user_ids") or [])
     }
     operator_names = {
         user.id: user.display_name or user.username
@@ -30,23 +31,23 @@ def _cashflow_outputs(db: Session, flows: list) -> list[CashflowOut]:
     return [_cashflow_out(db, flow, reversed_numbers=reversed_numbers, operator_names=operator_names) for flow in flows]
 
 
-def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numbers: set[str] | None = None, operator_names: dict[int, str] | None = None) -> CashflowOut:
-    def value(key: str):
-        if isinstance(flow, dict):
-            return flow.get(key)
-        if key == "occurred_at":
-            return flow.created_at
-        return getattr(flow, key)
+def cashflow_models_out(db: Session, flows: list[Cashflow]) -> list[CashflowOut]:
+    """将写路径的流水模型转为同列表一致的明细结构。"""
+    order_ids = {flow.order_id for flow in flows if flow.order_id is not None}
+    order_numbers = dict(db.execute(select(Order.id, Order.order_no).where(Order.id.in_(order_ids))).all()) if order_ids else {}
+    return _cashflow_outputs(db, [flow_row(flow, order_numbers.get(flow.order_id)) for flow in flows])
+
+
+def cashflow_model_out(db: Session, flow: Cashflow) -> CashflowOut:
+    return cashflow_models_out(db, [flow])[0]
+
+
+def _cashflow_out(db: Session, flow: dict[str, Any], *, reversed_numbers: set[str] | None = None, operator_names: dict[int, str] | None = None) -> CashflowOut:
+    value = flow.get
     category = value("category")
     direction = value("direction")
     order_id = value("order_id")
-    # 列表路径的 flow 来自 service 层 outerjoin 出的 dict，order_no 已在其中，
-    # 不必再逐行 db.get(Order)（原实现每页多发 N 条 SQL）。非 dict 入参才回查。
-    if isinstance(flow, dict):
-        order_no = flow.get("order_no")
-    else:
-        order = db.get(Order, order_id) if order_id else None
-        order_no = order.order_no if order else None
+    order_no = value("order_no")
     source = value("source_type")
     operator_ids = value("operator_user_ids") or []
     if operator_names is None:
@@ -56,7 +57,7 @@ def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numb
         } if operator_ids else {}
     operator = "、".join(operator_names.get(user_id, f"用户 {user_id}") for user_id in operator_ids)
     if not operator:
-        operator = (value("operator") or value("created_by")) if isinstance(flow, dict) else flow.created_by
+        operator = value("operator") or value("created_by")
     if reversed_numbers is None:
         reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(
             Cashflow.source_type == CashflowSourceType.REVERSAL.value,

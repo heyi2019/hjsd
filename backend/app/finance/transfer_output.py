@@ -4,7 +4,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.finance.transfer_schemas import TransferOut
-from app.finance.cashflow.output import _cashflow_outputs
+from app.finance.cashflow.output import cashflow_models_out
 from app.shared.operation_operators import list_operation_operators
 
 
@@ -22,5 +22,5 @@ def _transfer_out(db: Session, result: dict) -> TransferOut:
         operation_operators=list_operation_operators(
             db, entity_type="transfer", entity_id=result["transfer_id"]
         ),
-        cashflows=_cashflow_outputs(db, flows),
+        cashflows=cashflow_models_out(db, flows),
     )

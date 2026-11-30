@@ -31,7 +31,7 @@ from app.finance.deposits.writes import (
 from app.shared.operation_operators import list_operation_operators_bulk
 
 from app.core.actor import actor_name as _actor
-from app.finance.cashflow.output import _cashflow_out
+from app.finance.cashflow.output import cashflow_model_out
 from app.finance.deposits.output import _deposit_action_histories, _deposit_out
 
 router = APIRouter(tags=["商户押金"])
@@ -206,7 +206,7 @@ def lose_deposit(
         actor=_actor(user),
         user=user,
     )
-    return _cashflow_out(db, flow)
+    return cashflow_model_out(db, flow)
 
 
 # --------------------------------------------------------------------- 返点

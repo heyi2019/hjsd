@@ -9,7 +9,7 @@ from app.shared.option_snapshots import update_option_label_snapshot
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
-from app.business.orders.mutations import _shift_accounting_dates
+from app.business.orders.date_shift import shift_accounting_dates
 from app.shared.form_field_rules import validate_business_responsible
 from ..timestamps import business_timestamp
 
@@ -55,7 +55,7 @@ def apply_order_edits(db: Session, account_id: int, target_order_id: int, items:
         if "occurred_at" in item.model_fields_set and item.occurred_at is not None:
             occurred_at = item.occurred_at.replace(tzinfo=None)
             if occurred_at.date() != order.trade_date:
-                shift_info = _shift_accounting_dates(db, order, actor=user.username, new_trade_date=occurred_at.date())
+                shift_info = shift_accounting_dates(db, order, actor=user.username, new_trade_date=occurred_at.date())
             order.created_at = occurred_at
             order.trade_date = occurred_at.date()
         order.updated_by = user.username

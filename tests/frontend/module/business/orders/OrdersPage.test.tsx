@@ -693,6 +693,20 @@ describe("OrdersPage：四类订单台账", () => {
     }
   });
 
+  it("员工资料变更后刷新我的订单操作人", async () => {
+    function Probe() {
+      const ledger = useLedgerList({ active: true, initialMine: true });
+      return <span>{ledger.myOperator?.display_name ?? "未加载"}</span>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await screen.findByText("管理员");
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "新名称", is_active: true },
+    ]);
+    act(() => notifyReferenceDataChanged("employees"));
+    expect(await screen.findByText("新名称")).toBeVisible();
+  });
+
   it("订单台账可按已停用的入库和售出操作人筛选", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([
       { id: 2, username: "former", display_name: "历史员工", is_active: false },

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { ordersApi } from "../../shared/api/orders-api/orders";
-import { employeesApi } from "../../shared/api/org.api";
 import type { Order } from "../../shared/api/types/orders";
 import { normalizeError } from "../../shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "../../shared/lib/format";
@@ -9,6 +8,7 @@ import { useOptionSet } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
+import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "./helpers";
 import { useLedgerExport } from "./useLedgerExport";
 import { useLedgerSummary } from "./useLedgerSummary";
@@ -51,7 +51,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState("all");
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [saleOperatorIds, setSaleOperatorIds] = useState<number[]>([]);
-  const [myOperator, setMyOperator] = useState<{ id: number; display_name: string } | undefined>();
+  const { activeEmployees, error: employeesError } = useEmployeeOptions(active && initialMine);
+  const myOperator = active && initialMine && !employeesError
+    ? activeEmployees.find((employee) => employee.username === username)
+    : undefined;
   const myOperatorId = myOperator?.id;
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(() => (
     initialTradeDateFrom && initialTradeDateTo
@@ -147,24 +150,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       setInitializedQueryKey(initialQueryKey);
     } else setInitializedQueryKey(null);
   }, [active, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId, initialQueryKey]);
-
-  useEffect(() => {
-    if (!active || !initialMine) {
-      setMyOperator(undefined);
-      return;
-    }
-    let cancelled = false;
-    void employeesApi.list().then((employees) => {
-      if (cancelled) return;
-      const employee = employees.find((item) => item.is_active && item.username === username);
-      setMyOperator(employee ? { id: employee.id, display_name: employee.display_name } : undefined);
-    }).catch(() => {
-      if (!cancelled) {
-        setMyOperator(undefined);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [active, initialMine, username]);
 
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
   useEffect(() => {

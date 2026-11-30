@@ -8,15 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.business.orders.export_fields import _order_detail_export_fields
-from app.business.orders.export_references import _account_export_profiles, _detail_value_labels, user_name_map
-from app.business.orders.router_outputs.detail import _order_details_output
+from app.business.orders.export_references import _detail_value_labels, iter_order_export_details, user_name_map
 from app.core.security import CurrentUser, PERM_ORDER_UPDATE
 from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import merge_static_value_labels
 from app.settings.lists.services.labels import get_value_labels
 from app.shared.scope import owner_scope_filter
-
-_DETAIL_BATCH_SIZE = 500
 
 
 def detail_reference_values(
@@ -36,15 +33,9 @@ def detail_reference_values(
         labels = merge_static_value_labels(labels)
     names = user_name_map(session)
     result = {}
-    for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
-        batch = orders[start:start + _DETAIL_BATCH_SIZE]
-        profiles = _account_export_profiles(session, batch)
-        details = _order_details_output(session, batch, user)
-        for order, detail in zip(batch, details, strict=True):
-            values = _order_detail_export_fields(
-                detail.model_dump(mode="json"), labels, names, profiles.get(order.account_id),
-            )
-            result[order.order_no] = {label: values.get(key) for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
+    for order, detail, profile in iter_order_export_details(session, orders, user):
+        values = _order_detail_export_fields(detail, labels, names, profile)
+        result[order.order_no] = {label: values.get(key) for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
     return result
 
 

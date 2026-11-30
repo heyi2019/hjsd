@@ -622,7 +622,7 @@ def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, headers, seeded_db, monkeypatch, extension):
-    from app.business.orders import export_router as orders_export
+    from app.business.orders import export_references as orders_export
 
     for index in range(3):
         _seed_order(seeded_db, order_no=f"HS-BATCH-XLSX-{index}")

@@ -1,11 +1,14 @@
 """订单导出与回流核对共用的字典和关联资料查询。"""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from typing import Any
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.core.security import CurrentUser
+from app.business.orders.router_outputs.detail import _order_details_output
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -42,6 +45,21 @@ def _account_export_profiles(db: Session, orders: Sequence[Order]) -> dict[int, 
         Account.account_description, image_count,
     ).where(Account.id.in_(account_ids))).mappings().all()
     return {profile["id"]: dict(profile) for profile in profiles}
+
+
+_DETAIL_BATCH_SIZE = 500
+
+
+def iter_order_export_details(
+    db: Session, orders: Sequence[Order], user: CurrentUser,
+) -> Iterator[tuple[Order, dict[str, Any], dict[str, object] | None]]:
+    """分批加载详情和账号资料，供导出与回流核对共用。"""
+    for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
+        batch = orders[start:start + _DETAIL_BATCH_SIZE]
+        details = _order_details_output(db, batch, user)
+        profiles = _account_export_profiles(db, batch)
+        for order, detail in zip(batch, details, strict=True):
+            yield order, detail.model_dump(mode="json"), profiles.get(order.account_id)
 
 
 def _pool_name_map(db: Session) -> dict[int, str]:

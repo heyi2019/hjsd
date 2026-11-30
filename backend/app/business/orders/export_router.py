@@ -31,7 +31,6 @@ from app.business.orders.queries import list_orders as orders_list_orders
 from app.business.orders.query_params import order_list_filters
 from app.business.orders.ledger_export_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.list_payload import order_list_payload
-from app.business.orders.router_outputs.detail import _order_details_output
 from app.business.orders.export_columns import (
     CASHFLOW_EXPORT_COLUMNS,
     DETAIL_COLUMNS_MOVED_TO_SHEETS,
@@ -49,9 +48,7 @@ from app.business.orders.export_fields import (
 )
 
 from app.business.orders.export_readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
-from app.business.orders.export_references import _account_export_profiles, _detail_value_labels, _pool_name_map, user_name_map
-
-_DETAIL_BATCH_SIZE = 500
+from app.business.orders.export_references import _detail_value_labels, _pool_name_map, iter_order_export_details, user_name_map
 
 
 export_router = APIRouter(tags=["ORD-01/02 订单与事件"])
@@ -97,13 +94,8 @@ def export_orders_csv(
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
-        for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
-            batch = orders[start:start + _DETAIL_BATCH_SIZE]
-            details = _order_details_output(db, batch, _user)
-            account_profiles = _account_export_profiles(db, batch)
-            for row, order, detail_output in zip(rows[start:start + _DETAIL_BATCH_SIZE], batch, details, strict=True):
-                detail = detail_output.model_dump(mode="json")
-                row.update(_order_detail_export_fields(detail, value_labels, names, account_profiles.get(order.account_id)))
+        for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user), strict=True):
+            row.update(_order_detail_export_fields(detail, value_labels, names, profile))
     prepare_ledger_export_rows(rows)
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
@@ -154,19 +146,14 @@ def export_orders_xlsx(
     cashflow_rows: list[dict[str, object]] = []
     rebate_rows: list[dict[str, object]] = []
     pool_names = _pool_name_map(db)
-    for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
-        batch = orders[start:start + _DETAIL_BATCH_SIZE]
-        details = _order_details_output(db, batch, _user)
-        account_profiles = _account_export_profiles(db, batch)
-        for row, order, detail_output in zip(rows[start:start + _DETAIL_BATCH_SIZE], batch, details, strict=True):
-            detail = detail_output.model_dump(mode="json")
-            order_no = row.get("order_no")
-            detail_rows.append({"order_no": order_no, **_order_detail_export_fields(
-                detail, value_labels, names, account_profiles.get(order.account_id), include_separate_details=False,
-            )})
-            event_rows.extend(_order_event_export_rows(order_no, detail))
-            cashflow_rows.extend(_cashflow_export_rows(order_no, detail, pool_names))
-            rebate_rows.extend(_rebate_export_rows(order_no, detail))
+    for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user), strict=True):
+        order_no = row.get("order_no")
+        detail_rows.append({"order_no": order_no, **_order_detail_export_fields(
+            detail, value_labels, names, profile, include_separate_details=False,
+        )})
+        event_rows.extend(_order_event_export_rows(order_no, detail))
+        cashflow_rows.extend(_cashflow_export_rows(order_no, detail, pool_names))
+        rebate_rows.extend(_rebate_export_rows(order_no, detail))
 
     config = configs.get_config(db, "LEDGER")
     main_columns = [

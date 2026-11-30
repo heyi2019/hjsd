@@ -20,7 +20,8 @@ from app.settings.auth.session import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
-from app.business.orders import schemas
+from app.business.orders.participant_schema import CustomerRoleInput
+from app.business.orders.output_schema import OrderOut
 from app.business.orders.event_schema import EventCreate, EventPostResult
 from app.business.orders.stock_sale_schema import StockSaleIn
 from app.business.orders.event_registration import register_order_event
@@ -112,13 +113,13 @@ def post_event(
     return result
 
 
-@router.post("/orders/{order_id}/customer-roles", response_model=schemas.OrderOut)
+@router.post("/orders/{order_id}/customer-roles", response_model=OrderOut)
 def add_order_customer_role(
     order_id: int,
-    payload: schemas.CustomerRoleInput,
+    payload: CustomerRoleInput,
     db: Session = Depends(get_db),
     user: CurrentUser = update_orders,
-) -> schemas.OrderOut:
+) -> OrderOut:
     """向已有订单追加客户角色（如库存售出时把买家挂到来源单）。"""
     add_customer_role(
         db, order_id, payload.customer_id, payload.role,

@@ -11,6 +11,7 @@ from _order_contract_test_data import _order
 
 from datetime import date, datetime
 from decimal import Decimal
+import importlib
 from uuid import uuid4
 
 import pytest
@@ -25,7 +26,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
-from app.business.orders import schemas
+from app.business.orders.create_schema import OrderCreate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.orders.router_outputs.list_payload import order_list_payload
@@ -33,11 +34,22 @@ from app.business.orders.router_outputs.list_payload import order_list_payload
 D = date(2026, 10, 4)
 
 
+def test_order_models_follow_business_responsibilities():
+    for module, name in (("participant_schema", "CustomerDraftInput"),
+                         ("account_snapshot_schema", "OrderAccountSnapshot"),
+                         ("create_schema", "OrderCreate"),
+                         ("output_schema", "OrderOut"),
+                         ("detail_schema", "OrderDetailOut")):
+        model = getattr(importlib.import_module(f"app.business.orders.{module}"), name)
+        assert model.__module__ == f"app.business.orders.{module}"
+    assert importlib.util.find_spec("app.business.orders.schemas") is None
+
+
 
 
 def test_order_create_uses_account_snapshot_as_the_only_account_input():
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        schemas.OrderCreate(
+        OrderCreate(
             order_type="HS",
             trade_date=D,
             game_account="legacy-flat-account",

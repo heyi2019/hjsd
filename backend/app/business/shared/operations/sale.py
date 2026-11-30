@@ -10,7 +10,7 @@ from app.shared.order_access import get_order
 from ...orders.create_roles.roles import add_customer_role
 from ..delivery_fields import DELIVERY_FIELDS
 from ...orders.participants import resolve_customer_role
-from ...orders.schemas import CustomerDraftInput
+from app.business.orders.participant_schema import CustomerDraftInput
 
 
 def sale_form_context(

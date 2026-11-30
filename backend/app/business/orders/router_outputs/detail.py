@@ -11,7 +11,8 @@ from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.business.orders import schemas
+from app.business.orders.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut
+from app.settings.attachments.schemas import AttachmentOut
 from app.business.orders.output_labels import _selected_operator_label
 from app.business.orders.router_outputs.detail_preload import DetailBatch, load_detail_batch
 from app.business.orders.router_outputs._shared import (
@@ -23,9 +24,9 @@ from app.business.orders.router_outputs._shared import (
 
 def _assemble_order_detail(
     order: Order, user: CurrentUser, data: DetailBatch
-) -> schemas.OrderDetailOut:
+) -> OrderDetailOut:
     """订单详情统一返回主字段和执行事件，避免前端再拼接隐式查询。"""
-    output = schemas.OrderDetailOut.model_validate(order)
+    output = OrderDetailOut.model_validate(order)
     _apply_common_output(output, order)
     rule = data.profit_rules.get(order.id)
     output.profit_rule = rule.rule_type if rule else None
@@ -58,7 +59,7 @@ def _assemble_order_detail(
 
         output.events = [event.model_copy(update={"import_pool_code": pool_codes.get(event.pool_id) if event.pool_id is not None else None}) for event in output.events]
         output.cashflows = [
-            schemas.OrderCashflowOut.model_validate(
+            OrderCashflowOut.model_validate(
                 {
                     "flow_no": item.flow_no,
                     "pool_id": item.pool_id,
@@ -104,7 +105,7 @@ def _assemble_order_detail(
         }
         unrestricted = user.is_admin or user.owner_scope == "ALL"
         output.rebates = [
-            schemas.OrderRebateOut.model_validate(
+            OrderRebateOut.model_validate(
                 {
                     "id": item.id,
                     "rebate_no": item.rebate_no,
@@ -125,10 +126,10 @@ def _assemble_order_detail(
     installments = data.installments.get(order.id, [])
     installment = installments[0] if installments else None
     if installment is not None:
-        output.installment = schemas.OrderInstallmentOut.model_validate(installment)
+        output.installment = OrderInstallmentOut.model_validate(installment)
         schedules = data.schedules.get(installment.id, [])
         output.installment_schedule = [
-            schemas.OrderScheduleOut.model_validate(item) for item in schedules
+            OrderScheduleOut.model_validate(item) for item in schedules
         ]
     attachment_refs = [("order", order.order_no)]
     attachment_refs.extend(("order_event", event.event_no) for event in events)
@@ -144,13 +145,13 @@ def _assemble_order_detail(
             key=lambda item: (item.created_at, item.id),
         )
         output.attachments = [
-            schemas.AttachmentOut.model_validate(item)
+            AttachmentOut.model_validate(item)
             for item in attachments
         ]
     if user.has(PERM_AUDIT_READ):
         audit_rows = data.audits.get(order.order_no, [])
         output.audit = [
-            schemas.OrderAuditOut.model_validate(
+            OrderAuditOut.model_validate(
                 {
                     "id": item.id,
                     "action": item.action,
@@ -167,7 +168,7 @@ def _assemble_order_detail(
     return output
 
 
-def _order_details_output(db: Session, orders: Sequence[Order], user: CurrentUser) -> list[schemas.OrderDetailOut]:
+def _order_details_output(db: Session, orders: Sequence[Order], user: CurrentUser) -> list[OrderDetailOut]:
     if not orders:
         return []
     if len(orders) > 500:

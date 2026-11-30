@@ -11,13 +11,13 @@ from app.core.money import to_money
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
-from app.business.orders import schemas
+from app.business.orders.output_schema import OrderOut
 from app.business.orders.event_schema import EventOut
 from app.business.orders.output_labels import _selected_operator_label
 from app.settings.field_definitions.classification import classification_for_order_type
 
 
-def _apply_common_output(output: schemas.OrderOut, order: Order) -> schemas.OrderOut:
+def _apply_common_output(output: OrderOut, order: Order) -> OrderOut:
     """补充订单类型对应的业务分类。"""
     classification = classification_for_order_type(order.order_type)
     if classification:
@@ -27,9 +27,9 @@ def _apply_common_output(output: schemas.OrderOut, order: Order) -> schemas.Orde
     return output
 
 
-def _order_output(order: Order) -> schemas.OrderOut:
+def _order_output(order: Order) -> OrderOut:
     """输出订单详情。"""
-    output = schemas.OrderOut.model_validate(order)
+    output = OrderOut.model_validate(order)
     db = object_session(order)
     if db is not None:
         from app.business.profit_allocation.rules import rules_for_orders

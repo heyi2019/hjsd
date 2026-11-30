@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from pydantic import BaseModel, ConfigDict, Field
+from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
+from app.business.orders.participant_schema import CounterpartyDraftInput, CounterpartyRoleInput, CustomerDraftInput, CustomerRoleInput
+
+
+class InitialBuyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Decimal = Field(ge=0)
+    occurred_on: date
+    pool_id: int | None = None
+    portion: str = "PRINCIPAL"
+    note: str | None = None
+
+
+class InitialCostCreate(InitialBuyCreate):
+    flow_category: str | None = None
+
+
+class OrderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order_type: str = Field(min_length=2, max_length=10, description="HS / TH / DG")
+    trade_date: date
+    account_snapshot: OrderAccountSnapshot | None = None
+    account_id: int | None = None
+    # 建单判重：同一游戏账号+游戏类型已有「已售出」记录时，后端返回
+    # REPURCHASE_CONFIRM_REQUIRED；用户确认复购回流后带此标记重提即放行。
+    # 已有「未售出」记录则无条件拒绝（INVENTORY_ACCOUNT_IN_STOCK），该标记不生效。
+    confirm_repurchase: bool = Field(
+        default=False, description="确认复购回流：仅对已售出的历史同账号生效"
+    )
+    owner_id: int | None = None
+    note: str | None = None
+    extra_values: dict[str, object] = Field(default_factory=dict)
+    # 建单表单自定义字段值（由 OrderFormField 配置驱动），独立存储于订单 form_extra。
+    form_extra: dict[str, object] | None = None
+    customer_roles: list[CustomerRoleInput] = Field(default_factory=list)
+    counterparty_roles: list[CounterpartyRoleInput] = Field(default_factory=list)
+    customer_input: CustomerDraftInput | None = None
+    counterparty_input: CounterpartyDraftInput | None = None
+    initial_buy: InitialBuyCreate | None = None
+    initial_costs: list[InitialCostCreate] = Field(default_factory=list)
+
+
+class OrderCancelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+    # 表单字段配置体系（ORDERCANC 作用域）：合并进订单 form_extra。
+    form_extra: dict[str, object] | None = None

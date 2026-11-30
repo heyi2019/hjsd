@@ -15,7 +15,7 @@ from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.enums import AccountStatus
-from app.business.orders import schemas
+from app.business.orders.create_schema import InitialBuyCreate, InitialCostCreate, OrderCreate
 from app.business.orders.create import create_order
 from app.business.orders.router_outputs._shared import _order_output
 from app.business.orders.router_outputs.list_payload import order_list_payload
@@ -61,7 +61,7 @@ def _new_account(
 def test_create_order_rejects_embedded_installment_payload():
     # 分期只在库存售出动作中建立，建单契约不再保留不可达字段。
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        schemas.OrderCreate(
+        OrderCreate(
             order_type="TH",
             trade_date=TODAY,
             installment={
@@ -76,7 +76,7 @@ def test_create_order_rejects_embedded_installment_payload():
 def test_create_order_rejects_operation_form_scope():
     # 建单只接受订单自身字段作用域，库存操作作用域不应通过兼容字段注入。
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        schemas.OrderCreate(
+        OrderCreate(
             order_type="DG",
             trade_date=TODAY,
             form_extra_scope="CONSIGN",
@@ -84,10 +84,10 @@ def test_create_order_rejects_operation_form_scope():
 
 def test_create_order_initial_cost_requires_buy_on_hs_th(seeded_db):
     # 373: 初始费用仅适用于同时提交初始买入的回收/提号订单
-    payload = schemas.OrderCreate(
+    payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_costs=[schemas.InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
+        initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(Validation, match="初始费用仅适用于同时提交初始买入的回收或提号订单"):
         create_order_endpoint(payload, db=seeded_db, user=_admin())
@@ -96,21 +96,21 @@ def test_create_order_initial_cost_requires_buy_on_hs_th(seeded_db):
 
 def test_create_order_hs_initial_buy_requires_event_perm(seeded_db):
     # 376: HS 初始买入需 order.event.post 或 finance.order.event.post
-    payload = schemas.OrderCreate(
+    payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_buy=schemas.InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
+        initial_buy=InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
     )
     with pytest.raises(PermissionDenied, match="无权登记买入事件"):
         create_order_endpoint(payload, db=seeded_db, user=_auditor())
 
 def test_create_order_hs_initial_cost_requires_event_perm(seeded_db):
     # 378: HS 初始费用需 order.event.post（财务仅可登记买卖事件）
-    payload = schemas.OrderCreate(
+    payload = OrderCreate(
         order_type="HS",
         trade_date=TODAY,
-        initial_buy=schemas.InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
-        initial_costs=[schemas.InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
+        initial_buy=InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
+        initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(PermissionDenied, match="无权登记费用事件"):
         create_order_endpoint(payload, db=seeded_db, user=_finance())

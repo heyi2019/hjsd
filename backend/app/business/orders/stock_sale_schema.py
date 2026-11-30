@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.business.orders.schemas import CustomerDraftInput
+from app.business.orders.participant_schema import CustomerDraftInput
 
 
 class StockSaleIn(BaseModel):

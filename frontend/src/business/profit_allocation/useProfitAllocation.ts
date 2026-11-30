@@ -8,7 +8,8 @@ import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { convertAllocationValue, type ActionAllocationCandidates } from "./allocationHelpers";
+import type { ActionAllocationCandidates } from "./allocationHelpers";
+import { unconfiguredCompanyRate } from "./allocationResponse";
 
 export function useProfitAllocation(selectedOrder: Order | null, actionRequest: LatestRequest) {
   const [allocationOpen, setAllocationOpen] = useState(false);
@@ -41,21 +42,8 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
         employeesApi.list(),
       ]);
       if (!actionRequest.isCurrent(session)) return;
-      if ([result.allocation_allowed, result.rule_configured, result.company_rate_editable, result.needs_adjustment]
-        .some((value) => typeof value !== "boolean")) {
-        appMessage.error("分润数据不完整，请刷新后重试");
-        return;
-      }
-      const hasRule = result.rule_configured;
-      const unconfiguredCompany = (result.company_rate_editable || !hasRule) && result.company_rate === null && result.allocatable_profit === null;
-      const allocationTypes = ["BUY", "SELL", "OPERATION", "COMPANY"] as const;
-      const validIds = (value: unknown) => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0);
-      const validRows = Array.isArray(result.form_rows) && result.form_rows.length === allocationTypes.length
-        && allocationTypes.every((kind) => result.form_rows.filter((row) => row?.allocation_type === kind).length === 1)
-        && result.form_rows.every((row) => validIds(row.employee_ids) && typeof row.role === "string"
-          && typeof row.allocation_rate === "string" && typeof row.allocation_amount === "string");
-      if (typeof result.order_profit !== "string" || convertAllocationValue(result.order_profit, "RATE_TO_AMOUNT", "0") === null || (!unconfiguredCompany && (typeof result.company_rate !== "string" || typeof result.allocatable_profit !== "string")) || !result.totals_by_type || !Array.isArray(result.form_rows) || !result.action_candidates
-        || !validRows || !allocationTypes.every((key) => validIds(result.action_candidates[key]))) {
+      const unconfiguredCompany = unconfiguredCompanyRate(result);
+      if (unconfiguredCompany === null) {
         appMessage.error("分润数据不完整，请刷新后重试");
         return;
       }
@@ -72,7 +60,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       setAllocationOrderProfit(result.order_profit);
       setCompanyRateEditable(result.company_rate_editable);
       setCompanyRateConfigured(!unconfiguredCompany);
-      setRuleConfigured(hasRule);
+      setRuleConfigured(result.rule_configured);
       setNeedsAdjustment(result.needs_adjustment);
       setAllocationBlockReason(result.allocation_allowed ? null : result.allocation_block_reason ?? "当前订单不能配置分润");
       setSavedRemainderRecipient(result.remainder_recipient ?? null);

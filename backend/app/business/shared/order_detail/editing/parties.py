@@ -20,11 +20,9 @@ def apply_party_edits(
     user: CurrentUser,
 ) -> None:
     for item in items:
-        order = target_order if item.order_id == target_order.id else db.scalar(
-            select(Order).where(Order.id == item.order_id).with_for_update()
-        )
-        if order is None or order.id != target_order.id or order.account_id != account_id:
+        if item.order_id != target_order.id or target_order.account_id != account_id:
             raise NotFound("订单不存在")
+        order = target_order
         if item.operation == "remove":
             model = OrderCustomerRole if item.entity_type == "customer" else OrderCounterpartyRole
             key = "customer_id" if item.entity_type == "customer" else "counterparty_id"

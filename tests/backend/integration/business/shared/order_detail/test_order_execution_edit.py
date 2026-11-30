@@ -238,6 +238,32 @@ def test_party_batch_rejects_other_order_and_rolls_back(seeded_client, seeded_db
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)) is None
 
 
+@pytest.mark.parametrize("kind", ["orders", "parties"])
+def test_cross_order_edit_rejected_without_locking_other_order(seeded_client, seeded_db, headers, kind):
+    account = create_account(seeded_db, game_account=f"cross-lock-{kind}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    other = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest")
+    order_id, other_id = order.id, other.id
+    seeded_db.commit()
+    item = ({"order_id": other_id, "note": "非法修改", "expected": {"note": None}} if kind == "orders" else
+            {"order_id": other_id, "entity_type": "customer", "entity_id": 1, "role": "SELLER", "operation": "remove"})
+    locks = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        sql = " ".join(statement.lower().split())
+        if "from orders" in sql and "for update" in sql:
+            locks.append(parameters)
+
+    connection = seeded_db.connection()
+    sqlalchemy_event.listen(connection, "before_cursor_execute", capture)
+    try:
+        response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], kind: [item]})
+    finally:
+        sqlalchemy_event.remove(connection, "before_cursor_execute", capture)
+    assert response.status_code == 404
+    assert all(other_id not in values.values() for values in locks)
+
+
 def test_execution_edit_enforces_required_account_custom_fields(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="required-account-field", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

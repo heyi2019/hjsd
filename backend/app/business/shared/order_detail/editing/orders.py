@@ -18,8 +18,10 @@ from .schemas import ExecutionOrderEditItem
 
 def apply_order_edits(db: Session, account_id: int, target_order_id: int, items: list[ExecutionOrderEditItem], user: CurrentUser) -> None:
     for item in items:
+        if item.order_id != target_order_id:
+            raise NotFound("订单不存在")
         order = db.scalar(select(Order).where(Order.id == item.order_id).with_for_update().execution_options(populate_existing=True))
-        if order is None or order.id != target_order_id or order.account_id != account_id:
+        if order is None or order.account_id != account_id:
             raise NotFound("订单不存在")
         changed = item.model_fields_set & {"note", "occurred_at", "form_extra"}
         if set(item.expected) != changed:

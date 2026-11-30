@@ -98,6 +98,7 @@ def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_c
     fetched = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
     assert fetched.status_code == 200, fetched.text
     assert fetched.json()["form_extra"]["priority_level"] == "HIGH"
+    assert "extra_values" not in fetched.json()
     assert fetched.json()["account_snapshot"]["extra_values"]["account_tag"] == "账号历史标签"
 
     updated = submit("update", "已复核", "低")
@@ -108,6 +109,8 @@ def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_c
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": "DG0950"})
     assert listed.status_code == 200, listed.text
     assert listed.json()["items"][0]["extra_values"]["account_tag"] == "账号历史标签"
+    assert listed.json()["items"][0]["extra_values"]["priority_level"] == "LOW"
+    assert "form_extra" not in listed.json()["items"][0]
     for extension in ("csv", "xlsx"):
         exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": "DG0950"})
         assert exported.status_code == 200, exported.text

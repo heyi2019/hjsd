@@ -38,7 +38,7 @@ export function UnboundOrderDetail({ orderId, initialOrder }: { orderId: number;
   if (error) return <ErrorBanner error={error} onRetry={() => setAttempt((value) => value + 1)} />;
   if (!order) return <Spin size="small" />;
   const snapshot = order.account_snapshot;
-  const orderValues = order.form_extra ?? order.extra_values;
+  const orderValues = order.form_extra;
   const accountValues = snapshot?.extra_values;
   const hasExtras = Boolean(Object.keys(orderValues ?? {}).length || Object.keys(accountValues ?? {}).length);
   const definitions = Object.values(fields.config);

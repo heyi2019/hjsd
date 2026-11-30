@@ -167,7 +167,7 @@ class InventoryOffsaleIn(BaseModel):
     offset_event_id: int | None = Field(default=None, gt=0)
 
 
-class OrderOut(BaseModel):
+class OrderBaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -185,13 +185,17 @@ class OrderOut(BaseModel):
     status: str
     owner_id: int | None = None
     note: str | None = None
-    extra_values: dict[str, object] = Field(default_factory=dict)
     created_at: datetime
 
 
-class OrderListOut(OrderOut):
+class OrderOut(OrderBaseOut):
+    form_extra: dict[str, object] | None = None
+
+
+class OrderListOut(OrderBaseOut):
     """工作台列表摘要：主订单之外只带列表需要的可读业务信息。"""
 
+    extra_values: dict[str, object] = Field(default_factory=dict)
     account_game_type: str | None = None
     account_game_type_label: str | None = None
     stock_no: str | None = None
@@ -312,7 +316,6 @@ class EventOut(BaseModel):
 class OrderDetailOut(OrderOut):
     """订单详情：主字段 + 执行、资金、分期与审计摘要。"""
 
-    form_extra: dict[str, object] | None = None
     events: list[EventOut] = Field(default_factory=list)
     cashflows: list["OrderCashflowOut"] = Field(default_factory=list)
     rebates: list["OrderRebateOut"] = Field(default_factory=list)

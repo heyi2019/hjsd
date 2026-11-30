@@ -17,9 +17,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 
 
 def _apply_common_output(output: schemas.OrderOut, order: Order) -> schemas.OrderOut:
-    """回显订单表单扩展值与账号快照。"""
-    # 表单字段自定义值落订单 form_extra 列，读取直接回显（BAS-04-03 历史值可查）。
-    output.extra_values = dict(order.form_extra or {})
+    """补充订单类型对应的业务分类。"""
     classification = classification_for_order_type(order.order_type)
     if classification:
         output.business_mode = classification["business_mode"]

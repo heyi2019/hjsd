@@ -17,11 +17,13 @@ export function EditableProfileField({
   field,
   account,
   gameTypes,
+  gameTypesUnavailable,
   onChange,
 }: {
   field: { key: AccountProfileKey; fallback: string; value: string };
   account?: Account | null;
   gameTypes: GameTypeOption[];
+  gameTypesUnavailable: boolean;
   onChange?: (changes: Partial<Account>) => void;
 }) {
   if (field.key === "secondary") {
@@ -53,7 +55,7 @@ export function EditableProfileField({
       ? [...channels, { value: account.channel_region, label: field.value, disabled: true }]
       : channels;
     return (
-      <Select aria-label="编辑渠道区服" value={account?.channel_region ?? undefined} options={options} placeholder="请选择渠道 / 区服" onChange={(value: string) => onChange?.({ channel_region: value })} />
+      <Select aria-label="编辑渠道区服" disabled={gameTypesUnavailable} value={account?.channel_region ?? undefined} options={options} placeholder="请选择渠道 / 区服" onChange={(value: string) => onChange?.({ channel_region: value })} />
     );
   }
   if (field.key === "gameType") {
@@ -61,7 +63,7 @@ export function EditableProfileField({
     const options = account?.game_type && !games.some((item) => item.value === account.game_type)
       ? [...games, { value: account.game_type, label: field.value, disabled: true }]
       : games;
-    return <Select aria-label="编辑游戏 / 产品类型" value={account?.game_type ?? undefined}
+    return <Select aria-label="编辑游戏 / 产品类型" disabled={gameTypesUnavailable} value={account?.game_type ?? undefined}
       options={options}
       placeholder="请选择游戏类型" onChange={(value: string) => onChange?.({ game_type: value, channel_region: null })} />;
   }

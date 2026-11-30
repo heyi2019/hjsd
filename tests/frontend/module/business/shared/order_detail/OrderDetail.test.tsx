@@ -1303,6 +1303,27 @@ describe("OrderDetail", () => {
     expect(within(profile).getByLabelText("编辑游戏账号 / 产品")).toHaveValue("acc-1");
   });
 
+  it("游戏资料加载失败时暂停游戏和渠道选择，重试成功后恢复", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    let resolveRetry!: (items: Awaited<ReturnType<typeof gameTypesApi.list>>) => void;
+    vi.mocked(gameTypesApi.list).mockRejectedValueOnce(new Error("游戏资料加载失败"))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
+    renderApp(<OrderDetail row={account} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} editing={account} employees={[]} />);
+    await settleFieldConfig();
+    const game = await screen.findByRole("combobox", { name: "编辑游戏 / 产品类型" });
+    const channel = screen.getByRole("combobox", { name: "编辑渠道区服" });
+    await screen.findByText("游戏资料加载失败");
+    expect(game).toBeDisabled();
+    expect(channel).toBeDisabled();
+    expect(screen.getByLabelText("编辑游戏账号 / 产品")).toBeEnabled();
+    const profile = document.querySelector(".order-detail__section--profile") as HTMLElement;
+    await user.click(within(profile).getByRole("button", { name: "重新加载" }));
+    expect(game).toBeDisabled();
+    await act(async () => { resolveRetry([]); });
+    expect(game).toBeEnabled();
+    expect(channel).toBeEnabled();
+  });
+
   it("编辑旧订单时已归档渠道仍显示原名称", async () => {
     const oldAccount = { ...account, source_order_no: "HS0001", game_type: "game_01", channel_region: "channel_13" } as Account;
     const detail = { orders: [{ active_consignments: [], order_id: 1, order_no: "HS0001", order_type: "HS", game_type_snapshot: "game_01", channel_region_snapshot: "channel_13", game_type_label: "王者荣耀", channel_region_label: "旧渠道", events: [] }] } as unknown as AccountExecutionDetail;

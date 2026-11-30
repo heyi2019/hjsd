@@ -17,6 +17,7 @@ import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/
 import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
+import { ErrorBanner } from "../../../shared/ui";
 import { indexEmployeeNames } from "../employee-names";
 
 type AccountProfileField = {
@@ -151,7 +152,7 @@ export function OrderDetailProfileSection({
     : creationOrder?.operator || "-";
   const { config: creationConfig, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(creationOrderType);
   const { labels: sectionLabels } = useOrderFormSectionLabels(creationOrderType);
-  const { data: gameTypes, gameLabel, channelLabel } = useGameReferences();
+  const { data: gameTypes, loading: gamesLoading, error: gamesError, reload: reloadGames, gameLabel, channelLabel } = useGameReferences();
   // 编辑态必须以本地草稿 account 为唯一受控源；详情快照只用于只读展示。
   // 否则每次输入都会被 detail.account 的旧值覆盖，表现为输入框无法编辑。
   const profileAccount = account;
@@ -197,6 +198,7 @@ export function OrderDetailProfileSection({
   return (
     <div className="order-detail__section order-detail__section--profile">
       <OrderSectionHeading title={sectionLabels["ACCOUNT_PRODUCT"] ?? "游戏账号信息"} />
+      {editing ? <ErrorBanner error={gamesError} retrying={gamesLoading} onRetry={() => void reloadGames()} /> : null}
       {!editing ? <FieldConfigStatus scope="PROFILE" ready={configReady} error={configError} retry={retryConfig} /> : null}
       {configReady && hasOtherFields ? <FieldConfigStatus scope="PROFILE_HISTORY" ready={inventoryFields.ready} error={inventoryFields.error} retry={inventoryFields.retry} /> : null}
       <div className="order-detail__meta">
@@ -206,7 +208,7 @@ export function OrderDetailProfileSection({
             {visibleAccountProfileFields.map((field) => (
                 <Descriptions.Item key={field.key} label={fieldLabel(creationConfig, field.cfgKey, field.fallback)}>
                   {editing ? (
-                    <EditableProfileField field={field} account={profileAccount} gameTypes={gameTypes} onChange={onProfileChange} />
+                    <EditableProfileField field={field} account={profileAccount} gameTypes={gameTypes} gameTypesUnavailable={gamesLoading || Boolean(gamesError)} onChange={onProfileChange} />
                   ) : COPYABLE_PROFILE_KEYS.has(field.key) ? (
                     <CopyableProfileValue label={field.fallback} value={field.value} />
                   ) : field.value}

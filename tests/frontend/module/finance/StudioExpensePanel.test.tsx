@@ -11,10 +11,13 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { useStudioActions } from "@/finance/studio/useStudioActions";
+import { useStudioLedger } from "@/finance/studio/useStudioLedger";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -63,15 +66,6 @@ const expenseFlows = [
 function mockOptionSets() {
   vi.mocked(optionSetsApi.get).mockImplementation(async (code: string) => {
     if (code === "BUSINESS_PERIOD") return { code, options: [{ value: "start_day", label: "16" }] } as never;
-    if (code === "STUDIO_EXPENSE_ITEM") {
-      return {
-        id: 92, code, label: "工作室支出费用科目", group: "FUND", editable: true,
-        options: [
-          { value: "房租", label: "房租" },
-          { value: "日用", label: "日用" },
-        ],
-      } as never;
-    }
     throw new Error(`unexpected option set: ${code}`);
   });
 }
@@ -79,6 +73,8 @@ function mockOptionSets() {
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
+  clearOptionSetsCache();
+  seedOptionSets();
   mockOptionSets();
   vi.mocked(orderFormFieldsApi.list).mockImplementation(async () => []);
   // 明细与三项汇总一次取回；「什么算工作室收支」的口径在 backend
@@ -109,6 +105,24 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("科目筛选变化时复用共享字典而不重新请求科目", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
+      code: "STUDIO_EXPENSE_ITEM", options: [{ value: "房租", label: "房租" }],
+    }] } as never);
+    const { result } = renderHook(() => useStudioLedger({ ready: true, period: null } as never, true));
+    await waitFor(() => expect(result.current.expenseItems).toEqual([{ value: "房租", label: "房租" }]));
+    act(() => result.current.setCategory("房租"));
+    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalledTimes(2));
+    expect(optionSetsApi.list).toHaveBeenCalledTimes(1);
+    expect(optionSetsApi.get).not.toHaveBeenCalled();
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
+      code: "STUDIO_EXPENSE_ITEM", options: [{ value: "水费", label: "水费" }],
+    }] } as never);
+    act(() => notifyReferenceDataChanged("optionSets"));
+    await waitFor(() => expect(result.current.expenseItems).toEqual([{ value: "水费", label: "水费" }]));
+    expect(studioExpensesApi.summary).toHaveBeenCalledTimes(2);
+  });
   it.each(["登记", "编辑"])("工作室收支%s提交期间锁定金额", async (action) => {
     if (action === "登记") vi.mocked(cashflowsApi.create).mockReturnValueOnce(new Promise(() => {}));
     else vi.mocked(cashflowsApi.update).mockReturnValueOnce(new Promise(() => {}));
@@ -220,20 +234,16 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
   it("费用科目尚未返回时，收支汇总仍同时开始加载", async () => {
-    let finishOptions!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof optionSetsApi.get>>>((resolve) => { finishOptions = resolve; });
-    vi.mocked(optionSetsApi.get).mockImplementation((code) => {
-      if (code === "STUDIO_EXPENSE_ITEM") return pending;
-      if (code === "BUSINESS_PERIOD") return Promise.resolve({ code, options: [{ value: "start_day", label: "16" }] } as never);
-      throw new Error(`unexpected option set: ${code}`);
-    });
+    let finishOptions!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof optionSetsApi.list>>>((resolve) => { finishOptions = resolve; });
+    vi.mocked(optionSetsApi.list).mockReturnValue(pending);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     try {
       await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalled());
     } finally {
       await act(async () => {
-        finishOptions({ id: 92, code: "STUDIO_EXPENSE_ITEM", label: "工作室支出费用科目", group: "FUND", editable: true, options: [{ value: "房租", label: "房租" }] } as never);
+        finishOptions({ items: [{ id: 92, code: "STUDIO_EXPENSE_ITEM", label: "工作室支出费用科目", group: "FUND", editable: true, options: [{ value: "房租", label: "房租" }] }] } as never);
         await pending;
       });
     }
@@ -243,23 +253,14 @@ describe("StudioExpensePanel：工作室支出", () => {
   it("费用科目失败后重试成功，旧汇总结果不能覆盖新结果", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof studioExpensesApi.summary>>) => void;
     const oldSummary = new Promise<Awaited<ReturnType<typeof studioExpensesApi.summary>>>((resolve) => { finishOld = resolve; });
-    let optionLoads = 0;
-    vi.mocked(optionSetsApi.get).mockImplementation(async (code) => {
-      if (code === "BUSINESS_PERIOD") return { code, options: [{ value: "start_day", label: "16" }] } as never;
-      if (code === "STUDIO_EXPENSE_ITEM") {
-        optionLoads += 1;
-        if (optionLoads === 1) throw new Error("科目配置读取失败");
-        return { id: 92, code, label: "工作室支出费用科目", group: "FUND", editable: true, options: [{ value: "房租", label: "房租" }] } as never;
-      }
-      throw new Error(`unexpected option set: ${code}`);
-    });
+    vi.mocked(optionSetsApi.list).mockRejectedValueOnce(new Error("科目配置读取失败"));
     vi.mocked(studioExpensesApi.summary)
       .mockReturnValueOnce(oldSummary)
       .mockResolvedValueOnce(studioExpenseSummary([{ ...expenseFlows[0], flow_no: "CF-NEW" }] as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     try {
-      expect(await screen.findByText(/科目配置读取失败/)).toBeInTheDocument();
+      expect(await screen.findByText(/选项词典加载失败/)).toBeInTheDocument();
       await ui.click(screen.getByRole("button", { name: "重新加载" }));
       expect(await screen.findByText("CF-NEW")).toBeInTheDocument();
     } finally {

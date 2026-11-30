@@ -75,7 +75,7 @@ const DIRECTION_OPTIONS = [
 ];
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, load, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
@@ -142,7 +142,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         <PermissionButton
           permission="deposit.post"
           type="primary"
-          disabled={Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
+          disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
           onClick={openRegister}
         >
           记一笔
@@ -150,7 +150,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       }
     >
       <section className="ui-stack">
-      <ErrorBanner error={error} onRetry={() => void load()} retrying={loading} />
+      <ErrorBanner error={error} onRetry={retry} retrying={loading} />
       {!registerOpen && !reverseTarget && <InlineError error={write.error} />}
       <div className="ui-filter-bar studio-expense-filters">
         <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} showAll />

@@ -12,6 +12,9 @@ export interface SeedOptionSet {
 }
 
 export const OPTION_SET_SEED: SeedOptionSet[] = [
+  { code: "STUDIO_EXPENSE_ITEM", label: "工作室支出费用科目", group: "FUND", editable: true, options: [
+    { value: "房租", label: "房租" }, { value: "日用", label: "日用" },
+  ] },
   { code: "CUSTOMER_SOURCE", label: "客户来源主数据", group: "BUSINESS", editable: true, options: customerSourceOptions },
   { code: "INVENTORY_STATUS", label: "库存状态", group: "INVENTORY", editable: false, options: [
     { value: "IN_STOCK", label: "在库" }, { value: "OUT_OF_STOCK", label: "出库" },

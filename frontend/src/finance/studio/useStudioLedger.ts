@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
-import { optionSetsApi } from "../../shared/api/options.api";
-import type { OptionItem } from "../../shared/api/types/common";
 import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
+import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
-
-async function readOptionSet(code: string): Promise<OptionItem[]> {
-  const set = await optionSetsApi.get(code);
-  return set.options ?? [];
-}
 
 export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [sortDesc, setSortDesc] = useState(true);
@@ -21,7 +15,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     net: string;
     count: number;
   } | null>(null);
-  const [expenseItems, setExpenseItems] = useState<OptionItem[]>([]);
+  const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
 
@@ -47,19 +41,14 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     try {
       // 明细与已入账汇总一次取回：什么算工作室收支、收入/支出/净额怎么加，全在
       // service.studio_summary 里。前端不再拉两次、不再按 source 过滤、不再 reduce。
-      const [, result] = await Promise.all([
-        readOptionSet(STUDIO_EXPENSE_ITEM_SET).then((savedItems) => {
-          if (seq === loadSeqRef.current) setExpenseItems(savedItems);
-        }),
-        studioExpensesApi.summary({
-          occurred_from: from || undefined,
-          occurred_to: to || undefined,
-          category,
-          sort_desc: sortDesc,
-          limit: pageSize,
-          offset: (page - 1) * pageSize,
-        }),
-      ]);
+      const result = await studioExpensesApi.summary({
+        occurred_from: from || undefined,
+        occurred_to: to || undefined,
+        category,
+        sort_desc: sortDesc,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
       if (seq !== loadSeqRef.current) return;
       if (![result.income, result.expense, result.net].every((value) =>
         typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value))
@@ -88,5 +77,14 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     return () => { loadSeqRef.current += 1; };
   }, [load, periodState.ready, active]);
 
-  return { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, load, loadRef };
+  const retry = useCallback(() => {
+    if (expenseResource.error) expenseResource.retry();
+    void load();
+  }, [expenseResource.error, expenseResource.retry, load]);
+
+  const combinedError = error ?? expenseResource.error;
+  const waitingForOptions = periodState.ready && active && expenseResource.options === null;
+  return { sortDesc, setSortDesc, flows, summary, expenseItems: expenseResource.options ?? [],
+    loading: !combinedError && (loading || expenseResource.loading || waitingForOptions), error: combinedError,
+    category, setCategory, filterKey, setPaging, page, pageSize, retry, loadRef };
 }

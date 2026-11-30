@@ -4,15 +4,14 @@ import { ordersApi } from "../../shared/api/orders-api/orders";
 import { employeesApi } from "../../shared/api/org.api";
 import type { Order } from "../../shared/api/types/orders";
 import { normalizeError } from "../../shared/api/client";
-import { downloadBlob } from "../../shared/api/download";
-import { ACCOUNT_STATUS_LABEL, today } from "../../shared/lib/format";
+import { ACCOUNT_STATUS_LABEL } from "../../shared/lib/format";
 import { filterRetiredOrderTypeOptions } from "../../shared/lib/retiredProducts";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
-import { appMessage } from "../../shared/ui/appFeedback";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "./helpers";
+import { useLedgerExport } from "./useLedgerExport";
 
 type Opt = { value: string; label: string };
 
@@ -51,30 +50,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [pageSize, setPageSize] = useState(10);
   // 订单台账排序：默认最新在前，可切换最旧在前（仅调展示顺序，不动接口）。
   const [ledgerSortDesc, setLedgerSortDesc] = useState(true);
-  const [ledgerExporting, setLedgerExporting] = useState(false);
-
-  const exportLedger = async (mode: "full" | "visible" = "full") => {
-    setLedgerExporting(true);
-    try {
-      downloadBlob(await ordersApi.exportCsv({ ...queryFilters, sort_desc: ledgerSortDesc, mode }), `订单台账-${mode === "visible" ? "可见列" : "完整明细"}-${today()}.csv`);
-    } catch (error) {
-      appMessage.error(normalizeError(error).message);
-    } finally {
-      setLedgerExporting(false);
-    }
-  };
-  /** 导出 Excel：5 个 sheet（主订单 + 详情 + 操作/资金/返点三类明细），表头为合并单元格。 */
-  const exportLedgerXlsx = async (mode: "full" | "readable" = "full") => {
-    setLedgerExporting(true);
-    try {
-      downloadBlob(await ordersApi.exportXlsx({ ...queryFilters, sort_desc: ledgerSortDesc, mode }), `订单台账-${mode === "readable" ? "日常明细" : "完整回流"}-${today()}.xlsx`);
-    } catch (error) {
-      appMessage.error(normalizeError(error).message);
-    } finally {
-      setLedgerExporting(false);
-    }
-  };
-
   const [orderTypeFilter, setOrderTypeFilter] = useState<BusinessFilterKey>("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");
   const [businessModeFilter, setBusinessModeFilter] = useState<BusinessModeFilterKey>("all");
@@ -119,6 +94,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       trade_date_to: dateRange[1].format("YYYY-MM-DD"),
     } : {}),
   }), [mineOrders, orderTypeFilter, orderStatusFilter, businessModeFilter, gameTypeFilter, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+
+  const { ledgerExporting, exportLedger, exportLedgerXlsx } = useLedgerExport(queryFilters, ledgerSortDesc);
 
   const loadList = useCallback(async () => {
     const requestId = requestSequence.start();

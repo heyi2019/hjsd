@@ -374,6 +374,33 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getByRole("radio", { name: "回收 0" })).toBeInTheDocument();
   });
 
+  it("订单导出进行中阻止其他格式重复请求，结束后可再次导出", async () => {
+    let finishExport!: (blob: Blob) => void;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:ledger");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.mocked(ordersApi.exportCsv).mockReturnValue(new Promise((resolve) => { finishExport = resolve; }));
+    vi.mocked(ordersApi.exportXlsx).mockResolvedValue(new Blob(["xlsx"]));
+    function Probe() {
+      const ledger = useLedgerList({ active: true, initialMine: false });
+      return <><button onClick={() => { void ledger.exportLedger(); void ledger.exportLedgerXlsx(); }}>同时导出</button>
+        <button onClick={() => void ledger.exportLedgerXlsx()}>导出工作簿</button>
+        <span>{ledger.ledgerExporting ? "导出中" : "空闲"}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await waitFor(() => expect(ordersApi.ledgerSummary).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "同时导出" }));
+    expect(ordersApi.exportCsv).toHaveBeenCalledTimes(1);
+    expect(ordersApi.exportXlsx).not.toHaveBeenCalled();
+    expect(screen.getByText("导出中")).toBeVisible();
+    await act(async () => { finishExport(new Blob(["csv"])); });
+    expect(screen.getByText("空闲")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "导出工作簿" }));
+    await waitFor(() => expect(ordersApi.exportXlsx).toHaveBeenCalledTimes(1));
+    await screen.findByText("空闲");
+  });
+
   it("导出与当前视图同口径：我的订单视图导出 CSV/XLSX 均带 mine=true", async () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:ledger");

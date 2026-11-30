@@ -24,6 +24,7 @@ import { ConfirmButton, DataTable, ErrorBanner, InlineError, PermissionButton, P
 export function PoolsPanel() {
   const poolTypeOptions = useOptionSet("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
+  const [editError, setEditError] = useState<NormalizedError | null>(null);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const [editing, setEditing] = useState<Pool | null>(null);
@@ -83,6 +84,7 @@ export function PoolsPanel() {
     if (!editing || updateInFlight.current) return;
     updateInFlight.current = true;
     setUpdating(true);
+    setEditError(null);
     try {
       await poolsApi.update(editing.id, {
         name: values.name as string,
@@ -95,7 +97,7 @@ export function PoolsPanel() {
       setMutationError(null);
       await reload();
     } catch (err) {
-      setMutationError(normalizeError(err));
+      setEditError(normalizeError(err));
     } finally {
       updateInFlight.current = false;
       setUpdating(false);
@@ -108,7 +110,7 @@ export function PoolsPanel() {
     { title: "类型", dataIndex: "pool_type", render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
     { title: "默认", dataIndex: "is_default", width: 70, render: (v: boolean | undefined) => (v ? <StatusTag status="ACTIVE" label="默认" /> : null) },
     { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="POOL_STATUS" /> },
-    { title: "操作", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" onClick={() => { setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
+    { title: "操作", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"
               title={row.status === "ACTIVE" ? "停用该资金账户" : "启用该资金账户"}
@@ -162,8 +164,8 @@ export function PoolsPanel() {
           </Form.Item>
         </BusinessRegistrationForm></FieldConfigScope>
       </PermissionGate>
-      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.code}` : "编辑资金账户"} fieldCount={5} open={Boolean(editing)} onCancel={() => { setEditing(null); editForm.resetFields(); }} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
-        <InlineError error={editing ? error : null} />
+      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.code}` : "编辑资金账户"} fieldCount={5} open={Boolean(editing)} onCancel={() => { if (!updateInFlight.current) { setEditing(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+        <InlineError error={editError} />
         <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

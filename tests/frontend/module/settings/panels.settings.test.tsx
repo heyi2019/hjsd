@@ -8,6 +8,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { PoolsPanel } from "@/settings/panels/PoolsPanel";
@@ -39,6 +40,7 @@ const pools = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  seedOrderFormFields();
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(poolsApi).list.mockResolvedValue(pools);
   vi.mocked(gameTypesApi).list.mockResolvedValue([
@@ -78,6 +80,21 @@ describe("设置面板：资金账户", () => {
 });
 
 describe("PoolsPanel：失败态与空态", () => {
+  it("保存期间不能关闭资金账户编辑弹窗", async () => {
+    let finish!: (value: typeof pools[0]) => void;
+    vi.mocked(poolsApi.update).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await screen.findByText("HJ_CUSTODY");
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
+    await ui.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(poolsApi.update).toHaveBeenCalled());
+    await ui.keyboard("{Escape}");
+    expect(within(dialog).getByDisplayValue("托管池")).toBeInTheDocument();
+    finish(pools[0]);
+    await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
+  });
+
   it("shows pool configuration without the removed pool account feature", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
 
@@ -102,6 +119,8 @@ describe("PoolsPanel：失败态与空态", () => {
     expect(screen.getByText("编辑资金账户 · HJ_CUSTODY")).toBeInTheDocument();
     // 失败不触发列表重载，避免覆盖错误态
     expect(vi.mocked(poolsApi).list).toHaveBeenCalledTimes(1);
+    await local.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "新增资金账户" })).toBeEnabled();
   });
 
   it("FE-239：资金账户主数据失败时显示错误空态并禁用新增", async () => {

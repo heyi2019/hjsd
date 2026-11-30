@@ -722,6 +722,16 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
   });
 
+  it.each(["allocation_rate", "allocation_amount"] as const)("分润表单行的 %s 格式错误时拒绝编辑", async (key) => {
+    const result = profitAllocationResponse([]);
+    result.form_rows[0][key] = "invalid";
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(result);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
+    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
+  });
+
   it.each(["已选人员", "候选人员"])("分润响应中的%s ID 无效时拒绝编辑", async (field) => {
     const result = profitAllocationResponse([]);
     if (field === "已选人员") result.form_rows[0].employee_ids = [0];

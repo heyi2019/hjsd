@@ -11,10 +11,11 @@ export function unconfiguredCompanyRate(result: ProfitAllocationList): boolean |
     && result.company_rate === null && result.allocatable_profit === null;
   const types = ["BUY", "SELL", "OPERATION", "COMPANY"] as const;
   const validIds = (value: unknown) => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0);
+  const validFormAmount = (value: unknown) => value === "" || isMoneyString(value);
   const validRows = Array.isArray(result.form_rows) && result.form_rows.length === types.length
     && types.every((kind) => result.form_rows.filter((row) => row?.allocation_type === kind).length === 1)
     && result.form_rows.every((row) => validIds(row.employee_ids) && typeof row.role === "string"
-      && typeof row.allocation_rate === "string" && typeof row.allocation_amount === "string");
+      && validFormAmount(row.allocation_rate) && validFormAmount(row.allocation_amount));
   if (typeof result.order_profit !== "string" || convertAllocationValue(result.order_profit, "RATE_TO_AMOUNT", "0") === null
     || (!unconfigured && (!isMoneyString(result.company_rate)
       || convertAllocationValue("100", "RATE_TO_AMOUNT", result.company_rate) === null

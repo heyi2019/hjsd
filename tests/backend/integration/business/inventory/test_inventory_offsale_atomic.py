@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
-from app.business.orders import schemas
+from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -145,7 +145,7 @@ def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, s
     admin = DEV_USERS["admin"]
     restricted = replace(admin, permissions=frozenset())
     with pytest.raises(PermissionDenied):
-        inventory_offsale(order.id, schemas.InventoryOffsaleIn(**payload), seeded_db, restricted, idempotency_key="inventory-offsale-retry")
+        inventory_offsale(order.id, InventoryOffsaleIn(**payload), seeded_db, restricted, idempotency_key="inventory-offsale-retry")
 
 
 def _conditional_receipt(seeded_db, scope, dependency):
@@ -544,7 +544,7 @@ def test_failed_system_offsale_rolls_back_platform_events(seeded_db):
         form_extra={"consignment_platforms": ["测试平台"]})
     seeded_db.commit()
     order_id, account_id = order.id, order.account_id
-    payload = schemas.InventoryOffsaleIn(reason=" ", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
+    payload = InventoryOffsaleIn(reason=" ", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
     with pytest.raises(Validation):
         inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     seeded_db.rollback()
@@ -559,7 +559,7 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
         actor="pytest", account_snapshot={"game_account": "atomic-success", "game_type": "王者荣耀"})
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
-    payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
     assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
@@ -576,7 +576,7 @@ def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db)
         form_extra={"consignment_platforms": [" 测试平台 "]})
     platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
         form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["测试平台"]})
-    payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
     inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
@@ -593,7 +593,7 @@ def test_other_platform_unlisting_does_not_hide_remaining_platform(seeded_db):
         actor="pytest", form_extra={"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id, "consignment_platforms": ["旧平台"]})
     listing.form_extra = {**listing.form_extra, "consignment_platforms": ["新平台"]}
     seeded_db.flush()
-    payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
     inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == 2
@@ -607,7 +607,7 @@ def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
         form_extra={"consignment_platforms": ["测试平台"]})
     seeded_db.commit()
     order_id, account_id, buy_id = order.id, order.account_id, buy.id
-    payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
+    payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
         unlisted_at="2026-11-02T12:00", amount="200", pool_id=buy.pool_id, offset_event_id=buy_id)
     with pytest.raises(Validation):
         inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
@@ -623,7 +623,7 @@ def test_recovery_offsale_unlists_and_reverses_buy(seeded_db):
     buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
-    payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
+    payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
         unlisted_at="2026-11-02T12:00", amount="100", pool_id=buy.pool_id, offset_event_id=buy.id)
     assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
@@ -645,7 +645,7 @@ def test_recovery_cancellation_with_partial_refund_exits_inventory(seeded_db):
     ])
     seeded_db.flush()
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest", form_extra={"consignment_platforms": ["测试平台"]})
-    payload = schemas.InventoryOffsaleIn(reason="取消入库", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="80", pool_id=buy.pool_id, offset_event_id=buy.id)
+    payload = InventoryOffsaleIn(reason="取消入库", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="80", pool_id=buy.pool_id, offset_event_id=buy.id)
     assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == 1
@@ -665,7 +665,7 @@ def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, ha
     order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": f"zero-cancel-{has_buy}", "game_type": "王者荣耀"})
     if has_buy:
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
-    payload = schemas.InventoryOffsaleIn(reason="取消交易", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="0")
+    payload = InventoryOffsaleIn(reason="取消交易", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="0")
     assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum(event.event_type == "BUY" for event in events) == int(has_buy)

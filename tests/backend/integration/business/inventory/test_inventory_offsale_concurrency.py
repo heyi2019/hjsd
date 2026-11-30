@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from app.business.orders import schemas
+from app.business.orders.stock_sale_schema import StockSaleIn
+from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.shared.operations.consignment import register_consignment
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -46,7 +47,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                     buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
                 register_consignment(session, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                     form_extra={"consignment_platforms": ["测试平台"]})
-                payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
+                payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
                     unlisted_at="2026-11-02T12:00", amount="100" if buy else None,
                     pool_id=buy.pool_id if buy else None, offset_event_id=buy.id if buy else None)
                 order_id = order.id
@@ -80,7 +81,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                 buy = None
                 if order_type == "HS":
                     buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
-                payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
+                payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
                     unlisted_at="2026-11-02T12:00", amount="100" if buy else None,
                     pool_id=buy.pool_id if buy else None, offset_event_id=buy.id if buy else None)
                 order_id, account_id = order.id, order.account_id
@@ -121,7 +122,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                 buy = None
                 if order_type == "HS":
                     buy, _ = post_event(session, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
-                payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
+                payload = InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
                     unlisted_at="2026-11-02T12:00", amount="100" if buy else None,
                     pool_id=buy.pool_id if buy else None, offset_event_id=buy.id if buy else None)
                 order_id = order.id
@@ -323,7 +324,7 @@ def test_ten_users_sell_one_stock_only_once(v1_engine):
         barrier = Barrier(10, timeout=30)
         def worker(index):
             with factory() as session:
-                payload = schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1))
+                payload = StockSaleIn(amount="100", occurred_on=date(2026, 11, 1))
                 barrier.wait()
                 try:
                     stock_sale(order_id, payload, session, DEV_USERS["admin"], idempotency_key=f"sale-request-{index}")
@@ -370,7 +371,7 @@ def test_sale_and_cancel_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
+                        stock_sale(order_id, StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
                         cancel_order(session, order_id, actor="pytest", reason="取消")
                     session.commit()
@@ -514,9 +515,9 @@ def test_sale_and_inventory_offsale_compete_on_same_order(v1_engine):
                 barrier.wait()
                 try:
                     if action == "sale":
-                        stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
+                        stock_sale(order_id, StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
-                        inventory_offsale(order_id, schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+                        inventory_offsale(order_id, InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                     session.commit()
                     return action
                 except AppError:

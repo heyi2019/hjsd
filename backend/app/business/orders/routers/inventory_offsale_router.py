@@ -10,7 +10,7 @@ from app.core.security import PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentU
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.shared.order_access import get_order as orders_get_order
-from app.business.orders import schemas
+from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn, InventoryOffsaleOut
 from app.business.orders.inventory_offsale import execute_inventory_offsale
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
@@ -20,7 +20,7 @@ update_orders = require_permissions(PERM_ORDER_UPDATE)
 @router.post("/orders/{order_id}/inventory-offsale")
 def inventory_offsale(
     order_id: int,
-    payload: schemas.InventoryOffsaleIn,
+    payload: InventoryOffsaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = update_orders,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
@@ -35,5 +35,5 @@ def inventory_offsale(
     if replay is not None:
         return replay
     execute_inventory_offsale(db, order, payload, user)
-    complete_idempotency(record, schemas.InventoryOffsaleOut(ok=True))
+    complete_idempotency(record, InventoryOffsaleOut(ok=True))
     return {"ok": True}

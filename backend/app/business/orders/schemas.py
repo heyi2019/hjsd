@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.settings.attachments.schemas import AttachmentOut
 
 
-
 class CustomerRoleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,22 +40,6 @@ class CustomerDraftInput(BaseModel):
     qq: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=128)
     note: str | None = None
-
-
-class StockSaleIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    amount: Decimal = Field(ge=0)
-    occurred_on: date
-    pool_id: int | None = Field(default=None, gt=0)
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    note: str | None = None
-    bound_phone: str | None = Field(default=None, max_length=64)
-    bound_phone_owner: str | None = Field(default=None, max_length=128)
-    sale_amount: Decimal | None = Field(default=None, ge=0)
-    customer_input: CustomerDraftInput | None = None
-    delivery_form_extra: dict[str, object] | None = None
-    form_extra: dict[str, object] | None = None
 
 
 class CounterpartyDraftInput(BaseModel):
@@ -149,24 +132,6 @@ class OrderCancelIn(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
     # 表单字段配置体系（ORDERCANC 作用域）：合并进订单 form_extra。
     form_extra: dict[str, object] | None = None
-
-
-class InventoryOffsaleIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: str = Field(min_length=1, max_length=500)
-    occurred_on: date
-    unlisted_at: datetime
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    form_extra: dict[str, object] | None = None
-    amount: Decimal | None = Field(default=None, ge=0)
-    pool_id: int | None = Field(default=None, gt=0)
-    portion: str = "PRINCIPAL"
-    offset_event_id: int | None = Field(default=None, gt=0)
-
-
-class InventoryOffsaleOut(BaseModel):
-    ok: bool
 
 
 class OrderBaseOut(BaseModel):

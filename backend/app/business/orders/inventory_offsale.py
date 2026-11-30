@@ -11,12 +11,12 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.form_field_rules import validate_form_extra
-from app.business.orders import schemas
+from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
 
 
-def execute_inventory_offsale(db: Session, order: Order, payload: schemas.InventoryOffsaleIn, user: CurrentUser) -> None:
+def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsaleIn, user: CurrentUser) -> None:
     """在调用方事务中执行出库；不提交，以便与幂等记录一起回滚。"""
     order = db.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)

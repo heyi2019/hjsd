@@ -5,12 +5,12 @@ from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
-from app.business.orders import schemas
+from app.business.orders.stock_sale_schema import StockSaleIn
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 
 
-def execute_stock_sale(db: Session, order_id: int, payload: schemas.StockSaleIn, user: CurrentUser) -> tuple[OrderEvent, Cashflow | None]:
+def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: CurrentUser) -> tuple[OrderEvent, Cashflow | None]:
     """在调用方事务中写入买家、交付资料与售出事件。"""
     apply_sale_details(db, order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)

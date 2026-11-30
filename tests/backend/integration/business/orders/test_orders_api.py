@@ -446,7 +446,7 @@ def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
 
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers, explicit_pool):
-    from app.business.orders import schemas
+    from app.business.orders.stock_sale_schema import StockSaleIn
     from app.business.orders.routers.order_events_router import stock_sale
     from app.core.errors import NotFound
 
@@ -462,4 +462,4 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
-        stock_sale(order.id, schemas.StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)
+        stock_sale(order.id, StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)

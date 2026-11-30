@@ -21,6 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.orders import schemas
+from app.business.orders.stock_sale_schema import StockSaleIn
 from app.business.orders.event_registration import register_order_event
 from app.business.orders.stock_sale import execute_stock_sale
 from app.shared.order_access import get_order as orders_get_order
@@ -66,7 +67,7 @@ def _event_post_result(db: Session, event: OrderEvent, flow: Cashflow | None) ->
 @router.post("/orders/{order_id}/stock-sale", response_model=schemas.EventPostResult, status_code=201)
 def stock_sale(
     order_id: int,
-    payload: schemas.StockSaleIn,
+    payload: StockSaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_events,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],

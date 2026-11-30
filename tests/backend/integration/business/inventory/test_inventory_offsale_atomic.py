@@ -132,6 +132,8 @@ def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, s
         payload.update(pool_id=buy.pool_id, offset_event_id=buy.id)
     url = f"/api/orders/{order.id}/inventory-offsale"
     request_headers = {**headers, "Idempotency-Key": "inventory-offsale-retry"}
+    missing = seeded_client.post(url, json=payload, headers=headers)
+    assert missing.status_code == 422
     first = seeded_client.post(url, json=payload, headers=request_headers)
     assert first.status_code == 200, first.text
     before = len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all())
@@ -143,7 +145,7 @@ def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, s
     admin = DEV_USERS["admin"]
     restricted = replace(admin, permissions=frozenset())
     with pytest.raises(PermissionDenied):
-        inventory_offsale(order.id, schemas.InventoryOffsaleIn(**payload), seeded_db, restricted, "inventory-offsale-retry")
+        inventory_offsale(order.id, schemas.InventoryOffsaleIn(**payload), seeded_db, restricted, idempotency_key="inventory-offsale-retry")
 
 
 def _conditional_receipt(seeded_db, scope, dependency):
@@ -213,7 +215,7 @@ def test_inventory_offsale_without_platform_listing_keeps_unlisted_time(seeded_d
     payload = {"reason": "取消", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
     if order_type == "HS":
         payload["amount"] = "0"
-    saved = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers=headers, json=payload)
+    saved = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert saved.status_code == 200, saved.text
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200, detail.text
@@ -358,13 +360,13 @@ def test_inventory_cancellation_conditions_use_parent_form_values(seeded_db, see
     if buy is not None and amount != "0":
         payload.update(pool_id=buy.pool_id, offset_event_id=buy.id)
     url = f"/api/orders/{order.id}/inventory-offsale"
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     assert "条件凭据" in missing.text
     assert seeded_db.get(Order, order.id).status == "ACTIVE"
-    spoofed = seeded_client.post(url, json={**payload, "form_extra": {dependency: ""}}, headers=headers)
+    spoofed = seeded_client.post(url, json={**payload, "form_extra": {dependency: ""}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert spoofed.status_code == 422 and "条件凭据" in spoofed.text
-    saved = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers=headers)
+    saved = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 200, saved.text
     assert seeded_db.get(Order, order.id).form_extra["receipt"] == "凭据A"
 
@@ -388,7 +390,7 @@ def test_inventory_refund_records_selected_operators(seeded_db, seeded_client, h
     buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100",
                         occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.commit()
-    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers=headers, json={
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "reason": "取消交易", "amount": "30", "pool_id": buy.pool_id, "offset_event_id": buy.id,
         "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00", "operator_user_ids": [1, 2],
     })
@@ -465,11 +467,11 @@ def test_offsale_uses_its_own_custom_fields(seeded_db, seeded_client, headers, o
     if buy is not None and amount != "0":
         payload.update(pool_id=buy.pool_id, offset_event_id=buy.id)
     url = f"/api/orders/{order.id}/inventory-offsale"
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     assert "取消凭据" in missing.text
     assert seeded_db.get(Order, order.id).status == "ACTIVE"
-    done = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers=headers)
+    done = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert done.status_code == 200, done.text
     assert seeded_db.get(Order, order.id).form_extra["receipt"] == "凭据A"
 
@@ -544,7 +546,7 @@ def test_failed_system_offsale_rolls_back_platform_events(seeded_db):
     order_id, account_id = order.id, order.account_id
     payload = schemas.InventoryOffsaleIn(reason=" ", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
     with pytest.raises(Validation):
-        inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"])
+        inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     seeded_db.rollback()
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     assert all((event.form_extra or {}).get("operation_type") != "UNLIST" for event in events)
@@ -558,7 +560,7 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
     payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
-    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"]) == {"ok": True}
+    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
     assert len(unlisted) == 1
@@ -575,7 +577,7 @@ def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db)
     platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
         form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["测试平台"]})
     payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
-    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"])
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
     assert len(unlisted) == 1
@@ -592,7 +594,7 @@ def test_other_platform_unlisting_does_not_hide_remaining_platform(seeded_db):
     listing.form_extra = {**listing.form_extra, "consignment_platforms": ["新平台"]}
     seeded_db.flush()
     payload = schemas.InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00")
-    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"])
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == 2
 
@@ -608,7 +610,7 @@ def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
     payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
         unlisted_at="2026-11-02T12:00", amount="200", pool_id=buy.pool_id, offset_event_id=buy_id)
     with pytest.raises(Validation):
-        inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"])
+        inventory_offsale(order_id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     seeded_db.rollback()
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     assert all((event.form_extra or {}).get("operation_type") != "UNLIST" for event in events)
@@ -623,7 +625,7 @@ def test_recovery_offsale_unlists_and_reverses_buy(seeded_db):
         form_extra={"consignment_platforms": ["测试平台"]})
     payload = schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 2),
         unlisted_at="2026-11-02T12:00", amount="100", pool_id=buy.pool_id, offset_event_id=buy.id)
-    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"]) == {"ok": True}
+    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisting = next(event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST")
     assert unlisting.form_extra["platform_unlist_scope"] == "PLATFORM"
@@ -644,7 +646,7 @@ def test_recovery_cancellation_with_partial_refund_exits_inventory(seeded_db):
     seeded_db.flush()
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest", form_extra={"consignment_platforms": ["测试平台"]})
     payload = schemas.InventoryOffsaleIn(reason="取消入库", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="80", pool_id=buy.pool_id, offset_event_id=buy.id)
-    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"]) == {"ok": True}
+    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == 1
     cancel = next(event for event in events if event.event_type == "CANCEL")
@@ -664,7 +666,7 @@ def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, ha
     if has_buy:
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     payload = schemas.InventoryOffsaleIn(reason="取消交易", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="0")
-    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"]) == {"ok": True}
+    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     assert sum(event.event_type == "BUY" for event in events) == int(has_buy)
     assert all(event.event_type != "CANCEL" for event in events)
@@ -692,15 +694,15 @@ def test_http_failure_rolls_back_and_retry_succeeds(seeded_db, seeded_client, he
 
     seeded_client.app.dependency_overrides[get_db] = transactional_db
     payload = {"reason": " ", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
-    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=headers)
+    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code >= 400
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     assert all((event.form_extra or {}).get("operation_type") != "UNLIST" for event in events)
     payload["reason"] = "结束代挂"
-    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=headers)
+    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 200, response.text
     assert seeded_db.get(Order, order_id).status == "CANCELLED"
-    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=headers)
+    response = seeded_client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code >= 400
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
     assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == 1
@@ -710,7 +712,7 @@ def test_http_failure_rolls_back_and_retry_succeeds(seeded_db, seeded_client, he
 def test_http_rejects_invalid_offsale_timestamp(seeded_db, seeded_client, headers, timestamp):
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "invalid-offsale-time", "game_type": "王者荣耀"})
-    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers=headers,
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": timestamp})
     assert response.status_code in (400, 422)
     assert order.status == "ACTIVE"
@@ -720,6 +722,6 @@ def test_http_requires_order_update_permission(seeded_db, seeded_client):
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "off-sale-no-permission", "game_type": "王者荣耀"})
     response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
-        headers={"X-Dev-User": "finance"}, json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})
+        headers={**{"X-Dev-User": "finance"}, "Idempotency-Key": uuid4().hex}, json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})
     assert response.status_code == 403
     assert order.status == "ACTIVE"

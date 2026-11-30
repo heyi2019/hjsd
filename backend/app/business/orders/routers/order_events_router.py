@@ -68,13 +68,13 @@ def inventory_offsale(
     payload: schemas.InventoryOffsaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = update_orders,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> dict[str, bool]:
     """平台下架与库存出库共用一次请求事务。"""
     order = orders_get_order(db, order_id, user)
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记库存下架事件")
-    if idempotency_key is not None and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
+    if payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
         raise PermissionDenied("当前角色无权访问该资金账户")
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/inventory-offsale", key=idempotency_key, payload=payload)
     if replay is not None:

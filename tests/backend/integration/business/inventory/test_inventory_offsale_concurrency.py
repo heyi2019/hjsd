@@ -57,7 +57,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                 with factory() as session:
                     barrier.wait()
                     try:
-                        inventory_offsale(order_id, payload, session, DEV_USERS["admin"])
+                        inventory_offsale(order_id, payload, session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                         session.commit()
                         return "success"
                     except AppError:
@@ -104,7 +104,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                         return "rejected"
 
             with factory() as offsale_session, ThreadPoolExecutor(max_workers=1) as executor:
-                inventory_offsale(order_id, payload, offsale_session, DEV_USERS["admin"])
+                inventory_offsale(order_id, payload, offsale_session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                 future = executor.submit(register_after_offsale_starts)
                 assert started.wait(10)
                 offsale_session.commit()
@@ -134,7 +134,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                         if "FOR UPDATE" in statement.upper() and "orders" in statement.lower():
                             started.set()
                     event.listen(connection, "before_cursor_execute", observe_lock)
-                    inventory_offsale(order_id, payload, session, DEV_USERS["admin"])
+                    inventory_offsale(order_id, payload, session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                     session.commit()
             with factory() as listing_session, ThreadPoolExecutor(max_workers=1) as executor:
                 register_consignment(listing_session, order_id, occurred_on=date(2026, 11, 2), actor="pytest",
@@ -516,7 +516,7 @@ def test_sale_and_inventory_offsale_compete_on_same_order(v1_engine):
                     if action == "sale":
                         stock_sale(order_id, schemas.StockSaleIn(amount="100", occurred_on=date(2026, 11, 1)), session, DEV_USERS["admin"], idempotency_key="sale-cross")
                     else:
-                        inventory_offsale(order_id, schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"])
+                        inventory_offsale(order_id, schemas.InventoryOffsaleIn(reason="出库", occurred_on=date(2026, 11, 1), unlisted_at=datetime(2026, 11, 1, 12)), session, DEV_USERS["admin"], idempotency_key=uuid4().hex)
                     session.commit()
                     return action
                 except AppError:

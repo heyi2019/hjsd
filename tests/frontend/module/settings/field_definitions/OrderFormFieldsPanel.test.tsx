@@ -220,6 +220,8 @@ describe("OrderFormFieldsPanel", () => {
     await ui.dblClick(save);
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledTimes(1));
     expect(save).toBeDisabled();
+    expect(screen.getByPlaceholderText("页面显示名")).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "必填" })).toBeDisabled();
     await act(async () => finish());
   });
 

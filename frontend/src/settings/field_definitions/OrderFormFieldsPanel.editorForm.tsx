@@ -41,6 +41,7 @@ export function renderOrderFormFieldEditorForm(params: {
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigurePartySources,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   } = params;
+  const editorDisabled = !sectionReady || saving;
   return (
     <PermissionGate permission="field-definition.manage">
       <FieldConfigScope scope="SYSFIELD" active={true}><BusinessRegistrationForm
@@ -48,12 +49,12 @@ export function renderOrderFormFieldEditorForm(params: {
         id={editorFormId}
         layout="inline"
         onFinish={submit}
-        disabled={!sectionReady || saving}
+        disabled={editorDisabled}
         className="ui-form-spaced"
         initialValues={{ field_type: "TEXT", sort_order: 0, section: "EXTRA" }}
       >
         <CfgItem alwaysActive name="field_key" label="字段键" rules={[{ required: true }, { pattern: /^[a-z][a-z0-9_]*$/, message: "仅支持小写字母与下划线，且以小写字母开头" }]}>
-          <Input placeholder="按小写字母和下划线填写" disabled={editingId !== null} />
+          <Input placeholder="按小写字母和下划线填写" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
         <CfgItem alwaysActive
           name="label"
@@ -62,10 +63,10 @@ export function renderOrderFormFieldEditorForm(params: {
           tooltip={fixedLabelField ? "系统统一术语，字段名称不可修改" : undefined}
           extra={fixedLabelField ? "系统统一术语，全站统一显示，不可改名" : undefined}
         >
-          <Input placeholder="页面显示名" disabled={fixedLabelField} />
+          <Input placeholder="页面显示名" disabled={fixedLabelField || editorDisabled} />
         </CfgItem>
         <CfgItem name="field_type" label="类型">
-          <Select options={editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null} />
+          <Select options={editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
         <CfgItem name="section" label="归属板块">
           <Select
@@ -141,13 +142,13 @@ export function renderOrderFormFieldEditorForm(params: {
           valuePropName="checked"
           tooltip={condFieldKey ? "已配置条件必填，二者互斥；清空依赖字段即可改回必填" : undefined}
         >
-          <Switch disabled={Boolean(condFieldKey || editingField?.required_locked)} />
+          <Switch disabled={Boolean(condFieldKey || editingField?.required_locked) || editorDisabled} />
         </CfgItem>
         <CfgItem name="cond_field" label="条件必填·依赖字段">
           <Select
             allowClear
             showSearch
-            disabled={Boolean(editingField?.required_locked)}
+            disabled={Boolean(editingField?.required_locked) || editorDisabled}
             optionFilterProp="label"
             placeholder="不启用"
             options={dependencyOptions}
@@ -176,7 +177,7 @@ export function renderOrderFormFieldEditorForm(params: {
         ) : null}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
         <Form.Item>
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={!sectionReady || saving}>
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={editorDisabled}>
             {editingId === null ? "新增字段" : "保存字段"}
           </PermissionButton>
         </Form.Item>

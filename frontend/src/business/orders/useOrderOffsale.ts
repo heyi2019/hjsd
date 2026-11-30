@@ -6,6 +6,7 @@ import type { Order } from "../../shared/api/types/orders";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { consignmentListings, type ConsignmentListing } from "../shared/operations/consignment-logic";
+import { postSystemOffsale, type SystemOffsaleInput } from "../shared/operations/system-offsale";
 
 export function useOrderOffsale(
   load: () => Promise<void> | void,
@@ -41,17 +42,11 @@ export function useOrderOffsale(
     ]);
   };
 
-  const handleOrderSystemOffsale = async (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>; idempotencyKey: string }) => {
+  const handleOrderSystemOffsale = async (payload: SystemOffsaleInput) => {
     const target = orderOffsaleTarget;
     if (!target) return;
     try {
-      await ordersApi.inventoryOffsale(target.account.source_order_id ?? target.orderId, {
-        reason: payload.reason,
-        operator_user_ids: payload.operator_user_ids,
-        occurred_on: payload.unlisted_at.slice(0, 10),
-        unlisted_at: payload.unlisted_at,
-        form_extra: payload.form_extra,
-      }, payload.idempotencyKey);
+      await postSystemOffsale(target.account.source_order_id ?? target.orderId, payload);
       appMessage.success("寄售记录已下架，账号已出库");
       void refreshOffsale(target).catch(() => appMessage.warning("已出库，但刷新失败，请手动刷新"));
     } catch (error) {

@@ -13,6 +13,7 @@ import { CustomFieldSections } from "../../../shared/forms/configurable-field/cu
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { ConsignmentListing } from "./consignment-logic";
+import type { SystemOffsaleInput } from "./system-offsale";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
@@ -34,7 +35,7 @@ export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
   records: ConsignmentListing[];
   onClose: () => void;
-  onSystemOffsale: (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>; idempotencyKey: string }) => void | Promise<void>;
+  onSystemOffsale: (payload: SystemOffsaleInput) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
 }) {
   const [form] = Form.useForm();

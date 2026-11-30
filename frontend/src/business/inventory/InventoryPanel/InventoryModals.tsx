@@ -1,10 +1,10 @@
 import { BusinessActionModal } from "../../../shared/ui";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { OrderConsignmentModal } from "../../shared/operations/consignment-modal";
 import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";
+import { postSystemOffsale } from "../../shared/operations/system-offsale";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { CashflowModal } from "../../../finance/cashflow/cashflow-modal";
@@ -128,17 +128,11 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         account={platformOffsaleTarget?.account ?? null}
         records={platformOffsaleTarget?.records ?? []}
         onClose={() => setPlatformOffsaleTarget(null)}
-        onSystemOffsale={async ({ reason, unlisted_at, operator_user_ids, form_extra, idempotencyKey }) => {
+        onSystemOffsale={async (payload) => {
           const target = platformOffsaleTarget;
           if (!target?.account.source_order_id) throw new Error("当前账号没有可出库的来源订单");
           try {
-            await ordersApi.inventoryOffsale(target.account.source_order_id, {
-              reason,
-              operator_user_ids,
-              occurred_on: unlisted_at.slice(0, 10),
-              unlisted_at,
-              form_extra,
-            }, idempotencyKey);
+            await postSystemOffsale(target.account.source_order_id, payload);
             appMessage.success("寄售记录已下架，账号已出库");
             void load();
             refreshExecution(target.account);

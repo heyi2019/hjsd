@@ -1,9 +1,12 @@
 """options.schemas：选项词典的请求/响应模型。"""
 from __future__ import annotations
 
-from typing import Any, List, Literal
+from typing import Annotated, Any, List, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_serializer
+
+OptionSetLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+OptionSetGroup = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 
 class OptionItem(BaseModel):
@@ -105,8 +108,8 @@ class OptionSetCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=1, max_length=64)
-    label: str
-    group: str = "GENERAL"
+    label: OptionSetLabel
+    group: OptionSetGroup = "GENERAL"
     editable: bool = True
     options: List[OptionItem] = []
     description: str | None = None
@@ -126,8 +129,8 @@ class OptionSetUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str | None = None
-    group: str | None = None
+    label: OptionSetLabel | None = None
+    group: OptionSetGroup | None = None
     editable: bool | None = None
     options: List[OptionItem] | None = None
     expected_options: List[OptionItem] | None = None

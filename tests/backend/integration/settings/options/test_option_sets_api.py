@@ -805,6 +805,19 @@ def test_option_set_code_rejects_invalid_values(client, headers, code):
     assert response.status_code == 422, response.text
 
 
+@pytest.mark.parametrize(("field", "value"), [
+    ("label", "x" * 129), ("group", "x" * 65), ("label", "   "), ("group", "   "),
+])
+def test_option_set_rejects_invalid_metadata(client, headers, field, value):
+    created = client.post(OPTION_SETS, json={"code": "META_TEST", "label": "原名称"}, headers=headers)
+    assert created.status_code == 201, created.text
+    bad_create = client.post(OPTION_SETS, json={"code": "META_INVALID", "label": "有效", field: value}, headers=headers)
+    assert bad_create.status_code == 422, bad_create.text
+    bad_update = client.put(f"{OPTION_SETS}/META_TEST", json={field: value}, headers=headers)
+    assert bad_update.status_code == 422, bad_update.text
+    assert client.get(f"{OPTION_SETS}/META_TEST", headers=headers).json()["label"] == "原名称"
+
+
 def test_editable_option_cannot_change_code_via_bulk_update(client, headers):
     code = "IMMUTABLE_TEST"
     created = client.post(OPTION_SETS, json={"code": code, "label": "测试", "options": [{"value": "old", "label": "旧名称"}]}, headers=headers)

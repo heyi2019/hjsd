@@ -957,6 +957,34 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("旧合约收款失败"));
     });
 
+    it("旧合约收款进行中时新合约仍可登记收款", async () => {
+      installmentListFixture.mockResolvedValue(withBackendActions([
+        { ...baseInstallment }, { ...baseInstallment, id: 2, inst_no: "HS0002-INS01" },
+      ]));
+      let finish!: (value: never) => void;
+      vi.mocked(installmentsApi.pay).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce({} as never);
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      const first = (await screen.findByText("HS0001-INS01")).closest("tr")!;
+      const second = screen.getByText("HS0002-INS01").closest("tr")!;
+      await ui.click(within(first).getByRole("button", { name: /登记收款/ }));
+      let modal = openModal("分期收款");
+      await ui.type(within(modal).getByLabelText("本次实收"), "50");
+      await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
+      await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(1));
+      await ui.click(within(modal).getByRole("button", { name: "Close" }));
+      await ui.click(within(second).getByRole("button", { name: /登记收款/ }));
+      modal = openModal("分期收款");
+      await ui.type(within(modal).getByLabelText("本次实收"), "30");
+      expect(within(modal).getByLabelText("本次实收")).toHaveValue("30");
+      expect(within(modal).getByRole("button", { name: /确认收款/ })).not.toHaveClass("ant-btn-loading");
+      await ui.click(within(modal).getByRole("combobox", { name: "操作人" }));
+      await ui.click(await screen.findByRole("option", { name: "管理员" }));
+      await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
+      await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(2));
+      expect(installmentsApi.pay).toHaveBeenLastCalledWith(2, expect.objectContaining({ amount: "30" }));
+      await act(async () => finish({} as never));
+    });
+
     it("收款提交失败 → Modal 内 InlineError 展示错误", async () => {
       vi.mocked(installmentsApi.pay).mockRejectedValueOnce(new Error("pay boom"));
       renderLight(<InstallmentsPanel />, { user: "admin" });

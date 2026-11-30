@@ -736,6 +736,27 @@ def test_filter_by_group_and_editable(client, headers):
     assert {i["code"] for i in only_g2["items"]} == {"B1"}
 
 
+@pytest.mark.parametrize("archive_kind", ["option", "game"])
+def test_history_archives_cannot_be_edited_via_option_api(seeded_db, seeded_client, headers, archive_kind):
+    from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+    from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+
+    if archive_kind == "option":
+        code = OPTION_ITEM_ARCHIVE
+        archive_option_items(seeded_db, "TEST", [{"value": "old", "label": "原名称"}], actor="pytest")
+    else:
+        code = GAME_REFERENCE_ARCHIVE
+        archive_game_references(seeded_db, [{"value": "game_old", "label": "原名称"}], actor="pytest")
+    seeded_db.flush()
+    url = f"{OPTION_SETS}/{code}"
+    original = seeded_client.get(url, headers=headers).json()
+    changed = [{**item, "label": "篡改名称"} for item in original["options"]]
+    response = seeded_client.put(url, json={"options": changed, "expected_options": original["options"]}, headers=headers)
+    assert response.status_code == 422, response.text
+    assert seeded_client.put(url, json={"label": "篡改归档"}, headers=headers).status_code == 422
+    assert seeded_client.get(url, headers=headers).json()["options"] == original["options"]
+
+
 def test_option_update_rejects_stale_options(client, headers):
     code = "STALE_OPTIONS"
     created = client.post(OPTION_SETS, json={"code": code, "label": "并发字典", "options": [{"value": "A", "label": "旧项"}]}, headers=headers)

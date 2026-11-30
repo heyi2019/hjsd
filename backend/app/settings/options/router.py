@@ -28,7 +28,8 @@ from app.settings.auth.session import (
 from app.shared.audit import record_audit
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.shared.option_codes import allocate_option_code
-from app.shared.option_archive import archive_option_items
+from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+from app.shared.game_references import GAME_REFERENCE_ARCHIVE
 from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
@@ -159,6 +160,8 @@ def update_option_set(
         raise Validation("业务字典说明请通过专用入口维护")
     if code == CUSTOM_DICTIONARY_REGISTRY:
         raise Validation("自定义字典配置请通过对应入口维护")
+    if code in {OPTION_ITEM_ARCHIVE, GAME_REFERENCE_ARCHIVE}:
+        raise Validation("历史名称归档由系统维护，不能直接修改")
     if code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
     row = _locked_option_set(db, code)

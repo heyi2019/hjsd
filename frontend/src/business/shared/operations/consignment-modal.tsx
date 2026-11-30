@@ -70,16 +70,14 @@ export function OrderConsignmentModal(props: {
     setListingReady(Boolean(sourceOrder) && detail.account.status !== "VOID");
   };
 
-  const reloadListed = async (orderId: number): Promise<boolean> => {
+  const reloadListed = async (orderId: number): Promise<void> => {
     const generation = requestGeneration.start();
     setListingLoading(true);
     try {
       await refreshListed(orderId, generation);
       if (requestGeneration.isCurrent(generation)) setListingError(null);
-      return true;
     } catch (cause) {
       if (requestGeneration.isCurrent(generation)) setListingError(normalizeError(cause));
-      return false;
     } finally {
       if (requestGeneration.isCurrent(generation)) setListingLoading(false);
     }
@@ -135,9 +133,6 @@ export function OrderConsignmentModal(props: {
         }, draft.key);
         appMessage.success(`${platformLabel} 已上架，账号仍保持在库`);
         if (session.isCurrent(submittedSession)) {
-          form.setFieldsValue({ platform_ids: undefined, consignment_price: null, listed_at: dayjs().second(0).millisecond(0) });
-          setListingReady(false);
-          void reloadListed(orderId);
           close();
         }
         void Promise.resolve().then(() => props.onCreated(account, orderId))

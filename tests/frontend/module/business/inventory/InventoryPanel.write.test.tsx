@@ -1110,9 +1110,7 @@ describe("InventoryPanel：写入与长路径", () => {
 
   it("寄售提交成功后无需等详情刷新即可通知页面关闭", async () => {
     const detail = { account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [] }] };
-    let finish!: (value: never) => void;
-    const slowRefresh = new Promise<never>((resolve) => { finish = resolve; });
-    vi.mocked(ordersApi.executionDetail).mockResolvedValueOnce(detail as never).mockReturnValueOnce(slowRefresh);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValueOnce(detail as never);
     const onCreated = vi.fn();
     renderLight(<OrderConsignmentModal account={accounts[0] as never} onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
     const platform = await screen.findByRole("combobox", { name: "寄售平台" });
@@ -1122,7 +1120,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "确认上架" }));
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
-    await act(async () => { finish(detail as never); await slowRefresh; });
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
   });
 
   it("上架重复提交只写一次，旧订单完成后不关闭新订单", async () => {

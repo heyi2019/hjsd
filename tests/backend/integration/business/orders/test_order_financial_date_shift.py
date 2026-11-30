@@ -45,7 +45,7 @@ from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.business.inventory.profile import create_account
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
-from app.finance.reconciliation.service import create_reconciliation
+from app.finance.reconciliation.create import create_reconciliation
 from app.finance.rebates import create_rebate
 
 D1 = date(2026, 9, 10)

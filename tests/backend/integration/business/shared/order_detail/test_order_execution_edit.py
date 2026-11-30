@@ -887,7 +887,7 @@ def test_order_detail_rebate_amount_edit_rejects_invalid_or_conflicting_changes(
 
 
 def test_order_detail_cashflow_amount_can_change_without_rewriting_reconciliation(seeded_client, seeded_db, headers):
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="edit-reconciled-flow", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -932,7 +932,7 @@ def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, se
 @pytest.mark.parametrize("reconciled", [False, True])
 def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_client, seeded_db, headers, reconciled):
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-manual-flow-{reconciled}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -958,7 +958,7 @@ def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_
 
 @pytest.mark.parametrize("original_day,new_day", [(1, 4), (4, 1)])
 def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(seeded_client, seeded_db, headers, original_day, new_day):
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
 
     account = create_account(seeded_db, game_account=f"edit-date-reconciliation-{original_day}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

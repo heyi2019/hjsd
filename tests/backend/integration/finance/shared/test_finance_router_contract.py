@@ -345,7 +345,7 @@ from app.finance.routers.deposits_router import (  # noqa: E402
 from app.finance.routers.rebates_router import (  # noqa: E402
     update_rebate as update_rebate_endpoint,
 )
-from app.finance.reconciliation.service import resolve_reconciliation  # noqa: E402
+from app.finance.reconciliation.resolve import resolve_reconciliation  # noqa: E402
 
 
 def test_query_list_cashflows_rejects_bad_ledger_type(seeded_db):

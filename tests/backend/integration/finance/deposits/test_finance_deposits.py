@@ -22,7 +22,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
-from app.finance.reconciliation.service import create_reconciliation
+from app.finance.reconciliation.create import create_reconciliation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.finance.balances import pool_balance

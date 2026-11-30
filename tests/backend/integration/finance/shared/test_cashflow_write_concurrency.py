@@ -23,7 +23,8 @@ from app.finance.balances import pool_balance
 from app.finance.transfers import create_transfer, repair_transfer
 from app.finance.deposits.lifecycle import return_deposit, lose_deposit, cancel_deposit
 from app.finance.deposits.writes import create_deposit, update_deposit
-from app.finance.reconciliation.service import create_reconciliation, resolve_reconciliation
+from app.finance.reconciliation.create import create_reconciliation
+from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
@@ -210,7 +211,7 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
     from app.business.shared.order_detail.editing.editor import edit_execution_detail
     from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
-    from app.finance.reconciliation.service import _system_balance_as_of
+    from app.finance.reconciliation.create import _system_balance_as_of
 
     database = f"heijin_recon_edit_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -1546,7 +1547,7 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
 def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurrency_schema_template):
     from datetime import timedelta
     from app.business.orders.mutations import update_order
-    from app.finance.reconciliation.service import _system_balance_as_of
+    from app.finance.reconciliation.create import _system_balance_as_of
 
     database = f"heijin_shift_recon_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

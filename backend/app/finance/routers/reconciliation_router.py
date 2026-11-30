@@ -20,10 +20,8 @@ from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
     list_reconciliations as finance_list_reconciliations,
 )
-from app.finance.reconciliation.service import (
-    create_reconciliation as finance_create_reconciliation,
-    resolve_reconciliation as finance_resolve_reconciliation,
-)
+from app.finance.reconciliation.create import create_reconciliation as finance_create_reconciliation
+from app.finance.reconciliation.resolve import resolve_reconciliation as finance_resolve_reconciliation
 from app.finance.transfers import (
     create_transfer as finance_create_transfer,
     repair_transfer as finance_repair_transfer,

@@ -412,7 +412,7 @@ def test_reconciliation_exact_difference_migration_preserves_existing_record(mig
     from sqlalchemy.exc import IntegrityError
     from sqlalchemy.orm import Session
     from app.domain.users import User
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
     from app.settings.field_definitions.pools import create_pool
 
     engine, _target, env = migration_db
@@ -444,7 +444,7 @@ def test_reconciliation_exact_difference_migration_rejects_inconsistent_history(
     from datetime import date
     from sqlalchemy.orm import Session
     from app.domain.users import User
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
     from app.settings.field_definitions.pools import create_pool
 
     engine, _target, env = migration_db

@@ -83,7 +83,7 @@ class TestPools:
     def test_delete_blocked_by_reconciliation_without_cashflow(self, seeded_db):
         from datetime import date
         from app.domain.trade_models.cashflow import BalanceSnapshot, Reconciliation
-        from app.finance.reconciliation.service import create_reconciliation
+        from app.finance.reconciliation.create import create_reconciliation
 
         pool = create_pool(seeded_db, name="已对账空账户", actor="pytest")
         create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 11, 1), account_label="银行", statement_balance="0", actor="pytest")

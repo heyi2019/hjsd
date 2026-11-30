@@ -13,11 +13,8 @@ from app.domain.trade_models.cashflow import BalanceSnapshot
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.reconciliation.queries import list_reconciliations
-from app.finance.reconciliation.service import (
-    _get_reconciliation,
-    create_reconciliation,
-    resolve_reconciliation,
-)
+from app.finance.reconciliation.create import create_reconciliation
+from app.finance.reconciliation.resolve import _get_reconciliation, resolve_reconciliation
 
 
 def _restricted_user() -> CurrentUser:

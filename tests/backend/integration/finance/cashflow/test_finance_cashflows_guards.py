@@ -22,7 +22,7 @@ from app.finance.deposits.writes import create_deposit, delete_deposit, update_d
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
 from app.finance.reconciliation.queries import list_reconciliations
-from app.finance.reconciliation.service import create_reconciliation
+from app.finance.reconciliation.create import create_reconciliation
 
 
 TODAY = date(2026, 10, 17)

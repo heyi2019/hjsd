@@ -64,7 +64,7 @@ def test_import_revert_checks_reconciliation_date_boundary(seeded_client, seeded
     from datetime import date
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
     from app.settings.field_definitions.pools import create_pool
 
     pool = create_pool(seeded_db, name="撤回对账日期账户", actor="pytest", is_default=True)
@@ -97,7 +97,7 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
     from app.domain.trade_models.cashflow import BalanceSnapshot
     from app.domain.trade_models.order import Order
     from app.domain.users import User
-    from app.finance.reconciliation.service import create_reconciliation
+    from app.finance.reconciliation.create import create_reconciliation
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from app.settings.field_definitions.pools import create_pool
     from app.settings.field_definitions.seeds import seed_foundation

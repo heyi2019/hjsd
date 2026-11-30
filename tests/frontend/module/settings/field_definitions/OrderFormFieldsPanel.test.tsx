@@ -72,6 +72,25 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("字段列表响应异常时显示错误并可重试", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue(undefined as never);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const alert = (await screen.findByText("字段配置数据不完整，请重新加载")).closest('[role="alert"]') as HTMLElement;
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("该表单暂无字段配置")).toBeInTheDocument();
+  });
+
+  it("板块标题响应异常时禁止编辑，重试后接受空配置", async () => {
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue(undefined as never);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    expect(await screen.findByText("板块标题数据不完整，请重新加载")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增板块" })).toBeDisabled();
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增板块" })).toBeEnabled());
+  });
+
   it("切换作用域后不再显示旧字段，加载失败可重试", async () => {
     let fail!: (reason: Error) => void;
     vi.mocked(orderFormFieldsApi.list).mockImplementation((scope) => scope === "HS"

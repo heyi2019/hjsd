@@ -107,6 +107,7 @@ export function useOrderFormFieldsPanelController({
     try {
       const rows = await orderFormFieldsApi.list(code, true);
       if (seq !== loadSeqRef.current || activeTypeRef.current !== code) return;
+      if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
       setRows(rows);
       setError(null);
     } catch (err) {

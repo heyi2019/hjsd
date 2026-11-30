@@ -125,7 +125,10 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     try {
       const labels = await orderFormFieldsApi.listSectionLabels(code);
       if (seq !== sectionLabelsSeqRef.current || activeTypeRef.current !== code) return;
-      setSectionConfig({ scope: code, labels: labels ?? {} });
+      if (!labels || typeof labels !== "object" || Array.isArray(labels) || Object.values(labels).some((value) => typeof value !== "string")) {
+        throw new Error("板块标题数据不完整，请重新加载");
+      }
+      setSectionConfig({ scope: code, labels });
     } catch (err) {
       if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) {
         setSectionConfig(null);

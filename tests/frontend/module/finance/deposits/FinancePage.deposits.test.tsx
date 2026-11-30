@@ -5,6 +5,7 @@ import { depositRows, deposits, pickSelect, ui } from "@fixtures/financePageSetu
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
 import { depositsApi } from "@/shared/api/deposits.api";
+import { employeesApi } from "@/shared/api/org.api";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -153,7 +154,8 @@ describe("FinancePage：押金操作", () => {
   });
 
   it("未发生释放或损失的押金可编辑并回填", async () => {
-    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", paid_amount: "500.00", remaining_amount: "500.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"] }] as never);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }, { id: 2, username: "bob", display_name: "原操作人", is_active: true }]);
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", paid_amount: "500.00", remaining_amount: "500.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"], operation_operators: [{ operation_key: "CREATE", operator_user_ids: [2] }] }] as never);
     resolveMockOnce(vi.mocked(depositsApi.update), { ...deposits[0], status: "PAID" });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -161,6 +163,7 @@ describe("FinancePage：押金操作", () => {
     const row = screen.getByText("#99").closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     expect(await screen.findByText("编辑押金占用")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("原操作人"));
     expect(screen.getByLabelText("占用金额")).toHaveValue("500.00");
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(vi.mocked(depositsApi.update)).toHaveBeenCalledWith(11, expect.objectContaining({ amount: "500.00", paid_on: "2026-10-17" })));

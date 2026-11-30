@@ -39,6 +39,13 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("切换订单后恢复返点登记的默认操作人", async () => {
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const operator = await screen.findByRole("combobox", { name: "操作人" });
+    await waitFor(() => expect(operator.closest(".ant-select")).toHaveTextContent("管理员"));
+    rerender(<InventoryRebateModal account={accounts[1]} onClose={() => undefined} onCreated={() => undefined} />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
   it("返点登记跨日重试沿用草稿日期和幂等键", async () => {
     vi.spyOn(format, "today").mockReturnValueOnce("2026-11-30").mockReturnValue("2026-12-01");
     vi.mocked(rebatesApi.create).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({} as never);

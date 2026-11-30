@@ -640,11 +640,36 @@ it("上一单售出完成后，不清空或关闭新订单的表单", async () =
   await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledTimes(1));
   rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
   await waitFor(() => expect(screen.getByText("acc-2")).toBeInTheDocument());
+  expect(screen.getByRole("button", { name: /确认售出/ })).not.toHaveClass("ant-btn-loading");
   fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "200" } });
   await act(async () => finish({} as never));
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByLabelText("售出金额")).toHaveValue("200");
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }));
+});
+
+it("切换账号后旧售出人员重查失败不污染新表单", async () => {
+  const messageError = vi.spyOn(appMessage, "error").mockImplementation((() => undefined) as never);
+  const fields = allFormFields();
+  const template = fields.find((field) => field.order_type_code === "SALEREC")!;
+  fields.push(...["operator_user_ids", "delivery_responsible_ids"].map((field_key, index) => ({
+    ...template, id: 900 + index, field_key, field_type: "MULTI_SELECT", required: false, options: [],
+  })));
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
+  let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+  vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue([]);
+  const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(2));
+  rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+  await screen.findByText("acc-2");
+  await act(async () => finish([]));
+  expect(screen.queryByText("售出操作人必填")).not.toBeInTheDocument();
+  expect(messageError).toHaveBeenCalledWith("HS-2026-0001：售出操作人必填");
+  expect(ordersApi.stockSale).not.toHaveBeenCalled();
 });
 
 it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售出操作人时无需等待人员重查，提交期间防止重复操作", async (SaleModal) => {

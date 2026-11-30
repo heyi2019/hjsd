@@ -200,7 +200,8 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           ? selectedOperatorIds
           : currentEmployeeId === undefined ? [] : [currentEmployeeId];
         if (operatorUserIds.length === 0) {
-          setError({ message: "售出操作人必填" });
+          if (session.isCurrent(submittedSession)) setError({ message: "售出操作人必填" });
+          else appMessage.error(`${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：售出操作人必填`);
           return;
         }
         values.operator_user_ids = operatorUserIds;
@@ -295,15 +296,15 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
 /** 回收账号售出（RECOVERY）。 */
 export function RecoverySaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="RECOVERY" title="售出回收账号" buyerInfoTitle="买家信息" />;
+  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="RECOVERY" title="售出回收账号" buyerInfoTitle="买家信息" />;
 }
 
 /** 提号账号售出（PICKUP）。 */
 export function PickupSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="PICKUP" title="售出提号账号" buyerInfoTitle="买家信息" />;
+  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="PICKUP" title="售出提号账号" buyerInfoTitle="买家信息" />;
 }
 
 /** 代挂账号售出（CONSIGNMENT），买家为委托方。 */
 export function ConsignmentSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="CONSIGNMENT" title="售出代挂账号" buyerInfoTitle="委托方信息" />;
+  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="CONSIGNMENT" title="售出代挂账号" buyerInfoTitle="委托方信息" />;
 }

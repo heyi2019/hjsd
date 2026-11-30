@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
 
 /** 仅在资料被读取过时跟随变更刷新，并忽略变更前发出的旧请求。 */
@@ -10,29 +10,37 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
   const sequence = useRef(0);
   const mounted = useRef(false);
   const requested = useRef(false);
+  const currentSource = useRef<{ resource: ReferenceData; list: () => Promise<T[]> } | null>(null);
+
+  useLayoutEffect(() => {
+    currentSource.current = { resource, list };
+    return () => { currentSource.current = null; };
+  }, [resource, list]);
 
   const reload = useCallback(async (load: () => Promise<T[]> = list) => {
+    if (!mounted.current || currentSource.current?.resource !== resource || currentSource.current.list !== list) return [];
     requested.current = true;
     const request = ++sequence.current;
+    const isCurrent = () => mounted.current && request === sequence.current
+      && currentSource.current?.resource === resource && currentSource.current.list === list;
     if (mounted.current) setLoading(true);
     try {
       const next = await load();
       if (!Array.isArray(next)) throw new Error("基础资料数据不完整，请重新加载");
-      if (mounted.current && request === sequence.current) {
-        setItems(next);
-        setError(null);
-        setSettled(true);
-      }
+      if (!isCurrent()) return [];
+      setItems(next);
+      setError(null);
+      setSettled(true);
       return next;
     } catch (cause) {
-      if (!mounted.current || request !== sequence.current) return [];
+      if (!isCurrent()) return [];
       setError(cause);
       setSettled(true);
       throw cause;
     } finally {
-      if (mounted.current && request === sequence.current) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [list]);
+  }, [list, resource]);
 
   useEffect(() => {
     mounted.current = true;

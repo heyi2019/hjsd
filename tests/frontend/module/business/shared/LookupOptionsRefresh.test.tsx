@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { useCreateBusinessLookups } from "@/business/shared/order-create/create/useCreateBusinessLookups";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
+import { useReferenceList } from "@/shared/hooks/useReferenceList";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
@@ -296,6 +297,40 @@ describe("基础资料变更后的选项", () => {
     expect(result.current.loading).toBe(true);
     await act(async () => { finish({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never); await pending; });
     expect(result.current.options?.[0].label).toBe("新平台");
+  });
+
+  it("基础资料切换后旧重载函数不打断当前请求，卸载后不再请求", async () => {
+    let finish!: (value: string[]) => void;
+    const pending = new Promise<string[]>((resolve) => { finish = resolve; });
+    const first = vi.fn().mockResolvedValue(["旧资料"]);
+    const second = vi.fn().mockReturnValue(pending);
+    const { result, rerender, unmount } = renderHook(({ list }) => useReferenceList<string>("employees", list), { initialProps: { list: first } });
+    await waitFor(() => expect(result.current.items).toEqual(["旧资料"]));
+    const oldReload = result.current.reload;
+    rerender({ list: second });
+    await act(async () => { await oldReload(); });
+    expect(first).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(["新资料"]); await pending; });
+    expect(result.current.items).toEqual(["新资料"]);
+    const reload = result.current.reload;
+    unmount();
+    await act(async () => { await reload(); });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("旧资料请求晚返回时不向调用方返回过期结果", async () => {
+    let finish!: (value: string[]) => void;
+    const pending = new Promise<string[]>((resolve) => { finish = resolve; });
+    const first = vi.fn().mockReturnValue(pending);
+    const second = vi.fn().mockResolvedValue(["新资料"]);
+    const { result, rerender } = renderHook(({ list }) => useReferenceList<string>("employees", list, false), { initialProps: { list: first } });
+    let oldResult!: Promise<string[]>;
+    act(() => { oldResult = result.current.reload(); });
+    rerender({ list: second });
+    await act(async () => { await result.current.reload(); });
+    await act(async () => { finish(["旧资料"]); await pending; });
+    await expect(oldResult).resolves.toEqual([]);
+    expect(result.current.items).toEqual(["新资料"]);
   });
 
   it("选项字典更新后，已打开页面使用新选项，旧请求不能覆盖新选项", async () => {

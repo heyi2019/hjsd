@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { useCreateBusinessLookups } from "@/business/shared/order-create/create/useCreateBusinessLookups";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
+import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
 import { api } from "@/shared/api/client";
@@ -84,6 +85,21 @@ beforeEach(() => {
 });
 
 describe("基础资料变更后的选项", () => {
+  it("游戏资料刷新响应异常时保留已有名称，重试可接受空列表", async () => {
+    vi.mocked(gameTypesApi.list)
+      .mockResolvedValueOnce([{ id: 1, value: "game_01", name: "原游戏", sort_order: 1, is_active: true, is_default: false }])
+      .mockResolvedValueOnce(undefined as never)
+      .mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useGameReferences());
+    await waitFor(() => expect(result.current.gameLabel("game_01")).toBe("原游戏"));
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.error).not.toBeNull();
+    expect(result.current.gameLabel("game_01")).toBe("原游戏");
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.data).toEqual([]);
+  });
+
   it.each(["资金账户", "游戏类型"])("%s列表响应异常时提示错误，重试后恢复", async (resource) => {
     const list = resource === "资金账户" ? poolsApi.list : gameTypesApi.list;
     vi.mocked(list).mockResolvedValueOnce(undefined as never);

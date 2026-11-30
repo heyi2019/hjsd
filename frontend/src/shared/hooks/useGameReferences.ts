@@ -6,7 +6,8 @@ import { useOptionSet } from "../lib/optionSets";
 
 const loadGameTypes = async () => {
   const items = await gameTypesApi.list({ include_inactive: true });
-  return Array.isArray(items) ? items : [];
+  if (!Array.isArray(items)) throw new Error("游戏类型列表数据不完整，请重新加载");
+  return items;
 };
 
 /** 游戏和渠道编码用于存储；业务页面通过此处统一显示名称。 */

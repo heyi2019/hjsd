@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import type { ProfitAllocationList, ProfitRule, ProfitRuleInput, RemainderRecipient } from "./types/profitAllocation";
 
 /** 订单利润分润配置接口：只保存利润归属配置，不创建资金流水。 */

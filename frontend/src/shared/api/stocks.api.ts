@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import type { Account, InventoryStats } from "./types/accounts";
 import type { Order } from "./types/orders";
 

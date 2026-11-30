@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 import type { DocumentSequence } from "./types/common";
 import type { GameTypeOption } from "./types/org";

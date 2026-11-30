@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import type { NotificationItem } from "./types/common";
 
 export type NotificationCategory = "latest" | "sale" | "inventory" | "contract";

@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import type { FinanceOverview, Pool, PoolBalance, PoolBalanceTotals } from "./types/finance";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 

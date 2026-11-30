@@ -1,4 +1,5 @@
-import { api, type CacheAwareRequestConfig } from "./client";
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 
 export type ImportSection = "details" | "events" | "cashflows" | "rebates";
 export type ExistingOrderAction = "skip" | "update" | "inventory";

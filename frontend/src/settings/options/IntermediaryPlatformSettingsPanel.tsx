@@ -42,6 +42,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
   const canEdit = !loading && !saving && !error && loadedRows !== null;
   const reloadSection = useCallback(async () => {
     setMutationError(null);
+    setEditingValue(null);
     await reload();
   }, [reload]);
   const runMutation = async (mutate: () => Promise<unknown>, onSuccess?: () => void) => {

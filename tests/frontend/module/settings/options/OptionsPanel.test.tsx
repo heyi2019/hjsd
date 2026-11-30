@@ -56,6 +56,26 @@ describe("OptionDictionarySection", () => {
     }));
   });
 
+  it("版本冲突重新加载后清除已失效的编辑目标", async () => {
+    vi.mocked(optionSetsApi.get)
+      .mockResolvedValueOnce({ options: [{ value: "old", label: "旧项" }] } as never)
+      .mockResolvedValue({ options: [{ value: "new", label: "新项" }] } as never);
+    vi.mocked(optionSetsApi.update).mockRejectedValueOnce(new Error("选项已被修改，请刷新后重试"));
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
+    await screen.findByText("旧项");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const input = screen.getByPlaceholderText("请输入测试字典");
+    fireEvent.change(input, { target: { value: "修改名称" } });
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    expect(await screen.findByText("选项已被修改，请刷新后重试")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
+    expect(await screen.findByText("新项")).toBeInTheDocument();
+    expect(input).toHaveValue("修改名称");
+    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled();
+  });
+
   it("字典写入和刷新期间禁止再次提交及其他修改", async () => {
     let finishUpdate!: () => void;
     let finishReload!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;

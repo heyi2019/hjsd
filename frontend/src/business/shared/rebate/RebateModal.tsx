@@ -1,6 +1,7 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
 import { Form, Radio, Spin } from "antd";
+import dayjs from "dayjs";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -10,7 +11,6 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
-import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { moneyRules } from "../../../shared/lib/validators";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, PermissionButton } from "../../../shared/ui";
@@ -149,16 +149,17 @@ export function InventoryRebateModal(props: {
     const submittedSession = session.current();
     await createWrite.run(async () => {
       try {
+        const draft = idempotency.get(submittedSession);
         await rebatesApi.create({
           source_order_id: order.order_id,
           rebate_type: kind,
           amount: values.amount!,
-          collected_on: values.collected_on ?? today(),
+          collected_on: values.collected_on ?? dayjs(draft.startedAt).format("YYYY-MM-DD"),
           channel: kind === "BUY" ? "买号返点" : "卖号返点",
           note: REBATE_KIND_LABEL[kind],
           operator_user_ids: values.operator_user_ids,
           form_extra: formExtraOrUndefined(values.form_extra),
-        }, idempotency.get(submittedSession).key);
+        }, draft.key);
         appMessage.success("返点已登记");
         if (session.isCurrent(submittedSession)) {
           form.resetFields();

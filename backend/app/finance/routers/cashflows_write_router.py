@@ -8,6 +8,7 @@ from app.core.actor import actor_name as _actor
 from app.core.database import get_db
 from app.core.errors import NotFound, Validation
 from app.core.security import PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, CurrentUser
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance import schemas
 from app.finance.cashflow.output import _cashflow_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
@@ -20,6 +21,15 @@ from app.shared.order_access import get_order
 router = APIRouter(tags=["资金流水"])
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
+
+
+def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
+    flow = db.get(Cashflow, replay["id"], populate_existing=True)
+    if flow is None or not user.can_see_pool(flow.pool_id):
+        raise NotFound("资金流水不存在")
+    if flow.order_id is not None:
+        get_order(db, flow.order_id, user)
+
 
 @router.post("/cashflows", response_model=schemas.CashflowOut, status_code=201)
 def create_cashflow(
@@ -34,6 +44,7 @@ def create_cashflow(
         get_order(db, payload.order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope="cashflows", key=idempotency_key, payload=payload)
     if replay is not None:
+        _assert_replay_access(db, replay, user)
         return schemas.CashflowOut.model_validate(replay)
     flow = finance_create_cashflow(
         db,
@@ -80,6 +91,7 @@ def create_order_cashflow(
     get_order(db, order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/cashflows", key=idempotency_key, payload=payload)
     if replay is not None:
+        _assert_replay_access(db, replay, user)
         return schemas.CashflowOut.model_validate(replay)
     flow = finance_create_cashflow(
         db,

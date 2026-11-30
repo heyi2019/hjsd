@@ -456,6 +456,24 @@ def test_cashflow_idempotency_scopes_user_and_rechecks_current_pool_access(seede
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.note == "用户隔离")).all()) == 2
 
 
+def test_cashflow_retry_rechecks_current_account_after_edit(seeded_client, seeded_db):
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
+
+    user = CurrentUser.build(id=101, username="retry-pool-user", roles=["FINANCE"],
+                             pool_ids=frozenset({1}), owner_scope="SELF")
+    headers = {"Authorization": f"Bearer {build_access_token(user)}", "Idempotency-Key": "moved-pool"}
+    payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",
+               "category": "OPERATING", "amount": "17", "note": "账户变更"}
+    first = seeded_client.post("/api/cashflows", json=payload, headers=headers)
+    assert first.status_code == 201, first.text
+    flow = seeded_db.get(Cashflow, first.json()["id"])
+    flow.pool_id = 2
+    seeded_db.flush()
+    replay = seeded_client.post("/api/cashflows", json=payload, headers=headers)
+    assert replay.status_code == 404
+
+
 def test_cashflow_post_write_failure_rolls_back_key_and_business_write(committed_finance_client, headers, monkeypatch):
     from app.finance.routers import cashflows_write_router as cashflows_router
 

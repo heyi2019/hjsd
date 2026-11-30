@@ -54,11 +54,13 @@ export function GameTypeSettingsPanel() {
   };
 
   const startEditing = (row: GameTypeOption) => {
+    if (submitInFlight.current) return;
     setEditingId(row.id);
     form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
   };
 
   const cancelEditing = () => {
+    if (submitInFlight.current) return;
     setEditingId(null);
     form.resetFields();
   };
@@ -89,7 +91,7 @@ export function GameTypeSettingsPanel() {
         <Checkbox
           checked={row.is_default}
           aria-label={`${row.name}设为默认`}
-          disabled={!row.is_active}
+          disabled={!row.is_active || submitting}
           onChange={(event) => void run(() => gameTypesApi.setDefault(row.id, event.target.checked))}
         />
       ),
@@ -108,6 +110,7 @@ export function GameTypeSettingsPanel() {
               permission="order-type.manage"
               size="small"
               aria-label={`编辑${row.name}`}
+              disabled={submitting}
               onClick={() => startEditing(row)}
             >
               编辑
@@ -115,7 +118,7 @@ export function GameTypeSettingsPanel() {
             <ConfirmButton
               permission="order-type.manage"
               size="small"
-              disabled={row.is_default}
+              disabled={row.is_default || submitting}
               title={row.is_active ? `停用游戏类型「${row.name}」` : `启用游戏类型「${row.name}」`}
               description={row.is_active
                 ? "停用后新建订单与账号不再带出该类型；已有数据保留。"
@@ -129,6 +132,7 @@ export function GameTypeSettingsPanel() {
               permission="order-type.manage"
               size="small"
               danger
+              disabled={submitting}
               title={`删除游戏类型「${row.name}」？`}
               description="删除后不可恢复；默认游戏类型需先取消默认。"
               okText="删除"
@@ -169,7 +173,7 @@ export function GameTypeSettingsPanel() {
       <PermissionGate permission="order-type.manage">
         <div className="settings-subpanel game-type-settings__container">
           <Typography.Title level={5}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
-          <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit} initialValues={{ sort_order: 0 }}>
+        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={submitting} initialValues={{ sort_order: 0 }}>
             <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
@@ -202,7 +206,7 @@ export function GameTypeSettingsPanel() {
             </Form.Item>
             {editingId !== null && (
               <Form.Item>
-                <PermissionButton permission="order-type.manage" onClick={cancelEditing}>取消编辑</PermissionButton>
+                <PermissionButton permission="order-type.manage" disabled={submitting} onClick={cancelEditing}>取消编辑</PermissionButton>
               </Form.Item>
             )}
           </BusinessRegistrationForm></FieldConfigScope>

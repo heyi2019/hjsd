@@ -194,6 +194,20 @@ describe("设置面板：游戏类型", () => {
       channel_regions: [],
     }));
   });
+
+  it("游戏类型保存期间不能切换或取消编辑", async () => {
+    let finish!: (value: never) => void;
+    vi.mocked(gameTypesApi.update).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑王者荣耀" }));
+    await ui.click(screen.getByRole("button", { name: "保存游戏类型" }));
+    await waitFor(() => expect(gameTypesApi.update).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "编辑原神" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消编辑" })).toBeDisabled();
+    expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("王者荣耀");
+    finish({} as never);
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled());
+  });
 });
 
 describe("GameTypeSettingsPanel：表单细节", () => {

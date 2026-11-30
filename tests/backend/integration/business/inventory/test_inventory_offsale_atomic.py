@@ -2,10 +2,15 @@
 
 from datetime import date
 from dataclasses import replace
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from _execution_snapshot import event_original
-from sqlalchemy import select
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import Session
 
 from app.business.orders import schemas
 from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
@@ -20,6 +25,96 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
+from app.domain.base import Base
+from app.domain.foundation import IdempotencyRecord
+from app.settings.field_definitions.seeds import seed_foundation
+
+
+@pytest.fixture
+def committed_offsale_client(v1_engine, app):
+    database = f"heijin_offsale_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=5)
+    try:
+        Base.metadata.create_all(engine)
+        with Session(engine, autoflush=False) as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            session.commit()
+
+        def request_db():
+            with Session(engine, autoflush=False) as session:
+                try:
+                    yield session
+                    session.commit()
+                except Exception:
+                    session.rollback()
+                    raise
+
+        app.dependency_overrides[get_db] = request_db
+        with TestClient(app) as client:
+            yield client, engine
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()
+
+
+def test_inventory_offsale_concurrent_retries_commit_once(committed_offsale_client, headers):
+    client, engine = committed_offsale_client
+    with Session(engine) as session:
+        order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-offsale"})
+        register_consignment(session, order.id, occurred_on=date(2026, 11, 1), actor="pytest", form_extra={"consignment_platforms": ["测试平台"]})
+        order_id = order.id
+        session.commit()
+    payload = {"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
+    request_headers = {**headers, "Idempotency-Key": "concurrent-offsale"}
+    barrier = Barrier(2, timeout=10)
+
+    def synchronize(_conn, _cursor, statement, _params, _context, _many):
+        if statement.startswith("INSERT INTO idempotency_records"):
+            barrier.wait()
+
+    event.listen(engine, "before_cursor_execute", synchronize)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=request_headers), range(2)))
+    finally:
+        event.remove(engine, "before_cursor_execute", synchronize)
+    assert [response.status_code for response in results] == [200, 200]
+    assert results[0].json() == results[1].json() == {"ok": True}
+    with Session(engine) as session:
+        events = session.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
+        assert sum((item.form_extra or {}).get("operation_type") == "UNLIST" for item in events) == 1
+        assert len(session.scalars(select(IdempotencyRecord).where(IdempotencyRecord.key == "concurrent-offsale")).all()) == 1
+
+
+def test_inventory_offsale_failure_rolls_back_idempotency_and_allows_retry(committed_offsale_client, headers, monkeypatch):
+    from app.business.orders.routers import order_events_router
+
+    client, engine = committed_offsale_client
+    with Session(engine) as session:
+        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "rollback-offsale"})
+        order_id, account_id = order.id, order.account_id
+        session.commit()
+    payload = {"reason": "取消交易", "amount": "0", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
+    request_headers = {**headers, "Idempotency-Key": "rollback-offsale"}
+    original = order_events_router.complete_idempotency
+    def fail(_record, _response):
+        raise RuntimeError("出库完成前失败")
+    monkeypatch.setattr(order_events_router, "complete_idempotency", fail)
+    with pytest.raises(RuntimeError, match="出库完成前失败"):
+        client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=request_headers)
+    with Session(engine) as session:
+        assert session.get(Order, order_id).status == "ACTIVE"
+        assert session.get(Account, account_id).status == "WAITING"
+        assert not session.scalars(select(IdempotencyRecord).where(IdempotencyRecord.key == "rollback-offsale")).all()
+    monkeypatch.setattr(order_events_router, "complete_idempotency", original)
+    response = client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=request_headers)
+    assert response.status_code == 200, response.text
 
 
 @pytest.mark.parametrize(("order_type", "amount"), [("HS", "0"), ("HS", "30"), ("DG", None)])

@@ -145,6 +145,50 @@ def test_customer_extra_fields_can_be_edited_via_api(seeded_client, seeded_db, h
     assert saved.json()["extra_values"]["remark"] == "新值"
 
 
+def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, seeded_db, headers):
+    _add_field(seeded_db, "remark")
+    source = create_customer(seeded_db, display_name="合并来源", actor="pytest", extra_values={"remark": "来源备注"})
+    target = create_customer(seeded_db, display_name="合并目标", actor="pytest")
+    status = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "DISABLED"})
+    assert status.status_code == 200, status.text
+    assert status.json()["extra_values"] == {"remark": "来源备注"}
+    restored = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "ACTIVE"})
+    assert restored.status_code == 200, restored.text
+    merged = seeded_client.post(f"/api/customers/{source.id}/merge", headers=headers,
+                                json={"target_customer_id": target.id, "reason": "同一客户"})
+    assert merged.status_code == 200, merged.text
+    assert merged.json()["extra_values"] == {"remark": "来源备注"}
+
+
+def test_customer_center_lists_reuse_loaded_extra_values(seeded_client, seeded_db, headers):
+    from sqlalchemy import event
+    from app.customers.leads import create_lead
+
+    customer = create_customer(seeded_db, display_name="字段客户", actor="pytest")
+    counterparty = create_counterparty(seeded_db, display_name="字段合作方", type="PEER", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="需求", actor="pytest")
+    for item in (customer, counterparty, lead):
+        item.form_extra = {"remark": "原始值"}
+    seeded_db.flush()
+    queries = []
+
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        sql = " ".join(statement.lower().split())
+        if any(sql.startswith(f"select {table}.id, {table}.form_extra") for table in ("customers", "counterparties", "customer_leads")):
+            queries.append(sql)
+
+    engine = seeded_db.get_bind()
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        for path in ("/api/customers", "/api/counterparties/page", "/api/leads/page"):
+            response = seeded_client.get(path, headers=headers)
+            assert response.status_code == 200, response.text
+            assert response.json()["items"][0]["extra_values"] == {"remark": "原始值"}
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert queries == []
+
+
 # --------------------------------------------------------------- 定义来源
 def test_definitions_only_include_customer_custom_fields(seeded_db):
     _add_field(seeded_db, "extra_a")

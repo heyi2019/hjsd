@@ -81,7 +81,6 @@ def _validate_owner_id(session: Session, owner_id: int | None) -> None:
 def to_customer_out(
     customer: Customer,
     *,
-    extra_values: Mapping[str, Any] | None = None,
     activity_summary: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = {
@@ -100,7 +99,7 @@ def to_customer_out(
         "tags": customer.tags,
         "note": customer.note,
         "merged_into_id": customer.merged_into_id,
-        "extra_values": dict(extra_values or {}),
+        "extra_values": dict(customer.form_extra or {}),
         "order_roles": list((activity_summary or {}).get("order_roles", [])),
         "active_order_count": int((activity_summary or {}).get("active_order_count", 0)),
         "last_interaction_at": (activity_summary or {}).get("last_interaction_at"),
@@ -110,8 +109,6 @@ def to_customer_out(
 
 def to_counterparty_out(
     counterparty: Counterparty,
-    *,
-    extra_values: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """合作方输出：直接返回已建档的完整联系方式。"""
     payload = {
@@ -128,7 +125,7 @@ def to_counterparty_out(
         "note": counterparty.note,
         "created_at": counterparty.created_at,
         "created_by": counterparty.created_by,
-        "extra_values": dict(extra_values or {}),
+        "extra_values": dict(counterparty.form_extra or {}),
     }
     return payload
 

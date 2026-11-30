@@ -25,7 +25,6 @@ from app.customers.counterparties import (
     update_counterparty as parties_update_counterparty,
 )
 from app.customers.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
-from app.shared.form_values import get_extra_values_bulk
 from .router_output import _counterparty_output
 from ._filters import created_date_filter
 
@@ -45,14 +44,9 @@ def list_counterparties(
     user: CurrentUser = read_counterparties,
 ) -> list[schemas.CounterpartyOut]:
     items = parties_list_counterparties(db, type=type, status=status, created_by=created_by, **created_filter)
-    extras = get_extra_values_bulk(
-        db, entity_type="counterparty", entity_ids=[item.id for item in items]
-    )
     return [
         schemas.CounterpartyOut.model_validate(
-            to_counterparty_out(
-                item, extra_values=extras.get(item.id)
-            )
+            to_counterparty_out(item)
         )
         for item in items
     ]
@@ -74,13 +68,10 @@ def list_counterparties_page(
     items = parties_list_counterparties(
         db, type=type, status=status, created_by=created_by, keyword=keyword, limit=limit, offset=offset, sort_desc=sort_desc, **created_filter
     )
-    extras = get_extra_values_bulk(
-        db, entity_type="counterparty", entity_ids=[item.id for item in items]
-    )
     return PageOut(
         items=[
             schemas.CounterpartyOut.model_validate(
-                to_counterparty_out(item, extra_values=extras.get(item.id))
+                to_counterparty_out(item)
             )
             for item in items
         ],
@@ -112,7 +103,7 @@ def get_counterparty(
     item = parties_get_counterparty(db, counterparty_id)
     detail = parties_get_counterparty_detail(db, counterparty_id)
     return schemas.CounterpartyOut.model_validate({
-        **_counterparty_output(db, item).model_dump(),
+        **_counterparty_output(item).model_dump(),
         "overview": detail["overview"],
         "orders": detail["orders"],
     })
@@ -137,7 +128,7 @@ def create_counterparty(
         note=payload.note,
         extra_values=payload.extra_values,
     )
-    return _counterparty_output(db, item)
+    return _counterparty_output(item)
 
 
 @router.patch("/counterparties/{counterparty_id}", response_model=schemas.CounterpartyOut)
@@ -150,7 +141,7 @@ def update_counterparty(
     item = parties_update_counterparty(
         db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True)
     )
-    return _counterparty_output(db, item)
+    return _counterparty_output(item)
 
 
 @router.patch(
@@ -165,4 +156,4 @@ def update_counterparty_status(
     item = set_counterparty_status(
         db, counterparty_id, active, actor=_actor(user)
     )
-    return _counterparty_output(db, item)
+    return _counterparty_output(item)

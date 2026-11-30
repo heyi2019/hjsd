@@ -37,7 +37,6 @@ from app.customers.customer_merge import (
 )
 from app.customers.customer_ops.queries import count_customers, get_customer as parties_get_customer, list_customers as parties_list_customers, summarize_customers as parties_summarize_customers
 from app.customers.customer_ops.writes import create_customer as parties_create_customer, set_customer_status, update_customer as parties_update_customer
-from app.shared.form_values import get_extra_values, get_extra_values_bulk
 from app.customers.customer_detail import get_customer_detail as parties_get_customer_detail
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
@@ -82,9 +81,6 @@ def list_customers(
     customers = parties_list_customers(
         db, keyword=keyword, status=status, created_by=created_by, user=user, limit=limit, offset=offset, sort_desc=sort_desc, **order_filter, **created_filter
     )
-    extras = get_extra_values_bulk(
-        db, entity_type="customer", entity_ids=[item.id for item in customers]
-    )
     activity = get_customer_activity_summary(
         db, [item.id for item in customers], user=user
     )
@@ -92,7 +88,6 @@ def list_customers(
         items=[
             to_customer_out(
                 item,
-                extra_values=extras.get(item.id),
                 activity_summary=activity.get(item.id),
             )
             for item in customers
@@ -148,14 +143,10 @@ def export_customers_csv(
     customers = parties_list_customers(
         db, keyword=keyword, status=status, created_by=created_by, user=user, limit=None, offset=0, sort_desc=sort_desc, **order_filter, **created_filter
     )
-    extras = get_extra_values_bulk(
-        db, entity_type="customer", entity_ids=[item.id for item in customers]
-    )
     activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
     rows = [
         to_customer_out(
             item,
-            extra_values=extras.get(item.id),
             activity_summary=activity.get(item.id),
         )
         for item in customers
@@ -210,11 +201,8 @@ def create_customer(
         exclude_customer_id=customer.id,
         user=user,
     )
-    extras = get_extra_values(db, entity_type="customer", entity_id=customer.id)
     return schemas.CustomerWithCandidates(
-        customer=to_customer_out(
-            customer, extra_values=extras
-        ),
+        customer=to_customer_out(customer),
         duplicate_candidates=candidates,
     )
 
@@ -227,8 +215,7 @@ def get_customer(
 ) -> schemas.CustomerOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    extras = get_extra_values(db, entity_type="customer", entity_id=customer.id)
-    return to_customer_out(customer, extra_values=extras)
+    return to_customer_out(customer)
 
 
 @router.get("/customers/{customer_id}/detail", response_model=schemas.CustomerDetailOut)
@@ -239,11 +226,8 @@ def get_customer_detail(
 ) -> schemas.CustomerDetailOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    extras = get_extra_values(db, entity_type="customer", entity_id=customer.id)
     return schemas.CustomerDetailOut(
-        customer=to_customer_out(
-            customer, extra_values=extras
-        ),
+        customer=to_customer_out(customer),
         **parties_get_customer_detail(db, customer_id, user),
     )
 
@@ -262,11 +246,7 @@ def update_customer(
         user=user,
         **payload.model_dump(exclude_unset=True),
     )
-    extras = get_extra_values(db, entity_type="customer", entity_id=customer.id)
-    return to_customer_out(
-        customer,
-        extra_values=extras,
-    )
+    return to_customer_out(customer)
 
 
 @router.patch("/customers/{customer_id}/status", response_model=schemas.CustomerOut)

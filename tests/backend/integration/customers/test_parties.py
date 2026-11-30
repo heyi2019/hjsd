@@ -337,12 +337,7 @@ class TestCustomerExtraValues:
             extra_values={"game_category": ["王者荣耀"], "credit_level": "优质", "budget": 500},
         )
         seeded_db.commit()
-        out = to_customer_out(
-            customer,
-            extra_values=get_extra_values(
-                seeded_db, entity_type="customer", entity_id=customer.id
-            ),
-        )
+        out = to_customer_out(customer)
         assert out["extra_values"] == {
             "game_category": ["王者荣耀"], "credit_level": "优质", "budget": 500,
         }

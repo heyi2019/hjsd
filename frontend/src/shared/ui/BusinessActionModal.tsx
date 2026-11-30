@@ -51,7 +51,7 @@ export type BusinessActionModalProps = ModalProps & {
 export type BusinessModalSize = "full" | "compact";
 export type BusinessFieldLayout = "1x5" | "2x5" | "3x5" | "4x5" | "build-order";
 
-export function getBusinessFieldLayout(fieldCount?: number): BusinessFieldLayout | undefined {
+function getBusinessFieldLayout(fieldCount?: number): BusinessFieldLayout | undefined {
   if (fieldCount === undefined || !Number.isFinite(fieldCount)) return undefined;
   if (fieldCount >= 20) return "build-order";
   if (fieldCount <= 5) return "1x5";
@@ -60,7 +60,7 @@ export function getBusinessFieldLayout(fieldCount?: number): BusinessFieldLayout
   return "4x5";
 }
 
-export function getBusinessModalWidth(fieldCount?: number): number {
+function getBusinessModalWidth(fieldCount?: number): number {
   if (fieldCount === undefined || !Number.isFinite(fieldCount)) return 1200;
   if (fieldCount <= 5) return 520;
   if (fieldCount <= 10) return 600;

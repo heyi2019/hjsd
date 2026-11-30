@@ -141,7 +141,7 @@ export function buildCounterpartyInput(args: {
 }
 
 /** 建单时的随单成本（自定义支出项），仅 HS/TH 有。 */
-export function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean) {
+function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean) {
   if (!isRecovery && !isTh) return [];
   return [
     ...((values.expense_items as Array<{ amount?: unknown; note?: unknown }> | undefined) ?? [])
@@ -155,7 +155,7 @@ export function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boo
 }
 
 /** 账号资料统一走 account_snapshot（后端据此内联建库存账号并发放 KU_ 编号）。 */
-export function buildAccountSnapshot(values: Values, accountExtraValues: Record<string, unknown>) {
+function buildAccountSnapshot(values: Values, accountExtraValues: Record<string, unknown>) {
   return {
     game_account: values.game_account as string,
     game_type: values.game_type as string | undefined,
@@ -180,7 +180,7 @@ export function buildAccountSnapshot(values: Values, accountExtraValues: Record<
 }
 
 /** 建单时的首笔买入流水，仅 HS/TH 有。 */
-export function buildInitialBuy(values: Values, isRecovery: boolean, isTh: boolean) {
+function buildInitialBuy(values: Values, isRecovery: boolean, isTh: boolean) {
   if (!isRecovery && !isTh) return undefined;
   return {
     amount: String((isRecovery ? values.recovery_price : values.th_purchase_amount) ?? 0),

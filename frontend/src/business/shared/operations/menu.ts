@@ -2,8 +2,8 @@ import { consignmentOperation } from "./consignment";
 import { offsaleOperation } from "./offsale";
 import type { OrderOperationContext, OrderOperationItem } from "./types";
 
-export const DESCRIPTION_OPERATION: OrderOperationItem = { key: "description", label: "描述" };
-export const IMAGES_OPERATION: OrderOperationItem = { key: "images", label: "作图" };
+const DESCRIPTION_OPERATION: OrderOperationItem = { key: "description", label: "描述" };
+const IMAGES_OPERATION: OrderOperationItem = { key: "images", label: "作图" };
 
 export function orderOperationItems(context: OrderOperationContext): OrderOperationItem[] {
   const items = [consignmentOperation, offsaleOperation]

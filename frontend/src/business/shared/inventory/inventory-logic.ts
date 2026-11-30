@@ -1,4 +1,4 @@
-export const EDITABLE_ACCOUNT_TYPES = new Set(["RECOVERY", "PICKUP", "CONSIGNMENT"]);
+const EDITABLE_ACCOUNT_TYPES = new Set(["RECOVERY", "PICKUP", "CONSIGNMENT"]);
 
 /** 可编辑/更多操作适用范围：三类业务类型。 */
 export function isEditableAccountType(inventoryType?: string | null): boolean {

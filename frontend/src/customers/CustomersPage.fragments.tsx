@@ -1,7 +1,7 @@
 import type { OrderFormField } from "../shared/api/types/forms";
 
 /** DatePicker 值是 dayjs 对象；不引入 dayjs 依赖，按鸭子类型取 format。 */
-export function toDateText(value: unknown): string | null {
+function toDateText(value: unknown): string | null {
   const candidate = value as { format?: (pattern: string) => string } | null;
   if (candidate && typeof candidate.format === "function") {
     return candidate.format("YYYY-MM-DD");

@@ -169,7 +169,7 @@ def test_report_csv_keeps_untranslated_values_intact():
 
 
 def test_report_csv_treats_formula_like_text_as_text_and_keeps_numbers():
-    from app.core.report_csv import restore_spreadsheet_csv_text
+    from app.core.csv_cells import restore_spreadsheet_csv_text
 
     values = ["=1+1", "+SUM(1,2)", "-cmd|' /C'!A0", "@SUM(A1)", " \t=1+1", "＝1+1", "'=literal", "''=literal", "普通文本"]
     report = {"items": [{"value": value, "amount": Decimal("-12.50"), "number_text": "-12.50"} for value in values]}

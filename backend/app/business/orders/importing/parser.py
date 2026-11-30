@@ -17,7 +17,7 @@ from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.core.errors import Validation
-from app.core.report_csv import restore_spreadsheet_csv_text
+from app.core.csv_cells import restore_spreadsheet_csv_text
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024

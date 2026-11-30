@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount, positive_amount
 from app.shared.audit import record_audit
-from app.shared.option_snapshots import option_label_maps
 from app.shared.business_numbering import event_no as next_event_no
 from app.core.errors import Validation
 from app.shared.numbering import allocate_flow_no
@@ -31,7 +30,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments.create_details.link import link_recovered_sale
 from ..shared.listing_state import active_listings, validate_unique_platforms
 from .delivery import post_delivery
-from .events_form import _build_event_form_extra
+from .events_form import _build_event_form_context, _build_event_form_extra
 from .events_funding import _resolve_event_funding_context
 from .events_validation import _assert_event_context, _normalize_event_input
 from .events_rules import (
@@ -211,32 +210,13 @@ def post_event(
         )
         historical_sale_refund = latest_sell_id != offset.id
 
-    field_context: dict[str, Any] = {}
-    if event_type == EventType.SELL.value:
-        field_context.update({
-            "amount": amount, "pool_id": pool_id, "operator_user_ids": operator_user_ids,
-            "bound_phone": bound_phone, "bound_phone_owner": bound_phone_owner, "cashflow_note": note,
-        })
-    if event_type == EventType.CANCEL.value:
-        field_context.update({
-            "amount": amount, "cancel_amount": amount, "refund_amount": amount,
-            "cancelled_on": occurred_on, "offset_event_id": offset_event_id,
-            "pool_id": pool_id, "reason": reason, "operator_user_ids": operator_user_ids,
-        })
-    if event_type == EventType.OPERATE.value and operation_type == "CONSIGNMENT":
-        field_context.update({
-            "platform_ids": (form_extra or {}).get("consignment_platforms"),
-            "operator_user_ids": operator_user_ids,
-        })
-    if event_type == EventType.OPERATE.value and operation_type == "UNLIST":
-        extra = form_extra or {}
-        platforms = extra.get("consignment_platforms")
-        listing_event_id = extra.get("consignment_event_id")
-        if isinstance(platforms, list) and len(platforms) == 1 and listing_event_id is not None:
-            field_context["listing_id"] = f"{order.id}:{listing_event_id}:{platforms[0]}"
-        field_context.update({"unlisted_at": extra.get("platform_unlisted_at"), "reason": reason,
-                              "operator_user_ids": operator_user_ids})
-    field_context.update(form_extra_context or {})
+    field_context = _build_event_form_context(
+        order_id=order.id, event_type=event_type, operation_type=operation_type,
+        amount=amount, pool_id=pool_id, operator_user_ids=operator_user_ids,
+        bound_phone=bound_phone, bound_phone_owner=bound_phone_owner, note=note,
+        occurred_on=occurred_on, offset_event_id=offset_event_id, reason=reason,
+        form_extra=form_extra, form_extra_context=form_extra_context,
+    )
     event_form_extra = _build_event_form_extra(
         session,
         order,
@@ -253,13 +233,6 @@ def post_event(
     )
     if historical_sale_at is not None:
         event_form_extra["historical_sale_at"] = historical_sale_at.isoformat()
-    platforms = (event_form_extra or {}).get("consignment_platforms")
-    if event_type == EventType.OPERATE.value and isinstance(platforms, list) and platforms:
-        labels = option_label_maps(session, {"INTERMEDIARY_PLATFORM"})
-        snapshots = {value: labels[("INTERMEDIARY_PLATFORM", value)] for value in platforms
-                     if isinstance(value, str) and ("INTERMEDIARY_PLATFORM", value) in labels}
-        if snapshots:
-            event_form_extra = {**event_form_extra, "consignment_platform_labels": snapshots}
 
     event = OrderEvent(
         event_no=next_event_no(

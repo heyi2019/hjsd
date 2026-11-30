@@ -11,6 +11,7 @@ import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "./helpers";
 import { useLedgerExport } from "./useLedgerExport";
+import { useLedgerSummary } from "./useLedgerSummary";
 
 type Opt = { value: string; label: string };
 
@@ -33,18 +34,12 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const initialTradeDateFrom = initialFilters?.tradeDateFrom;
   const initialTradeDateTo = initialFilters?.tradeDateTo;
   const [orders, setOrders] = useState<Order[]>([]);
-  const [ledgerSummary, setLedgerSummary] = useState<Awaited<ReturnType<typeof ordersApi.ledgerSummary>> | null>(null);
   const [pageTotal, setPageTotal] = useState(0);
-  const [gameTypes, setGameTypes] = useState<string[]>([]);
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
-  const previousSummaryQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
   const previousListQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mineOrders, setMineOrders] = useState(initialMine);
   const requestSequence = useLatestRequest();
-  const summarySequence = useLatestRequest();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   // 订单台账排序：默认最新在前，可切换最旧在前（仅调展示顺序，不动接口）。
@@ -70,10 +65,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     { value: "all", label: "全部库存状态" },
     ...(["WAITING", "SOLD", "VOID"] as const).map((value) => ({ value, label: ACCOUNT_STATUS_LABEL[value] })),
   ];
-  const gameTypeOptions = useMemo(
-    () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],
-    [gameTypes, gameLabel],
-  );
   const [keyword, setKeyword] = useState(initialKeyword ?? "");
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
@@ -128,31 +119,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (requestSequence.isCurrent(requestId)) setLoading(false);
     }
   }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence]);
-
-  const loadSummary = useCallback(async () => {
-    const requestId = summarySequence.start();
-    setSummaryLoading(true);
-    setLedgerSummary(null);
-    try {
-      const result = await ordersApi.ledgerSummary(queryFilters);
-      if (!summarySequence.isCurrent(requestId)) return;
-      setLedgerSummary(result);
-      setGameTypes(result.game_types);
-      setSummaryError(null);
-    } catch (error) {
-      if (summarySequence.isCurrent(requestId)) setSummaryError(normalizeError(error));
-    } finally {
-      if (summarySequence.isCurrent(requestId)) setSummaryLoading(false);
-    }
-  }, [queryFilters, summarySequence]);
-
-  // 写操作或手动重试同时刷新列表和统计；普通翻页只读取列表。
-  const load = useCallback(async () => {
-    await Promise.all([loadList(), loadSummary()]);
-  }, [loadList, loadSummary]);
-  const currentLoadRef = useRef(load);
-  currentLoadRef.current = load;
-  const reloadCurrent = useCallback(() => currentLoadRef.current(), []);
 
   const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
   const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
@@ -220,25 +186,21 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     };
   }, [active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
 
-  useEffect(() => {
-    if (!active || initializedQueryKey !== initialQueryKey) {
-      previousSummaryQuery.current = null;
-      return summarySequence.invalidate;
-    }
-    setSummaryLoading(true);
-    setLedgerSummary(null);
-    const { keyword: searchKeyword, ...otherFilters } = queryFilters;
-    const filters = JSON.stringify(otherFilters);
-    const previous = previousSummaryQuery.current;
-    const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filters && previous.keyword !== searchKeyword;
-    previousSummaryQuery.current = { keyword: searchKeyword, filters, revision: searchRevision };
-    const timer = debounceSearch ? window.setTimeout(() => void loadSummary(), 250) : undefined;
-    if (!debounceSearch) void loadSummary();
-    return () => {
-      summarySequence.invalidate();
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [active, initializedQueryKey, initialQueryKey, loadSummary, queryFilters, searchRevision, summarySequence]);
+  const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary } = useLedgerSummary(
+    queryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
+  );
+  const gameTypeOptions = useMemo(
+    () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],
+    [gameTypes, gameLabel],
+  );
+
+  // 写操作或手动重试同时刷新列表和统计；普通翻页只读取列表。
+  const load = useCallback(async () => {
+    await Promise.all([loadList(), loadSummary()]);
+  }, [loadList, loadSummary]);
+  const currentLoadRef = useRef(load);
+  currentLoadRef.current = load;
+  const reloadCurrent = useCallback(() => currentLoadRef.current(), []);
 
   return {
     orders,

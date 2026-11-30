@@ -336,17 +336,17 @@ def test_list_cashflows_by_pool_id_visible(seeded_db):
 
 def test_cashflow_out_marks_order_event_source(seeded_db):
     """挂了订单事件就必须标 ORDER_EVENT —— 前端据此决定能否跳订单详情。"""
-    from app.finance import router_output
+    from app.finance.cashflow.output import _cashflow_out
 
-    assert router_output._cashflow_out(seeded_db, _cashflow_row(source_type="ORDER_EVENT", source_id="HS0001-EV-BUY-01")).source == (
+    assert _cashflow_out(seeded_db, _cashflow_row(source_type="ORDER_EVENT", source_id="HS0001-EV-BUY-01")).source == (
         "ORDER_EVENT"
     )
 
 def test_cashflow_out_marks_order_event_rebate_source(seeded_db):
     """返点收入流水通过返点订单事件回指来源。"""
-    from app.finance import router_output
+    from app.finance.cashflow.output import _cashflow_out
 
-    out = router_output._cashflow_out(
+    out = _cashflow_out(
         seeded_db,
         _cashflow_row(category="REBATE", source_type="ORDER_EVENT", source_id="HS0001-EV-REBATE-01"),
     )

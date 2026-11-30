@@ -1,4 +1,5 @@
 """返点登记与查询 API。"""
+from datetime import datetime
 from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy import select
@@ -28,7 +29,17 @@ from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
 
 from app.core.actor import actor_name as _actor
-from ..router_output import _rebate_out
+
+def _rebate_out(item: RebateRecord, collected_at: datetime) -> schemas.RebateOut:
+    payload = {
+        **vars(item),
+        "created_at": item.created_at,
+        "collected_at": collected_at,
+        "operator": item.created_by,
+        "operator_user_ids": item.operator_user_ids,
+    }
+    return schemas.RebateOut.model_validate(payload)
+
 
 router = APIRouter(tags=["返点"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)

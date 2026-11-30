@@ -11,17 +11,8 @@ import { DeliveryInfoSection } from "../../forms/DeliveryInfoSection";
 import { ResponsibleEmployeeSelect } from "../../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
+import { readImageDataUrl } from "../../../../shared/lib/readImageDataUrl";
 import "./RecoveryAccountSection.css";
-
-/** 读取本地图片为 data URL：与账号描述图同构，提交前即完成转换，避免表单提交时再异步读取。 */
-function readImageDataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("图片读取失败"));
-    reader.readAsDataURL(file);
-  });
-}
 
 /** 佐证图上传：受控值即 data URL 数组，最多 3 张。二次验证与钱包实名注销共用。 */
 function OptionalImagesUpload({ value, onChange, namePrefix = "图片" }: { value?: string[]; onChange?: (next: string[]) => void; namePrefix?: string }) {

@@ -12,6 +12,7 @@ import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
+import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import "./profile-modal.css";
 
 export type OrderProfileTarget = {
@@ -20,15 +21,6 @@ export type OrderProfileTarget = {
   /** 订单台账入口明确指定的业务订单；库存入口使用账号绑定的来源订单。 */
   orderId?: number;
 };
-
-function readImageData(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("图片读取失败"));
-    reader.readAsDataURL(file);
-  });
-}
 
 function ProfileContext({ account }: { account: Account }) {
   const { gameLabel } = useGameReferences();
@@ -87,7 +79,7 @@ export function OrderProfileModal({
   async function imageValues(): Promise<string[]> {
     return (await Promise.all(images.slice(0, 9).map(async (file) => {
       if (file.url) return file.url;
-      return file.originFileObj ? readImageData(file.originFileObj) : null;
+      return file.originFileObj ? readImageDataUrl(file.originFileObj) : null;
     }))).filter((item): item is string => Boolean(item));
   }
 

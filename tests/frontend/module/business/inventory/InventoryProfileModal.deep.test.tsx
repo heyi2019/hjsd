@@ -237,6 +237,20 @@ describe("OrderProfileModal：描述与图片读取", () => {
     expect(images[0]).toMatch(/^data:/);
   });
 
+  it("图片读取中断后显示错误并允许重试", async () => {
+    renderModal({ account, mode: "images" });
+    await screen.findByText("作图");
+    await attachImage("image-bytes", "shot.png");
+    const reader = { readAsDataURL: vi.fn() } as unknown as FileReader;
+    vi.spyOn(globalThis, "FileReader").mockImplementation(function () { return reader; });
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
+    await waitFor(() => expect(reader.readAsDataURL).toHaveBeenCalled());
+    await act(async () => reader.onabort?.(new ProgressEvent("abort") as ProgressEvent<FileReader>));
+    expect(await screen.findByRole("alert")).toHaveTextContent("图片读取中断");
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
+  });
+
   it("保存失败时在当前弹窗显示错误并保留草稿", async () => {
     vi.mocked(ordersApi.updateExecution).mockRejectedValue(new Error("save boom"));
     renderModal({ account, mode: "description" });

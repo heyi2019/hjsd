@@ -2,6 +2,7 @@ import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-de
 import { Image, Space } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useImageOriginalLoader, type AccountImageField } from "./imageOriginalContext";
@@ -64,18 +65,10 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     }
   };
 
-  const readImageData = (file: Blob) => new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("图片读取失败"));
-    reader.onabort = () => reject(new Error("图片读取中断"));
-    reader.readAsDataURL(file);
-  });
-
   const appendImages = async (files: FileList | null) => {
     if (!files?.length) return;
     const token = session.current();
-    const results = await Promise.allSettled(Array.from(files).map(readImageData));
+    const results = await Promise.allSettled(Array.from(files).map(readImageDataUrl));
     if (!session.isCurrent(token)) return;
     const nextImages = results.filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled").map((result) => result.value);
     const failed = results.length - nextImages.length;
@@ -98,7 +91,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     const token = session.current();
     const version = replacements.start(original.id);
     try {
-      const data = await readImageData(file);
+      const data = await readImageDataUrl(file);
       if (!session.isCurrent(token) || !replacements.isCurrent(original.id, version)) return;
       const currentIndex = currentImages.current?.findIndex((entry) => entry.id === original.id) ?? -1;
       if (currentIndex < 0) return;

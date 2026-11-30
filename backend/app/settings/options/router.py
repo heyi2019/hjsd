@@ -63,6 +63,15 @@ def _output(row: OptionSet) -> schemas.OptionSetOut:
     return result.model_copy(update={"editable": False}) if row.code in fixed else result
 
 
+def _locked_option_set(db: Session, code: str) -> OptionSet:
+    db.flush()
+    row = db.scalar(select(OptionSet).where(OptionSet.code == code)
+                    .with_for_update().execution_options(populate_existing=True))
+    if row is None:
+        raise HTTPException(status_code=404, detail="选项词典不存在")
+    return row
+
+
 @router.get("/option-sets", response_model=schemas.OptionSetListOut)
 def list_option_sets(
     db: Annotated[Session, Depends(get_db)],
@@ -152,9 +161,7 @@ def update_option_set(
         raise Validation("自定义字典配置请通过对应入口维护")
     if code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
-    row = db.scalars(select(OptionSet).where(OptionSet.code == code).with_for_update()).first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="选项词典不存在")
+    row = _locked_option_set(db, code)
     _, fixed = builtin_option_set_policy()
     fixed_values = code in fixed
     if fixed_values and payload.editable:
@@ -250,9 +257,7 @@ def create_option_item(
 ) -> schemas.OptionSetOut:
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
-    row = db.scalar(select(OptionSet).where(OptionSet.code == code).with_for_update())
-    if row is None:
-        raise HTTPException(status_code=404, detail="选项词典不存在")
+    row = _locked_option_set(db, code)
     _, fixed = builtin_option_set_policy()
     if not row.editable or code in fixed or code in {COMPANY_PROFIT_CODE, PERIOD_CONFIG_CODE, REMINDER_CODE}:
         raise Validation("该配置不支持新增字典项", details={"code": code})
@@ -296,9 +301,7 @@ def delete_option_set(
         raise Validation("公司分润设置不可删除")
     if code == PERIOD_CONFIG_CODE:
         raise Validation("当期设置不可删除")
-    row = db.scalars(select(OptionSet).where(OptionSet.code == code).with_for_update()).first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="选项词典不存在")
+    row = _locked_option_set(db, code)
     builtins, _ = builtin_option_set_policy()
     if code in builtins:
         raise Validation("系统内置词典不可删除", details={"code": code})

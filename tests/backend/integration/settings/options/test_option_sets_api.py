@@ -323,6 +323,62 @@ def test_custom_dictionary_write_preserves_concurrent_bindings(v1_engine, action
         admin.dispose()
 
 
+@pytest.mark.parametrize("action", ["update", "add", "delete"])
+def test_option_set_write_uses_current_locked_values(v1_engine, action):
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from app.domain.foundation import AuditLog
+    from app.settings.options.router import create_option_item, delete_option_set, update_option_set
+    from app.settings.options.schemas import OptionItemCreate, OptionSetUpdate
+    from app.shared.option_archive import OPTION_ITEM_ARCHIVE
+
+    name = f"option_stale_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    engine = None
+    code = "STALE_TEST"
+    try:
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
+        engine = create_engine(v1_engine.url.set(database=name))
+        OptionSet.__table__.create(engine)
+        AuditLog.__table__.create(engine)
+        with Session(engine) as session:
+            session.add(OptionSet(code=code, label="原字典", group="GENERAL", editable=True,
+                                  options=[{"value": "A", "label": "旧项"}]))
+            session.commit()
+        with Session(engine, autoflush=False) as stale:
+            cached = stale.scalar(select(OptionSet).where(OptionSet.code == code))
+            with Session(engine) as other:
+                row = other.scalar(select(OptionSet).where(OptionSet.code == code))
+                row.options = [*row.options, {"value": "B", "label": "新项"}]
+                other.commit()
+            assert len(cached.options) == 1
+            actor = SimpleNamespace(username="admin")
+            if action == "update":
+                result = update_option_set(code, OptionSetUpdate(label="新字典"), stale, actor)
+                assert {item.label for item in result.options} == {"旧项", "新项"}
+            elif action == "add":
+                create_option_item(code, OptionItemCreate(label="有"), stale, actor)
+            else:
+                delete_option_set(code, stale, actor)
+            stale.commit()
+        with Session(engine) as session:
+            if action == "delete":
+                row = session.scalar(select(OptionSet).where(OptionSet.code == OPTION_ITEM_ARCHIVE))
+                assert {item["label"] for item in row.options} == {"旧项", "新项"}
+            else:
+                row = session.scalar(select(OptionSet).where(OptionSet.code == code))
+                assert {item["label"] for item in row.options} == ({"旧项", "新项", "有"} if action == "add" else {"旧项", "新项"})
+    finally:
+        if engine is not None:
+            engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}"')
+        admin.dispose()
+
+
 def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

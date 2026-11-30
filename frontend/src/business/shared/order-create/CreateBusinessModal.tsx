@@ -69,6 +69,8 @@ export function CreateBusinessModal(props: {
     if (!props.open) {
       form.resetFields();
       setLoadError(null);
+      setRepurchasePrompt(null);
+      setAbandonConfirmOpen(false);
       submitErrorVisible.current = false;
       initializedFormRef.current = false;
       userChangedFormRef.current = false;

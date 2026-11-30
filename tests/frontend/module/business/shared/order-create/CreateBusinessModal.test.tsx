@@ -521,6 +521,42 @@ it("FE-023：已售出的相同游戏账号按复购确认后允许回流建单"
     );
   });
 
+it("父组件关闭后重开建单不复用旧复购确认", async () => {
+  vi.mocked(ordersApi.create).mockRejectedValueOnce({
+    isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed",
+  });
+  const onClose = vi.fn();
+  const onCreated = vi.fn();
+  const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="TH" />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("供货方昵称"), "同行甲");
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "old-account");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await screen.findByText("检测到重复游戏账号");
+  rerender(<CreateBusinessModal open={false} onClose={onClose} onCreated={onCreated} initialOrderType="TH" />);
+  rerender(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="HS" />);
+  await screen.findByText("新建回收订单");
+  expect(screen.queryByRole("button", { name: "是，继续建单" })).not.toBeInTheDocument();
+  expect(ordersApi.create).toHaveBeenCalledTimes(1);
+});
+
+it("父组件关闭后重开建单不复用旧放弃确认", async () => {
+  const onClose = vi.fn();
+  const onCreated = vi.fn();
+  const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="HS" />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("客户昵称"), "未保存客户");
+  await ui.click(document.querySelector(".ant-modal-close") as Element);
+  await screen.findByText("放弃未保存的建单内容？");
+  rerender(<CreateBusinessModal open={false} onClose={onClose} onCreated={onCreated} initialOrderType="HS" />);
+  rerender(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="TH" />);
+  await screen.findByText("新建提号订单");
+  expect(screen.queryByRole("button", { name: "放弃" })).not.toBeInTheDocument();
+});
+
 it("复购确认期间字典刷新仍沿用首次提交的交付内容", async () => {
   vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" }).mockResolvedValueOnce({ id: 1 } as never);
   await openTypedModal("HS", "admin");

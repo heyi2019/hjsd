@@ -66,9 +66,10 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const write = useKeyedAsyncAction("sale", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const accountKey = `${account?.id ?? "closed"}:${account?.source_order_id ?? "none"}`;
+  const write = useKeyedAsyncAction("sale", accountKey);
   const submitting = write.pending;
-  const session = useRequestSession(account);
+  const session = useRequestSession(accountKey);
   const idempotency = useIdempotencyDraft();
   const [form] = Form.useForm();
   const { username } = useSession();

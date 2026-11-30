@@ -653,6 +653,21 @@ beforeEach(() => {
   seedOrderFormFields();
 });
 
+it("同一账号对象刷新不影响进行中的售出收尾", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof ordersApi.stockSale>>) => void;
+  vi.mocked(ordersApi.stockSale).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const onClose = vi.fn();
+  const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledTimes(1));
+  rerender(<RecoverySaleModal account={{ ...accounts[0] } as Account} onClose={onClose} onCreated={vi.fn()} />);
+  await act(async () => finish({} as never));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("售出进行中关闭并重新打开同一账号仍防止重复提交", async () => {
   let finish!: (value: Awaited<ReturnType<typeof ordersApi.stockSale>>) => void;
   const pending = new Promise<Awaited<ReturnType<typeof ordersApi.stockSale>>>((resolve) => { finish = resolve; });

@@ -40,15 +40,8 @@ from app.business.installments.schemas import (
 )
 from app.business.orders.event_schema import EventCreate
 from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
-from app.customers.schemas import (
-    CounterpartyCreate,
-    CounterpartyUpdate,
-    CustomerCreate,
-    CustomerStatusUpdate,
-    CustomerUpdate,
-    ExtraValueIn,
-    MergeRequest,
-)
+from app.customers.customer_schemas import CustomerCreate, CustomerStatusUpdate, CustomerUpdate, MergeRequest
+from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyUpdate
 
 
 @pytest.mark.parametrize(("field", "item", "count"), [
@@ -99,7 +92,6 @@ def test_execution_edit_does_not_limit_batch_record_count(field, item, count):
         (MergeRequest, {"target_customer_id": 1, "reason": "重复建档"}),
         (CounterpartyCreate, {"display_name": "平台", "type": "PLATFORM"}),
         (CounterpartyUpdate, {}),
-        (ExtraValueIn, {"field_key": "level"}),
         (DepositCreate, {"pool_id": 1, "amount": "1.00", "paid_on": date(2026, 10, 1)}),
         (DepositReturn, {"amount": "1.00", "released_on": date(2026, 10, 1)}),
         (

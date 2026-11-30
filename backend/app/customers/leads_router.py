@@ -15,7 +15,7 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.customers import schemas
+from app.customers.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
 from app.customers.leads_writes import (
     close_lead as parties_close_lead,
     convert_lead as parties_convert_lead,
@@ -36,7 +36,7 @@ create_customers = require_permissions(PERM_CUSTOMER_CREATE)
 update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 
 
-@router.get("/leads", response_model=list[schemas.LeadOut])
+@router.get("/leads", response_model=list[LeadOut])
 def list_leads(
     customer_id: int | None = Query(default=None, gt=0),
     status: str | None = Query(default=None),
@@ -44,14 +44,14 @@ def list_leads(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> list[schemas.LeadOut]:
+) -> list[LeadOut]:
     items = parties_list_leads(
         db, customer_id=customer_id, status=status, keyword=keyword, user=user, **created_filter
     )
     return _lead_outputs(db, items)
 
 
-@router.get("/leads/page", response_model=PageOut[schemas.LeadOut])
+@router.get("/leads/page", response_model=PageOut[LeadOut])
 def list_leads_page(
     customer_id: int | None = Query(default=None, gt=0),
     status: str | None = Query(default=None),
@@ -62,7 +62,7 @@ def list_leads_page(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> PageOut[schemas.LeadOut]:
+) -> PageOut[LeadOut]:
     items = parties_list_leads(
         db,
         customer_id=customer_id,
@@ -83,31 +83,31 @@ def list_leads_page(
     )
 
 
-@router.get("/leads/summary", response_model=schemas.LeadSummaryOut)
+@router.get("/leads/summary", response_model=LeadSummaryOut)
 def lead_summary(
     keyword: str | None = Query(default=None, max_length=128),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> schemas.LeadSummaryOut:
-    return schemas.LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, **created_filter))
+) -> LeadSummaryOut:
+    return LeadSummaryOut(**parties_summarize_leads(db, user=user, keyword=keyword, **created_filter))
 
 
-@router.get("/leads/{lead_id}", response_model=schemas.LeadOut)
+@router.get("/leads/{lead_id}", response_model=LeadOut)
 def get_lead(
     lead_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> schemas.LeadOut:
+) -> LeadOut:
     return _lead_output(db, parties_get_lead(db, lead_id, user))
 
 
-@router.post("/leads", response_model=schemas.LeadOut, status_code=201)
+@router.post("/leads", response_model=LeadOut, status_code=201)
 def create_lead(
-    payload: schemas.LeadCreate,
+    payload: LeadCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = create_customers,
-) -> schemas.LeadOut:
+) -> LeadOut:
     owner_id = (
         payload.owner_id
         if user.is_admin or user.owner_scope == "ALL"
@@ -129,13 +129,13 @@ def create_lead(
     return _lead_output(db, item)
 
 
-@router.patch("/leads/{lead_id}", response_model=schemas.LeadOut)
+@router.patch("/leads/{lead_id}", response_model=LeadOut)
 def update_lead(
     lead_id: int,
-    payload: schemas.LeadUpdate,
+    payload: LeadUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
-) -> schemas.LeadOut:
+) -> LeadOut:
     changes = payload.model_dump(exclude_unset=True)
     operator_user_ids = changes.pop("operator_user_ids", None)
     if "owner_id" in changes and not (user.is_admin or user.owner_scope == "ALL"):
@@ -151,13 +151,13 @@ def update_lead(
     return _lead_output(db, item)
 
 
-@router.post("/leads/{lead_id}/convert", response_model=schemas.LeadOut)
+@router.post("/leads/{lead_id}/convert", response_model=LeadOut)
 def convert_lead(
     lead_id: int,
-    payload: schemas.LeadConvert,
+    payload: LeadConvert,
     db: Session = Depends(get_db),
     user: CurrentUser = create_customers,
-) -> schemas.LeadOut:
+) -> LeadOut:
     item = parties_convert_lead(
         db,
         lead_id,
@@ -170,13 +170,13 @@ def convert_lead(
     return _lead_output(db, item)
 
 
-@router.post("/leads/{lead_id}/close", response_model=schemas.LeadOut)
+@router.post("/leads/{lead_id}/close", response_model=LeadOut)
 def close_lead(
     lead_id: int,
-    payload: schemas.LeadClose,
+    payload: LeadClose,
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
-) -> schemas.LeadOut:
+) -> LeadOut:
     item = parties_close_lead(
         db,
         lead_id,

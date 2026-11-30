@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.customers import schemas
+from app.customers.counterparty_schemas import CounterpartyOut
+from app.customers.lead_schemas import LeadOperationOperatorOut, LeadOut
 from app.customers._common import to_counterparty_out
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer, CustomerLead
@@ -19,7 +20,7 @@ def _lead_output(
     *,
     customer_display_name: str | None = None,
     operation_operators: list[BusinessOperationOperator] | None = None,
-) -> schemas.LeadOut:
+) -> LeadOut:
     if customer_display_name is None:
         customer = db.get(Customer, item.customer_id)
         customer_display_name = customer.display_name if customer else ""
@@ -31,19 +32,19 @@ def _lead_output(
         ).get(item.lead_no, [])
     else:
         operators = operation_operators
-    output = schemas.LeadOut.model_validate({
+    output = LeadOut.model_validate({
         **item.__dict__,
         "customer_display_name": customer_display_name,
         "extra_values": dict(item.form_extra or {}),
         "operation_operators": [
-            schemas.LeadOperationOperatorOut.model_validate(row)
+            LeadOperationOperatorOut.model_validate(row)
             for row in operators
         ],
     })
     return output
 
 
-def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[schemas.LeadOut]:
+def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
     customer_ids = {item.customer_id for item in items}
     customer_names = dict(
         db.execute(
@@ -66,5 +67,5 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[schemas.Le
     ]
 
 
-def _counterparty_output(item: Counterparty) -> schemas.CounterpartyOut:
-    return schemas.CounterpartyOut.model_validate(to_counterparty_out(item))
+def _counterparty_output(item: Counterparty) -> CounterpartyOut:
+    return CounterpartyOut.model_validate(to_counterparty_out(item))

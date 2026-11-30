@@ -27,7 +27,7 @@ from app.settings.auth.session import require_permissions
 from app.domain.enums import AuditAction
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
-from app.customers import schemas
+from app.customers.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers._common import to_customer_out
 from app.customers._filters import created_date_filter
 from app.customers.customer_detail import get_customer_activity_summary
@@ -64,7 +64,7 @@ def mine_order_filter(
     return {"mine_orders": mine_orders, "trade_date_from": trade_date_from, "trade_date_to": trade_date_to}
 
 
-@router.get("/customers", response_model=PageOut[schemas.CustomerOut])
+@router.get("/customers", response_model=PageOut[CustomerOut])
 def list_customers(
     keyword: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -76,7 +76,7 @@ def list_customers(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> PageOut[schemas.CustomerOut]:
+) -> PageOut[CustomerOut]:
     _limit_customer_access(user, "read", 300)
     customers = parties_list_customers(
         db, keyword=keyword, status=status, created_by=created_by, user=user, limit=limit, offset=offset, sort_desc=sort_desc, **order_filter, **created_filter
@@ -98,7 +98,7 @@ def list_customers(
     )
 
 
-@router.get("/customers/summary", response_model=schemas.CustomerSummaryOut)
+@router.get("/customers/summary", response_model=CustomerSummaryOut)
 def customer_summary(
     today_date: date = Query(...),
     keyword: str | None = Query(default=None),
@@ -108,23 +108,23 @@ def customer_summary(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> schemas.CustomerSummaryOut:
-    return schemas.CustomerSummaryOut(**parties_summarize_customers(
+) -> CustomerSummaryOut:
+    return CustomerSummaryOut(**parties_summarize_customers(
         db, today_date=today_date, keyword=keyword, status=status, created_by=created_by, user=user, **order_filter, **created_filter
     ))
 
 
-@router.get("/customers/options", response_model=list[schemas.CustomerOptionOut])
+@router.get("/customers/options", response_model=list[CustomerOptionOut])
 def customer_options(
     keyword: str = Query(default="", max_length=128),
     exact: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> list[schemas.CustomerOptionOut]:
+) -> list[CustomerOptionOut]:
     _limit_customer_access(user, "options", 120)
     name = keyword.strip()
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
-    return [schemas.CustomerOptionOut.model_validate(item) for item in items]
+    return [CustomerOptionOut.model_validate(item) for item in items]
 
 
 @router.get("/customers/export.csv")
@@ -168,13 +168,13 @@ def export_customers_csv(
 
 
 @router.post(
-    "/customers", response_model=schemas.CustomerWithCandidates, status_code=201
+    "/customers", response_model=CustomerWithCandidates, status_code=201
 )
 def create_customer(
-    payload: schemas.CustomerCreate,
+    payload: CustomerCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = create_customers,
-) -> schemas.CustomerWithCandidates:
+) -> CustomerWithCandidates:
     customer = parties_create_customer(
         db,
         display_name=payload.display_name,
@@ -201,44 +201,44 @@ def create_customer(
         exclude_customer_id=customer.id,
         user=user,
     )
-    return schemas.CustomerWithCandidates(
+    return CustomerWithCandidates(
         customer=to_customer_out(customer),
         duplicate_candidates=candidates,
     )
 
 
-@router.get("/customers/{customer_id}", response_model=schemas.CustomerOut)
+@router.get("/customers/{customer_id}", response_model=CustomerOut)
 def get_customer(
     customer_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> schemas.CustomerOut:
+) -> CustomerOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return to_customer_out(customer)
 
 
-@router.get("/customers/{customer_id}/detail", response_model=schemas.CustomerDetailOut)
+@router.get("/customers/{customer_id}/detail", response_model=CustomerDetailOut)
 def get_customer_detail(
     customer_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> schemas.CustomerDetailOut:
+) -> CustomerDetailOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    return schemas.CustomerDetailOut(
+    return CustomerDetailOut(
         customer=to_customer_out(customer),
         **parties_get_customer_detail(db, customer_id, user),
     )
 
 
-@router.patch("/customers/{customer_id}", response_model=schemas.CustomerOut)
+@router.patch("/customers/{customer_id}", response_model=CustomerOut)
 def update_customer(
     customer_id: int,
-    payload: schemas.CustomerUpdate,
+    payload: CustomerUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
-) -> schemas.CustomerOut:
+) -> CustomerOut:
     customer = parties_update_customer(
         db,
         customer_id,
@@ -249,13 +249,13 @@ def update_customer(
     return to_customer_out(customer)
 
 
-@router.patch("/customers/{customer_id}/status", response_model=schemas.CustomerOut)
+@router.patch("/customers/{customer_id}/status", response_model=CustomerOut)
 def update_customer_status(
     customer_id: int,
-    payload: schemas.CustomerStatusUpdate,
+    payload: CustomerStatusUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
-) -> schemas.CustomerOut:
+) -> CustomerOut:
     customer = set_customer_status(
         db,
         customer_id,
@@ -269,13 +269,13 @@ def update_customer_status(
     )
 
 
-@router.post("/customers/{customer_id}/merge", response_model=schemas.CustomerOut)
+@router.post("/customers/{customer_id}/merge", response_model=CustomerOut)
 def merge_customer(
     customer_id: int,
-    payload: schemas.MergeRequest,
+    payload: MergeRequest,
     db: Session = Depends(get_db),
     user: CurrentUser = merge_customers,
-) -> schemas.CustomerOut:
+) -> CustomerOut:
     target = parties_merge_customers(
         db,
         source_customer_id=customer_id,

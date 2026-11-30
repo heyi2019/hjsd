@@ -13,7 +13,7 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.customers import schemas
+from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyOptionOut, CounterpartyOut, CounterpartyUpdate
 from app.customers._common import to_counterparty_out
 from app.customers.counterparties import (
     create_counterparty as parties_create_counterparty,
@@ -34,7 +34,7 @@ read_counterparties = require_permissions(PERM_COUNTERPARTY_READ)
 manage_counterparties = require_permissions(PERM_COUNTERPARTY_MANAGE)
 
 
-@router.get("/counterparties", response_model=list[schemas.CounterpartyOut])
+@router.get("/counterparties", response_model=list[CounterpartyOut])
 def list_counterparties(
     type: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -42,17 +42,17 @@ def list_counterparties(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> list[schemas.CounterpartyOut]:
+) -> list[CounterpartyOut]:
     items = parties_list_counterparties(db, type=type, status=status, created_by=created_by, **created_filter)
     return [
-        schemas.CounterpartyOut.model_validate(
+        CounterpartyOut.model_validate(
             to_counterparty_out(item)
         )
         for item in items
     ]
 
 
-@router.get("/counterparties/page", response_model=PageOut[schemas.CounterpartyOut])
+@router.get("/counterparties/page", response_model=PageOut[CounterpartyOut])
 def list_counterparties_page(
     type: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -64,13 +64,13 @@ def list_counterparties_page(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> PageOut[schemas.CounterpartyOut]:
+) -> PageOut[CounterpartyOut]:
     items = parties_list_counterparties(
         db, type=type, status=status, created_by=created_by, keyword=keyword, limit=limit, offset=offset, sort_desc=sort_desc, **created_filter
     )
     return PageOut(
         items=[
-            schemas.CounterpartyOut.model_validate(
+            CounterpartyOut.model_validate(
                 to_counterparty_out(item)
             )
             for item in items
@@ -81,40 +81,40 @@ def list_counterparties_page(
     )
 
 
-@router.get("/counterparties/options", response_model=list[schemas.CounterpartyOptionOut])
+@router.get("/counterparties/options", response_model=list[CounterpartyOptionOut])
 def counterparty_options(
     type: str = Query(...),
     keyword: str = Query(default="", max_length=128),
     exact: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> list[schemas.CounterpartyOptionOut]:
-    return [schemas.CounterpartyOptionOut.model_validate(item) for item in parties_list_counterparty_options(
+) -> list[CounterpartyOptionOut]:
+    return [CounterpartyOptionOut.model_validate(item) for item in parties_list_counterparty_options(
         db, type=type, keyword=keyword, exact=exact,
     )]
 
 
-@router.get("/counterparties/{counterparty_id}", response_model=schemas.CounterpartyOut)
+@router.get("/counterparties/{counterparty_id}", response_model=CounterpartyOut)
 def get_counterparty(
     counterparty_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> schemas.CounterpartyOut:
+) -> CounterpartyOut:
     item = parties_get_counterparty(db, counterparty_id)
     detail = parties_get_counterparty_detail(db, counterparty_id, user=user)
-    return schemas.CounterpartyOut.model_validate({
+    return CounterpartyOut.model_validate({
         **_counterparty_output(item).model_dump(),
         "overview": detail["overview"],
         "orders": detail["orders"],
     })
 
 
-@router.post("/counterparties", response_model=schemas.CounterpartyOut, status_code=201)
+@router.post("/counterparties", response_model=CounterpartyOut, status_code=201)
 def create_counterparty(
-    payload: schemas.CounterpartyCreate,
+    payload: CounterpartyCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = manage_counterparties,
-) -> schemas.CounterpartyOut:
+) -> CounterpartyOut:
     item = parties_create_counterparty(
         db,
         display_name=payload.display_name,
@@ -131,13 +131,13 @@ def create_counterparty(
     return _counterparty_output(item)
 
 
-@router.patch("/counterparties/{counterparty_id}", response_model=schemas.CounterpartyOut)
+@router.patch("/counterparties/{counterparty_id}", response_model=CounterpartyOut)
 def update_counterparty(
     counterparty_id: int,
-    payload: schemas.CounterpartyUpdate,
+    payload: CounterpartyUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = manage_counterparties,
-) -> schemas.CounterpartyOut:
+) -> CounterpartyOut:
     item = parties_update_counterparty(
         db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True)
     )
@@ -145,14 +145,14 @@ def update_counterparty(
 
 
 @router.patch(
-    "/counterparties/{counterparty_id}/status", response_model=schemas.CounterpartyOut
+    "/counterparties/{counterparty_id}/status", response_model=CounterpartyOut
 )
 def update_counterparty_status(
     counterparty_id: int,
     active: bool = Query(default=True),
     db: Session = Depends(get_db),
     user: CurrentUser = manage_counterparties,
-) -> schemas.CounterpartyOut:
+) -> CounterpartyOut:
     item = set_counterparty_status(
         db, counterparty_id, active, actor=_actor(user)
     )

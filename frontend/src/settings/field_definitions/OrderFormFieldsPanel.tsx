@@ -38,6 +38,7 @@ export function OrderFormFieldsPanel({
     load,
     loadSectionLabels,
     orderedSectionOptions,
+    rowsLoading,
     sectionFilter,
     sectionError,
     sectionLoading,
@@ -91,8 +92,10 @@ export function OrderFormFieldsPanel({
           />
         </div>
         <DataTable<OrderFormField>
+          key={activeType}
           columns={columns}
           rows={visibleRows}
+          loading={rowsLoading}
           page={1}
           pageSize={Math.max(visibleRows.length, 10)}
           total={visibleRows.length}

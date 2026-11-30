@@ -38,6 +38,7 @@ export function useOrderFormFieldsPanelController({
     initialScope ?? "HS",
   );
   const [rows, setRows] = useState<OrderFormField[]>([]);
+  const [rowsLoading, setRowsLoading] = useState(true);
   const [gameTypeNames, setGameTypeNames] = useState<string[]>([]);
   const [intermediaryPlatformNames, setIntermediaryPlatformNames] = useState<string[]>([]);
   const [intermediaryTypeNames, setIntermediaryTypeNames] = useState<string[]>([]);
@@ -81,10 +82,14 @@ export function useOrderFormFieldsPanelController({
     (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active))
   ));
   const changeScope = (code: string) => {
+    if (code === activeTypeRef.current) return;
     invalidateEditor();
     invalidateToggle();
     resetSection();
     activeTypeRef.current = code;
+    setRows([]);
+    setRowsLoading(true);
+    setError(null);
     setActiveType(code);
     setEditingId(null);
     setSectionFilter("ALL");
@@ -98,6 +103,7 @@ export function useOrderFormFieldsPanelController({
   const load = useCallback(async (code: string) => {
     if (!mountedRef.current || activeTypeRef.current !== code) return;
     const seq = ++loadSeqRef.current;
+    setRowsLoading(true);
     try {
       const rows = await orderFormFieldsApi.list(code, true);
       if (seq !== loadSeqRef.current || activeTypeRef.current !== code) return;
@@ -105,6 +111,8 @@ export function useOrderFormFieldsPanelController({
       setError(null);
     } catch (err) {
       if (seq === loadSeqRef.current && activeTypeRef.current === code) setError(normalizeError(err));
+    } finally {
+      if (mountedRef.current && seq === loadSeqRef.current && activeTypeRef.current === code) setRowsLoading(false);
     }
   }, []);
 
@@ -185,6 +193,7 @@ export function useOrderFormFieldsPanelController({
     setActiveType,
     changeScope,
     rows,
+    rowsLoading,
     setRows,
     gameTypeNames,
     setGameTypeNames,

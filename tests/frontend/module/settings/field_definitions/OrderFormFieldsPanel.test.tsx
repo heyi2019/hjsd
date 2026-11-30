@@ -72,6 +72,22 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("切换作用域后不再显示旧字段，加载失败可重试", async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(orderFormFieldsApi.list).mockImplementation((scope) => scope === "HS"
+      ? Promise.resolve([makeField({ id: 300, field_key: "old", label: "回收字段" })])
+      : new Promise((_resolve, reject) => { fail = reject; }));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    expect(await screen.findByRole("button", { name: "编辑回收字段" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("radio", { name: "提号" }));
+    expect(screen.queryByRole("button", { name: "编辑回收字段" })).not.toBeInTheDocument();
+    await act(async () => { fail(new Error("字段加载失败")); });
+    expect(await screen.findByText("字段加载失败")).toBeInTheDocument();
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValueOnce([makeField({ id: 301, order_type_code: "TH", field_key: "new", label: "提号字段" })]);
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("button", { name: "编辑提号字段" })).toBeInTheDocument();
+  });
+
   it("切回原作用域后必填开关完成会刷新字段状态", async () => {
     let required = false;
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "HS"

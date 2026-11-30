@@ -22,6 +22,7 @@ from app.core.errors import Conflict, Validation
 from app.customers.customer_merge import merge_customers
 from app.customers.customer_ops.writes import set_customer_status, update_customer
 from app.domain.base import Base
+from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.users import User
 from app.settings.field_definitions.seeds import seed_foundation
@@ -252,6 +253,12 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     created = seeded_client.post("/api/leads", json={**payload, "extra_values": {"request_note": "建档凭据"}}, headers=headers)
     assert created.status_code == 201, created.text
     lead_id = created.json()["id"]
+    lead_no = created.json()["lead_no"]
+    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"extra_values": {"request_note": "更新凭据"}}, headers=headers)
+    assert edited.status_code == 200, edited.text
+    edit_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc())).first()
+    assert edit_audit.before_json["extra_values"] == {"request_note": "建档凭据"}
+    assert edit_audit.after_json["extra_values"] == {"request_note": "更新凭据"}
     url = f"/api/leads/{lead_id}/{action}"
     action_payload = {"reason": "结束"} if action == "close" else {"order_no": order.order_no}
     missing_action = seeded_client.post(url, json=action_payload, headers=headers)
@@ -259,7 +266,9 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert field_key in missing_action.text
     done = seeded_client.post(url, json={**action_payload, "extra_values": {field_key: "操作凭据"}}, headers=headers)
     assert done.status_code == 200, done.text
-    assert done.json()["extra_values"] == {"request_note": "建档凭据", field_key: "操作凭据"}
+    assert done.json()["extra_values"] == {"request_note": "更新凭据", field_key: "操作凭据"}
+    action_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == f"LEAD_{action.upper()}").order_by(AuditLog.id.desc())).first()
+    assert action_audit.after_json["extra_values"] == {field_key: "操作凭据"}
 
 
 def test_customer_center_creation_period_filters_lists_summaries_and_export(seeded_client, seeded_db, headers):

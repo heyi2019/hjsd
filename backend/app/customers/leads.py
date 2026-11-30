@@ -228,6 +228,8 @@ def update_lead(
     if "owner_id" in fields:
         _validate_owner_id(session, fields["owner_id"])
     values = _normalize_extra_values(extra_values) if extra_values is not _UNSET else {}
+    if values:
+        before["extra_values"] = {key: (lead.form_extra or {}).get(key) for key in values}
     _validate_required_extras(
         session, EntityType.LEAD.value, values, partial=True, scope="LEAD",
         context={"customer_id": lead.customer_id, "request_type": lead.request_type,
@@ -239,8 +241,9 @@ def update_lead(
         setattr(lead, name, value)
     lead.updated_by = actor
     session.flush()
+    saved_extras = {}
     if extra_values is not _UNSET:
-        set_extra_values(
+        saved_extras = set_extra_values(
             session,
             entity_type=EntityType.LEAD.value,
             entity_id=lead.id,
@@ -255,12 +258,13 @@ def update_lead(
         actor=actor,
         before=before,
         after={
-            name: (
+            **{name: (
                 str(getattr(lead, name))
                 if isinstance(getattr(lead, name), Decimal)
                 else getattr(lead, name)
             )
-            for name in fields
+            for name in fields},
+            **({"extra_values": saved_extras} if saved_extras else {}),
         },
     )
     upsert_operation_operators(
@@ -295,7 +299,8 @@ def convert_lead(
     order = session.scalar(stmt)
     if order is None:
         raise NotFound("订单不存在", details={"order_no": normalized_order_no})
-    set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
+    before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
+    saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
                      context={"order_id": normalized_order_no, "order_no": normalized_order_no})
     lead.status = LeadStatus.CONVERTED.value
@@ -308,7 +313,9 @@ def convert_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        after={"status": lead.status, "converted_order_no": order.order_no},
+        before={"extra_values": before_extras} if before_extras else None,
+        after={"status": lead.status, "converted_order_no": order.order_no,
+               **({"extra_values": saved_extras} if saved_extras else {})},
     )
     upsert_operation_operators(
         session,
@@ -335,7 +342,8 @@ def close_lead(
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以关闭", details={"lead_no": lead.lead_no})
     normalized = _required_text(reason, message="关闭需求必须填写原因", field="reason")
-    set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
+    before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
+    saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCLOSE",
                      context={"reason": normalized})
     lead.status = LeadStatus.CLOSED.value
@@ -348,7 +356,8 @@ def close_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        after={"status": lead.status},
+        before={"extra_values": before_extras} if before_extras else None,
+        after={"status": lead.status, **({"extra_values": saved_extras} if saved_extras else {})},
         reason=normalized,
     )
     upsert_operation_operators(

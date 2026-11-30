@@ -1059,6 +1059,19 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(message.error).not.toHaveBeenCalled();
   });
 
+  it("资金账户列表刷新时保留已填写的收支草稿", async () => {
+    const target = { orderId: 1, orderNo: "HS-2026-0001" };
+    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+    const view = renderLight(<CashflowModal target={target} pools={[]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const modal = await modalOf(/资金收支 · HS-2026-0001/);
+    await ui.type(within(modal).getByLabelText("金额"), "500");
+    await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
+    view.rerender(<CashflowModal target={target} pools={pools} onClose={() => undefined} onCreated={() => undefined} />);
+    expect(within(modal).getByLabelText("金额")).toHaveValue("500");
+    expect(within(modal).getByLabelText("收支备注")).toHaveValue("客户取消");
+    expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("投资款荷包");
+  });
+
   it("资金收支登记期间显示进度并防止重复写入", async () => {
     let finish!: (value: never) => void;
     const pending = new Promise<never>((resolve) => { finish = resolve; });

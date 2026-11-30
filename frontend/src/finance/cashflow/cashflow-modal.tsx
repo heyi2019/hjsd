@@ -40,11 +40,14 @@ export function CashflowModal({
   useEffect(() => {
     if (!target) return;
     form.resetFields();
-    form.setFieldsValue({
-      direction: "OUT",
-      pool_id: pools[0]?.id,
-    });
+    form.setFieldsValue({ direction: "OUT" });
     setError(null);
+  }, [form, target]);
+
+  useEffect(() => {
+    if (target && form.getFieldValue("pool_id") == null && pools[0]) {
+      form.setFieldValue("pool_id", pools[0].id);
+    }
   }, [form, pools, target]);
 
   useEffect(() => {

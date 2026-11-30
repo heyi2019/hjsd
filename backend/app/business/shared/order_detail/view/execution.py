@@ -121,8 +121,7 @@ def assemble_order_execution_detail(
         finance_summary=build_finance_summary(
             db,
             order_ids=[order.id],
-            event_cashflows={flow.flow_no: flow for event in all_events
-                             for flow in context.event_cashflows.get(event.event_no, [])},
+            event_cashflows={flow.flow_no: flow for event in all_events for flow in event.cashflows},
             order_cashflows={order.id: context.order_cashflows.get(order.id, [])},
             order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,

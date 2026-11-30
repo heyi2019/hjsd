@@ -38,7 +38,6 @@ def latest_operation(orders: Iterable[AccountExecutionOrderOut], operation_type:
 @dataclass(frozen=True)
 class DetailEventContext:
     events_by_order: dict[int, list[ExecutionEventOut]]
-    event_cashflows: dict[str, list[ExecutionCashflowOut]]
     order_cashflows: dict[int, list[ExecutionCashflowOut]]
     deposit_loss_flow_nos: set[str]
     action_model_rebate_nos_by_order: dict[int, set[str]] = field(default_factory=dict)
@@ -67,7 +66,7 @@ def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
 
 def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
     if not order_ids:
-        return DetailEventContext({}, {}, {}, set())
+        return DetailEventContext({}, {}, set())
 
     events = list(
         db.scalars(
@@ -166,7 +165,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
         )
     return DetailEventContext(
         events_by_order=events_by_order,
-        event_cashflows=event_cashflows,
         order_cashflows=order_cashflows,
         deposit_loss_flow_nos=deposit_loss_flow_nos,
         action_model_rebate_nos_by_order=action_model_rebate_nos_by_order,

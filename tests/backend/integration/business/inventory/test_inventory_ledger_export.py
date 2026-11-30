@@ -502,6 +502,8 @@ def test_batch_detail_reuses_preloaded_data_for_multiple_event_cashflows(seeded_
     monkeypatch.setattr(execution_export, "assemble_order_execution_detail", spy)
     actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)
     assert [item.model_dump(mode="json") for item in actual] == expected
+    assert actual[0].finance_summary.total_expense == Decimal("115.00")
+    assert len(actual[0].orders[0].events[0].cashflows) == 2
     assert calls == [(orders[0].id, False), (orders[1].id, False)]
 
 

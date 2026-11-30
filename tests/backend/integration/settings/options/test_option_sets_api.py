@@ -773,6 +773,16 @@ def test_option_set_rejects_ambiguous_options(client, headers, options):
     assert client.get(f"{OPTION_SETS}/VALID_OPTIONS", headers=headers).json()["options"] == []
 
 
+def test_editable_option_cannot_change_code_via_bulk_update(client, headers):
+    code = "IMMUTABLE_TEST"
+    created = client.post(OPTION_SETS, json={"code": code, "label": "测试", "options": [{"value": "old", "label": "旧名称"}]}, headers=headers)
+    assert created.status_code == 201, created.text
+    original = created.json()["options"]
+    response = client.put(f"{OPTION_SETS}/{code}", json={"options": [{"value": "replacement", "label": "旧名称"}], "expected_options": original}, headers=headers)
+    assert response.status_code == 422, response.text
+    assert client.get(f"{OPTION_SETS}/{code}", headers=headers).json()["options"] == original
+
+
 def test_option_update_rejects_stale_options(client, headers):
     code = "STALE_OPTIONS"
     created = client.post(OPTION_SETS, json={"code": code, "label": "并发字典", "options": [{"value": "A", "label": "旧项"}]}, headers=headers)
@@ -794,13 +804,16 @@ def test_update_options_on_editable_set(client, headers):
         json={"code": "GAME_TAG", "label": "游戏标签", "editable": True, "options": [{"value": "HOT", "label": "热门"}]},
         headers=headers,
     )
+    added = client.post(f"{OPTION_SETS}/GAME_TAG/items", json={"label": "经典"}, headers=headers)
+    assert added.status_code == 201, added.text
+    new_value = added.json()["options"][1]["value"]
     updated = _put_options(
         client, f"{OPTION_SETS}/GAME_TAG",
-        json={"options": [{"value": "HOT", "label": "热门"}, {"value": "CLASSIC", "label": "经典"}]},
+        json={"options": [{"value": "HOT", "label": "热门游戏"}, {"value": new_value, "label": "经典"}]},
         headers=headers,
     )
     assert updated.status_code == 200, updated.text
-    assert [o["value"] for o in updated.json()["options"]] == ["HOT", "CLASSIC"]
+    assert [o["value"] for o in updated.json()["options"]] == ["HOT", new_value]
 
 
 

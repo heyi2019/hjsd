@@ -220,10 +220,10 @@ def update_option_set(
         # 赋值前的旧值快照：editable 分支归档用、死枚举分支校验用，
         # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
         previous_options = row.options or []
+        previous = {item["value"]: item for item in previous_options}
+        if (row.editable or code in MANAGED_OPTION_CODES) and any(item["value"] not in previous for item in incoming):
+            raise Validation("字典项编码不可修改，新增选项请使用新增接口")
         if code in MANAGED_OPTION_CODES:
-            previous = {item["value"]: item for item in previous_options}
-            if any(item["value"] not in previous for item in incoming):
-                raise Validation("字典项编码不可修改，新增选项请使用新增接口")
             if any(item.get("behavior") != previous[item["value"]].get("behavior") for item in incoming):
                 raise Validation("字典项业务含义不可修改")
         if row.editable:

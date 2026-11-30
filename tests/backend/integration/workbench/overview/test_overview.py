@@ -4,6 +4,19 @@ from datetime import date
 from decimal import Decimal
 
 
+def test_summary_rejects_missing_personal_earnings_state():
+    import pytest
+    from pydantic import ValidationError
+    from app.workbench.overview.schemas import WorkbenchSummaryOut
+
+    with pytest.raises(ValidationError, match="personal_earnings_pending"):
+        WorkbenchSummaryOut.model_validate({
+            "period": None, "orders": None, "personal_orders": None,
+            "personal_customers": None, "personal_earnings": None,
+            "inventory": None, "installments": None,
+        })
+
+
 def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     """总量与本人操作量口径不同，但不应重复扫描订单。"""
     from sqlalchemy import event, select

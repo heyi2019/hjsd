@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.customers import schemas
 from app.customers._common import to_counterparty_out
+from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.shared.operation_operators import list_operation_operators_bulk
 
@@ -17,7 +18,7 @@ def _lead_output(
     item: CustomerLead,
     *,
     customer_display_name: str | None = None,
-    operation_operators: list[schemas.LeadOperationOperatorOut] | None = None,
+    operation_operators: list[BusinessOperationOperator] | None = None,
 ) -> schemas.LeadOut:
     if customer_display_name is None:
         customer = db.get(Customer, item.customer_id)
@@ -59,10 +60,7 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[schemas.Le
             db,
             item,
             customer_display_name=customer_names.get(item.customer_id, ""),
-            operation_operators=[
-                schemas.LeadOperationOperatorOut.model_validate(row)
-                for row in operators.get(item.lead_no, [])
-            ],
+            operation_operators=operators.get(item.lead_no, []),
         )
         for item in items
     ]

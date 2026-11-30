@@ -128,6 +128,19 @@ it("业务字典编辑说明后保存并更新页面", async () => {
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
 });
 
+it("业务字典保存期间锁定说明输入", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setUpTextareaLayout();
+  vi.mocked(client.api.put).mockReturnValueOnce(new Promise(() => {}));
+  renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  const field = await screen.findByDisplayValue("本方承担资金、库存和利润。");
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(client.api.put).toHaveBeenCalledTimes(1));
+  expect(field).toBeDisabled();
+});
+
 it("业务字典保存冲突后重新加载最新版本", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();

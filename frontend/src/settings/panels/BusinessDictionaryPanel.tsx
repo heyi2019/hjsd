@@ -60,7 +60,7 @@ export function BusinessDictionaryPanel() {
         {write.error && <Alert type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>
         <div className="business-dictionary__editor">
-          {BUSINESS_DICTIONARY_ENTRIES.map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} autoSize={{ minRows: 1, maxRows: 5 }} maxLength={2000} /></label>)}
+          {BUSINESS_DICTIONARY_ENTRIES.map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} disabled={write.pending} autoSize={{ minRows: 1, maxRows: 5 }} maxLength={2000} /></label>)}
         </div>
       </Modal>
     </Card>

@@ -8,6 +8,7 @@ import type { ManagedUser } from "../../shared/api/types/org";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useKeyedLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
 import { useOptionSet } from "../../shared/lib/optionSets";
@@ -48,6 +49,8 @@ export function UsersPanel() {
   const [resetForm] = Form.useForm();
   const [editing, setEditing] = useState<User | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
+  const editAction = useAsyncAction();
+  const resetAction = useAsyncAction();
   const load = useCallback(async () => {
     const [rows, teams, pools] = await Promise.all([usersApi.list(), teamsApi.list(), poolsApi.list()]);
     return { rows, teams, pools };
@@ -85,8 +88,7 @@ export function UsersPanel() {
   };
   const updateUser = async (values: Record<string, string>) => {
     if (!editing) return;
-    try { await usersApi.update(editing.id, values); appMessage.success("用户信息已更新"); setEditing(null); await reload(); }
-    catch (err) { appMessage.error(errorMessage(err)); }
+    await editAction.run(async () => { await usersApi.update(editing.id, values); appMessage.success("用户信息已更新"); setEditing(null); await reload(); });
   };
   const toggleUser = async (user: User) => {
     try { await usersApi.update(user.id, { is_active: !user.is_active }); appMessage.success(user.is_active ? "用户已停用" : "用户已启用"); await reload(); }
@@ -94,8 +96,7 @@ export function UsersPanel() {
   };
   const resetPassword = async (values: { password: string }) => {
     if (!resetting) return;
-    try { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); }
-    catch (err) { appMessage.error(errorMessage(err)); }
+    await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
   return <Card className="glass" title="用户管理">
     <ErrorBanner error={loadError} onRetry={() => void reload()} />
@@ -122,7 +123,7 @@ export function UsersPanel() {
         { title: "团队", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
         { title: "资金账户", render: (_: unknown, user: User) => (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || (user.owner_scope === "ALL" ? "全部" : "-") },
         { title: "状态", dataIndex: "is_active", render: (v: boolean) => v ? "启用" : "停用" },
-        { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" onClick={() => { setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
+        { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" onClick={() => { editAction.clearError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
               permission="user.manage"
               size="small"
               title={user.is_active ? "停用该用户" : "启用该用户"}
@@ -133,7 +134,7 @@ export function UsersPanel() {
               onConfirm={() => toggleUser(user)}
             >
               {user.is_active ? "停用" : "启用"}
-            </ConfirmButton><PermissionButton permission="user.manage" size="small" onClick={() => setResetting(user)}>重置密码</PermissionButton></Space> },
+            </ConfirmButton><PermissionButton permission="user.manage" size="small" onClick={() => { resetAction.clearError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton></Space> },
       ]}
     />
     <BusinessRegistrationForm name="createUser" form={form} layout="inline" onFinish={submit}>
@@ -147,12 +148,13 @@ export function UsersPanel() {
       <Form.Item name="pool_ids"><Select mode="multiple" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={Boolean(loadError) || creating}>新增用户</PermissionButton>
     </BusinessRegistrationForm>
-    <BusinessActionModal title={`编辑用户：${editing?.username ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => setEditing(null)} onOk={() => editForm.submit()} destroyOnHidden>
+    <BusinessActionModal title={`编辑用户：${editing?.username ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
+      <ErrorBanner error={editAction.error} />
       <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} name="editUser" form={editForm} onFinish={updateUser}>
+          wrapperCol={{ flex: "auto" }} name="editUser" form={editForm} onFinish={updateUser} disabled={editAction.pending}>
         <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
         <Form.Item name="phone" label="手机号" rules={PHONE_RULES} extra="留空表示不启用免密登录">
           <Input placeholder="11 位手机号" autoComplete="tel" />
@@ -163,12 +165,13 @@ export function UsersPanel() {
         <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
       </BusinessRegistrationForm>
     </BusinessActionModal>
-    <BusinessActionModal size="compact" title={`重置密码：${resetting?.username ?? ""}`} open={Boolean(resetting)} onCancel={() => setResetting(null)} onOk={() => resetForm.submit()} destroyOnHidden>
+    <BusinessActionModal size="compact" title={`重置密码：${resetting?.username ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden>
+      <ErrorBanner error={resetAction.error} />
       <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} name="resetUser" form={resetForm} onFinish={resetPassword}>
+          wrapperCol={{ flex: "auto" }} name="resetUser" form={resetForm} onFinish={resetPassword} disabled={resetAction.pending}>
         <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}><Input.Password placeholder="新密码（至少 8 位）" autoComplete="new-password" /></Form.Item>
       </BusinessRegistrationForm>
     </BusinessActionModal>

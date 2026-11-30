@@ -67,6 +67,31 @@ describe("UsersPanel：用户管理动作", () => {
     await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/users/7", expect.objectContaining({ display_name: "新业务同事" })));
   });
 
+  it("编辑用户进行中禁止重复提交和关闭", async () => {
+    vi.mocked(client.api).patch.mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: /编辑/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：operator01" }));
+    await ui.click(dialog.getByRole("button", { name: /OK/ }));
+    await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledTimes(1));
+    expect(dialog.getByRole("button", { name: /OK/ })).toBeDisabled();
+    expect(dialog.getByLabelText("姓名")).toBeDisabled();
+  });
+
+  it("重置密码进行中禁止重复提交和关闭", async () => {
+    vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: /重置密码/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "重置密码：operator01" }));
+    await ui.type(dialog.getByLabelText("新密码"), "new-password");
+    await ui.click(dialog.getByRole("button", { name: /OK/ }));
+    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
+    expect(dialog.getByRole("button", { name: /OK/ })).toBeDisabled();
+    expect(dialog.getByLabelText("新密码")).toBeDisabled();
+  });
+
   // 手机号是免密登录（手机号验证码 / 微信扫码）的准入依据，2026-11-05 补进用户编辑：
   // 后端 UserUpdate 一直支持 phone，但界面上没有入口，管理员无法自助配置。
   it("用户编辑可填写手机号并随更新提交，空值不报错", async () => {

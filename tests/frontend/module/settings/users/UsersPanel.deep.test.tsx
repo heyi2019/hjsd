@@ -94,7 +94,7 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     await waitFor(() => expect(message.error).toHaveBeenCalled());
   });
 
-  it("编辑失败：提交编辑后 api.patch reject 触发 message.error", async () => {
+  it("编辑失败时在弹窗内显示错误", async () => {
     vi.mocked(client.api).patch.mockRejectedValue(new Error("update fail"));
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<UsersPanel />, { user: "admin" });
@@ -102,10 +102,10 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
     const dialog = within(await screen.findByRole("dialog", { name: "编辑用户：operator01" }));
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
-    await waitFor(() => expect(message.error).toHaveBeenCalled());
+    expect(await dialog.findByText("update fail")).toBeInTheDocument();
   });
 
-  it("重置密码失败：提交后 api.post reject 触发 message.error", async () => {
+  it("重置密码失败时在弹窗内显示错误", async () => {
     vi.mocked(client.api).post.mockRejectedValue(new Error("reset fail"));
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<UsersPanel />, { user: "admin" });
@@ -114,7 +114,7 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     const resetDialog = within(await screen.findByRole("dialog", { name: "重置密码：operator01" }));
     await ui.type(resetDialog.getByPlaceholderText("新密码（至少 8 位）"), "new-password");
     await ui.click(resetDialog.getByRole("button", { name: /OK/ }));
-    await waitFor(() => expect(message.error).toHaveBeenCalled());
+    expect(await resetDialog.findByText("reset fail")).toBeInTheDocument();
   });
 
   it("加载失败：api.get reject 后 message.error", async () => {

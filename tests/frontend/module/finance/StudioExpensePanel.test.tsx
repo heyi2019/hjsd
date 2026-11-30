@@ -10,7 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
-import { useBusinessPeriod } from "@/shared/state/businessPeriod";
+import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
 
@@ -38,9 +38,13 @@ const pools = [
   { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
 ];
 
-function TestStudioExpensePanel() {
+function StudioExpensePanelWithPeriod() {
   const periodState = useBusinessPeriod();
   return <StudioExpensePanel pools={pools} periodState={periodState} />;
+}
+
+function TestStudioExpensePanel() {
+  return <BusinessPeriodProvider><StudioExpensePanelWithPeriod /></BusinessPeriodProvider>;
 }
 
 const expenseFlows = [

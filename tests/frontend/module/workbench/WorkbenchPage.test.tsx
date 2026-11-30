@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import * as sessionApi from "@/shared/api/client";
 import { workbenchApi } from "@/shared/api/workbench.api";

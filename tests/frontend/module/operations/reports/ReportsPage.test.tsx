@@ -2,7 +2,7 @@ import { act, renderHook, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { ReportsPage } from "@/operations/ReportsPage";
 import { DataCenterPanel } from "@/operations/reports/DataCenterPanel";
 import { Commission } from "@/operations/reports/CommissionReport";
@@ -22,8 +22,22 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { reportsApi } from "@/shared/api/reports.api";
 import * as downloads from "@/shared/api/download";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { useBusinessPeriod } from "@/shared/state/businessPeriod";
+import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { useReport } from "@/operations/reports/shared";
+
+it("业务周期必须由共享上下文提供", () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const preventExpectedError = (event: ErrorEvent) => {
+    if (event.error?.message?.includes("BusinessPeriodProvider")) event.preventDefault();
+  };
+  window.addEventListener("error", preventExpectedError);
+  try {
+    expect(() => renderHook(() => useBusinessPeriod())).toThrow("BusinessPeriodProvider");
+  } finally {
+    window.removeEventListener("error", preventExpectedError);
+    errors.mockRestore();
+  }
+});
 let ui: ReturnType<typeof userEvent.setup>;
 const firstReportPage = { limit: 10, offset: 0, sort_desc: true };
 
@@ -253,7 +267,7 @@ describe("ReportsPage：经营中心报表", () => {
     try {
       vi.setSystemTime(new Date(2026, 10, 20, 12));
       vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
-      const { result, unmount } = renderHook(() => useBusinessPeriod());
+      const { result, unmount } = renderHook(() => useBusinessPeriod(), { wrapper: BusinessPeriodProvider });
       await act(async () => { await Promise.resolve(); });
       act(() => result.current.setPeriod({ from: "2026-11-16", to: "2026-12-15" }));
       vi.setSystemTime(new Date(2026, 11, 16, 12));

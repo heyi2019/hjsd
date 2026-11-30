@@ -8,6 +8,7 @@ import type { ReactElement, ReactNode } from "react";
 import { GlassProvider } from "@/shared/state/glass";
 import { SessionProvider } from "@/shared/state/session";
 import { ThemeProvider } from "@/shared/state/theme";
+import { BusinessPeriodProvider } from "@/shared/state/businessPeriod";
 import { DEV_USER_KEY } from "@/shared/api/client";
 
 export function AllProviders({ children, syncDevUser = false }: { children: ReactNode; syncDevUser?: boolean }) {
@@ -58,6 +59,19 @@ export function renderLight(
   if (user !== undefined) localStorage.setItem(DEV_USER_KEY, user);
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <LightProviders syncDevUser={syncDevUser}>{children}</LightProviders>
+  );
+  return render(ui, { wrapper: Wrapper, ...rest });
+}
+
+/** 页面测试使用与应用外壳相同的共享业务周期。 */
+export function renderLightWithPeriod(
+  ui: ReactElement,
+  options: { user?: string; syncDevUser?: boolean } & Omit<RenderOptions, "wrapper"> = {},
+): RenderResult {
+  const { user, syncDevUser = false, ...rest } = options;
+  if (user !== undefined) localStorage.setItem(DEV_USER_KEY, user);
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <LightProviders syncDevUser={syncDevUser}><BusinessPeriodProvider>{children}</BusinessPeriodProvider></LightProviders>
   );
   return render(ui, { wrapper: Wrapper, ...rest });
 }

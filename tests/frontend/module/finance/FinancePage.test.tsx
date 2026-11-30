@@ -1,7 +1,7 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";
 import { usePoolResources } from "@/finance/usePoolResources";
@@ -18,7 +18,6 @@ import { transfersApi } from "@/shared/api/transfers.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { BusinessPeriodProvider } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/financePageSetup";
@@ -336,7 +335,7 @@ describe("FinancePage：资金账户卡片", () => {
   });
   it("资金明细与工作室运营共享周期，全部展示所有流水", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
-    renderLight(<BusinessPeriodProvider><FinancePage /></BusinessPeriodProvider>, { user: "admin" });
+    renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await ui.click(await screen.findByRole("button", { name: "上期" }));

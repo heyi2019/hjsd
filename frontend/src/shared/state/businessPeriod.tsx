@@ -24,17 +24,16 @@ export function announceBusinessPeriodChange(startDay: number) {
   window.dispatchEvent(new CustomEvent(PERIOD_CHANGED, { detail: startDay }));
 }
 
-function usePeriodState(enabled = true): PeriodState {
+function usePeriodState(): PeriodState {
   const [startDay, setStartDay] = useState(16);
   const [selection, setSelection] = useState<ReportPeriod | null | undefined>(undefined);
-  const [ready, setReady] = useState(!enabled);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const version = useRef(0);
   // today 值本身不参与计算，但跨天时用它作为 period memo 的依赖，保证「当期」随日期滚动重算。
   const [today, setToday] = useState(() => dayjs().format("YYYY-MM-DD"));
   useEffect(() => {
-    if (!enabled) return undefined;
     let cancelled = false;
     const load = () => {
       const request = ++version.current;
@@ -65,7 +64,7 @@ function usePeriodState(enabled = true): PeriodState {
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => setToday(dayjs().format("YYYY-MM-DD")), 60_000);
     return () => { cancelled = true; window.removeEventListener(PERIOD_CHANGED, changed); window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
-  }, [enabled, retryCount]);
+  }, [retryCount]);
   // 稳定 state 对象与 action 引用：Provider value 在无关渲染时保持同一引用，
   // 避免 4 个页面级消费者（含 keep-alive 隐藏页）连同子树整棵重渲染。
   // 周期切换 / 配置回填 / 跨天滚动时依赖变化，行为与改造前完全一致。
@@ -102,6 +101,6 @@ export function BusinessPeriodProvider({ children }: { children: ReactNode }) {
 
 export function useBusinessPeriod(): PeriodState {
   const context = useContext(PeriodContext);
-  const fallback = usePeriodState(context === null);
-  return context ?? fallback;
+  if (!context) throw new Error("useBusinessPeriod 必须在 BusinessPeriodProvider 中使用");
+  return context;
 }

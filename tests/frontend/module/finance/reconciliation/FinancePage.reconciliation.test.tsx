@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { reconciliationRows, ui } from "@fixtures/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 

@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { ReportsPage } from "@/operations/ReportsPage";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { setAntdDateRange } from "@fixtures/antdRange";

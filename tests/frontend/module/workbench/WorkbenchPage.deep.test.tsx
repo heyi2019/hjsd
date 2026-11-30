@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { setAntdDateRange } from "@fixtures/antdRange";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchApi } from "@/shared/api/workbench.api";

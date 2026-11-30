@@ -1,13 +1,12 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { cashflowPage } from "@fixtures/api-responses";
 import { cashflows, PeriodReadyProbe, ui } from "@fixtures/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/useFinanceResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
-import { BusinessPeriodProvider } from "@/shared/state/businessPeriod";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -30,7 +29,7 @@ vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金流水", () => {
   it("进入总览不请求流水，打开资金明细后才加载", async () => {
-    renderLight(<BusinessPeriodProvider><PeriodReadyProbe /><FinancePage /></BusinessPeriodProvider>, { user: "admin" });
+    renderLight(<><PeriodReadyProbe /><FinancePage /></>, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await screen.findByText("周期已就绪");
     await act(async () => { await new Promise<void>((resolve) => window.setTimeout(resolve, 0)); });

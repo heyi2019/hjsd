@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import or_, select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
@@ -19,6 +19,7 @@ from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
 from .execution_schemas import AccountAuditOut, AccountExecutionDetailOut
 
+from .audit_refs import order_detail_audit_refs
 from .assembler import build_order_outputs
 from .derived import build_detail_view
 from .events import DetailEventContext, load_event_context
@@ -79,18 +80,16 @@ def assemble_order_execution_detail(
     event_ids = [event.id for rows in events.values() for event in rows]
     audit: list[AccountAuditOut] = []
     if user.has(PERM_AUDIT_READ):
-        filters = [(AuditLog.entity_type == "account") & AuditLog.entity_id.in_([str(account.id), account.stock_no])]
-        filters.append((AuditLog.entity_type == "order") & (AuditLog.entity_id == order.order_no))
-        if event_ids:
-            event_id_values = [str(item) for item in event_ids]
-            filters.append((AuditLog.entity_type == "inventory_event_edit") & AuditLog.entity_id.in_(event_id_values))
-        filters.append((AuditLog.entity_type == "inventory_order_edit") & AuditLog.entity_id.in_([str(order.id), order.order_no]))
         flow_nos = [flow.flow_no for flow in visible_cashflows[order.id]]
-        if flow_nos:
-            filters.append((AuditLog.entity_type == "inventory_cashflow_edit") & AuditLog.entity_id.in_(flow_nos))
-        audit_rows = ([row for row in preloaded.audits.get(order.id, [])
-                       if row.entity_type != "inventory_cashflow_edit" or row.entity_id in flow_nos]
-                      if preloaded is not None else db.scalars(select(AuditLog).where(or_(*filters)).order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())).all())
+        if preloaded is not None:
+            audit_rows = [row for row in preloaded.audits.get(order.id, [])
+                          if row.entity_type != "inventory_cashflow_edit" or row.entity_id in flow_nos]
+        else:
+            refs = order_detail_audit_refs(order, account, event_ids, flow_nos)
+            audit_rows = db.scalars(
+                select(AuditLog).where(tuple_(AuditLog.entity_type, AuditLog.entity_id).in_(refs))
+                .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
+            ).all()
         audit = [AccountAuditOut(id=row.id, action=row.action, entity_type=row.entity_type, entity_id=row.entity_id, actor=row.actor, reason=row.reason, occurred_at=row.occurred_at) for row in audit_rows]
     responsible_ids = {
         user_id

@@ -16,6 +16,7 @@ from app.shared.order_amounts import order_profit_flow_by_order, recovery_valuat
 from app.shared.scope import owner_scope_filter
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
+from .audit_refs import order_detail_audit_refs
 from .events import load_event_context
 from .relations import load_relations
 from .execution import ExecutionPreloaded, assemble_order_execution_detail, load_order_execution_detail
@@ -93,13 +94,11 @@ def load_order_execution_details_for_export(
             if user.has(PERM_AUDIT_READ):
                 refs_by_order = {}
                 for order, account in zip(visible, accounts, strict=True):
-                    refs = {
-                        ("account", str(account.id)), ("account", account.stock_no),
-                        ("order", order.order_no), ("inventory_order_edit", str(order.id)),
-                        ("inventory_order_edit", order.order_no),
-                    }
-                    refs.update(("inventory_event_edit", str(event.id)) for event in context.events_by_order.get(order.id, []))
-                    refs.update(("inventory_cashflow_edit", flow.flow_no) for flow in context.order_cashflows.get(order.id, []))
+                    refs = order_detail_audit_refs(
+                        order, account,
+                        (event.id for event in context.events_by_order.get(order.id, [])),
+                        (flow.flow_no for flow in context.order_cashflows.get(order.id, [])),
+                    )
                     refs_by_order[order.id] = refs
                 refs = list(set().union(*refs_by_order.values())) if refs_by_order else []
                 audit_by_ref = {}

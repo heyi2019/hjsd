@@ -32,7 +32,7 @@ import { DataTable,
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import type { FinancePageController } from "../useFinancePageController";
-import { useBusinessPeriod, type PeriodState } from "../../shared/state/businessPeriod";
+import type { PeriodState } from "../../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 /** 弹窗视觉稿落地：作用域严格限定 .studio-ledger-modal（单一弹窗），不污染全站 .ant-modal。 */
@@ -73,9 +73,7 @@ const DIRECTION_OPTIONS = [
   { value: "IN", label: "收入" },
 ];
 
-export function StudioExpensePanel({ pools, ctrl, periodState: suppliedPeriod }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState?: PeriodState }) {
-  const fallbackPeriod = useBusinessPeriod();
-  const periodState = suppliedPeriod ?? fallbackPeriod;
+export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, load, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const { activeEmployees: employees, error: employeeError, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,

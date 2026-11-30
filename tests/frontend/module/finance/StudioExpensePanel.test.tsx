@@ -10,6 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
+import { useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { studioExpenseSummary } from "@fixtures/api-responses";
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -35,6 +36,11 @@ const pools = [
   { id: 1, code: "POOL-A", name: "经营主池", pool_type: "OPERATING", status: "ACTIVE" },
   { id: 2, code: "POOL-B", name: "押金池", pool_type: "DEPOSIT", status: "ACTIVE" },
 ];
+
+function TestStudioExpensePanel() {
+  const periodState = useBusinessPeriod();
+  return <StudioExpensePanel pools={pools} periodState={periodState} />;
+}
 
 const expenseFlows = [
   {
@@ -96,9 +102,16 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("使用调用方周期时不重复加载周期配置", async () => {
+    const periodState = { period: null, startDay: 16, ready: true, error: null, retry: vi.fn(), setPeriod: vi.fn(), useCurrentPeriod: vi.fn(), usePreviousPeriod: vi.fn(), useAllPeriods: vi.fn() };
+    renderLight(<StudioExpensePanel pools={pools} periodState={periodState} />, { user: "admin" });
+    await screen.findByText("CF-001");
+    expect(vi.mocked(optionSetsApi.get).mock.calls.filter(([code]) => code === "BUSINESS_PERIOD")).toHaveLength(0);
+  });
+
   it.each(["登记", "冲销"])("工作室%s表单提示员工目录错误并可重试", async (action) => {
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用"));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     if (action === "登记") {
       await ui.click(screen.getByRole("button", { name: "记一笔" }));
     } else {
@@ -118,7 +131,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     vi.mocked(studioExpensesApi.summary)
       .mockResolvedValueOnce(incomplete)
       .mockResolvedValueOnce(studioExpenseSummary(expenseFlows as never));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     expect(await screen.findByText(/工作室收支汇总数据不完整/)).toBeInTheDocument();
     expect(screen.queryByText("CF-001")).toBeNull();
@@ -134,7 +147,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       if (code === "BUSINESS_PERIOD") return Promise.resolve({ code, options: [{ value: "start_day", label: "16" }] } as never);
       throw new Error(`unexpected option set: ${code}`);
     });
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     try {
       await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalled());
@@ -163,7 +176,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     vi.mocked(studioExpensesApi.summary)
       .mockReturnValueOnce(oldSummary)
       .mockResolvedValueOnce(studioExpenseSummary([{ ...expenseFlows[0], flow_no: "CF-NEW" }] as never));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     try {
       expect(await screen.findByText(/科目配置读取失败/)).toBeInTheDocument();
@@ -185,7 +198,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       params?.category === "studio_income_item_01"
         ? studioExpenseSummary([income] as never, { income: "800.00", net: "800.00" })
         : studioExpenseSummary(expenseFlows as never));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("货款", { selector: ".ant-select-item-option-content" }));
@@ -196,7 +209,7 @@ describe("StudioExpensePanel：工作室支出", () => {
   it("翻页时加载后端对应页的流水", async () => {
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
       studioExpenseSummary([params?.offset === 10 ? expenseFlows[1] : expenseFlows[0]] as never, { count: 201, expense: "3100.00" }));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     expect(await screen.findByText("CF-001")).toBeInTheDocument();
     await ui.click(screen.getByTitle("2"));
     expect(await screen.findByText("CF-002")).toBeInTheDocument();
@@ -209,14 +222,14 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
   it("已冲销原流水在筛选结果中不显示编辑和删除", async () => {
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([{ ...expenseFlows[0], source_type: "MANUAL", ledger_type: "STUDIO", is_reversed: true }] as never));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "编辑" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
   });
   it("默认汇总全部资金账户且不显示资金账户筛选", async () => {
     mockOptionSets();
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     expect(screen.queryByRole("button", { name: /配置承载池/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /经营主池/ })).not.toBeInTheDocument();
@@ -227,7 +240,7 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
   it("记一笔按钮独立于筛选栏", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
 
     expect(screen.getByRole("button", { name: /记一笔/ })).toBeInTheDocument();
@@ -237,20 +250,20 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
   it("工作室支出筛选区不显示查询按钮", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
 
     expect(screen.queryByRole("button", { name: /查询/ })).not.toBeInTheDocument();
   });
 
   it("费用科目配置入口统一放在设置配置中心", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     expect(screen.queryByRole("button", { name: "配置费用科目" })).not.toBeInTheDocument();
   });
 
   it("无审批流程时不显示状态筛选", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     expect(screen.queryByRole("combobox", { name: "工作室支出状态" })).not.toBeInTheDocument();
     expect(screen.queryByText("全部状态")).not.toBeInTheDocument();
@@ -265,7 +278,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       net: "111.11",
       count: 42,
     }));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
 
     const statRow = document.querySelector(".ui-stat-row") as HTMLElement;
@@ -278,7 +291,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("日期筛选和登记日期复用库存中心的日期选择器", async () => {
     mockOptionSets();
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     await screen.findByText("房租");
     expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
@@ -292,7 +305,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("工作室收支表补齐流水号、来源和建立时间字段", async () => {
     mockOptionSets();
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     await screen.findByText("房租");
     for (const label of ["流水号", "来源", "建立时间"]) {
@@ -304,7 +317,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("工作室收支可编辑并回填原记录", async () => {
     resolveMockOnce(vi.mocked(cashflowsApi.update), { ...expenseFlows[0], amount: "3200.00" });
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     const row = screen.getByText("CF-001").closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
@@ -322,7 +335,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const existing = { ...expenseFlows[0], form_extra: { receipt: "历史凭据" } };
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([existing] as never));
     resolveMockOnce(vi.mocked(cashflowsApi.update), existing);
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     await ui.click(await screen.findByRole("button", { name: "保存修改" }));
@@ -340,7 +353,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const existing = { ...expenseFlows[0], form_extra: { optional_number: 17, other_history: "历史凭据" } };
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([existing] as never));
     resolveMockOnce(vi.mocked(cashflowsApi.update), existing);
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     const optionalNumber = await screen.findByLabelText("可选数字");
@@ -353,7 +366,7 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
   it("工作室收支登记带默认当前操作人", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     await ui.click(screen.getByRole("button", { name: /记一笔/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
@@ -363,7 +376,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("工作室收支通过填写原因冲销，保留原流水", async () => {
     resolveMockOnce(vi.mocked(cashflowsApi.reverse), { id: 61 });
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     const row = screen.getByText("CF-001").closest("tr") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
@@ -382,7 +395,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     vi.mocked(cashflowsApi.reverse).mockReturnValueOnce(pending);
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
       studioExpenseSummary(params?.category === "日用" ? [expenseFlows[1]] as never : expenseFlows as never));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "冲销" }));
     const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
@@ -404,7 +417,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("冲销失败保留原因，关闭后打开登记不残留错误", async () => {
     vi.mocked(cashflowsApi.reverse).mockRejectedValueOnce(new Error("冲销失败，请重试"));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "冲销" }));
     const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
@@ -421,7 +434,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("编辑失败后关闭并重新打开时不残留错误", async () => {
     vi.mocked(cashflowsApi.update).mockRejectedValueOnce(new Error("保存失败，请重试"));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     await ui.click(await screen.findByRole("button", { name: "保存修改" }));
@@ -434,7 +447,7 @@ describe("StudioExpensePanel：工作室支出", () => {
   it("登记支出：提交即入账（OUT / OPERATING_EXPENSE）", async () => {
     mockOptionSets();
     resolveMockOnce(vi.mocked(cashflowsApi.create), { id: 61 });
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
@@ -459,14 +472,14 @@ describe("StudioExpensePanel：工作室支出", () => {
   it("流水列表拉取失败时禁用记一笔入口并展示错误重试", async () => {
     mockOptionSets();
     vi.mocked(studioExpensesApi.summary).mockRejectedValue(new Error("流水读取失败"));
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const recordBtn = await screen.findByRole("button", { name: /记一笔/ });
     await waitFor(() => expect(recordBtn).toBeDisabled());
     expect(screen.getByText(/流水读取失败/)).toBeInTheDocument();
   });
 
   it("切换科目请求失败时隐藏旧流水，重试后显示当前结果", async () => {
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
@@ -485,7 +498,7 @@ describe("StudioExpensePanel：工作室支出", () => {
   it("登记收入：IN / SELF_REVENUE，同样自动入账", async () => {
     mockOptionSets();
     resolveMockOnce(vi.mocked(cashflowsApi.create), { id: 62 });
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
     await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
@@ -519,7 +532,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       .mockResolvedValueOnce(
         studioExpenseSummary(freshFlows as never, { expense: "1.00", net: "-1.00", count: 1 }),
       );
-    renderLight(<StudioExpensePanel pools={pools} />, { user: "admin" });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     // 等第二次请求（切科目）完成，显示新数据。
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));

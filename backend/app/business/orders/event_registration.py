@@ -20,6 +20,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
     """登记事件及状态变更，由调用方事务统一提交或回滚。"""
     order_id = order.id
     event_type = payload.event_type.strip().upper()
+    if event_type == "REBATE":
+        raise Validation("返点请通过返点登记，确保同时生成收入流水")
     if payload.finalize_sale_cancel:
         order = db.execute(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)).scalar_one()
         offset = db.get(OrderEvent, payload.offset_event_id) if payload.offset_event_id else None

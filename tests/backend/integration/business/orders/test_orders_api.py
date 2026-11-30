@@ -140,6 +140,18 @@ class TestOrdersApi:
             for error in created.json()["details"]["errors"]
         )
 
+    def test_generic_event_endpoint_rejects_rebate_without_financial_chain(self, seeded_client, seeded_db, headers):
+        order = create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest")
+        seeded_db.commit()
+        response = seeded_client.post(
+            f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "REBATE", "rebate_type": "BUY", "amount": "10", "occurred_on": D.isoformat()},
+        )
+        assert response.status_code == 422
+        assert "返点登记" in response.text
+        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
+
     def test_create_order_rejects_retired_top_level_extra_values(self, seeded_client, headers):
         response = seeded_client.post(
             "/api/orders", headers=headers,

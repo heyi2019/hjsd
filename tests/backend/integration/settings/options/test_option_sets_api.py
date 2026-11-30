@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import pytest
 
 from _repo import REPO_ROOT
 from app.settings.field_definitions.catalog_seed import seed_catalog
@@ -10,6 +11,43 @@ from sqlalchemy import event, select
 from app.domain.trade_models.form_config import OrderFormField
 
 OPTION_SETS = "/api/option-sets"
+
+
+@pytest.mark.parametrize("action", ["create", "update", "add_item", "delete"])
+def test_option_set_writes_participate_in_caller_transaction(db, action):
+    from types import SimpleNamespace
+    from app.domain.foundation import AuditLog
+    from app.settings.options.router import create_option_set, update_option_set, create_option_item, delete_option_set
+    from app.settings.options.schemas import OptionSetCreate, OptionSetUpdate, OptionItemCreate
+
+    code = f"TRANSACTION_{action.upper()}"
+    actor = SimpleNamespace(username="admin")
+    if action != "create":
+        db.add(OptionSet(code=code, label="原值", group="GENERAL", editable=True, options=[]))
+        db.commit()
+    commits = []
+    def after_commit(_session):
+        commits.append(True)
+    event.listen(db, "after_commit", after_commit)
+    try:
+        if action == "create":
+            create_option_set(OptionSetCreate(code=code, label="新值"), db, actor)
+        elif action == "update":
+            update_option_set(code, OptionSetUpdate(label="新值"), db, actor)
+        elif action == "add_item":
+            create_option_item(code, OptionItemCreate(label="新项"), db, actor)
+        else:
+            delete_option_set(code, db, actor)
+        assert commits == []
+        db.rollback()
+        row = db.scalar(select(OptionSet).where(OptionSet.code == code))
+        if action == "create":
+            assert row is None
+        else:
+            assert row is not None and row.label == "原值" and row.options == []
+        assert db.scalar(select(AuditLog).where(AuditLog.entity_id == code)) is None
+    finally:
+        event.remove(db, "after_commit", after_commit)
 
 
 def test_business_dictionary_shared_overrides_and_stale_write(client, headers, viewer_headers, db):

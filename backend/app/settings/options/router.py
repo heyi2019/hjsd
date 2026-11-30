@@ -134,8 +134,7 @@ def create_option_set(
         actor=getattr(user, "username", "system"),
         after={"label": row.label, "group": row.group, "editable": row.editable, "options": row.options},
     )
-    db.commit()
-    db.refresh(row)
+    db.flush()
     return _output(row)
 
 
@@ -237,8 +236,7 @@ def update_option_set(
         before=before,
         after={"label": row.label, "group": row.group, "editable": row.editable, "options": row.options},
     )
-    db.commit()
-    db.refresh(row)
+    db.flush()
     return _output(row)
 
 
@@ -281,8 +279,7 @@ def create_option_item(
     row.options = [*options, new_option]
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="option_set", entity_id=row.code,
                  actor=getattr(user, "username", "system"), before={"options": before}, after={"options": row.options})
-    db.commit()
-    db.refresh(row)
+    db.flush()
     return _output(row)
 
 
@@ -314,7 +311,7 @@ def delete_option_set(
         before={"label": row.label, "group": row.group, "options": row.options},
     )
     db.delete(row)
-    db.commit()
+    db.flush()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

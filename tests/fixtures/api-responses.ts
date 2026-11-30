@@ -234,6 +234,7 @@ export function workbenchSummary(overrides: Partial<WorkbenchSummary> = {}): Wor
     personal_orders: 0,
     personal_customers: 0,
     personal_earnings: "0.00",
+    personal_earnings_pending: false,
     inventory: { account_count: 0, aging_count: 0, overdue_count: 0 },
     installments: { total_count: 0, overdue_count: 0 },
     ...overrides,

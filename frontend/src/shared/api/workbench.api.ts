@@ -6,7 +6,7 @@ export interface WorkbenchSummary {
   personal_orders: number | null;
   personal_customers: number | null;
   personal_earnings: string | null;
-  personal_earnings_pending?: boolean;
+  personal_earnings_pending: boolean;
   inventory: { account_count: number; aging_count: number; overdue_count: number } | null;
   installments: { total_count: number; overdue_count: number } | null;
 }

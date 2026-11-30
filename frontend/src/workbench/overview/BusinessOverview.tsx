@@ -13,7 +13,7 @@ export function BusinessOverview({
   onPersonalOrdersClick,
   onPersonalCustomersClick,
   personalEarnings,
-  personalEarningsPending = false,
+  personalEarningsPending,
   onPersonalEarningsClick,
   onInventoryClick,
   onOrdersClick,
@@ -33,7 +33,7 @@ export function BusinessOverview({
   onPersonalOrdersClick?: () => void;
   onPersonalCustomersClick?: () => void;
   personalEarnings: string | null;
-  personalEarningsPending?: boolean;
+  personalEarningsPending: boolean;
   onPersonalEarningsClick?: () => void;
   onInventoryClick?: () => void;
   onOrdersClick?: () => void;

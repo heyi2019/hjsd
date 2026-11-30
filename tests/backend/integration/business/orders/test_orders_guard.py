@@ -302,6 +302,30 @@ def test_update_order_records_date_change(seeded_db):
     assert updated.trade_date == TODAY2
 
 
+def test_update_order_checks_required_fields_against_merged_values(seeded_db):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add_all([
+        OrderFormField(order_type_code="TH", field_key="required_extra", label="必填内容", field_type="TEXT",
+                       required=True, is_custom=True, is_active=True),
+        OrderFormField(order_type_code="TH", field_key="optional_extra", label="补充内容", field_type="TEXT",
+                       required=False, is_custom=True, is_active=True),
+        OrderFormField(order_type_code="TH", field_key="legacy_number", label="历史数字", field_type="NUMBER",
+                       required=False, is_custom=True, is_active=True),
+    ])
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
+                         form_extra={"required_extra": "保留", "optional_extra": "原内容"})
+    order.form_extra = {**order.form_extra, "legacy_number": "历史格式"}
+    seeded_db.flush()
+    update_order(seeded_db, order.id, actor="pytest", form_extra={"optional_extra": "新内容"})
+    assert order.form_extra == {"required_extra": "保留", "optional_extra": "新内容", "legacy_number": "历史格式"}
+    with pytest.raises(Validation, match="必填内容.*必填"):
+        update_order(seeded_db, order.id, actor="pytest", note="不应保存", form_extra={"required_extra": ""})
+    assert order.form_extra["required_extra"] == "保留"
+    assert order.note is None
+
+
 def test_create_order_rejects_invalid_counterparty_role(seeded_db):
     peer = create_counterparty(
         seeded_db, display_name="p", type="PEER", actor="pytest"

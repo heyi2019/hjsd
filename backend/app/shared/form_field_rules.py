@@ -201,7 +201,8 @@ def validate_form_extra(
     """
     scope = normalize_form_scope(order_type_code)
     normalized = dict(values or {})
-    condition_values = {**normalized, **(context or {})}
+    effective_values = {**(existing or {}), **normalized}
+    condition_values = {**effective_values, **(context or {})}
     active_custom = list(session.scalars(
         select(OrderFormField).where(
             OrderFormField.order_type_code == scope,
@@ -222,7 +223,7 @@ def validate_form_extra(
             validate_field_value(definition, value, strict=False)
 
     for definition in active_custom:
-        if field_is_required(definition, condition_values) and not has_field_value(normalized.get(definition.field_key)):
+        if field_is_required(definition, condition_values) and not has_field_value(effective_values.get(definition.field_key)):
             raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
     return normalized
 

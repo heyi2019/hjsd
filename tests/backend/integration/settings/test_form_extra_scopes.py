@@ -341,6 +341,10 @@ def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
 
 
 def test_cashflow_create_and_reverse_form_extra(seeded_client, seeded_db, headers):
+    for scope, key, label in [("STUDIOEXP", "landlord", "房东"), ("STUDIOREV", "ticket", "凭据")]:
+        seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label=label, field_type="TEXT",
+                                     required=False, is_custom=True, is_active=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
     pools = seeded_client.get("/api/pools", headers=headers).json()
     pool_id = pools[0]["id"] if isinstance(pools, list) else pools["items"][0]["id"]
     created = seeded_client.post(
@@ -349,6 +353,7 @@ def test_cashflow_create_and_reverse_form_extra(seeded_client, seeded_db, header
             "pool_id": pool_id,
             "occurred_on": D,
             "direction": "OUT",
+            "ledger_type": "STUDIO",
             "category": "房租",
             "amount": "500",
             "note": "工作室月租",

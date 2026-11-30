@@ -156,7 +156,10 @@ def update_order(
     if trade_date is not _UNSET and trade_date is None:
         raise Validation("订单日期不能清空", details={"field": "trade_date"})
     checked_extra = (
-        validate_form_extra(session, order_type_code=order.order_type, values=form_extra, existing=order.form_extra)
+        validate_form_extra(
+            session, order_type_code=order.order_type,
+            values=form_extra, existing=order.form_extra,
+        )
         if form_extra is not _UNSET and form_extra else None
     )
     before = {

@@ -256,6 +256,25 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(leadsApi.create).toHaveBeenCalledTimes(1);
     await act(async () => { finish(leads[0]); await pending; });
   });
+
+  it("需求建档成功后取消尚未发出的客户搜索", async () => {
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新增需求" }));
+    const modal = (await screen.findByText("新增客户需求")).closest(".ant-modal-content") as HTMLElement;
+    await ui.click(within(modal).getByLabelText("客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(modal).getByLabelText("需求类型").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("找号", { selector: ".ant-select-item-option-content" }));
+    await ui.type(within(modal).getByLabelText("需求目标"), "需求测试");
+    await act(async () => {
+      fireEvent.change(within(modal).getByLabelText("客户"), { target: { value: "待取消的搜索" } });
+      fireEvent.submit(modal.querySelector("form") as HTMLFormElement);
+    });
+    await waitFor(() => expect(leadsApi.create).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByText("新增客户需求")).not.toBeInTheDocument());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    expect(customersApi.options).not.toHaveBeenCalledWith("待取消的搜索");
+  });
   it("客户搜索失败时提示错误", async () => {
     vi.mocked(customersApi.options).mockRejectedValueOnce(new Error("客户名单读取失败"));
     renderLight(<CustomerLeadPanel />, { user: "admin" });

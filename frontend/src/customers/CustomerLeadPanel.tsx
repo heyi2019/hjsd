@@ -50,7 +50,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     if (!configReady || customerSearch.loading || !employeesReady) return;
     await write.run(async () => {
       await leadsApi.create({ customer_id: Number(values.customer_id), request_type: values.request_type as string, budget: values.budget as string, target: values.target as string, note: values.note as string, extra_values: values.form_extra, operator_user_ids: values.operator_user_ids as number[] | undefined });
-      appMessage.success("客户需求已创建"); setCreateOpen(false); createForm.resetFields(); await load();
+      appMessage.success("客户需求已创建"); customerSearch.close(); setCreateOpen(false); createForm.resetFields(); await load();
     });
   };
   const closeLead = async (values: Record<string, unknown>) => {

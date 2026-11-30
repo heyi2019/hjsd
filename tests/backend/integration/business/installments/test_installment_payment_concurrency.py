@@ -20,7 +20,8 @@ from app.business.installments.create import create_installment
 from app.business.installments.repayments.cancel import cancel_installment
 from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments.waive import waive_schedule
-from app.business.installments.recovery import mark_overdue, recover_account
+from app.business.installments.overdue import mark_overdue
+from app.business.installments.recovery import recover_account
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db

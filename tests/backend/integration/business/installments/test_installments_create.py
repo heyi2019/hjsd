@@ -19,7 +19,7 @@ from app.domain.enums import (
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.users import User
 from app.business.installments import create as inst_create
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 
 TODAY = date(2026, 10, 12)
@@ -52,7 +52,7 @@ class TestCreateInstallmentValidation:
             first_due_on=PAST,
         )
 
-        marked = inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         assert marked == 1
         seeded_db.refresh(contract)
         assert contract.status == InstallmentStatus.OVERDUE.value

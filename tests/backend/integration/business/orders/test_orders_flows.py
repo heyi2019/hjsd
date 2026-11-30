@@ -16,7 +16,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 
@@ -130,7 +130,7 @@ class TestA01HsStock:
 
     def test_duplicate_posting_not_allowed_for_completed_order(self, seeded_db):
         order = _settled_hs_installment(seeded_db)
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db,
             seeded_db.scalar(
                 select(Installment).where(Installment.order_id == order.id)

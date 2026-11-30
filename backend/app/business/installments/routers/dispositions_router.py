@@ -19,7 +19,7 @@ from app.settings.auth.session import (
 )
 from app.business.installments.operation_schema import DeliverIn, RecoverIn
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, MarkOverdueOut
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery, overdue as inst_overdue, recovery as inst_recovery
 from app.core.actor import actor_name as _actor
 
 
@@ -77,7 +77,7 @@ def deliver_installment(
     db: Session = Depends(get_db),
     user: CurrentUser = post_delivery,
 ) -> InstallmentOut:
-    item = inst_recovery.deliver(
+    item = inst_delivery.deliver(
         db,
         installment_id,
         delivered_on=payload.delivered_on,
@@ -102,7 +102,7 @@ def mark_overdue(
     user: CurrentUser = post_delivery,
 ) -> MarkOverdueOut:
     return MarkOverdueOut(
-        marked=inst_recovery.mark_overdue(db, as_of=as_of, actor=_actor(user), user=user)
+        marked=inst_overdue.mark_overdue(db, as_of=as_of, actor=_actor(user), user=user)
     )
 
 __all__ = ["router"]

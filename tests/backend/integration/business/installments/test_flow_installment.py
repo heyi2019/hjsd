@@ -25,7 +25,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.business.orders import events
 from app.business.orders.create import create_order
 from app.business.installments.create import create_installment
-from app.business.installments.recovery import deliver
+from app.business.installments.delivery import deliver
 from app.business.installments.repayments.pay import pay
 
 TODAY = date(2026, 10, 7)

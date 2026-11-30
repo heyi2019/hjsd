@@ -28,6 +28,7 @@ from app.domain.foundation import Pool
 from app.domain.parties import Customer, OrderCustomerRole
 from app.core.database import get_db
 from app.business.installments import recovery as inst_recovery
+from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 
@@ -869,7 +870,7 @@ class TestInstallmentsApi:
             per_period="900",
             first_due_on=PAST,
         )
-        inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         inst_recovery.recover_account(
             seeded_db,
             contract.id,
@@ -1108,7 +1109,7 @@ class TestInstallmentsApi:
             principal="1000", down_payment="100", periods=1,
             per_period="900", first_due_on=PAST,
         )
-        inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         recovered = inst_recovery.recover_account(
             seeded_db, contract.id, occurred_on=TODAY,
             actor="recovery-operator", note="客户逾期回收", recovery_cost=0
@@ -1133,7 +1134,7 @@ class TestInstallmentsApi:
         from app.domain.trade_models.cashflow import OrderProfitAllocation
         allocation = OrderProfitAllocation(order_id=order.id, user_id=1, role="OWNER", allocation_rate=Decimal("25"), allocation_amount=Decimal("123"))
         seeded_db.add(allocation)
-        inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
         response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
@@ -1205,7 +1206,7 @@ class TestInstallmentsApi:
         _buy(seeded_db, order.id, amount="800")
         contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
                              principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
-        inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
         response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],

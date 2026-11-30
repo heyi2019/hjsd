@@ -30,7 +30,8 @@ from app.finance.deposits.lifecycle import return_deposit
 from app.finance.rebates import create_rebate
 from app.shared.installment_amounts import total_receivable
 from app.business.installments import create as inst_create
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery
+from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -114,7 +115,7 @@ class TestDistributionInstallmentSale:
         flows_before = seeded_db.scalar(select(Cashflow).where(Cashflow.id > 0)) is not None
         assert flows_before
 
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db, contract.id,
             delivered_on=TODAY, note="平台操作换绑凭证IMG_02", actor="pytest",
         )
@@ -147,7 +148,7 @@ class TestDistributionInstallmentSale:
         )
         seeded_db.commit()
         with pytest.raises(Exception) as exc:
-            inst_recovery.deliver(
+            inst_delivery.deliver(
                 seeded_db, contract.id,
                 delivered_on=TODAY, note="凭证", actor="pytest",
             )
@@ -241,7 +242,7 @@ class TestHsStockSale:
         assert contract.status == InstallmentStatus.SETTLED.value
         assert seeded_db.get(type(account), account.id).status == AccountStatus.SOLD.value
 
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db, contract.id,
             delivered_on=TODAY, note="客户自行换绑凭证", actor="admin",
         )
@@ -297,7 +298,7 @@ class TestHsStockSale:
             actor="pytest",
         )
         seeded_db.commit()
-        marked = inst_recovery.mark_overdue(seeded_db, as_of=TODAY)
+        marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.commit()
         assert marked == 2
         overdue = seeded_db.scalars(

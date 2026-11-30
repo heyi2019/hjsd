@@ -16,7 +16,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.customers.customer_ops.writes import set_customer_status
@@ -254,7 +254,7 @@ class TestEventRules:
             select(Installment).where(Installment.order_id == order.id)
         )
         assert contract is not None
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db,
             contract.id,
             delivered_on=TODAY,

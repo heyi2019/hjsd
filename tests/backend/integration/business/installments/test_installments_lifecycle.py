@@ -18,7 +18,7 @@ from app.domain.trade_models.order import Order
 from app.domain.foundation import AuditLog
 from app.business.installments import _shared as inst__shared
 from app.business.installments import queries as inst_queries
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery
 from app.business.installments.settlement import settle_early
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.pay import _pick_schedule as inst_pick
@@ -131,7 +131,7 @@ class TestPayGuards:
         )
 
         assert contract.status == InstallmentStatus.SETTLED.value
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db,
             contract.id,
             delivered_on=TODAY,
@@ -169,7 +169,7 @@ class TestPayGuards:
 
     def test_pay_on_delivered_contract_conflicts(self, seeded_db):
         order, contract = self._settled_dg(seeded_db, "paid-delivered")
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db, contract.id,
             delivered_on=TODAY, note="平台操作换绑凭证", actor="pytest",
         )
@@ -247,7 +247,7 @@ class TestDeliverGuards:
 
     def test_delivery_updates_contract_operator(self, seeded_db):
         contract = self._settled(seeded_db, "delivery-operator")
-        inst_recovery.deliver(
+        inst_delivery.deliver(
             seeded_db,
             contract.id,
             delivered_on=TODAY,
@@ -259,7 +259,7 @@ class TestDeliverGuards:
     def test_deliver_requires_note(self, seeded_db):
         contract = self._settled(seeded_db, "no-note")
         with pytest.raises(Validation) as exc:
-            inst_recovery.deliver(
+            inst_delivery.deliver(
                 seeded_db, contract.id,
                 delivered_on=TODAY, note="", actor="pytest",
             )

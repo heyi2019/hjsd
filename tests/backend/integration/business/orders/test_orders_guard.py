@@ -15,7 +15,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
-from app.business.installments import recovery as inst_recovery
+from app.business.installments import delivery as inst_delivery
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders import events
 from app.business.orders._shared import _audit_value
@@ -85,7 +85,7 @@ def _settled_hs_installment(seeded_db):
 def _delivered_hs_order(seeded_db):
     order = _settled_hs_installment(seeded_db)
     contract = seeded_db.scalar(select(Installment).where(Installment.order_id == order.id))
-    inst_recovery.deliver(
+    inst_delivery.deliver(
         seeded_db, contract.id,
         delivered_on=TODAY, note="换绑凭证", actor="pytest",
     )

@@ -1,22 +1,17 @@
-"""installments.recovery：账号回收、回收出售登记、处置流水、交付与逾期标记（BAS-03）。
-"""
+"""分期账号回收及处置记录。"""
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from app.shared.scope import owner_scope_filter
-from app.business.orders.events import post_event
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import (
     Conflict,
-    ErrorCode,
     NotFound,
     Validation,
 )
@@ -32,10 +27,9 @@ from app.domain.enums import (
     EventType,
     InstallmentDispositionAction,
     InstallmentStatus,
-    ScheduleStatus,
 )
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
+from app.domain.trade_models.installment import InstallmentDisposition
 from app.domain.trade_models.order import Order, OrderEvent
 
 from ._shared import (
@@ -207,156 +201,3 @@ def list_dispositions(
             .order_by(InstallmentDisposition.occurred_on, InstallmentDisposition.id)
         ).all()
     )
-
-
-def deliver(
-    session: Session,
-    installment_id: int,
-    *,
-    delivered_on: date,
-    note: str,
-    bound_phone: str | None = None,
-    bound_phone_owner: str | None = None,
-    form_extra: Mapping[str, Any] | None = None,
-    actor: str,
-    operator_user_ids: list[int] | None = None,
-    user: CurrentUser | None = None,
-) -> Installment:
-    """换绑交付：只能从 `SETTLED` 进入，生成无金额 `DELIVER`（A04 / A05）。"""
-    installment = get_installment(session, installment_id, user)
-    _merge_form_extra(
-        session, installment, scope="INSTDELIVER", values=form_extra,
-        context={"delivered_on": delivered_on, "note": note, "bound_phone": bound_phone,
-                 "bound_phone_owner": bound_phone_owner, "operator_user_ids": operator_user_ids},
-    )
-    if installment.status != InstallmentStatus.SETTLED.value:
-        raise Validation(
-            f"合约 {installment.inst_no} 未结清（{installment.status}），不可换绑交付",
-            code=ErrorCode.DELIVERY_CONDITION_UNMET,
-            details={"inst_no": installment.inst_no, "status": installment.status},
-        )
-    if not note:
-        raise Validation(
-            "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,
-            details={"field": "note"},
-        )
-
-    post_event(
-        session,
-        installment.order_id,
-        event_type=EventType.DELIVER.value,
-        occurred_on=delivered_on,
-        actor=actor,
-        note=note,
-        bound_phone=bound_phone,
-        bound_phone_owner=bound_phone_owner,
-        form_extra=form_extra,
-        operator_user_ids=operator_user_ids,
-        user=user,
-        allow_installment_delivery=True,
-    )
-    installment.status = transition(
-        INSTALLMENT_TRANSITIONS, installment.status, "DELIVER", entity="分期合约"
-    )
-    installment.delivered_on = delivered_on
-    installment.updated_by = actor
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.DELIVER_CREATE,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        actor=actor,
-        after={"delivered_on": delivered_on.isoformat()},
-    )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key="DELIVER",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    return installment
-
-
-def mark_overdue(
-    session: Session,
-    *,
-    as_of: date,
-    actor: str = "system",
-    user: CurrentUser | None = None,
-) -> int:
-    """按到期日实时标记逾期；已收满的期次不标记。"""
-    pending_overdue = (
-        select(InstallmentSchedule.id)
-        .where(
-            InstallmentSchedule.installment_id == Installment.id,
-            InstallmentSchedule.due_on < as_of,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-            < InstallmentSchedule.due_amount,
-            InstallmentSchedule.status != ScheduleStatus.OVERDUE.value,
-        )
-        .exists()
-    )
-    lock_stmt = (
-        select(Installment)
-        .join(Order, Order.id == Installment.order_id)
-        .where(
-            Installment.status.in_((InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value, InstallmentStatus.OVERDUE.value)),
-            pending_overdue,
-        )
-        .order_by(Installment.id)
-        .with_for_update(of=Installment)
-        .execution_options(populate_existing=True)
-    )
-    if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
-        if scope is not None:
-            lock_stmt = lock_stmt.where(scope)
-    locked = session.scalars(lock_stmt).all()
-    if not locked:
-        return 0
-    installments = {item.id: item for item in locked}
-    rows = session.scalars(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id.in_(installments),
-            InstallmentSchedule.due_on < as_of,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount,
-            InstallmentSchedule.status != ScheduleStatus.OVERDUE.value,
-        ).execution_options(populate_existing=True)
-    ).all()
-    count = len(rows)
-    for row in rows:
-        row.status = ScheduleStatus.OVERDUE.value
-    if rows:
-        # 一次性统计每个合约本次被标记的期数：原实现在合约循环里再扫一遍全量 rows，
-        # 是 O(合约数 × 期次数)；Counter 单趟线性。
-        overdue_counts = Counter(row.installment_id for row in rows)
-        for installment_id, overdue_periods in overdue_counts.items():
-            installment = installments.get(installment_id)
-            if installment and installment.status in {
-                InstallmentStatus.PENDING.value,
-                InstallmentStatus.ACTIVE.value,
-            }:
-                installment.status = transition(
-                    INSTALLMENT_TRANSITIONS,
-                    installment.status,
-                    "MARK_OVERDUE",
-                    entity="分期合约",
-                )
-                installment.updated_by = actor
-                record_audit(
-                    session,
-                    action=AuditAction.INSTALLMENT_OVERDUE,
-                    entity_type="installment",
-                    entity_id=installment.inst_no,
-                    actor=actor,
-                    after={
-                        "status": installment.status,
-                        "as_of": as_of.isoformat(),
-                        "overdue_periods": overdue_periods,
-                    },
-                )
-    session.flush()
-    return count

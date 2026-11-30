@@ -55,6 +55,14 @@ def _assert_event_replay_pool_access(db: Session, replay: dict, user: CurrentUse
             raise NotFound("资金账户不存在", details={"pool_id": pool_id})
 
 
+def _event_post_result(db: Session, event: OrderEvent, flow: Cashflow | None) -> schemas.EventPostResult:
+    events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all())
+    return schemas.EventPostResult(
+        event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events)),
+        cashflow_no=flow.flow_no if flow else None,
+    )
+
+
 @router.post("/orders/{order_id}/stock-sale", response_model=schemas.EventPostResult, status_code=201)
 def stock_sale(
     order_id: int,
@@ -69,9 +77,7 @@ def stock_sale(
         _assert_event_replay_pool_access(db, replay, user)
         return schemas.EventPostResult.model_validate(replay)
     event, flow = execute_stock_sale(db, order_id, payload, user)
-    events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all())
-    result = schemas.EventPostResult(event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events)),
-                                      cashflow_no=flow.flow_no if flow else None)
+    result = _event_post_result(db, event, flow)
     complete_idempotency(record, result)
     return result
 
@@ -99,16 +105,11 @@ def post_event(
         _assert_event_replay_pool_access(db, replay, user)
         return schemas.EventPostResult.model_validate(replay)
     event, flow = register_order_event(db, order, payload, user)
-    # 刚提交的事件要能立刻显示「还能冲多少」：把同订单事件一并取出算余额。
-    order_events = list(
-        db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all()
-    )
-    result = schemas.EventPostResult(
-        event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(order_events)),
-        cashflow_no=flow.flow_no if flow else None,
-    )
+    result = _event_post_result(db, event, flow)
     complete_idempotency(record, result)
     return result
+
+
 @router.post("/orders/{order_id}/customer-roles", response_model=schemas.OrderOut)
 def add_order_customer_role(
     order_id: int,

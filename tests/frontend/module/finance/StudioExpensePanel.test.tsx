@@ -11,6 +11,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { useBusinessPeriod } from "@/shared/state/businessPeriod";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -109,19 +110,45 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(vi.mocked(optionSetsApi.get).mock.calls.filter(([code]) => code === "BUSINESS_PERIOD")).toHaveLength(0);
   });
 
-  it.each(["登记", "冲销"])("工作室%s表单提示员工目录错误并可重试", async (action) => {
-    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用"));
+  it.each(["登记", "编辑", "冲销"])("工作室%s时员工目录刷新暂停提交", async (action) => {
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    if (action === "登记") await ui.click(screen.getByRole("button", { name: "记一笔" }));
+    else {
+      const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+      await ui.click(within(row).getByRole("button", { name: action }));
+    }
+    const dialog = await screen.findByRole("dialog");
+    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : action === "编辑" ? "保存修改" : "确认冲销" });
+    await waitFor(() => expect(button).toBeEnabled());
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockReturnValueOnce(pending);
+    act(() => notifyReferenceDataChanged("employees"));
+    await waitFor(() => expect(button).toBeDisabled());
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  it.each(["登记", "编辑", "冲销"])("工作室%s表单提示员工目录错误并可重试", async (action) => {
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     if (action === "登记") {
       await ui.click(screen.getByRole("button", { name: "记一笔" }));
     } else {
       const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
-      await ui.click(within(row).getByRole("button", { name: "冲销" }));
+      await ui.click(within(row).getByRole("button", { name: action }));
     }
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/员工目录加载失败/)).toBeInTheDocument();
+    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : action === "编辑" ? "保存修改" : "确认冲销" });
+    expect(button).toBeDisabled();
     await ui.click(within(dialog).getByRole("button", { name: "重新加载" }));
+    expect(button).toBeDisabled();
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
     await waitFor(() => expect(within(dialog).queryByText(/员工目录加载失败/)).toBeNull());
+    expect(button).toBeEnabled();
     expect(employeesApi.list).toHaveBeenCalledTimes(2);
   });
 

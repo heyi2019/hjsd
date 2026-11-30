@@ -75,7 +75,8 @@ const DIRECTION_OPTIONS = [
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, load, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
-  const { activeEmployees: employees, error: employeeError, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
     registerForm, reverseForm, write, submitRegister, submitReverse, openRegister, openEdit, closeRegister, openReverse, closeReverse } = useStudioActions(pools, ctrl, loadRef);
 
@@ -204,7 +205,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           wrapperCol={{ flex: "auto" }}
           scope="STUDIOEXP"
           form={registerForm}
-          onFinish={submitRegister}
+          onFinish={(values) => { if (employeesReady) void submitRegister(values); }}
         >
           <FieldConfigScope scope="STUDIOEXP" active={registerOpen}>
           <CfgItem name="pool_id" label="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
@@ -241,7 +242,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix="studio-expense" />
-          <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={ctrl ? !ctrl.fundsReady : false}>
+          <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady || Boolean(ctrl && !ctrl.fundsReady)}>
             {editTarget ? "保存修改" : "登记入账"}
           </PermissionButton>
           </FieldConfigScope>
@@ -259,13 +260,13 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       >
         <InlineError error={write.error} />
         <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} />
-        <BusinessRegistrationForm scope="STUDIOREV" form={reverseForm} onFinish={submitReverse}>
+        <BusinessRegistrationForm scope="STUDIOREV" form={reverseForm} onFinish={(values) => { if (employeesReady) void submitReverse(values); }}>
           <FieldConfigScope scope="STUDIOREV" active={Boolean(reverseTarget)}>
             <CfgItem name="reversed_on" label="冲销日期" alwaysActive rules={[{ required: true, message: "请选择冲销日期" }]}><DatePicker format="YYYY-MM-DD" /></CfgItem>
             <CfgItem name="reason" label="冲销原因" alwaysActive rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea rows={2} /></CfgItem>
             <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
             <CustomFieldSections testIdSuffix="studio-reverse" />
-            <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending}>确认冲销</PermissionButton>
+            <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>确认冲销</PermissionButton>
           </FieldConfigScope>
         </BusinessRegistrationForm>
       </BusinessActionModal>

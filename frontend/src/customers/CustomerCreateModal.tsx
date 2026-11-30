@@ -46,6 +46,7 @@ export function CustomerCreateModal({
         <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
         <FieldConfigContext.Provider value={fieldConfigResource.config}>
           <BusinessRegistrationForm
+            disabled={pending}
             id={CUSTOMER_CREATE_FORM_ID}
             layout="horizontal"
             labelAlign="left"

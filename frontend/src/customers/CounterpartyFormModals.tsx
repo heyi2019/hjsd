@@ -88,6 +88,7 @@ export function CounterpartyFormModals({
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
+          disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
@@ -134,6 +135,7 @@ export function CounterpartyFormModals({
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
+          disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}

@@ -39,6 +39,7 @@ export function CustomerEditModal({
         <InlineError error={error} />
         <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
         <BusinessRegistrationForm
+          disabled={pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}

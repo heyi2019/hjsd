@@ -898,6 +898,7 @@ describe("CustomersPage：行内动作", () => {
       const button = within(modal).getByRole("button", { name: "建档" });
       await ui.click(button);
       await waitFor(() => expect(customersApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText("名字")).toBeDisabled();
       expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
       await ui.keyboard("{Escape}");
       expect(modal).toBeVisible();
@@ -919,6 +920,7 @@ describe("CustomersPage：行内动作", () => {
       const button = within(modal).getByRole("button", { name: "建档" });
       await ui.click(button);
       await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText("名称")).toBeDisabled();
       expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
       await ui.keyboard("{Escape}");
       expect(modal).toBeVisible();
@@ -950,6 +952,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(within(modal).getByRole("button", { name: "保存" }));
       const request = kind === "客户" ? customersApi.patch : counterpartiesApi.patch;
       await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText(kind === "客户" ? "名字" : "名称")).toBeDisabled();
       expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
       await ui.keyboard("{Escape}");
       expect(modal).toBeVisible();

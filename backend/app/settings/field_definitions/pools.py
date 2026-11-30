@@ -10,7 +10,7 @@ from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.option_codes import allocate_option_code
-from ._common import _get_pool_or_404, _required_name, _required_pool_type, _snapshot
+from ._common import _required_name, _required_pool_type, _snapshot
 
 _NOT_PROVIDED = object()
 # --------------------------------------------------------------------- 资金账户
@@ -177,7 +177,10 @@ def _has_cashflow(session: Session, pool_id: int) -> bool:
     return bool(session.scalar(select(select(Cashflow.id).where(Cashflow.pool_id == pool_id).exists())))
 def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     """V17：有流水的池禁止物理删除，只能停用。"""
-    pool = _get_pool_or_404(session, pool_id)
+    session.execute(select(func.pg_advisory_xact_lock(1212831573, pool_id)))
+    pool = session.get(Pool, pool_id, populate_existing=True)
+    if pool is None:
+        raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     if _has_cashflow(session, pool_id):
         raise Validation(
             "该资金账户已产生流水，只能停用不能删除",

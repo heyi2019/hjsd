@@ -918,6 +918,51 @@ def test_concurrent_default_pool_switches_keep_one_default(v1_engine, concurrenc
         admin.dispose()
 
 
+def test_pool_delete_waits_for_cashflow_then_rejects(v1_engine, concurrency_schema_template):
+    from app.settings.field_definitions.pools import create_pool, delete_pool
+
+    database = f"heijin_pool_delete_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            pool = create_pool(session, name="并发删除测试", actor="pytest")
+            pool_id = pool.id
+            session.commit()
+        reached = Event()
+
+        def remove():
+            with factory() as session:
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "pg_advisory_xact_lock" in statement.lower() or "from pools" in statement.lower():
+                        reached.set()
+                event.listen(session.connection(), "before_cursor_execute", before)
+                with pytest.raises(Validation, match="已产生流水"):
+                    delete_pool(session, pool_id, actor="pytest")
+                session.rollback()
+
+        with factory() as writer, ThreadPoolExecutor(max_workers=1) as executor:
+            create_cashflow(writer, pool_id=pool_id, occurred_on=date(2026, 11, 1), direction="OUT", category="OTHER", amount="10", actor="pytest")
+            future = executor.submit(remove)
+            assert reached.wait(10)
+            with pytest.raises(FutureTimeout):
+                future.result(timeout=0.3)
+            writer.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            assert session.get(Pool, pool_id) is not None
+            assert len(session.scalars(select(Cashflow).where(Cashflow.pool_id == pool_id)).all()) == 1
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()
+
+
 @pytest.mark.parametrize("kind", ["manual", "order_event"])
 @pytest.mark.parametrize("first_action", ["disable", "write"])
 def test_pool_disable_serializes_with_new_cashflows(v1_engine, concurrency_schema_template, kind, first_action):

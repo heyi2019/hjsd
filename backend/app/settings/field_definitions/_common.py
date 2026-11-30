@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
-from app.domain.foundation import OrderTypeDef, Pool
+from app.domain.foundation import OrderTypeDef
 # 业务代码为紧凑大写字母数字（HS / TB2）。
 ORDER_TYPE_CODE_PATTERN = re.compile(r"^[A-Z0-9]{2,10}$")
 SEQUENCE_PREFIX_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
@@ -49,11 +49,6 @@ def _non_negative_int(value: object, *, field: str) -> int:
     if value < 0:
         raise Validation("排序值不能为负数" if field == "sort_order" else f"{field} 不能为负数", details={"field": field, "value": value})
     return value
-def _get_pool_or_404(session: Session, pool_id: int) -> Pool:
-    pool = session.get(Pool, pool_id)
-    if pool is None:
-        raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    return pool
 def _get_order_type_or_404(session: Session, order_type_id: int) -> OrderTypeDef:
     order_type = session.get(OrderTypeDef, order_type_id)
     if order_type is None:

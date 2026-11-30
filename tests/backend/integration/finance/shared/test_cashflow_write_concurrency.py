@@ -1664,6 +1664,7 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
     resume_import = Event()
     normal_checked = Event()
     normal_attempted = Event()
+    import_attempted = Event()
     original_reserve = importer.reserve_stock_numbers
     original_create = order_create._create_inline_inventory_account
 
@@ -1691,6 +1692,10 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
 
         def do_import():
             with factory() as session:
+                def observe_lock(_conn, _cursor, statement, _parameters, _context, _many):
+                    if 'pg_advisory_xact_lock' in statement.lower():
+                        import_attempted.set()
+                event.listen(session.connection(), 'before_cursor_execute', observe_lock)
                 try:
                     importer.execute_order_import(session, tables, existing='skip', sections=set(), user=user)
                     session.commit()
@@ -1728,6 +1733,24 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
         with factory() as session:
             accounts = session.scalars(select(Account).where(Account.game_account == 'race-account', Account.status == 'WAITING')).all()
             assert len(accounts) == 1, f'并发产生 {len(accounts)} 条未售库存: {outcomes}'
+
+        # 反向顺序：普通建单先持锁，导入需等待提交并重新检查库存。
+        monkeypatch.setattr(importer, 'reserve_stock_numbers', original_reserve)
+        import_attempted.clear()
+        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,游戏账号/产品,回收价\n'
+                                               'KU_00999,DG0999,代挂,race-reverse,\n').encode())
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            create_order(first, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
+                         account_snapshot={'game_account': 'race-reverse'})
+            imported = executor.submit(do_import)
+            assert import_attempted.wait(10), '导入未尝试获取账号锁'
+            assert not imported.done(), '普通建单未提交时导入越过账号锁'
+            first.commit()
+            outcome = imported.result(timeout=15)
+            assert outcome.startswith('rejected:'), outcome
+        with factory() as session:
+            accounts = session.scalars(select(Account).where(Account.game_account == 'race-reverse', Account.status == 'WAITING')).all()
+            assert len(accounts) == 1
     finally:
         resume_import.set()
         engine.dispose()

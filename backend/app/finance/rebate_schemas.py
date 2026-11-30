@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import RequestModel
+
+
+class RebateCreate(RequestModel):
+    source_order_id: int
+    rebate_type: str = Field(description="BUY 买号返点 / SELL 卖号返点")
+    amount: Decimal
+    collected_on: date
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    channel: str | None = None
+    note: str | None = None
+    form_extra: dict[str, Any] | None = None
+
+
+class RebateUpdate(RequestModel):
+    amount: Decimal | None = None
+    collected_on: date | None = None
+    collected_at: datetime | None = None
+    note: str | None = None
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    form_extra: dict[str, Any] | None = None
+
+
+class RebateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    rebate_no: str
+    source_order_id: int
+    rebate_type: str
+    channel: str | None = None
+    amount: Decimal
+    collected_on: date
+    collected_at: datetime
+    note: str | None = None
+    created_at: datetime
+    operator: str
+    operator_user_ids: list[int] | None = None
+    form_extra: dict[str, Any] | None = None

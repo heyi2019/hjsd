@@ -16,7 +16,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.finance import schemas
+from app.finance.rebate_schemas import RebateCreate, RebateOut, RebateUpdate
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates
 from app.finance.rebates import (
@@ -30,7 +30,7 @@ from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
 
 from app.core.actor import actor_name as _actor
 
-def _rebate_out(item: RebateRecord, collected_at: datetime) -> schemas.RebateOut:
+def _rebate_out(item: RebateRecord, collected_at: datetime) -> RebateOut:
     payload = {
         **vars(item),
         "created_at": item.created_at,
@@ -38,47 +38,47 @@ def _rebate_out(item: RebateRecord, collected_at: datetime) -> schemas.RebateOut
         "operator": item.created_by,
         "operator_user_ids": item.operator_user_ids,
     }
-    return schemas.RebateOut.model_validate(payload)
+    return RebateOut.model_validate(payload)
 
 
 router = APIRouter(tags=["返点"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
 post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 
-@router.get("/rebates", response_model=list[schemas.RebateOut])
+@router.get("/rebates", response_model=list[RebateOut])
 def list_rebates(
     source_order_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
-) -> list[schemas.RebateOut]:
+) -> list[RebateOut]:
     items = finance_list_rebates(db, source_order_id=source_order_id, user=_user)
     timestamps = rebate_timestamps(db, items)
     return [_rebate_out(item, timestamps[item.rebate_no]) for item in items]
 
 
-@router.get("/rebates/{rebate_id}", response_model=schemas.RebateOut)
+@router.get("/rebates/{rebate_id}", response_model=RebateOut)
 def get_rebate(
     rebate_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> schemas.RebateOut:
+) -> RebateOut:
     item = finance_get_rebate(db, rebate_id, user=user)
     if db.scalar(select(RebateRecord.id).where(RebateRecord.id == item.id, active_rebate_filter())) is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
     return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no])
 
 
-@router.post("/rebates", response_model=schemas.RebateOut, status_code=201)
+@router.post("/rebates", response_model=RebateOut, status_code=201)
 def create_rebate(
-    payload: schemas.RebateCreate,
+    payload: RebateCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_rebate,
-) -> schemas.RebateOut:
+) -> RebateOut:
     get_order(db, payload.source_order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope="rebates", key=idempotency_key, payload=payload)
     if replay is not None:
-        return schemas.RebateOut.model_validate(replay)
+        return RebateOut.model_validate(replay)
     item = finance_create_rebate(
         db,
         source_order_id=payload.source_order_id,
@@ -97,13 +97,13 @@ def create_rebate(
     return result
 
 
-@router.patch("/rebates/{rebate_id}", response_model=schemas.RebateOut)
+@router.patch("/rebates/{rebate_id}", response_model=RebateOut)
 def update_rebate(
     rebate_id: int,
-    payload: schemas.RebateUpdate,
+    payload: RebateUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_rebate,
-) -> schemas.RebateOut:
+) -> RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
     return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no])
 

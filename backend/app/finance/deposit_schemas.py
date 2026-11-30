@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Literal
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+from app.core.money import to_money
+from app.core.schemas import RequestModel
+from app.domain.enums import CashflowLedgerType
+from app.finance.deposits._shared import deposit_available_actions
+from app.finance.operation_schemas import DepositOperationOperatorOut
+
+
+class DepositCreate(RequestModel):
+    pool_id: int
+    amount: Decimal
+    paid_on: date
+    ledger_type: str = CashflowLedgerType.BUSINESS.value
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    counterparty_id: int | None = None
+    source_order_id: int | None = None
+    expected_release_on: date | None = None
+    note: str | None = None
+    form_extra: dict[str, Any] | None = None
+
+
+class DepositUpdate(DepositCreate):
+    """未发生释放/损失的押金允许整体修正，保持占用流水同步。"""
+
+
+class DepositReturn(RequestModel):
+    amount: Decimal
+    released_on: date
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    form_extra: dict[str, Any] | None = None
+
+
+class DepositLoss(RequestModel):
+    amount: Decimal
+    lost_on: date
+    category: str
+    reason: str
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    form_extra: dict[str, Any] | None = None
+
+
+class DepositCancel(RequestModel):
+    cancelled_on: date
+    reason: str = Field(min_length=1, max_length=2000)
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    form_extra: dict[str, Any] | None = None
+
+
+class DepositActionOut(BaseModel):
+    flow_no: str
+    action: Literal["HOLD", "RETURN", "LOSS", "CANCEL"]
+    occurred_on: date
+    amount: Decimal
+    operator_user_ids: list[int]
+    operator: str
+
+
+class DepositOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    pool_id: int
+    ledger_type: str
+    counterparty_id: int | None = None
+    source_order_id: int | None = None
+    paid_amount: Decimal
+    returned_amount: Decimal
+    lost_amount: Decimal
+    status: str
+    paid_on: date
+    expected_release_on: date | None = None
+    released_on: date | None = None
+    lost_on: date | None = None
+    note: str | None = None
+    created_at: datetime
+    operator: str
+    form_extra: dict[str, Any] | None = None
+    operation_operators: list[DepositOperationOperatorOut] = Field(default_factory=list)
+    action_history: list[DepositActionOut] = Field(default_factory=list)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def available_actions(self) -> list[str]:
+        return deposit_available_actions(self.status, self.paid_amount, self.returned_amount, self.lost_amount)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def remaining_amount(self) -> Decimal:
+        """押金剩余 = 实收 − 已退 − 已损失，且不小于 0。
+
+        前端原先在资金页表格与移动端卡片各写一遍这个减法，口径与夹底改由后端给。
+        """
+        remaining = (
+            to_money(self.paid_amount)
+            - to_money(self.returned_amount)
+            - to_money(self.lost_amount)
+        )
+        return remaining if remaining > 0 else Decimal("0.00")

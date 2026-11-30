@@ -14,7 +14,8 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.finance import schemas
+from app.finance.reconciliation_schemas import BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationResolve
+from app.finance.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
     list_reconciliations as finance_list_reconciliations,
@@ -38,26 +39,26 @@ read_access = require_permissions(PERM_FINANCE_READ)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 post_transfer = require_permissions(PERM_TRANSFER_POST)
 
-@router.get("/reconciliations/page", response_model=PageOut[schemas.ReconciliationOut])
+@router.get("/reconciliations/page", response_model=PageOut[ReconciliationOut])
 def page_reconciliations(
     pool_id: int | None = Query(default=None),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> PageOut[schemas.ReconciliationOut]:
+) -> PageOut[ReconciliationOut]:
     items, total = finance_list_reconciliations(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     rows = [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), [])) for item in items]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
-@router.get("/reconciliations", response_model=list[schemas.ReconciliationOut])
+@router.get("/reconciliations", response_model=list[ReconciliationOut])
 def list_reconciliations(
     pool_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> list[schemas.ReconciliationOut]:
+) -> list[ReconciliationOut]:
     if pool_id is not None and not user.can_see_pool(pool_id):
         return []
     items = finance_list_reconciliations(
@@ -74,25 +75,25 @@ def list_reconciliations(
     return [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), [])) for item in items]
 
 
-@router.get("/balance-snapshots", response_model=list[schemas.BalanceSnapshotOut])
+@router.get("/balance-snapshots", response_model=list[BalanceSnapshotOut])
 def list_balance_snapshots(
     pool_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> list[schemas.BalanceSnapshotOut]:
+) -> list[BalanceSnapshotOut]:
     """FIN-01-05：查询对账时即时固化的余额快照（只读历史台账）。"""
     if pool_id is not None and not user.can_see_pool(pool_id):
         return []
     items = finance_list_balance_snapshots(db, pool_id=pool_id, user=user)
-    return [schemas.BalanceSnapshotOut.model_validate(item) for item in items]
+    return [BalanceSnapshotOut.model_validate(item) for item in items]
 
 
-@router.post("/reconciliations", response_model=schemas.ReconciliationOut, status_code=201)
+@router.post("/reconciliations", response_model=ReconciliationOut, status_code=201)
 def create_reconciliation(
-    payload: schemas.ReconciliationCreate,
+    payload: ReconciliationCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.ReconciliationOut:
+) -> ReconciliationOut:
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     item = finance_create_reconciliation(
@@ -114,14 +115,14 @@ def create_reconciliation(
 
 @router.post(
     "/reconciliations/{reconciliation_id}/resolve",
-    response_model=schemas.ReconciliationOut,
+    response_model=ReconciliationOut,
 )
 def resolve_reconciliation(
     reconciliation_id: int,
-    payload: schemas.ReconciliationResolve,
+    payload: ReconciliationResolve,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.ReconciliationOut:
+) -> ReconciliationOut:
     item = finance_resolve_reconciliation(
         db,
         reconciliation_id,
@@ -134,12 +135,12 @@ def resolve_reconciliation(
     return _reconciliation_out(item, db)
 
 
-@router.post("/transfers", response_model=schemas.TransferOut, status_code=201)
+@router.post("/transfers", response_model=TransferOut, status_code=201)
 def create_transfer(
-    payload: schemas.TransferCreate,
+    payload: TransferCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_transfer,
-) -> schemas.TransferOut:
+) -> TransferOut:
     if not user.can_see_pool(payload.source_pool_id) or not user.can_see_pool(payload.target_pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.source_pool_id})
     result = finance_create_transfer(
@@ -159,14 +160,14 @@ def create_transfer(
 
 @router.post(
     "/transfers/{transfer_id}/repair",
-    response_model=schemas.TransferOut,
+    response_model=TransferOut,
 )
 def repair_transfer(
     transfer_id: str,
-    payload: schemas.TransferRepair,
+    payload: TransferRepair,
     db: Session = Depends(get_db),
     user: CurrentUser = post_transfer,
-) -> schemas.TransferOut:
+) -> TransferOut:
     if not user.can_see_pool(payload.counterpart_pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.counterpart_pool_id})
     result = finance_repair_transfer(

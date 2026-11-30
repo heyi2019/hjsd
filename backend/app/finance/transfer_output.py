@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.finance import schemas
+from app.finance.transfer_schemas import TransferOut
 from app.finance.cashflow.output import _cashflow_outputs
 from app.shared.operation_operators import list_operation_operators
 
 
-def _transfer_out(db: Session, result: dict) -> schemas.TransferOut:
+def _transfer_out(db: Session, result: dict) -> TransferOut:
     flows = result["cashflows"]
     first_flow = min(flows, key=lambda flow: flow.created_at)
-    return schemas.TransferOut(
+    return TransferOut(
         transfer_id=result["transfer_id"],
         source_pool_id=result["source_pool_id"],
         target_pool_id=result["target_pool_id"],

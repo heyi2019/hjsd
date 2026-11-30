@@ -15,7 +15,7 @@ from app.core.errors import Validation
 from app.core.security import PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
-from app.finance import schemas
+from app.finance.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
 from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
@@ -45,7 +45,7 @@ def _cashflow_filters(values: dict, *, pool_ids: list[int] | None = None) -> dic
     return filters
 
 
-@router.get("/cashflows/studio-summary", response_model=schemas.StudioSummaryOut)
+@router.get("/cashflows/studio-summary", response_model=StudioSummaryOut)
 def studio_summary(
     pool_ids: str | None = Query(
         default=None,
@@ -59,7 +59,7 @@ def studio_summary(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> schemas.StudioSummaryOut:
+) -> StudioSummaryOut:
     """工作室收支面板：一次返回明细与已入账汇总。
 
     「哪些流水算工作室收支」的口径在 `finance_studio_summary` 里，前端不再自己过滤、
@@ -85,7 +85,7 @@ def studio_summary(
         offset=offset,
         user=user,
     )
-    return schemas.StudioSummaryOut(
+    return StudioSummaryOut(
         items=_cashflow_outputs(db, result["items"]),
         income=result["income"],
         expense=result["expense"],
@@ -94,7 +94,7 @@ def studio_summary(
     )
 
 
-@router.get("/cashflows", response_model=schemas.CashflowListOut)
+@router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
     pool_id: int | None = Query(default=None),
     order_id: int | None = Query(default=None),
@@ -111,8 +111,8 @@ def list_cashflows(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> schemas.CashflowListOut:
-    empty = schemas.CashflowListOut(
+) -> CashflowListOut:
+    empty = CashflowListOut(
         items=[], total=0, total_in=Decimal("0"), total_out=Decimal("0")
     )
     if pool_id is not None and not user.can_see_pool(pool_id):
@@ -127,7 +127,7 @@ def list_cashflows(
     items, total = finance_list_cashflows(db, limit=limit, offset=offset, sort_desc=sort_desc, **filters)
     # 合计与明细同条件、同源：前端不再对当页求和，超 limit 也不会少算。
     total_in, total_out = cashflow_totals(db, **filters)
-    return schemas.CashflowListOut(
+    return CashflowListOut(
         items=_cashflow_outputs(db, items),
         total=total,
         total_in=total_in,
@@ -135,7 +135,7 @@ def list_cashflows(
     )
 
 
-@router.get("/cashflows/totals", response_model=schemas.CashflowTotalsOut)
+@router.get("/cashflows/totals", response_model=CashflowTotalsOut)
 def list_cashflow_totals(
     pool_id: int | None = Query(default=None),
     order_id: int | None = Query(default=None),
@@ -149,17 +149,17 @@ def list_cashflow_totals(
     keyword: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> schemas.CashflowTotalsOut:
+) -> CashflowTotalsOut:
     """只返回流水合计，供筛选变更时刷新统计卡，不下载分页明细。"""
     if pool_id is not None and not user.can_see_pool(pool_id):
-        return schemas.CashflowTotalsOut()
+        return CashflowTotalsOut()
     pool_ids: list[int] | None = None
     if pool_id is None and not (user.is_admin or user.owner_scope == "ALL"):
         if not user.pool_ids:
-            return schemas.CashflowTotalsOut()
+            return CashflowTotalsOut()
         pool_ids = sorted(user.pool_ids)
     total_in, total_out = cashflow_totals(db, **_cashflow_filters(locals(), pool_ids=pool_ids))
-    return schemas.CashflowTotalsOut(total_in=total_in, total_out=total_out)
+    return CashflowTotalsOut(total_in=total_in, total_out=total_out)
 
 
 @router.get("/cashflows/export.csv")

@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.errors import NotFound, Validation
 from app.core.security import PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance import schemas
+from app.finance.cashflow_schemas import CashflowCreate, CashflowOut, CashflowReverse, CashflowUpdate
 from app.finance.cashflow.output import _cashflow_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow as finance_reverse_cashflow
@@ -32,13 +32,13 @@ def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
 
 
 def _create_cashflow_result(
-    db: Session, payload: schemas.CashflowCreate, user: CurrentUser, *,
+    db: Session, payload: CashflowCreate, user: CurrentUser, *,
     order_id: int | None, idempotency_key: str, scope: str, entry_source: str | None = None,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     record, replay = reserve_idempotency(db, user_id=user.id, scope=scope, key=idempotency_key, payload=payload)
     if replay is not None:
         _assert_replay_access(db, replay, user)
-        return schemas.CashflowOut.model_validate(replay)
+        return CashflowOut.model_validate(replay)
     flow = finance_create_cashflow(
         db,
         pool_id=payload.pool_id,
@@ -62,13 +62,13 @@ def _create_cashflow_result(
     return result
 
 
-@router.post("/cashflows", response_model=schemas.CashflowOut, status_code=201)
+@router.post("/cashflows", response_model=CashflowOut, status_code=201)
 def create_cashflow(
-    payload: schemas.CashflowCreate,
+    payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     if payload.order_id is not None:
@@ -77,14 +77,14 @@ def create_cashflow(
                                    idempotency_key=idempotency_key, scope="cashflows")
 
 
-@router.post("/orders/{order_id}/cashflows", response_model=schemas.CashflowOut, status_code=201)
+@router.post("/orders/{order_id}/cashflows", response_model=CashflowOut, status_code=201)
 def create_order_cashflow(
     order_id: int,
-    payload: schemas.CashflowCreate,
+    payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_rebate,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     """登记订单关联的收入/支出资金明细，不新增业务事件。"""
     if payload.order_id is not None and payload.order_id != order_id:
         raise Validation(
@@ -99,13 +99,13 @@ def create_order_cashflow(
                                    entry_source="ORDER_CASHFLOW")
 
 
-@router.put("/cashflows/{cashflow_id}", response_model=schemas.CashflowOut)
+@router.put("/cashflows/{cashflow_id}", response_model=CashflowOut)
 def update_cashflow(
     cashflow_id: int,
-    payload: schemas.CashflowUpdate,
+    payload: CashflowUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     flow = finance_update_cashflow(
         db,
         cashflow_id,
@@ -133,13 +133,13 @@ def delete_cashflow(
     finance_delete_cashflow(db, cashflow_id, actor=_actor(user), user=user)
 
 
-@router.post("/cashflows/{cashflow_id}/reverse", response_model=schemas.CashflowOut)
+@router.post("/cashflows/{cashflow_id}/reverse", response_model=CashflowOut)
 def reverse_cashflow(
     cashflow_id: int,
-    payload: schemas.CashflowReverse,
+    payload: CashflowReverse,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     flow = finance_reverse_cashflow(
         db,
         cashflow_id,

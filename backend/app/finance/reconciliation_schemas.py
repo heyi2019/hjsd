@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import RequestModel
+from app.finance.operation_schemas import DepositOperationOperatorOut
+
+
+class ReconciliationCreate(RequestModel):
+    pool_id: int
+    reconciled_on: date
+    account_label: str
+    statement_balance: Decimal
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    unmatched_flow_ids: list[int] = Field(default_factory=list)
+    reason: str | None = None
+    note: str | None = None
+    form_extra: dict[str, Any] | None = None
+
+
+class ReconciliationResolve(RequestModel):
+    reason: str
+    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    form_extra: dict[str, Any] | None = None
+
+
+class BalanceSnapshotOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    pool_id: int
+    snapshot_on: date
+    balance: Decimal
+    reconciliation_id: int
+    created_at: datetime
+
+
+class ReconciliationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    pool_id: int
+    reconciled_on: date
+    account_label: str
+    system_balance: Decimal
+    statement_balance: Decimal
+    difference: Decimal
+    status: str
+    reason: str | None = None
+    unmatched_flow_ids: list[int]
+    resolved_by: str | None = None
+    resolved_at: datetime | None = None
+    note: str | None = None
+    created_at: datetime
+    operator: str
+    form_extra: dict[str, Any] | None = None
+    operation_operators: list[DepositOperationOperatorOut] = Field(default_factory=list)

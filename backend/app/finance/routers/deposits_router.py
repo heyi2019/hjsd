@@ -15,7 +15,8 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance import schemas
+from app.finance.deposit_schemas import DepositCancel, DepositCreate, DepositLoss, DepositOut, DepositReturn, DepositUpdate
+from app.finance.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
     cancel_deposit as finance_cancel_deposit,
     lose_deposit as finance_lose_deposit,
@@ -37,14 +38,14 @@ router = APIRouter(tags=["商户押金"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 
-@router.get("/deposits/page", response_model=PageOut[schemas.DepositOut])
+@router.get("/deposits/page", response_model=PageOut[DepositOut])
 def page_deposits(
     pool_id: int | None = Query(default=None),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> PageOut[schemas.DepositOut]:
+) -> PageOut[DepositOut]:
     items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
@@ -52,12 +53,12 @@ def page_deposits(
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
-@router.get("/deposits", response_model=list[schemas.DepositOut])
+@router.get("/deposits", response_model=list[DepositOut])
 def list_deposits(
     pool_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> list[schemas.DepositOut]:
+) -> list[DepositOut]:
     if pool_id is not None and not user.can_see_pool(pool_id):
         return []
     items = finance_list_deposits(
@@ -75,12 +76,12 @@ def list_deposits(
     return [_deposit_out(item, db, operation_operators=operators.get(str(item.id), []), action_history=histories.get(str(item.id), [])) for item in items]
 
 
-@router.post("/deposits", response_model=schemas.DepositOut, status_code=201)
+@router.post("/deposits", response_model=DepositOut, status_code=201)
 def create_deposit(
-    payload: schemas.DepositCreate,
+    payload: DepositCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.DepositOut:
+) -> DepositOut:
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     item = finance_create_deposit(
@@ -101,13 +102,13 @@ def create_deposit(
     return _deposit_out(item, db)
 
 
-@router.put("/deposits/{deposit_id}", response_model=schemas.DepositOut)
+@router.put("/deposits/{deposit_id}", response_model=DepositOut)
 def update_deposit(
     deposit_id: int,
-    payload: schemas.DepositUpdate,
+    payload: DepositUpdate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.DepositOut:
+) -> DepositOut:
     item = finance_update_deposit(
         db,
         deposit_id,
@@ -136,13 +137,13 @@ def delete_deposit(
     finance_delete_deposit(db, deposit_id, actor=_actor(user), user=user)
 
 
-@router.post("/deposits/{deposit_id}/returns", response_model=schemas.DepositOut)
+@router.post("/deposits/{deposit_id}/returns", response_model=DepositOut)
 def return_deposit(
     deposit_id: int,
-    payload: schemas.DepositReturn,
+    payload: DepositReturn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.DepositOut:
+) -> DepositOut:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None or not user.can_see_pool(deposit.pool_id):
         raise NotFound("押金不存在", details={"deposit_id": deposit_id})
@@ -159,13 +160,13 @@ def return_deposit(
     return _deposit_out(item, db)
 
 
-@router.post("/deposits/{deposit_id}/cancel", response_model=schemas.DepositOut)
+@router.post("/deposits/{deposit_id}/cancel", response_model=DepositOut)
 def cancel_deposit(
     deposit_id: int,
-    payload: schemas.DepositCancel,
+    payload: DepositCancel,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.DepositOut:
+) -> DepositOut:
     """取消押金：仅未发生退还/损失的 PAID 押金；全额写 DEPOSIT_CANCEL 冲正流水。"""
     deposit = db.get(Deposit, deposit_id)
     if deposit is None or not user.can_see_pool(deposit.pool_id):
@@ -183,13 +184,13 @@ def cancel_deposit(
     return _deposit_out(item, db)
 
 
-@router.post("/deposits/{deposit_id}/losses", response_model=schemas.CashflowOut)
+@router.post("/deposits/{deposit_id}/losses", response_model=CashflowOut)
 def lose_deposit(
     deposit_id: int,
-    payload: schemas.DepositLoss,
+    payload: DepositLoss,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-) -> schemas.CashflowOut:
+) -> CashflowOut:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None or not user.can_see_pool(deposit.pool_id):
         raise NotFound("押金不存在", details={"deposit_id": deposit_id})

@@ -17,7 +17,11 @@ from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
 from app.finance import rebates
-from app.finance import schemas
+from app.finance.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
+from app.finance.cashflow_schemas import CashflowCreate, CashflowUpdate
+from app.finance.reconciliation_schemas import ReconciliationCreate
+from app.finance.transfer_schemas import TransferRepair
+from app.finance.rebate_schemas import RebateUpdate
 from app.finance.routers.cashflows_read_router import list_cashflows
 from app.finance.routers.deposits_router import cancel_deposit, lose_deposit, return_deposit
 from app.finance.routers.rebates_router import get_rebate
@@ -36,7 +40,7 @@ TODAY = date(2026, 10, 17)
 def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
     with pytest.raises(NotFound, match="押金不存在"):
         cancel_deposit(
-            999999, schemas.DepositCancel(cancelled_on=TODAY, reason="x"),
+            999999, DepositCancel(cancelled_on=TODAY, reason="x"),
             db=seeded_db, user=_all_scope_user(),
         )
 
@@ -47,7 +51,7 @@ def test_cancel_deposit_endpoint_returns_cancelled_deposit(seeded_db):
     )
     out = cancel_deposit(
         deposit.id,
-        schemas.DepositCancel(cancelled_on=TODAY, reason="x", operator_user_ids=[1]),
+        DepositCancel(cancelled_on=TODAY, reason="x", operator_user_ids=[1]),
         db=seeded_db, user=_all_scope_user(),
     )
     assert out.id == deposit.id
@@ -124,7 +128,7 @@ def test_router_list_reconciliations_pool_id_not_visible(seeded_db):
 def test_router_create_reconciliation_pool_not_visible(seeded_db):
     with pytest.raises(NotFound):
         create_reconciliation(
-            payload=schemas.ReconciliationCreate(
+            payload=ReconciliationCreate(
                 pool_id=1,
                 reconciled_on=TODAY,
                 account_label="测试户",
@@ -140,7 +144,7 @@ def test_router_repair_transfer_counterpart_not_visible(seeded_db):
     with pytest.raises(NotFound):
         repair_transfer(
             "NOSUCH",
-            payload=schemas.TransferRepair(counterpart_pool_id=1, reason="x"),
+            payload=TransferRepair(counterpart_pool_id=1, reason="x"),
             db=seeded_db,
             user=_restricted_user(),
         )
@@ -151,7 +155,7 @@ def test_router_return_deposit_not_found(seeded_db):
     with pytest.raises(NotFound):
         return_deposit(
             999999,
-            payload=schemas.DepositReturn(amount=Decimal("1"), released_on=TODAY),
+            payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
             db=seeded_db,
             user=_all_scope_user(),
         )
@@ -164,7 +168,7 @@ def test_router_return_deposit_not_visible(seeded_db):
     with pytest.raises(NotFound):
         return_deposit(
             deposit.id,
-            payload=schemas.DepositReturn(amount=Decimal("1"), released_on=TODAY),
+            payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
             db=seeded_db,
             user=_restricted_user(),
         )
@@ -174,7 +178,7 @@ def test_router_lose_deposit_not_found(seeded_db):
     with pytest.raises(NotFound):
         lose_deposit(
             999999,
-            payload=schemas.DepositLoss(
+            payload=DepositLoss(
                 amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
             ),
             db=seeded_db,
@@ -189,7 +193,7 @@ def test_router_lose_deposit_not_visible(seeded_db):
     with pytest.raises(NotFound):
         lose_deposit(
             deposit.id,
-            payload=schemas.DepositLoss(
+            payload=DepositLoss(
                 amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
             ),
             db=seeded_db,
@@ -291,7 +295,7 @@ def test_router_create_order_cashflow_rejects_order_mismatch(seeded_db):
     with pytest.raises(Validation, match="资金明细关联订单与路径订单不一致"):
         create_order_cashflow(
             1,
-            schemas.CashflowCreate(
+            CashflowCreate(
                 pool_id=1, occurred_on=TODAY, direction="OUT",
                 category="OTHER", amount=Decimal("10"), order_id=2,
             ),
@@ -312,7 +316,7 @@ def test_router_update_cashflow_endpoint(seeded_db):
     flow = _studio_flow(seeded_db)
     out = update_cashflow_endpoint(
         flow.id,
-        schemas.CashflowUpdate(
+        CashflowUpdate(
             pool_id=1, occurred_on=TODAY, direction="OUT",
             category="房租", amount=Decimal("35"), note="端点编辑",
         ),
@@ -391,7 +395,7 @@ def test_router_update_rebate_endpoint(seeded_db):
         amount=Decimal("800"), collected_on=TODAY, actor="pytest",
     )
     out = update_rebate_endpoint(
-        record.id, schemas.RebateUpdate(amount=Decimal("500")),
+        record.id, RebateUpdate(amount=Decimal("500")),
         db=seeded_db, user=_all_scope_user(),
     )
     assert out.amount == Decimal("500.00")
@@ -401,7 +405,7 @@ def test_resolve_reconciliation_with_form_extra(seeded_db):
     from app.finance.routers.reconciliation_router import create_reconciliation
 
     item = create_reconciliation(
-        payload=schemas.ReconciliationCreate(
+        payload=ReconciliationCreate(
             pool_id=1, reconciled_on=TODAY, account_label="农行 8678",
             statement_balance=Decimal("100"),
             reason="对账差异待核销", operator_user_ids=[1],
@@ -422,7 +426,7 @@ def test_router_update_deposit_endpoint(seeded_db):
     )
     out = update_deposit_endpoint(
         deposit.id,
-        schemas.DepositUpdate(
+        DepositUpdate(
             pool_id=1, amount=Decimal("120"), paid_on=TODAY,
             operator_user_ids=[1], counterparty_id=deposit.counterparty_id,
         ),

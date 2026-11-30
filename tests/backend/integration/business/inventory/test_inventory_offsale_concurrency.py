@@ -265,7 +265,7 @@ def test_ten_concurrent_order_note_edits_preserve_first_save(v1_engine):
 
 def test_ten_rebate_retries_with_same_key_create_one_record(v1_engine):
     from app.finance.routers.rebates_router import create_rebate
-    from app.finance.schemas import RebateCreate
+    from app.finance.rebate_schemas import RebateCreate
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from sqlalchemy import func
     name = f"heijin_rebate_retry_test_{uuid4().hex}"

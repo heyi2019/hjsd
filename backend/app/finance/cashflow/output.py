@@ -10,10 +10,10 @@ from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.finance import schemas
+from app.finance.cashflow_schemas import CashflowOut
 
 
-def _cashflow_outputs(db: Session, flows: list) -> list[schemas.CashflowOut]:
+def _cashflow_outputs(db: Session, flows: list) -> list[CashflowOut]:
     numbers = [flow.get("flow_no") if isinstance(flow, dict) else flow.flow_no for flow in flows]
     operator_ids = {
         user_id for flow in flows
@@ -30,7 +30,7 @@ def _cashflow_outputs(db: Session, flows: list) -> list[schemas.CashflowOut]:
     return [_cashflow_out(db, flow, reversed_numbers=reversed_numbers, operator_names=operator_names) for flow in flows]
 
 
-def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numbers: set[str] | None = None, operator_names: dict[int, str] | None = None) -> schemas.CashflowOut:
+def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numbers: set[str] | None = None, operator_names: dict[int, str] | None = None) -> CashflowOut:
     def value(key: str):
         if isinstance(flow, dict):
             return flow.get(key)
@@ -62,7 +62,7 @@ def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numb
             Cashflow.source_type == CashflowSourceType.REVERSAL.value,
             Cashflow.source_id == value("flow_no"),
         )).all())
-    return schemas.CashflowOut(
+    return CashflowOut(
         id=value("id"),
         flow_no=value("flow_no"),
         pool_id=value("pool_id"),

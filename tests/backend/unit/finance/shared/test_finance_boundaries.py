@@ -8,7 +8,7 @@ import pytest
 
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits._shared import _status_after_loss, _status_after_return
-from app.finance.schemas import CashflowCreate
+from app.finance.cashflow_schemas import CashflowCreate
 from app.shared.order_amounts import is_deposit_loss_flow
 
 
@@ -19,6 +19,20 @@ def test_finance_router_only_exposes_the_composed_router() -> None:
     assert not hasattr(finance_router, "create_cashflow")
     assert not hasattr(finance_router, "list_deposits")
     assert not hasattr(finance_router, "update_rebate")
+
+
+def test_finance_models_live_with_their_business_responsibilities() -> None:
+    for module, model in (
+        ("deposit_schemas", "DepositOut"),
+        ("cashflow_schemas", "CashflowOut"),
+        ("reconciliation_schemas", "ReconciliationOut"),
+        ("transfer_schemas", "TransferOut"),
+        ("rebate_schemas", "RebateOut"),
+        ("balance_schemas", "PoolBalanceOut"),
+    ):
+        cls = getattr(importlib.import_module(f"app.finance.{module}"), model)
+        assert cls.__module__ == f"app.finance.{module}"
+    assert importlib.util.find_spec("app.finance.schemas") is None
 
 
 def test_manual_cashflow_request_accepts_minimal_payload() -> None:

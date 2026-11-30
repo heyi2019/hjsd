@@ -4,12 +4,10 @@ import { appMessage } from "../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Card, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { customersApi, leadsApi } from "../shared/api/customers.api";
-import type { CustomerOption } from "../shared/api/customers.api";
+import { leadsApi } from "../shared/api/customers.api";
 import type { Lead } from "../shared/api/types/customers";
-import { normalizeError } from "../shared/api/client";
 import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../shared/ui";
 import { moneyRules } from "../shared/lib/validators";
 import { CfgItem } from "../shared/forms/configurable-field/items";
@@ -19,18 +17,16 @@ import { configurableLabel } from "../shared/lib/optionSets";
 import { useListViewColumns } from "../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../shared/forms/ResponsibleEmployeeSelect";
 import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
 import { useEmployeeOptions } from "../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
+import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
 export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker }: { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
-  const [customers, setCustomers] = useState<CustomerOption[]>([]);
-  const customerSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const failedCustomerSearch = useRef("");
+  const customerSearch = useLeadCustomerSearch();
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
@@ -39,42 +35,19 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
   const write = useAsyncAction();
-  const [customersLoading, setCustomersLoading] = useState(false);
-  const [customersError, setCustomersError] = useState<{ message: string; code?: string } | null>(null);
-  const customersRequest = useLatestRequest();
-  useEffect(() => () => { if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); }, []);
   const [createForm] = Form.useForm();
   const [closeForm] = Form.useForm();
   const [convertForm] = Form.useForm();
 
-  const searchCustomers = async (keyword: string) => {
-    const request = customersRequest.start();
-    setCustomersLoading(true);
-    setCustomersError(null);
-    try {
-      const items = await customersApi.options(keyword);
-      if (customersRequest.isCurrent(request)) setCustomers(items);
-    } catch (err) {
-      if (customersRequest.isCurrent(request)) {
-        failedCustomerSearch.current = keyword;
-        setCustomersError(normalizeError(err));
-      }
-    } finally {
-      if (customersRequest.isCurrent(request)) setCustomersLoading(false);
-    }
-  };
-
   const openCreate = () => {
     setError(null);
     write.clearError();
-    setCustomers([]);
-    setCustomersError(null);
     setCreateOpen(true);
-    void searchCustomers("");
+    customerSearch.open();
   };
 
   const createLead = async (values: Record<string, unknown>) => {
-    if (!configReady || customersLoading || !employeesReady) return;
+    if (!configReady || customerSearch.loading || !employeesReady) return;
     await write.run(async () => {
       await leadsApi.create({ customer_id: Number(values.customer_id), request_type: values.request_type as string, budget: values.budget as string, target: values.target as string, note: values.note as string, extra_values: values.form_extra, operator_user_ids: values.operator_user_ids as number[] | undefined });
       appMessage.success("客户需求已创建"); setCreateOpen(false); createForm.resetFields(); await load();
@@ -116,7 +89,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     <Card
       className="glass customer-lead-shell"
       title="客户需求池"
-      extra={<PermissionButton permission="customer.create" type="primary" loading={customersLoading} disabled={Boolean(error)} onClick={() => void openCreate()}>新增需求</PermissionButton>}
+      extra={<PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>新增需求</PermissionButton>}
     >
       <ErrorBanner error={error} onRetry={() => void loadList()} />
       <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} />
@@ -148,23 +121,23 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       open={createOpen}
       closable={!write.pending}
       maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); customersRequest.invalidate(); setCustomersLoading(false); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
+      onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
       footer={null}
     >
       <InlineError error={write.error} />
       {employeeBanner}
-      <ErrorBanner error={customersError} onRetry={() => { if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); void searchCustomers(failedCustomerSearch.current); }} retrying={customersLoading} />
+      <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
-          <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customersLoading} onSearch={(value) => { customersRequest.invalidate(); if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); customerSearchTimer.current = setTimeout(() => void searchCustomers(value), 300); }} options={customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
+          <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
           <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select /></CfgItem>
           <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
           <CfgItem name="target" label="需求目标" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSection testIdSuffix="lead-create" />
-          <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={customersLoading || !configReady || !employeesReady}>创建需求</PermissionButton>
+          <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady}>创建需求</PermissionButton>
         </BusinessRegistrationForm>
       </FieldConfigContext.Provider>
     </BusinessActionModal> : null}

@@ -45,7 +45,7 @@ def _extra_definitions(
     """按实体取设置页对应作用域的自定义字段定义。"""
     scopes = _EXTRA_DEFINITION_SCOPES.get(entity_type)
     if not scopes:
-        return []
+        raise Validation("该实体未启用扩展字段", details={"entity_type": entity_type})
     if scope is not None:
         if scope not in scopes:
             raise Validation("字段作用域与实体不匹配", details={"entity_type": entity_type, "scope": scope})

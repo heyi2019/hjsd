@@ -219,8 +219,8 @@ def test_definitions_only_include_customer_custom_fields(seeded_db):
 
     keys = [d.field_key for d in fields_module._extra_definitions(seeded_db, "customer")]
     assert keys == ["extra_a"]
-    # 非客户实体暂无定义源
-    assert fields_module._extra_definitions(seeded_db, "order") == []
+    with pytest.raises(Validation, match="该实体未启用扩展字段"):
+        fields_module._extra_definitions(seeded_db, "order")
 
 
 # --------------------------------------------------------------- 选项读取

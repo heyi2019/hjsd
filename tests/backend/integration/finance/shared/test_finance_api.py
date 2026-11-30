@@ -889,7 +889,7 @@ class TestFinanceApi:
                 "collected_on": TODAY.isoformat(),
                 "rebate_type": "BUY",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": "foreign-order-rebate"},
         )
         assert response.status_code == 404
 
@@ -1163,7 +1163,7 @@ class TestFinanceApi:
                 "rebate_type": "BUY",
                 "channel": "WECHAT",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": "create-rebate"},
         )
         assert response.status_code == 201, response.text
         assert response.json()["source_order_id"] == order_id

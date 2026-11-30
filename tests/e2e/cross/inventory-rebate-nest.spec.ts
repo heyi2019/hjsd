@@ -16,7 +16,7 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   expect(orderRes.status(), await orderRes.text()).toBe(201);
   const order = (await orderRes.json()) as { id: number; order_no: string };
   const created = await request.post(`${API_BASE}/rebates`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": `rebate-${order.id}` },
     data: { source_order_id: order.id, rebate_type: "BUY", amount: "100.00",
       collected_on: "2026-11-01", channel: "买号返点", operator_user_ids: [1] },
   });
@@ -55,7 +55,8 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   const detail = await (await request.get(`${API_BASE}/orders/${order.id}/execution-detail`, { headers: ADMIN })).json();
   const event = detail.orders[0].events.find((item: { event_type: string }) => item.event_type === "REBATE");
   expect(event.amount).toBe("125.50");
-  expect(event.cashflow.amount).toBe("125.50");
+  expect(event.cashflows).toHaveLength(1);
+  expect(event.cashflows[0].amount).toBe("125.50");
   expect(event.occurred_at).toBe("2026-11-02T14:32:00");
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);

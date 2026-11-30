@@ -60,7 +60,7 @@ from app.domain import (  # noqa: E402
     notifications,
     options,
     parties,
-    trade,
+    trade_models,
     users,
 )
 from app.settings.field_definitions.seeds import seed_foundation  # noqa: E402
@@ -68,7 +68,7 @@ from app.settings.field_definitions.catalog_seed import seed_catalog  # noqa: E4
 
 __all__ = [
     "attachments", "foundation", "lists", "notifications",
-    "options", "parties", "trade", "users",
+    "options", "parties", "trade_models", "users",
 ]
 
 # E2E 库名必须含此标记；dev/release/prod/test 业务库一律拒绝，避免误清真实数据。

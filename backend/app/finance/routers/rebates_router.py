@@ -71,9 +71,9 @@ def get_rebate(
 @router.post("/rebates", response_model=schemas.RebateOut, status_code=201)
 def create_rebate(
     payload: schemas.RebateCreate,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
     user: CurrentUser = post_rebate,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> schemas.RebateOut:
     get_order(db, payload.source_order_id, user)
     record, replay = reserve_idempotency(db, user_id=user.id, scope="rebates", key=idempotency_key, payload=payload)

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from _order_contract_test_data import _order, _scoped_user
+
 from datetime import date, timedelta
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
@@ -13,7 +14,6 @@ from app.core.security import CurrentUser, DEV_USERS
 from app.domain.enums import (
     AccountStatus,
     OrderStatus)
-from app.business.inventory.profile import create_account
 from app.customers.customer_ops.queries import list_customers, count_customers
 from app.customers.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
@@ -30,34 +30,7 @@ from app.business.orders.queries import list_orders, order_customer_count
 
 D = date(2026, 10, 4)
 
-def _order(
-    seeded_db,
-    *,
-    order_type="HS",
-    account_id=None,
-    owner_id=None,
-    trade_date=D,
-    form_extra=None,
-):
-    if order_type == "HS" and account_id is None:
-        account_id = create_account(
-            seeded_db,
-            game_account=f"orders-contract-{uuid4().hex[:10]}",
-            business_mode="SELF",
-            inventory_type="RECOVERY",
-            actor="pytest",
-        ).id
-    return create_order(
-        seeded_db, order_type=order_type, trade_date=trade_date, actor="pytest",
-        account_id=account_id, owner_id=owner_id,
-        form_extra=form_extra,
-    )
 
-def _scoped_user() -> CurrentUser:
-    """非 admin、SELF 作用域用户（可见集只有自己）。"""
-    return CurrentUser.build(
-        id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
-    )
 
 
 class TestGetAndListOrders:

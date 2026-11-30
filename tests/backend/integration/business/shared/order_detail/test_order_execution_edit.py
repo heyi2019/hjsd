@@ -139,6 +139,9 @@ def test_batch_party_edits_reuse_locked_order(seeded_client, seeded_db, headers)
     assert response.status_code == 200, response.text
     assert len(locks) == 1
     assert seeded_db.scalars(select(OrderCustomerRole.id).where(OrderCustomerRole.order_id == order.id)).all() == []
+    audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()
+    assert {entry.before_json["entity_id"] for entry in audits} == {customer.id for customer in customers}
+    assert all(entry.actor == "admin" and entry.after_json is None for entry in audits)
 
 
 def test_party_batch_rejects_other_order_and_rolls_back(seeded_client, seeded_db, headers):

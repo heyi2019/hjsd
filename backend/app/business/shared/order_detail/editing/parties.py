@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
+from app.shared.audit import record_audit
 from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.business.orders.create_roles.roles import add_counterparty_role, add_customer_role
@@ -30,6 +31,8 @@ def apply_party_edits(
             role = db.scalar(select(model).where(model.order_id == order.id, getattr(model, key) == item.entity_id, model.role == item.role).with_for_update())
             if role is not None:
                 db.delete(role)
+                record_audit(db, action="ORDER_UPDATE", entity_type="order_participant", entity_id=order.order_no,
+                             actor=user.username, before={"entity_type": item.entity_type, "entity_id": item.entity_id, "role": item.role})
             continue
         if item.entity_type == "customer":
             add_customer_role(db, order.id, item.entity_id, item.role, actor=user.username, user=user)

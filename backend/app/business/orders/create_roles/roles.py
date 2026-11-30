@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.shared.order_access import get_order
+from app.shared.audit import record_audit
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
 from app.domain.trade_models.order import Order
@@ -51,6 +52,8 @@ def add_customer_role(
     if existing is None:
         session.add(_customer_role(order_id, customer_id, role))
         session.flush()
+        record_audit(session, action="ORDER_UPDATE", entity_type="order_participant", entity_id=order.order_no,
+                     actor=actor, after={"entity_type": "customer", "entity_id": customer_id, "role": role})
     return order
 
 
@@ -74,4 +77,6 @@ def add_counterparty_role(
     if existing is None:
         session.add(_counterparty_role(order_id, counterparty_id, role))
         session.flush()
+        record_audit(session, action="ORDER_UPDATE", entity_type="order_participant", entity_id=order.order_no,
+                     actor=actor, after={"entity_type": "counterparty", "entity_id": counterparty_id, "role": role})
     return order

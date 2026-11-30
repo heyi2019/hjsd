@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from app.core.errors import Validation
 from app.domain.enums import AccountStatus
-from app.domain.foundation import Pool
+from app.domain.foundation import AuditLog, Pool
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
@@ -16,9 +16,10 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order
-from app.business.orders.create_roles.roles import add_customer_role
+from app.business.orders.create_roles.roles import add_counterparty_role, add_customer_role
 from app.business.orders.events import post_event
 from app.customers.customer_ops.writes import create_customer, set_customer_status
+from app.customers.counterparties import create_counterparty
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)
@@ -132,6 +133,17 @@ def test_add_customer_role_allows_valid_buyer(seeded_db):
     )
     assert result.id == order.id
     assert row is not None
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no))
+    assert audit is not None
+    assert audit.actor == "pytest"
+    assert audit.after_json == {"entity_type": "customer", "entity_id": cust.id, "role": "BUYER"}
+    add_customer_role(seeded_db, order.id, cust.id, "BUYER", actor="pytest")
+    assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()) == 1
+    pickup = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    peer = create_counterparty(seeded_db, display_name="同行", type="PEER", actor="pytest")
+    add_counterparty_role(seeded_db, pickup.id, peer.id, "PEER", actor="pytest")
+    peer_audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == pickup.order_no))
+    assert peer_audit.after_json == {"entity_type": "counterparty", "entity_id": peer.id, "role": "PEER"}
 
 def test_add_customer_role_rejects_disabled_customer(seeded_db):
     """停用客户不得作为新订单参与方（原实现缺 assert_customer_usable）。"""

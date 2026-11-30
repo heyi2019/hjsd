@@ -18,10 +18,11 @@ import { forwardRef } from "react";
 import "./Select.css";
 
 type SelectRef = React.ElementRef<typeof AntdSelect>;
+export type AppSelectProps = Omit<SelectProps, "popupClassName">;
 
-export const Select = forwardRef<SelectRef, SelectProps>((props, ref) => {
-  const { popupClassName, classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
-  const mergedPopup = ["ui-select-pop", popupClassName, classNames?.popup?.root].filter(Boolean).join(" ").trim();
+export const Select = forwardRef<SelectRef, AppSelectProps>((props, ref) => {
+  const { classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
+  const mergedPopup = ["ui-select-pop", classNames?.popup?.root].filter(Boolean).join(" ");
   return (
     <AntdSelect
       {...restProps}

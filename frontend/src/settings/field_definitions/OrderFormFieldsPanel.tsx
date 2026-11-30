@@ -78,7 +78,7 @@ export function OrderFormFieldsPanel({
             onChange={setSectionFilter}
             className="ui-control-width-180"
             options={[{ value: "ALL", label: "全部板块" }, ...orderedSectionOptions]}
-            popupClassName="order-form-section-filter-pop"
+            classNames={{ popup: { root: "order-form-section-filter-pop" } }}
           />
           <Typography.Text strong>状态筛选</Typography.Text>
           <Select

@@ -286,7 +286,7 @@ export function ListColumnsPanel() {
             onChange={(value) => setSelectedField(String(value))}
             options={groupedFieldOptions}
             className="ui-control-full"
-            popupClassName="list-column-field-pop"
+            classNames={{ popup: { root: "list-column-field-pop" } }}
           />
           <Typography.Text strong>列名（可留空，默认用字段标签）</Typography.Text>
           <Input

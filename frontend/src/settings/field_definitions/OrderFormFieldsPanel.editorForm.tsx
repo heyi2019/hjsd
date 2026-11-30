@@ -71,12 +71,12 @@ export function renderOrderFormFieldEditorForm(params: {
           <Select
             options={orderedSectionOptions}
             className="ui-control-width-160"
-            popupClassName="order-form-section-filter-pop"
+            classNames={{ popup: { root: "order-form-section-filter-pop" } }}
           />
         </CfgItem>
         {editorSection === "FINANCE" ? (
           <CfgItem name="flow_direction" label="资金流向性质">
-            <Select allowClear placeholder="请选择资金流向性质" options={[...FLOW_DIRECTION_OPTIONS]} className="ui-control-width-160" popupClassName="order-form-field-option-pop" />
+            <Select allowClear placeholder="请选择资金流向性质" options={[...FLOW_DIRECTION_OPTIONS]} className="ui-control-width-160" classNames={{ popup: { root: "order-form-field-option-pop" } }} />
           </CfgItem>
         ) : null}
         {needsOptions && !managedOptionField && (
@@ -152,7 +152,7 @@ export function renderOrderFormFieldEditorForm(params: {
             placeholder="不启用"
             options={dependencyOptions}
             className="ui-control-width-180"
-            popupClassName="order-form-field-option-pop"
+            classNames={{ popup: { root: "order-form-field-option-pop" } }}
             onChange={(value: string | undefined) => {
               if (value) form.setFieldsValue({ required: false, cond_op: form.getFieldValue("cond_op") ?? "eq" });
             }}
@@ -160,7 +160,7 @@ export function renderOrderFormFieldEditorForm(params: {
         </CfgItem>
         {condFieldKey ? (
           <CfgItem name="cond_op" label="条件" initialValue="eq">
-            <Select options={CONDITION_OP_OPTIONS} className="ui-control-width-110" popupClassName="order-form-field-option-pop" />
+            <Select options={CONDITION_OP_OPTIONS} className="ui-control-width-110" classNames={{ popup: { root: "order-form-field-option-pop" } }} />
           </CfgItem>
         ) : null}
         {condFieldKey && condOp !== "filled" ? (
@@ -170,7 +170,7 @@ export function renderOrderFormFieldEditorForm(params: {
               options={triggerOptions}
               placeholder="选值或输入后回车"
               className="ui-control-width-200"
-              popupClassName="order-form-field-option-pop"
+              classNames={{ popup: { root: "order-form-field-option-pop" } }}
             />
           </CfgItem>
         ) : null}

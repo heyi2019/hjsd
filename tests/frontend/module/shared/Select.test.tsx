@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 
@@ -47,9 +47,11 @@ describe("Select 公共弹层宽度", () => {
 
 describe("公共下拉配置透传", () => {
   it("保留调用方弹层类名与公共弹层类名", () => {
-    render(<Select popupClassName="legacy-popup" classNames={{ popup: { root: "custom-popup" } }} />);
+    const oldPopupPropRemoved: "popupClassName" extends keyof ComponentProps<typeof Select> ? false : true = true;
+    expect(oldPopupPropRemoved).toBe(true);
+    render(<Select classNames={{ popup: { root: "custom-popup" } }} />);
     expect((receivedProps.classNames as { popup: { root: string } }).popup.root.split(" ")).toEqual(
-      expect.arrayContaining(["ui-select-pop", "legacy-popup", "custom-popup"]),
+      expect.arrayContaining(["ui-select-pop", "custom-popup"]),
     );
   });
 

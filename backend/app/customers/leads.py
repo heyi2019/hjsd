@@ -96,7 +96,7 @@ def create_lead(
     )
     session.add(lead)
     session.flush()
-    set_extra_values(
+    saved_extras = set_extra_values(
         session,
         entity_type=EntityType.LEAD.value,
         entity_id=lead.id,
@@ -112,7 +112,8 @@ def create_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        after={"customer_id": customer.id, "request_type": request_type},
+        after={"customer_id": customer.id, "request_type": request_type,
+               **({"extra_values": saved_extras} if saved_extras else {})},
     )
     upsert_operation_operators(
         session,

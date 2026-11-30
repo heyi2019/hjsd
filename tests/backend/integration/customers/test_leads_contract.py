@@ -245,20 +245,25 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     for field_scope, key in [("LEAD", "request_note"), ("LEADCLOSE", "close_note"), ("LEADCONVERT", "convert_note")]:
         create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
                                 label=key, required=True, actor="pytest")
+    create_order_form_field(seeded_db, order_type_code="LEAD", field_key="optional_note",
+                            label="补充说明", required=False, actor="pytest")
     seeded_db.commit()
     payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "测试"}
     missing = seeded_client.post("/api/leads", json=payload, headers=headers)
     assert missing.status_code == 422, missing.text
     assert "request_note" in missing.text
-    created = seeded_client.post("/api/leads", json={**payload, "extra_values": {"request_note": "建档凭据"}}, headers=headers)
+    created = seeded_client.post("/api/leads", json={**payload, "extra_values": {"request_note": "建档凭据", "optional_note": "原备注"}}, headers=headers)
     assert created.status_code == 201, created.text
     lead_id = created.json()["id"]
     lead_no = created.json()["lead_no"]
-    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"extra_values": {"request_note": "更新凭据"}}, headers=headers)
+    create_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == "LEAD_CREATE")).first()
+    assert create_audit.after_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
+    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"extra_values": {"request_note": "更新凭据", "optional_note": None}}, headers=headers)
     assert edited.status_code == 200, edited.text
     edit_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc())).first()
-    assert edit_audit.before_json["extra_values"] == {"request_note": "建档凭据"}
-    assert edit_audit.after_json["extra_values"] == {"request_note": "更新凭据"}
+    assert edit_audit.before_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
+    assert edit_audit.after_json["extra_values"] == {"request_note": "更新凭据", "optional_note": None}
+    assert "optional_note" not in edited.json()["extra_values"]
     url = f"/api/leads/{lead_id}/{action}"
     action_payload = {"reason": "结束"} if action == "close" else {"order_no": order.order_no}
     missing_action = seeded_client.post(url, json=action_payload, headers=headers)

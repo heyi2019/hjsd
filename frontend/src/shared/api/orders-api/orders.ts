@@ -171,7 +171,6 @@ export const ordersApi = {
       amount: string;
       occurred_on: string;
       pool_id?: number;
-      portion?: string;
       flow_category?: string;
       note?: string;
     }[];

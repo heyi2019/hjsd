@@ -56,6 +56,17 @@ def test_order_create_uses_account_snapshot_as_the_only_account_input():
         )
 
 
+def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers):
+    response = seeded_client.post("/api/orders", headers=headers, json={
+        "order_type": "HS", "trade_date": D.isoformat(),
+        "account_snapshot": {"game_account": "cost-portion-invalid"},
+        "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},
+        "initial_costs": [{"amount": "10", "occurred_on": D.isoformat(), "portion": "PROFIT"}],
+    })
+    assert response.status_code == 422
+    assert seeded_db.scalar(select(Account.id).where(Account.game_account == "cost-portion-invalid")) is None
+
+
 def test_order_create_validates_active_custom_field_values(seeded_db):
     field = OrderFormField(
         order_type_code="HS",

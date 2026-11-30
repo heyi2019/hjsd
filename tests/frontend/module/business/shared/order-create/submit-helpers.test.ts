@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 选项字典在加载时会注册浏览器 storage 事件监听器。
 import { describe, expect, it } from "vitest";
-import { buildCounterpartyInput, buildCustomerInput, buildOrderNote, resolveCustomerSource, splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
+import { buildCounterpartyInput, buildCreateOrderPayload, buildCustomerInput, buildOrderNote, resolveCustomerSource, splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
 import type { FieldConfigMap } from "@/shared/forms/configurable-field/context";
 
 const config: FieldConfigMap = {
@@ -20,6 +20,17 @@ const config: FieldConfigMap = {
     note: null,
   },
 };
+
+it.each(["HS", "TH"] as const)("%s 建单成本只提交成本字段", (orderType) => {
+  const payload = buildCreateOrderPayload({
+    expense_items: [{ amount: "12.50", note: "手续费" }], payment_pool_id: 7,
+  }, {}, orderType);
+  expect(payload.initial_costs).toEqual([{
+    amount: "12.50", occurred_on: expect.any(String), pool_id: 7,
+    flow_category: "OTHER", note: "手续费",
+  }]);
+  expect(payload.initial_buy?.portion).toBe("PRINCIPAL");
+});
 
 describe("splitFormExtra", () => {
   it("不把清空的可选字段以 null 送入订单扩展字段", () => {

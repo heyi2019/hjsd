@@ -7,17 +7,20 @@ from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
 from app.business.orders.participant_schema import CounterpartyDraftInput, CounterpartyRoleInput, CustomerDraftInput, CustomerRoleInput
 
 
-class InitialBuyCreate(BaseModel):
+class InitialPaymentBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount: Decimal = Field(ge=0)
     occurred_on: date
     pool_id: int | None = None
-    portion: str = "PRINCIPAL"
     note: str | None = None
 
 
-class InitialCostCreate(InitialBuyCreate):
+class InitialBuyCreate(InitialPaymentBase):
+    portion: str = "PRINCIPAL"
+
+
+class InitialCostCreate(InitialPaymentBase):
     flow_category: str | None = None
 
 

@@ -147,7 +147,7 @@ function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean) {
     ...((values.expense_items as Array<{ amount?: unknown; note?: unknown }> | undefined) ?? [])
       .filter((item) => Number(item.amount) > 0)
       .map((item) => ({
-        amount: String(item.amount), occurred_on: today(), portion: "PRINCIPAL",
+        amount: String(item.amount), occurred_on: today(),
         pool_id: values.payment_pool_id as number, flow_category: "OTHER",
         note: String(item.note ?? "") || "支出",
       })),

@@ -1,4 +1,5 @@
 import type { ProfitAllocationList } from "../../shared/api/types/profitAllocation";
+import { isMoneyString } from "../../shared/lib/money";
 import { convertAllocationValue } from "./allocationHelpers";
 
 /** 返回公司比例是否未配置；响应不符合分润表单契约时返回 null。 */
@@ -15,7 +16,9 @@ export function unconfiguredCompanyRate(result: ProfitAllocationList): boolean |
     && result.form_rows.every((row) => validIds(row.employee_ids) && typeof row.role === "string"
       && typeof row.allocation_rate === "string" && typeof row.allocation_amount === "string");
   if (typeof result.order_profit !== "string" || convertAllocationValue(result.order_profit, "RATE_TO_AMOUNT", "0") === null
-    || (!unconfigured && (typeof result.company_rate !== "string" || typeof result.allocatable_profit !== "string"))
+    || (!unconfigured && (!isMoneyString(result.company_rate)
+      || convertAllocationValue("100", "RATE_TO_AMOUNT", result.company_rate) === null
+      || !isMoneyString(result.allocatable_profit)))
     || !result.totals_by_type || !result.action_candidates || !validRows
     || !types.every((key) => validIds(result.action_candidates[key]))) return null;
   return unconfigured;

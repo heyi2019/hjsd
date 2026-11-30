@@ -700,6 +700,18 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["company_rate", "not-a-rate"],
+    ["company_rate", "101.00"],
+    ["allocatable_profit", "not-money"],
+  ] as const)("分润响应的 %s 值 %s 无效时拒绝编辑", async (key, value) => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce({ ...profitAllocationResponse([]), [key]: value });
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
+    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
+  });
+
   it.each(["缺少动作行", "重复动作行"])("分润响应%s时拒绝编辑", async (problem) => {
     const result = profitAllocationResponse([]);
     result.form_rows = problem === "缺少动作行" ? result.form_rows.slice(0, 3) : [...result.form_rows.slice(0, 3), result.form_rows[0]];

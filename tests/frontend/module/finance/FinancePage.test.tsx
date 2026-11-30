@@ -729,6 +729,7 @@ describe("FinancePage：资金写路径", () => {
     await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
     try {
       await waitFor(() => expect(transfersApi.create).toHaveBeenCalled());
+      expect(within(modal).getByLabelText("划转金额")).toBeDisabled();
       expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
       await ui.keyboard("{Escape}");
       expect(within(modal).getByLabelText("划转金额")).toHaveValue("20.00");

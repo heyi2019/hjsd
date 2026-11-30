@@ -88,6 +88,7 @@ export function FundsActionModal({
           wrapperCol={{ flex: "auto" }}
           scope={scope}
           form={form}
+          disabled={write.pending}
           onFinish={(values) => {
             if (showOperator && !employeesReady) return;
             if (accounts && !accounts.ready) return;

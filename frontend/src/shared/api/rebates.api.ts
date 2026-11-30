@@ -14,7 +14,7 @@ export const rebatesApi = {
     channel?: string;
     note?: string;
     form_extra?: Record<string, unknown>;
-  }, key?: string) =>
+  }, key: string) =>
     api.post<Rebate>("/rebates", payload, idempotencyConfig(key)).then((r) => r.data),
   update: (id: number, payload: { amount?: string; collected_on?: string; collected_at?: string; note?: string | null; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.patch<Rebate>(`/rebates/${id}`, payload).then((r) => r.data),

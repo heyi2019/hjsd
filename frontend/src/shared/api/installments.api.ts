@@ -36,7 +36,7 @@ export const installmentsApi = {
       .then((r) => r.data),
   exportXlsx: (params?: InstallmentListParams) =>
     api.get<Blob>("/installments/export.xlsx", { params: { ...params, _t: Date.now() }, responseType: "blob" }).then((r) => r.data),
-  stockSale: (payload: Partial<Installment> & { order_id: number; first_due_on: string; paid_on: string; pool_id?: number; adjust_final_period?: boolean; schedule?: InstallmentScheduleInput[]; operator_user_ids?: number[]; customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown> }, key?: string) =>
+  stockSale: (payload: Partial<Installment> & { order_id: number; first_due_on: string; paid_on: string; pool_id?: number; adjust_final_period?: boolean; schedule?: InstallmentScheduleInput[]; operator_user_ids?: number[]; customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Installment>("/installments/stock-sale", payload, idempotencyConfig(key)).then((r) => r.data),
   pay: (
     id: number,

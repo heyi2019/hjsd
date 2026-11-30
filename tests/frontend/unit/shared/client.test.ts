@@ -61,6 +61,16 @@ it("三种资金写入接口通过请求头传递幂等键", async () => {
   }
 });
 
+it("资金写入缺少草稿键时不发送请求", () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ data: {} } as never);
+  try {
+    expect(() => cashflowsApi.create({ amount: "5.00" }, "")).toThrow("缺少操作草稿键");
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    post.mockRestore();
+  }
+});
+
 /** 组装一个 axios.isAxiosError 认账的错误对象（不必真发请求）。 */
 function axiosError(opts: {
   responseData?: unknown;

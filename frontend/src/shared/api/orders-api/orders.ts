@@ -50,7 +50,7 @@ export const ordersApi = {
     amount: string; occurred_on: string; pool_id?: number; operator_user_ids?: number[];
     note?: string; bound_phone?: string; bound_phone_owner?: string; sale_amount?: string;
     customer_input?: SaleCustomerInput; delivery_form_extra?: Record<string, unknown>; form_extra?: Record<string, unknown>;
-  }, key?: string) => api.post<EventPostResult>(`/orders/${orderId}/stock-sale`, payload, idempotencyConfig(key)).then((r) => r.data),
+  }, key: string) => api.post<EventPostResult>(`/orders/${orderId}/stock-sale`, payload, idempotencyConfig(key)).then((r) => r.data),
   ledgerSummary: (params?: {
     mine?: boolean;
     trade_date_from?: string;
@@ -196,6 +196,6 @@ export const ordersApi = {
       bound_phone_owner?: string;
       form_extra?: Record<string, unknown>;
     },
-    key?: string,
+    key: string,
   ) => api.post<EventPostResult>(`/orders/${orderId}/events`, payload, idempotencyConfig(key)).then((r) => r.data),
 };

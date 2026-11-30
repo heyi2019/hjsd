@@ -66,7 +66,7 @@ export function InstallmentActionModal({
         >
           {intro}
           {children}
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect key={`${open}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix={testIdSuffix} />
           {outro}
           <PermissionButton

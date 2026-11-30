@@ -977,8 +977,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.type(within(modal).getByLabelText("本次实收"), "30");
       expect(within(modal).getByLabelText("本次实收")).toHaveValue("30");
       expect(within(modal).getByRole("button", { name: /确认收款/ })).not.toHaveClass("ant-btn-loading");
-      await ui.click(within(modal).getByRole("combobox", { name: "操作人" }));
-      await ui.click(await screen.findByRole("option", { name: "管理员" }));
+      await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(2));
       expect(installmentsApi.pay).toHaveBeenLastCalledWith(2, expect.objectContaining({ amount: "30" }));

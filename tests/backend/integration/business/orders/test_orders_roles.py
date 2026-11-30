@@ -171,7 +171,7 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
             order = create_order(session, order_type="TH", trade_date=TODAY, actor="pytest")
             party = (create_customer(session, display_name="并发客户", actor="pytest") if kind == "customer"
                      else create_counterparty(session, display_name="并发同行", type="PEER", actor="pytest"))
-            order_id, order_no, party_id = order.id, order.order_no, party.id
+            order_id, order_no, party_id, party_no = order.id, order.order_no, party.id, party.counterparty_no if kind == "counterparty" else party.customer_no
             session.commit()
         model = OrderCustomerRole if kind == "customer" else OrderCounterpartyRole
         add = add_customer_role if kind == "customer" else add_counterparty_role
@@ -219,6 +219,32 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
                 disabling.commit()
                 with pytest.raises(Validation, match="已停用"):
                     future.result(timeout=10)
+
+            changing = Event()
+
+            def disable_again():
+                with factory() as session:
+                    def observe_change(_conn, _cursor, statement, _params, _context, _many):
+                        if "from counterparties" in statement.lower():
+                            changing.set()
+                    event.listen(session.connection(), "before_cursor_execute", observe_change)
+                    set_counterparty_status(session, party_id, False, actor="second")
+                    session.commit()
+
+            with factory() as enabling, ThreadPoolExecutor(max_workers=1) as executor:
+                set_counterparty_status(enabling, party_id, True, actor="first")
+                future = executor.submit(disable_again)
+                assert changing.wait(10), "并发请求未到达合作方状态读取"
+                with pytest.raises(FutureTimeout):
+                    future.result(timeout=0.5)
+                enabling.commit()
+                future.result(timeout=10)
+            with factory() as session:
+                from app.customers.counterparties import get_counterparty
+                assert get_counterparty(session, party_id).status == "DISABLED"
+                status_audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "counterparty", AuditLog.entity_id == party_no).order_by(AuditLog.id)).all()
+                assert status_audits[-1].before_json == {"status": "ACTIVE"}
+                assert status_audits[-1].after_json == {"status": "DISABLED"}
     finally:
         if engine is not None:
             engine.dispose()

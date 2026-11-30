@@ -162,10 +162,10 @@ def count_counterparties(
     return int(session.scalar(stmt) or 0)
 
 
-def get_counterparty(session: Session, counterparty_id: int, *, for_share: bool = False) -> Counterparty:
+def get_counterparty(session: Session, counterparty_id: int, *, for_share: bool = False, for_update: bool = False) -> Counterparty:
     item = (session.scalar(select(Counterparty).where(Counterparty.id == counterparty_id)
-                           .with_for_update(read=True).execution_options(populate_existing=True))
-            if for_share else session.get(Counterparty, counterparty_id))
+                           .with_for_update(read=for_share and not for_update).execution_options(populate_existing=True))
+            if for_share or for_update else session.get(Counterparty, counterparty_id))
     if item is None:
         raise NotFound(
             f"合作方 {counterparty_id} 不存在", details={"counterparty_id": counterparty_id}
@@ -240,7 +240,7 @@ def set_counterparty_status(
 ) -> Counterparty:
     """停用后不可参与新订单；有历史参与关系不物理删除（BAS-02-05）。"""
     active = _required_bool(active, field="active")
-    item = get_counterparty(session, counterparty_id)
+    item = get_counterparty(session, counterparty_id, for_update=True)
     before = item.status
     item.status = (
         CounterpartyStatus.ACTIVE.value if active else CounterpartyStatus.DISABLED.value

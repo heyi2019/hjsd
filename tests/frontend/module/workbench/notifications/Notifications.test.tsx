@@ -235,6 +235,36 @@ it("库存同步新增提醒后更新列表", async () => {
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
   });
 
+it("待分润操作结束后刷新期间新增的提醒", async () => {
+    let finishSync!: (result: { created: number }) => void;
+    let finishOpen!: () => void;
+    vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise((resolve) => { finishSync = resolve; }));
+    const item = { id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", read_at: null };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [item], next_cursor: null })
+      .mockResolvedValue({ items: [{ id: 9, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "新库存提醒", entity_type: "account", entity_id: "9", read_at: null }], next_cursor: null });
+    const open = vi.fn(() => new Promise<void>((resolve) => { finishOpen = resolve; }));
+    renderLight(<Notifications onPendingProfitNotificationsClick={open} />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: /订单 HS7/ }));
+    await act(async () => { finishSync({ created: 1 }); });
+    expect(notificationsApi.list).toHaveBeenCalledTimes(1);
+    await act(async () => { finishOpen(); });
+    expect(await screen.findByRole("button", { name: /新库存提醒/ })).toBeInTheDocument();
+  });
+
+it("消息加载结束后刷新期间新增的提醒", async () => {
+    let finishSync!: (result: { created: number }) => void;
+    let finishList!: (result: Awaited<ReturnType<typeof notificationsApi.list>>) => void;
+    vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise((resolve) => { finishSync = resolve; }));
+    vi.mocked(notificationsApi.list).mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }))
+      .mockResolvedValue({ items: [{ id: 9, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "新库存提醒", entity_type: "account", entity_id: "9", read_at: null }], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledTimes(1));
+    await act(async () => { finishSync({ created: 1 }); });
+    expect(notificationsApi.list).toHaveBeenCalledTimes(1);
+    await act(async () => { finishList({ items: [], next_cursor: null }); });
+    expect(await screen.findByRole("button", { name: /新库存提醒/ })).toBeInTheDocument();
+  });
+
 it("旧订单资金保存完成后不重新加载当前订单", async () => {
     let finish!: () => void;
     pendingCashflow.promise = new Promise<void>((resolve) => { finish = resolve; });

@@ -139,6 +139,7 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
       setRetryItem(item);
     } finally {
       busy.current.delete(item.id);
+      reminderSync.refreshWhenSafe();
     }
   };
   const ownerIsCurrent = dataOwner === dataOwnerKey;

@@ -24,7 +24,7 @@ export function useReminderSync(options: Options) {
 
   const refreshWhenSafe = () => {
     const view = current.current;
-    if (!needsRefresh.current || !view.active || view.category === "sale" || view.selected || (view.busy.current?.size ?? 0) || (view.scrollRef.current?.scrollTop ?? 0) > 0) return false;
+    if (!needsRefresh.current || !view.active || view.loading || view.category === "sale" || view.selected || (view.busy.current?.size ?? 0) || (view.scrollRef.current?.scrollTop ?? 0) > 0) return false;
     needsRefresh.current = false;
     view.onRefresh();
     return true;

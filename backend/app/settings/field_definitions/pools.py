@@ -12,9 +12,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconcil
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.order import OrderEvent
 from app.shared.option_codes import allocate_option_code
-from ._common import _required_name, _required_pool_type, _snapshot
-
-_NOT_PROVIDED = object()
+from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.id)

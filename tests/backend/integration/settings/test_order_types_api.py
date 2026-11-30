@@ -7,6 +7,17 @@ from app.settings.field_definitions.classification import classification_for_ord
 ORDER_TYPES = "/api/order-types"
 
 
+def test_update_description_can_be_cleared_without_changing_omitted_fields(client, headers):
+    created = client.post(ORDER_TYPES, json={"code": "TB", "name": "测试类型", "description": "原说明"}, headers=headers).json()
+    renamed = client.patch(f"{ORDER_TYPES}/{created['id']}", json={"name": "改名"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["description"] == "原说明"
+    cleared = client.patch(f"{ORDER_TYPES}/{created['id']}", json={"description": None}, headers=headers)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["description"] is None
+    assert cleared.json()["name"] == "改名"
+
+
 def test_business_classification_is_fixed_per_order_type():
     assert classification_for_order_type("HS") == {
         "business_mode": "SELF",

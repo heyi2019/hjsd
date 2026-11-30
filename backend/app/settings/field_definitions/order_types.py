@@ -1,5 +1,6 @@
 """业务类型主数据服务（资金账户由 pools.get_default_pool 统一解析）。"""
 from __future__ import annotations
+from typing import cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
@@ -7,7 +8,7 @@ from app.core.errors import ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import AuditAction
 from app.domain.foundation import OrderTypeDef
-from ._common import SEQUENCE_PREFIX_PATTERN, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_bool, _required_name, _snapshot
+from ._common import SEQUENCE_PREFIX_PATTERN, _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_bool, _required_name, _snapshot
 # ------------------------------------------------------------------ 业务类型
 def list_order_types(session: Session, *, include_inactive: bool = True) -> list[OrderTypeDef]:
     stmt = select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id)
@@ -92,7 +93,7 @@ def update_order_type(
     *,
     actor: str,
     name: str | None = None,
-    description: str | None = None,
+    description: str | None | object = _NOT_PROVIDED,
     sort_order: int | None = None,
     is_zero_principal: bool | None = None,
 ) -> OrderTypeDef:
@@ -103,8 +104,8 @@ def update_order_type(
     before = _snapshot(order_type, ("name", "description", "sort_order", "is_zero_principal"))
     if name is not None:
         order_type.name = _required_name(name, field="name")
-    if description is not None:
-        order_type.description = description
+    if description is not _NOT_PROVIDED:
+        order_type.description = cast(str | None, description)
     if sort_order is not None:
         order_type.sort_order = sort_order
     if is_zero_principal is not None:

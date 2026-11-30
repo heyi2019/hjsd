@@ -9,6 +9,7 @@ from app.domain.foundation import OrderTypeDef
 # 业务代码为紧凑大写字母数字（HS / TB2）。
 ORDER_TYPE_CODE_PATTERN = re.compile(r"^[A-Z0-9]{2,10}$")
 SEQUENCE_PREFIX_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
+_NOT_PROVIDED = object()
 # --------------------------------------------------------------------- 内部工具
 def _snapshot(obj: Any, fields: Sequence[str]) -> dict[str, Any]:
     return {name: getattr(obj, name, None) for name in fields}

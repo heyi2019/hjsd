@@ -62,10 +62,7 @@ def update_order_type(
         db,
         order_type_id,
         actor=_actor(user),
-        name=payload.name,
-        description=payload.description,
-        sort_order=payload.sort_order,
-        is_zero_principal=payload.is_zero_principal,
+        **payload.model_dump(exclude_unset=True),
     )
     return _order_type_output(order_type)
 

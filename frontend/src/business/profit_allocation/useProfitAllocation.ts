@@ -49,12 +49,13 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       const hasRule = result.rule_configured;
       const unconfiguredCompany = (result.company_rate_editable || !hasRule) && result.company_rate === null && result.allocatable_profit === null;
       const allocationTypes = ["BUY", "SELL", "OPERATION", "COMPANY"] as const;
+      const validIds = (value: unknown) => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0);
       const validRows = Array.isArray(result.form_rows) && result.form_rows.length === allocationTypes.length
         && allocationTypes.every((kind) => result.form_rows.filter((row) => row?.allocation_type === kind).length === 1)
-        && result.form_rows.every((row) => Array.isArray(row.employee_ids) && typeof row.role === "string"
+        && result.form_rows.every((row) => validIds(row.employee_ids) && typeof row.role === "string"
           && typeof row.allocation_rate === "string" && typeof row.allocation_amount === "string");
       if (typeof result.order_profit !== "string" || convertAllocationValue(result.order_profit, "RATE_TO_AMOUNT", "0") === null || (!unconfiguredCompany && (typeof result.company_rate !== "string" || typeof result.allocatable_profit !== "string")) || !result.totals_by_type || !Array.isArray(result.form_rows) || !result.action_candidates
-        || !validRows || !allocationTypes.every((key) => Array.isArray(result.action_candidates[key]))) {
+        || !validRows || !allocationTypes.every((key) => validIds(result.action_candidates[key]))) {
         appMessage.error("分润数据不完整，请刷新后重试");
         return;
       }

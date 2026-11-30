@@ -1,7 +1,6 @@
 """REBATE-01 返点生命周期契约 + 分次结算模型层下线守卫。
 
-2026-11-12 裁决：返点登记即确认收入，生命周期收窄为「登记 + 编辑」，
-不再有删除/作废（delete_rebate 已移除，退回走资金中心录入 OUT 支出）。
+返点登记即确认收入；误登记撤销保留凭证并冲销流水，真实退回登记实际支出。
 """
 
 import importlib.util
@@ -9,11 +8,12 @@ import importlib.util
 from app.shared import business_numbering
 from app.domain.base import Base
 from app.domain.trade_models import deposit_rebate
-from app.finance import rebates, router, schemas
+from app.finance import rebate_schemas, rebates
+from app.finance.routers import rebates_router
 
 
 def test_rebate_has_only_register_and_edit_lifecycle():
-    """返点生命周期 = 登记 + 编辑；删除/作废与分次结算均属下线能力。"""
+    """误登记撤销仍可用，分次结算和作废接口已下线。"""
     legacy_names = (
         "settle_rebate",
         "list_rebate_settlements",
@@ -21,14 +21,14 @@ def test_rebate_has_only_register_and_edit_lifecycle():
         "settled_net_total",
         "void_rebate",
         # delete_rebate 不是遗留：它是现行「误登记撤销」，保留原凭证 + 生成冲销流水
-        # （rebates.py:339，数据字典 §8.4）。下线的是分次结算，不是撤销。
+        # 下线的是分次结算，不是撤销。
         "SettlementCreate",
         "SettlementOut",
         "SettlementReverse",
         "RebateVoid",
     )
 
-    for module in (rebates, router, schemas):
+    for module in (rebates, rebates_router, rebate_schemas):
         for name in legacy_names:
             assert not hasattr(module, name), f"{module.__name__}.{name} is obsolete"
     # 2026-11-12 去兼容：finance.service 再导出门面已删除

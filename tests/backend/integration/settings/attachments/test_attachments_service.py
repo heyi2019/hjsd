@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from app.settings.attachments import access
 from app.settings.attachments import service as svc
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.money import to_money
@@ -65,7 +66,7 @@ def _order(seeded_db, owner_id=2):
 
 def test_validate_entity_type_rejects_unknown():
     with pytest.raises(Validation, match="附件关联对象类型无效"):
-        svc._validate_entity_type("bogus")
+        access.validate_entity_type("bogus")
 
 
 def test_decode_content_strips_data_uri_prefix():
@@ -102,12 +103,12 @@ def test_validate_file_rejects_blank_content_type():
 
 def test_load_target_rejects_blank_entity_id(seeded_db):
     with pytest.raises(Validation, match="附件关联对象编号不能为空"):
-        svc._load_target(seeded_db, "order", "  ")
+        access.load_target(seeded_db, "order", "  ")
 
 
 def test_load_target_order_event_not_found(seeded_db):
     with pytest.raises(NotFound, match="附件关联的订单事件不存在"):
-        svc._load_target(seeded_db, "order_event", "NOPE-EVENT")
+        access.load_target(seeded_db, "order_event", "NOPE-EVENT")
 
 
 def test_load_target_order_event_success(seeded_db):
@@ -118,14 +119,14 @@ def test_load_target_order_event_success(seeded_db):
     )
     seeded_db.add(event)
     seeded_db.flush()
-    target = svc._load_target(seeded_db, "order_event", event.event_no)
+    target = access.load_target(seeded_db, "order_event", event.event_no)
     assert target.entity_type == "order_event"
     assert target.order is not None
 
 
 def test_load_target_cashflow_not_found(seeded_db):
     with pytest.raises(NotFound, match="附件关联的资金流水不存在"):
-        svc._load_target(seeded_db, "cashflow", "NOPE-FLOW")
+        access.load_target(seeded_db, "cashflow", "NOPE-FLOW")
 
 
 def test_load_target_cashflow_success(seeded_db):
@@ -137,13 +138,13 @@ def test_load_target_cashflow_success(seeded_db):
     )
     seeded_db.add(flow)
     seeded_db.flush()
-    target = svc._load_target(seeded_db, "cashflow", flow.flow_no)
+    target = access.load_target(seeded_db, "cashflow", flow.flow_no)
     assert target.entity_type == "cashflow"
 
 
 def test_load_target_installment_not_found(seeded_db):
     with pytest.raises(NotFound, match="附件关联的分期合约不存在"):
-        svc._load_target(seeded_db, "installment", "NOPE-INST")
+        access.load_target(seeded_db, "installment", "NOPE-INST")
 
 
 def test_load_target_installment_success(seeded_db):
@@ -154,7 +155,7 @@ def test_load_target_installment_success(seeded_db):
     )
     seeded_db.add(inst)
     seeded_db.flush()
-    target = svc._load_target(seeded_db, "installment", inst.inst_no)
+    target = access.load_target(seeded_db, "installment", inst.inst_no)
     assert target.entity_type == "installment"
     assert target.order is not None
 
@@ -162,58 +163,58 @@ def test_load_target_installment_success(seeded_db):
 # ---- _assert_permission 非 admin 各分支 ----
 
 def test_assert_permission_cashflow_requires_finance_read(seeded_db):
-    target = svc._Target("cashflow", "x", pool_id=1)
+    target = access.AttachmentTarget("cashflow", "x", pool_id=1)
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        svc._assert_permission(_user(), target, write=False)
+        access.assert_permission(_user(), target, write=False)
     read_only = _user(perms=(PERM_FINANCE_READ,))
-    svc._assert_permission(read_only, target, write=False)
+    access.assert_permission(read_only, target, write=False)
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        svc._assert_permission(read_only, target, write=True)
-    svc._assert_permission(_user(perms=(PERM_DEPOSIT_POST,)), target, write=True)
+        access.assert_permission(read_only, target, write=True)
+    access.assert_permission(_user(perms=(PERM_DEPOSIT_POST,)), target, write=True)
 
 
 def test_assert_permission_write_requires_update_or_event_post(seeded_db):
-    target = svc._Target("order", "x", order=_order(seeded_db))
+    target = access.AttachmentTarget("order", "x", order=_order(seeded_db))
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        svc._assert_permission(_user(), target, write=True)
-    svc._assert_permission(_user(perms=(PERM_ORDER_UPDATE,)), target, write=True)
+        access.assert_permission(_user(), target, write=True)
+    access.assert_permission(_user(perms=(PERM_ORDER_UPDATE,)), target, write=True)
 
 
 def test_assert_permission_read_requires_create_or_event_post(seeded_db):
-    target = svc._Target("order", "x", order=_order(seeded_db))
+    target = access.AttachmentTarget("order", "x", order=_order(seeded_db))
     with pytest.raises(PermissionDenied, match="当前角色无权访问该附件"):
-        svc._assert_permission(_user(), target, write=False)
-    svc._assert_permission(_user(perms=(PERM_ORDER_CREATE,)), target, write=False)
+        access.assert_permission(_user(), target, write=False)
+    access.assert_permission(_user(perms=(PERM_ORDER_CREATE,)), target, write=False)
 
 
 # ---- _assert_visible 各分支 ----
 
 def test_assert_visible_order_owner_match_and_mismatch(seeded_db):
     order = _order(seeded_db, owner_id=2)
-    target = svc._Target("order", "x", order=order)
-    svc._assert_visible(seeded_db, _user(uid=2), target)  # 匹配
+    target = access.AttachmentTarget("order", "x", order=order)
+    access.assert_visible(seeded_db, _user(uid=2), target)  # 匹配
     with pytest.raises(NotFound, match="附件不存在"):
-        svc._assert_visible(seeded_db, _user(uid=9), target)  # 不匹配
+        access.assert_visible(seeded_db, _user(uid=9), target)  # 不匹配
 
 
 def test_assert_visible_pool_not_visible(seeded_db):
-    target = svc._Target("cashflow", "x", pool_id=1)
+    target = access.AttachmentTarget("cashflow", "x", pool_id=1)
     with pytest.raises(NotFound, match="附件不存在"):
-        svc._assert_visible(seeded_db, _user(pool_ids=()), target)
+        access.assert_visible(seeded_db, _user(pool_ids=()), target)
 
 
 def test_order_linked_cashflow_attachment_requires_both_order_and_pool_visibility(seeded_db):
     order = _order(seeded_db, owner_id=2)
-    target = svc._Target("cashflow", "SR-TEST", order=order, pool_id=1)
+    target = access.AttachmentTarget("cashflow", "SR-TEST", order=order, pool_id=1)
     with pytest.raises(NotFound, match="附件不存在"):
-        svc._assert_visible(seeded_db, _user(uid=2, pool_ids=()), target)
+        access.assert_visible(seeded_db, _user(uid=2, pool_ids=()), target)
     with pytest.raises(NotFound, match="附件不存在"):
-        svc._assert_visible(seeded_db, _user(uid=9, pool_ids=(1,)), target)
-    svc._assert_visible(seeded_db, _user(uid=2, pool_ids=(1,)), target)
+        access.assert_visible(seeded_db, _user(uid=9, pool_ids=(1,)), target)
+    access.assert_visible(seeded_db, _user(uid=2, pool_ids=(1,)), target)
 
 
 def test_order_detail_does_not_expose_cashflow_attachment_outside_pool_scope(seeded_db):
-    from app.business.orders.router_outputs.detail import _order_detail_output, _order_details_output
+    from app.business.orders.router_outputs.detail import _order_details_output
 
     order = _order(seeded_db, owner_id=2)
     flow = Cashflow(
@@ -228,16 +229,16 @@ def test_order_detail_does_not_expose_cashflow_attachment_outside_pool_scope(see
     seeded_db.flush()
     hidden = _user(uid=2, perms=(PERM_FINANCE_READ,), pool_ids=())
     visible = _user(uid=2, perms=(PERM_FINANCE_READ,), pool_ids=(1,))
-    for output in (_order_detail_output(seeded_db, order, hidden), _order_details_output(seeded_db, [order], hidden)[0]):
-        assert not any(item.id == attachment.id for item in output.attachments)
-    for output in (_order_detail_output(seeded_db, order, visible), _order_details_output(seeded_db, [order], visible)[0]):
-        assert any(item.id == attachment.id for item in output.attachments)
+    hidden_output = _order_details_output(seeded_db, [order], hidden)[0]
+    visible_output = _order_details_output(seeded_db, [order], visible)[0]
+    assert not any(item.id == attachment.id for item in hidden_output.attachments)
+    assert any(item.id == attachment.id for item in visible_output.attachments)
 
 
 def test_assert_visible_cashflow_without_pool(seeded_db):
-    target = svc._Target("cashflow", "x", pool_id=None)
+    target = access.AttachmentTarget("cashflow", "x", pool_id=None)
     with pytest.raises(NotFound, match="附件不存在"):
-        svc._assert_visible(seeded_db, _user(), target)
+        access.assert_visible(seeded_db, _user(), target)
 
 
 # ---- get_attachment / attachment_path ----

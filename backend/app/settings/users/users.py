@@ -1,23 +1,22 @@
-"""settings.users.users：登录账号与密码的写入（含停用时订单交接）。"""
+"""用户创建、资料维护与停用交接。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
-from app.shared.user_identity import user_id_for_actor
-from app.core.errors import AuthError, Conflict, Validation
+from app.core.errors import Validation
 from app.core.security import ALL_ROLES, OWNER_SCOPES
-from app.core.tokens import hash_password, verify_password
+from app.core.tokens import hash_password
 from app.domain.enums import AuditAction, OrderStatus
-from app.domain.foundation import AuditLog
 from app.domain.trade_models.order import Order
-from app.domain.users import RevokedToken, User
+from app.domain.users import User
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
+    _claim_username,
     _check_phone_unique,
     _check_pool_ids,
     _check_team_ids,
@@ -29,13 +28,6 @@ from app.settings.users._validation import (
     _validate_handover_target,
     _validate_id_list,
 )
-
-
-def _claim_username(session: Session, username: str) -> None:
-    # 新建和改名共用命名空间。历史用户名仍标识原操作人，不能分配给其他登录账号。
-    session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
-    if username.casefold() == "system" or user_id_for_actor(session, username) is not None:
-        raise Conflict("用户名已存在")
 
 
 def create_user(
@@ -206,86 +198,3 @@ def update_user(
             after=_user_snapshot(user),
         )
     return user
-
-
-def change_username(session: Session, user_id: int, *, username: str, current_password: str) -> User:
-    normalized = _required_text(username, message="用户名不能为空")
-    if not 2 <= len(normalized) <= 64:
-        raise Validation("用户名须为 2 至 64 个字符")
-    account = session.scalar(
-        select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
-    )
-    if account is None or not account.is_active or not verify_password(current_password, account.password_hash):
-        raise Validation("当前密码不正确")
-    _claim_username(session, normalized)
-    if session.scalar(select(AuditLog.id).where(AuditLog.actor == normalized).limit(1)) is not None:
-        raise Conflict("用户名已存在")
-    before = _user_snapshot(account)
-    actor = account.username
-    account.username = normalized
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.USER_UPDATE,
-        entity_type="user",
-        entity_id=account.id,
-        actor=actor,
-        before=before,
-        after=_user_snapshot(account),
-    )
-    return account
-
-
-def change_password(
-    session: Session,
-    user_id: int,
-    *,
-    old_password: str,
-    new_password: str,
-    actor: str,
-) -> None:
-    """改密必须校验当前密码。"""
-    user = session.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
-    if user is None:
-        raise AuthError("原密码错误")
-    if not verify_password(old_password, user.password_hash):
-        raise AuthError("原密码错误")
-    new_password = _required_password(new_password)
-    user.password_hash = hash_password(new_password)
-    user.must_change_password = False
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.PASSWORD_CHANGE,
-        entity_type="user",
-        entity_id=user.id,
-        actor=actor,
-    )
-
-
-def reset_password(
-    session: Session,
-    user_id: int,
-    *,
-    password: str,
-    actor: str,
-) -> None:
-    user = session.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
-    if user is None:
-        raise Validation("用户不存在")
-    password = _required_password(password)
-    user.password_hash = hash_password(password)
-    user.must_change_password = True
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.PASSWORD_RESET,
-        entity_type="user",
-        entity_id=user.id,
-        actor=actor,
-    )
-
-
-def revoke_token(session: Session, *, jti: str, expires_at: int) -> None:
-    """登记已退出的 JWT；幂等交给主键 merge。"""
-    session.merge(RevokedToken(jti=jti, expires_at=expires_at))

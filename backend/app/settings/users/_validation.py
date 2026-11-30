@@ -1,13 +1,14 @@
 """settings.users._validation：用户/团队写入共用的字段校验与审计快照。"""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Validation
 from app.core.phone import assert_valid_phone, normalize_phone
 from app.domain.foundation import Pool
 from app.domain.users import Team, User
+from app.shared.user_identity import user_id_for_actor
 
 _USER_FIELDS = (
     "username", "display_name", "role", "owner_scope", "pool_ids", "team_ids",
@@ -20,6 +21,13 @@ _USER_MUTABLE_FIELDS = frozenset(
     }
 )
 _TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active"})
+
+
+def _claim_username(session: Session, username: str) -> None:
+    # 新建和改名共用命名空间。历史用户名仍标识原操作人，不能分配给其他登录账号。
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
+    if username.casefold() == "system" or user_id_for_actor(session, username) is not None:
+        raise Conflict("用户名已存在")
 
 
 def _required_text(value: object, *, message: str) -> str:

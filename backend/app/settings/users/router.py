@@ -7,7 +7,7 @@ from app.core.errors import PermissionDenied
 from app.core.security import PERM_ORDER_CREATE, PERM_REPORT_READ, CurrentUser
 from app.domain.users import User
 from app.settings.auth.session import get_current_user
-from app.settings.users import users as user_writes
+from app.settings.users import credentials, users as user_writes
 from app.settings.users.presentation import _admin, _public
 from app.settings.users.schemas import OkOut, PasswordResetRequest, PublicUserOut, UserCreate, UserUpdate
 
@@ -62,7 +62,7 @@ def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(
 @router.post("/{user_id}/reset-password", response_model=OkOut)
 def reset_password(user_id: int, payload: PasswordResetRequest, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> OkOut:
     _admin(actor)
-    user_writes.reset_password(db, user_id, password=payload.password, actor=actor.username)
+    credentials.reset_password(db, user_id, password=payload.password, actor=actor.username)
     return {"ok": True}
 
 

@@ -13,7 +13,7 @@ from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import User
 from app.settings.auth.schemas import LoginOut, LoginRequest, PasswordChange, PasswordChangeOut, UsernameChange
 from app.settings.auth.session import get_current_user
-from app.settings.users import users as user_writes
+from app.settings.users import credentials
 from app.settings.users.presentation import _public
 from app.settings.users.schemas import OkOut, PublicUserOut
 
@@ -77,7 +77,7 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
 
 @router.post("/change-password", response_model=PasswordChangeOut)
 def change_password(payload: PasswordChange, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PasswordChangeOut:
-    user_writes.change_password(
+    credentials.change_password(
         db,
         user.id,
         old_password=payload.old_password,
@@ -94,7 +94,7 @@ def change_username(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> LoginOut:
-    account = user_writes.change_username(
+    account = credentials.change_username(
         db, user.id, username=payload.username, current_password=payload.current_password,
     )
     return _login_result(account)
@@ -110,5 +110,5 @@ def logout(authorization: str | None = Header(default=None, alias="Authorization
             if jti is not None and (not isinstance(jti, str) or not jti.strip()):
                 raise AuthError("登录凭证内容无效")
             if jti:
-                user_writes.revoke_token(db, jti=jti, expires_at=int(payload.get("exp", 0)))
+                credentials.revoke_token(db, jti=jti, expires_at=int(payload.get("exp", 0)))
     return {"ok": True}

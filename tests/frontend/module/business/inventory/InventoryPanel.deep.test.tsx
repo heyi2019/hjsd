@@ -166,10 +166,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const { result } = renderHook(() => useExecutionCache({
       setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn(),
     }));
-    await act(async () => { await result.current.loadOrderExecution(21); });
+    await act(async () => { await result.current.loadOrderExecution(21, 1); });
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     act(() => result.current.removeFromInventory(sellDetail.account.id));
-    await act(async () => { await result.current.loadOrderExecution(21); });
+    await act(async () => { await result.current.loadOrderExecution(21, 1); });
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
   });
   it("移除库存账号时清除该账号关联订单的展开状态", () => {

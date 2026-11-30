@@ -336,7 +336,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [draft, setDraft] = useState("");
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
-      return <><button onClick={() => void cache.loadOrderExecution(21)}>展开</button>
+      return <><button onClick={() => void cache.loadOrderExecution(21, 1)}>展开</button>
         <button onClick={() => void cache.loadEditorExecution(accounts[0] as Account, 21).then((detail) => setDraft(detail?.account.account_images?.[0] ?? ""))}>编辑</button>
         <span>{`预览:${cache.orderExecutionDetails[21]?.account.account_images?.[0] ?? "无"}`}</span><span>{`草稿:${draft}`}</span></>;
     }
@@ -358,7 +358,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [draft, setDraft] = useState("");
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
-      return <><button onClick={() => void cache.loadOrderExecution(21)}>展开</button>
+      return <><button onClick={() => void cache.loadOrderExecution(21, 1)}>展开</button>
         <button onClick={() => void cache.loadEditorExecution(accounts[0] as Account, 21).then((detail) => setDraft(detail?.account.account_images?.[0] ?? ""))}>编辑</button>
         <span>{`草稿:${draft}`}</span><span>{`缓存:${cache.orderExecutionDetails[21]?.account.account_images?.[0] ?? "无"}`}</span></>;
     }
@@ -381,8 +381,8 @@ describe("InventoryPanel：写入与长路径", () => {
       const [error, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
-      return <><button onClick={() => void cache.loadOrderExecution(21)}>读取</button>
-        <button onClick={() => void cache.loadOrderExecution(21, true)}>刷新</button>
+      return <><button onClick={() => void cache.loadOrderExecution(21, 1)}>读取</button>
+        <button onClick={() => void cache.loadOrderExecution(21, 1, true)}>刷新</button>
         <span>{cache.orderExecutionDetails[21]?.account.account_description}</span>
         <span>{cache.executionDetails[1]?.account.account_description}</span>
         <span>{error?.message ?? "无错误"}</span></>;
@@ -404,7 +404,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
       return <><button onClick={() => void cache.loadExecution(accounts[0] as Account)}>读取</button>
-        <button onClick={() => void cache.loadOrderExecution(21, true)}>刷新</button>
+        <button onClick={() => void cache.loadOrderExecution(21, 1, true)}>刷新</button>
         <span>{cache.executionLoading[1] ? "账号加载中" : "账号未加载"}</span>
         <span>{error?.message}</span></>;
     }
@@ -423,7 +423,7 @@ describe("InventoryPanel：写入与长路径", () => {
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const removed = useRef(new Set<number>());
       const cache = useExecutionCache({ setRows, setError, markLocallyRemoved: (id) => { removed.current.add(id); } });
-      return <><button onClick={() => void cache.loadOrderExecution(21)}>读取</button>
+      return <><button onClick={() => void cache.loadOrderExecution(21, 1)}>读取</button>
         <button onClick={() => cache.dropExecutionCache(1)}>清除</button>
         <span>{cache.executionDetails[1]?.account.account_description ?? "无缓存"}</span></>;
     }
@@ -440,7 +440,7 @@ describe("InventoryPanel：写入与长路径", () => {
       .mockResolvedValueOnce({ account: { ...accounts[0], account_description: "新详情" }, orders: [] } as never);
     function Probe() {
       const cache = useExecutionCache({ setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn() });
-      return <><button onClick={() => void cache.loadOrderExecution(21, false, 1)}>读取</button>
+      return <><button onClick={() => void cache.loadOrderExecution(21, 1)}>读取</button>
         <button onClick={() => cache.removeFromInventory(1)}>移除</button>
         <span>{cache.orderExecutionDetails[21]?.account.account_description ?? "无详情"}</span></>;
     }

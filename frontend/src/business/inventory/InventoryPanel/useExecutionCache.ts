@@ -84,8 +84,8 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       }
     }
   }
-  async function loadOrderExecution(orderId: number, force = false, accountId?: number): Promise<AccountExecutionDetail | null> {
-    if (accountId !== undefined) orderAccountIds.current[orderId] = accountId;
+  async function loadOrderExecution(orderId: number, accountId: number, force = false): Promise<AccountExecutionDetail | null> {
+    orderAccountIds.current[orderId] = accountId;
     if (!force && (orderExecutionDetails[orderId] || orderExecutionLoading[orderId])) return orderExecutionDetails[orderId] ?? null;
     const version = startOrderRequest(orderId);
     const accountSnapshot = accountVersions.snapshot();
@@ -100,8 +100,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       setExecutionDetails((current) => ({ ...current, [detail.account.id]: detail }));
       return detail;
     } catch (err) {
-      const accountId = orderAccountIds.current[orderId];
-      if (orderVersions.isCurrent(orderId, version) && (accountId === undefined || accountVersions.isCurrent(accountId, accountSnapshot.get(accountId) ?? 0))) setError(normalizeError(err));
+      if (orderVersions.isCurrent(orderId, version) && accountVersions.isCurrent(accountId, accountSnapshot.get(accountId) ?? 0)) setError(normalizeError(err));
       return null;
     } finally {
       if (orderLoadingTokens.current[orderId] === token) {
@@ -224,7 +223,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     dropExecutionCache(row.id);
     if (orderId != null) {
       dropOrderExecutionCache(orderId);
-      void loadOrderExecution(orderId, true);
+      void loadOrderExecution(orderId, row.id, true);
     } else {
       void loadExecution(row, true);
     }

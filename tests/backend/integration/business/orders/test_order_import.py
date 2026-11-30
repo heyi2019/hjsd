@@ -86,13 +86,17 @@ def test_import_rejects_time_suffix_in_custom_date(seeded_client, seeded_db, hea
     sheet.append(["订单号", "业务类型", "交接日期"])
     sheet.append(["DG0951", "代挂", date(2026, 10, 17)])
     sheet.append(["DG0952", "代挂", datetime(2026, 10, 17, 12, 30)])
+    sheet.append(["DG0953", "代挂", datetime(2026, 10, 17, 0, 0)])
+    sheet.append(["DG0954", "代挂", datetime(2026, 10, 17, 12, 30)])
+    sheet["C5"].number_format = "yyyy-mm-dd"
     output = BytesIO()
     workbook.save(output)
     result = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
                                 files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert result.status_code == 200
     assert not result.json()["rows"][0]["errors"]
-    assert any("交接日期" in error for error in result.json()["rows"][1]["errors"])
+    for row in result.json()["rows"][1:]:
+        assert any("交接日期" in error for error in row["errors"])
 
 
 def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_client, seeded_db, headers):

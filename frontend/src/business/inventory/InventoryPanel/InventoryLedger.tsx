@@ -113,7 +113,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
           selectedLabels={inventoryOperatorIds.map((id) => employeeNames.get(id) ?? String(id))}
           placeholder="入库负责人"
           value={inventoryOperatorIds}
-          options={employees.filter((employee) => employee.is_active).map((employee) => ({ value: employee.id, label: employee.display_name }))}
+          options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
           onChange={(values) => { setInventoryOperatorIds((values as number[]).map(Number)); setPage(1); }}
         />
         <ToolbarSelect

@@ -295,15 +295,16 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(within(card as HTMLElement).getByText("1")).toBeInTheDocument();
   });
 
-  it("库存中心提供入库负责人多选筛选", async () => {
+  it("库存中心可按已停用的入库负责人筛选", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 2, username: "former", display_name: "历史员工", is_active: false }]);
     await openPanel([inStockRow]);
 
     const filter = screen.getByRole("combobox", { name: "入库负责人筛选" });
     await ui.click(filter);
-    await ui.click(screen.getByText("管理员", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByText("历史员工", { selector: ".ant-select-item-option-content" }));
 
     await waitFor(() => expect(vi.mocked(stocksApi.inventoryLedger)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [1] }),
+      expect.objectContaining({ inventory_operator_ids: [2] }),
     ));
   });
 

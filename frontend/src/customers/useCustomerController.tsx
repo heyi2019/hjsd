@@ -28,8 +28,8 @@ export function useCustomerController({ active = true, focusId, load }: {
   const [detailSelection, setDetailSelection] = useState<CustomerDetailSelection | null>(null);
   const [mergeTarget, setMergeTarget] = useState<Customer | null>(null);
   const write = useAsyncAction();
-  const { activeEmployees, settled: employeesSettled } = useEmployeeOptions();
-  const creatorOptions = employeesSettled ? activeEmployees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
+  const { employees, settled: employeesSettled } = useEmployeeOptions();
+  const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
   const customerStatusOptions = useOptionSet("CUSTOMER_STATUS");
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();

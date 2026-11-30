@@ -23,8 +23,8 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
-  const { activeEmployees, settled: employeesSettled } = useEmployeeOptions();
-  const creatorOptions = employeesSettled ? activeEmployees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
+  const { employees, settled: employeesSettled } = useEmployeeOptions();
+  const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
   const fieldDefs = Object.values(fieldConfigResource.config).filter((field) => field.is_custom);
   const [open, setOpen] = useState(false);

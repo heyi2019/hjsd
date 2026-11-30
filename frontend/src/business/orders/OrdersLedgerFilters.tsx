@@ -42,7 +42,7 @@ export function OrdersLedgerFilters({ list, employees }: {
     ? ledgerSummary.type_total ?? "—"
     : ledgerSummary.type_counts[key] ?? 0;
   const operatorOptions = [
-    ...employees.filter((employee) => employee.is_active).map((employee) => ({ value: employee.id, label: employee.display_name })),
+    ...employees.map((employee) => ({ value: employee.id, label: employee.display_name })),
     ...(myOperator && !employees.some((employee) => employee.id === myOperator.id)
       ? [{ value: myOperator.id, label: myOperator.display_name }]
       : []),

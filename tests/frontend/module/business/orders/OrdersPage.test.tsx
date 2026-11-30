@@ -679,24 +679,27 @@ describe("OrdersPage：四类订单台账", () => {
     }
   });
 
-  it("订单台账提供入库负责人和售出操作人多选筛选", async () => {
+  it("订单台账可按已停用的入库和售出操作人筛选", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 2, username: "former", display_name: "历史员工", is_active: false },
+    ]);
     await openLedger();
 
     const inventoryOperatorFilter = screen.getByRole("combobox", { name: "入库负责人筛选" });
     await ui.click(inventoryOperatorFilter);
-    await ui.click(screen.getByText("管理员", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByText("历史员工", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [1] }),
+      expect.objectContaining({ inventory_operator_ids: [2] }),
     ));
 
     const saleOperatorFilter = screen.getByRole("combobox", { name: "售出操作人筛选" });
     await ui.click(saleOperatorFilter);
-    const saleOperatorOptions = screen.getAllByText("管理员", { selector: ".ant-select-item-option-content" });
+    const saleOperatorOptions = screen.getAllByText("历史员工", { selector: ".ant-select-item-option-content" });
     const saleOperatorOption = saleOperatorOptions[saleOperatorOptions.length - 1];
     expect(saleOperatorOption).toBeDefined();
     await ui.click(saleOperatorOption!);
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ inventory_operator_ids: [1], sale_operator_ids: [1] }),
+      expect.objectContaining({ inventory_operator_ids: [2], sale_operator_ids: [2] }),
     ));
   });
 

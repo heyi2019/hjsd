@@ -1,13 +1,13 @@
 """订单详情资金流水和返点明细展示。"""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .formatting import format_event_operator
 from .schemas import DetailFinanceRowOut
 
 if TYPE_CHECKING:
-    from .execution_schemas import AccountExecutionOrderOut
+    from .execution_schemas import AccountExecutionOrderOut, ExecutionRebateOut
 
 
 def _finance_type(
@@ -28,11 +28,8 @@ def _finance_type(
     return labels.get(event_type) or labels.get(category or "") or ("其他收入" if direction == "IN" else "其他支出")
 
 
-def _rebate_type(rebate: Any) -> str:
-    if rebate.rebate_type == "BUY": return "买号返点"
-    if rebate.rebate_type == "SELL": return "卖号返点"
-    if rebate.channel in {"买号返点", "卖号返点"}: return rebate.channel
-    return "其他返点"
+def _rebate_type(rebate: ExecutionRebateOut) -> str:
+    return {"BUY": "买号返点", "SELL": "卖号返点"}.get(rebate.rebate_type, rebate.rebate_type)
 
 
 def build_finance_rows(

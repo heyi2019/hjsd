@@ -464,7 +464,7 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-rebate-scope-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
         orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
-    rebate = RebateRecord(rebate_no="LEGACY-RB-SCOPE", source_order_id=orders[0].id, rebate_type="BUY", amount=Decimal("50"), collected_on=date(2026, 10, 1), created_by="pytest", updated_by="pytest")
+    rebate = RebateRecord(rebate_no="LEGACY-RB-SCOPE", source_order_id=orders[0].id, rebate_type="BUY", channel="卖号返点", amount=Decimal("50"), collected_on=date(2026, 10, 1), created_by="pytest", updated_by="pytest")
     seeded_db.add(rebate)
     seeded_db.flush()
     post_event(seeded_db, orders[1].id, event_type="REBATE", rebate_type="BUY", amount="50", occurred_on=date(2026, 10, 1), actor="pytest", source_type="REBATE", source_id=rebate.rebate_no)
@@ -472,6 +472,7 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     expected = execution.load_order_execution_detail(seeded_db, orders[0].id, user)
     actual = execution_export.load_order_execution_details_for_export(seeded_db, [order.id for order in orders], user)[0]
     assert expected.finance_summary.rebate_income == Decimal("50")
+    assert next(row for row in expected.detail_view.finance_rows if row.flow_no == rebate.rebate_no).type == "买号返点"
     assert actual.finance_summary == expected.finance_summary
     assert actual.detail_view == expected.detail_view
 

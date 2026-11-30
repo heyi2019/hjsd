@@ -15,7 +15,6 @@ from app.domain.foundation import BusinessOperationOperator
 from app.domain.users import User
 from app.domain.enums import CashflowSourceType
 from app.finance import schemas
-from app.shared.form_values import get_extra_values
 
 
 def _cashflow_outputs(db: Session, flows: list) -> list[schemas.CashflowOut]:
@@ -90,9 +89,6 @@ def _cashflow_out(db: Session, flow: Cashflow | dict[str, Any], *, reversed_numb
         form_extra=value("form_extra"),
         operator=operator,
         operator_user_ids=value("operator_user_ids"),
-        extra_values=get_extra_values(
-            db, entity_type="cashflow", entity_id=value("id")
-        ),
     )
 
 

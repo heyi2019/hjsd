@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from ._shared import _apply_cashflow_filters, _attach_extra_values, _flow_row
+from ._shared import _apply_cashflow_filters, _flow_row
 
 def list_cashflows(
     session: Session,
@@ -61,5 +61,4 @@ def list_cashflows(
         .offset(offset)
     ).all():
         rows.append(_flow_row(flow, order_no))
-    _attach_extra_values(session, rows)
     return rows, total

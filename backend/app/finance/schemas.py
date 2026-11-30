@@ -137,7 +137,6 @@ class CashflowOut(BaseModel):
     form_extra: dict[str, Any] | None = None
     operator: str
     operator_user_ids: list[int] | None = None
-    extra_values: dict[str, Any] = Field(default_factory=dict)
 
 
 class StudioSummaryOut(BaseModel):
@@ -179,7 +178,6 @@ class CashflowCreate(RequestModel):
     amount: Decimal
     order_id: int | None = None
     note: str | None = None
-    extra_values: dict[str, Any] | None = None
     # 表单字段配置体系（STUDIOEXP 作用域）：自定义字段值落 Cashflow.form_extra。
     form_extra: dict[str, Any] | None = None
     form_extra_scope: str | None = None

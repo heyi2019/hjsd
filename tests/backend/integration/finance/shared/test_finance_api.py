@@ -543,6 +543,10 @@ class TestFinanceApi:
             (f"/api/orders/{order_id}/cashflows", {}),
             ("/api/cashflows", {"order_id": order_id}),
         ]:
+            obsolete = seeded_client.post(url, headers=headers, json={
+                **payload, **order_link, "extra_values": {}, "form_extra": {"receipt": "凭据"},
+            })
+            assert obsolete.status_code == 422, obsolete.text
             bypass = seeded_client.post(url, headers=headers, json={
                 **payload, **order_link, "form_extra_scope": "FUNDFLOW",
                 "form_extra": {"business_note": "凭据"},
@@ -556,7 +560,13 @@ class TestFinanceApi:
                 })
                 assert created.status_code == 201, created.text
                 assert created.json()["form_extra"] == {"receipt": "凭据1"}
+                assert "extra_values" not in created.json()
                 assert created.json()["accounting_attribute"] == attribute
+
+        listing = seeded_client.get("/api/cashflows", headers=headers)
+        assert listing.status_code == 200, listing.text
+        rows = [row for row in listing.json()["items"] if row["order_id"] == order_id]
+        assert rows and all("extra_values" not in row for row in rows)
 
     def test_pool_scoped_finance_user_cannot_transfer_or_read_other_pool(
         self, seeded_client, seeded_db

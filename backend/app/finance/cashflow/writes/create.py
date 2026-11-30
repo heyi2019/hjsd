@@ -29,7 +29,6 @@ from app.finance.attributes import (
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import validate_form_extra
-from app.shared.form_values import set_extra_values
 from app.finance._common import _positive, _text
 from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
@@ -51,7 +50,6 @@ def create_cashflow(
     source_type: str | None = None,
     source_id: str | None = None,
     note: str | None = None,
-    extra_values: Mapping[str, Any] | None = None,
     form_extra: Mapping[str, Any] | None = None,
     form_extra_scope: str | None = None,
     form_extra_context: Mapping[str, Any] | None = None,
@@ -159,13 +157,6 @@ def create_cashflow(
     )
     session.add(flow)
     session.flush()
-    set_extra_values(
-        session,
-        entity_type="cashflow",
-        entity_id=flow.id,
-        values=(extra_values or {}).items(),
-        require_all=True,
-    )
     record_audit(
         session,
         action=AuditAction.CASHFLOW_CREATE,

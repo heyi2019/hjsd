@@ -15,7 +15,7 @@ from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )
-from ._shared import _apply_cashflow_filters, _attach_extra_values, _direction_sums, _flow_row
+from ._shared import _apply_cashflow_filters, _direction_sums, _flow_row
 
 def _studio_scope() -> Any:
     """工作室运营账簿的顶层条件。
@@ -108,7 +108,7 @@ def studio_summary(
     自己按 `source === "OTHER"` 过滤、再对当页 reduce 出收入/支出/净额。「哪些流水
     算工作室收支」是业务口径，散在组件里既会随属性调整而漂移，也吃 `limit` 截断。
 
-    返回的 items 与 `list_cashflows` 同结构（含 source/extra_values），前端直接渲染。
+    返回的 items 与 `list_cashflows` 同结构（含 source/form_extra），前端直接渲染。
     """
     visible_pool_ids = None
     if pool_ids is not None:
@@ -179,8 +179,6 @@ def studio_summary(
         **common,
     ).where(*conditions)
     count = session.scalar(select(func.count()).select_from(count_stmt.subquery())) or 0
-
-    _attach_extra_values(session, rows)
 
     return {
         "items": rows,

@@ -17,7 +17,6 @@ from app.shared.scope import owner_scope_filter
 from app.domain.enums import CashflowLedgerType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.form_values import get_extra_values_bulk
 from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword
 
@@ -137,15 +136,6 @@ def _flow_row(flow: Cashflow, order_no: str | None) -> dict[str, Any]:
         "operator": flow.created_by,
         "operator_user_ids": flow.operator_user_ids,
     }
-
-
-def _attach_extra_values(session: Session, rows: list[dict[str, Any]]) -> None:
-    """批量回填流水扩展字段；列表与工作室面板共用，避免两处逐字复制。"""
-    extras = get_extra_values_bulk(
-        session, entity_type="cashflow", entity_ids=[row["id"] for row in rows]
-    )
-    for row in rows:
-        row["extra_values"] = extras.get(row["id"], {})
 
 
 def _direction_sums(session: Session, stmt: Select) -> dict[str, Decimal]:

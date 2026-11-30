@@ -73,12 +73,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
             if not fields <= item.expected.keys():
                 raise Validation("执行记录的并发检查字段不完整")
     for item in payload.cashflows:
-        if item.expected is not None:
-            fields = {field for field in ("amount", "pool_id", "occurred_at", "operator_user_ids") if getattr(item, field) is not None}
-            if "note" in item.model_fields_set:
-                fields.add("note")
-            if not fields <= item.expected.keys():
-                raise Validation("资金明细的并发检查字段不完整")
+        fields = {field for field in ("amount", "pool_id", "occurred_at", "operator_user_ids") if getattr(item, field) is not None}
+        if "note" in item.model_fields_set:
+            fields.add("note")
+        if not fields <= item.expected.keys():
+            raise Validation("资金明细的并发检查字段不完整")
 
     payload = prepare_cashflow_event_edits(db, order_id, payload, user)
     lock_edit_pools(db, order_id, payload, user)
@@ -89,7 +88,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     if payload.orders:
         db.flush()
     event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user, shifted_days)
-    cashflow_items = check_linked_cashflow_snapshots(payload.cashflows, event_changes, shifted_days)
+    checked_flows = check_linked_cashflow_snapshots(payload.cashflows, event_changes, shifted_days)
     if payload.profile is not None:
         profile = payload.profile.model_dump(exclude_unset=True)
         assert payload.expected_profile is not None
@@ -120,7 +119,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
-    apply_cashflow_edits(db, account.id, order, cashflow_items, user, shifted_days)
+    apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
     apply_party_edits(db, account.id, order, payload.parties, user)
 
     account.cost_amount = Decimal(str(account.cost_amount)) + cost_delta

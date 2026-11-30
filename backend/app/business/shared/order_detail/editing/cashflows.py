@@ -92,21 +92,20 @@ def prepare_cashflow_event_edits(db: Session, order_id: int, payload: ExecutionE
     return payload.model_copy(update={"events": events, "cashflows": [cleaned.get(item.flow_no, item) for item in payload.cashflows]})
 
 
-def check_linked_cashflow_snapshots(items: list[ExecutionCashflowEditItem], changes: list, shifted_days: int = 0) -> list[ExecutionCashflowEditItem]:
+def check_linked_cashflow_snapshots(items: list[ExecutionCashflowEditItem], changes: list, shifted_days: int = 0) -> set[str]:
     """Check locked snapshots before event edits change their linked cashflows."""
     from .expected import before_date_shift, check_expected
 
     flows = {flow.flow_no: flow for _, flow, _, _ in changes if flow is not None}
-    result = []
+    checked = set()
     for item in items:
         flow = flows.get(item.flow_no)
-        if flow is not None and item.expected is not None:
+        if flow is not None:
             check_expected(item.expected, {"amount": flow.amount, "pool_id": flow.pool_id,
                            "note": flow.note or "", "occurred_at": before_date_shift(business_timestamp(flow.occurred_on, flow.created_at), shifted_days)[0],
                            "operator_user_ids": flow.operator_user_ids or []}, "资金明细")
-            item = item.model_copy(update={"expected": None})
-        result.append(item)
-    return result
+            checked.add(item.flow_no)
+    return checked
 
 
 def lock_edit_pools(db: Session, order_id: int, payload: ExecutionEditRequest, user: CurrentUser) -> None:
@@ -137,7 +136,7 @@ def lock_edit_pools(db: Session, order_id: int, payload: ExecutionEditRequest, u
         db.scalars(select(Pool.id).where(Pool.id.in_(pool_ids)).order_by(Pool.id).with_for_update(key_share=True)).all()
 
 
-def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0) -> None:
+def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str]) -> None:
     requested_operator_ids = {
         operator_id
         for item in items
@@ -163,7 +162,7 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                      OrderEvent.event_type == "REBATE"))
             if linked is None:
                 raise Validation("返点关联异常，请先在返点记录中核对并修复", details={"flow_no": flow.flow_no})
-        if item.expected is not None:
+        if item.flow_no not in checked_flows:
             from ..timestamps import business_timestamp
             from .expected import before_date_shift, check_expected
             check_expected(item.expected, {"amount": flow.amount, "pool_id": flow.pool_id,
@@ -198,8 +197,6 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
             flow.amount = item.amount
         if "note" in item.model_fields_set:
             flow.note = item.note
-        if "operator" in item.model_fields_set:
-            flow.created_by = item.operator.strip() if item.operator else ""
         if "operator_user_ids" in item.model_fields_set:
             ids = item.operator_user_ids or []
             if len(set(ids)) != len(ids):

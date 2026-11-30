@@ -3,17 +3,39 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.inventory._common import validate_account_profile_scope
-from app.business.orders._shared import _normalize_account_snapshot
+from app.business.orders.account_snapshot_schema import ImportedOrderAccountSnapshot, OrderAccountSnapshot
 from app.core.errors import Validation
 from app.domain.enums import OrderType
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
 from app.shared.game_references import game_reference_labels
+
+
+def _normalize_account_snapshot(snapshot: dict[str, Any], *, allow_missing_account: bool = False) -> dict[str, Any]:
+    try:
+        schema = ImportedOrderAccountSnapshot if allow_missing_account else OrderAccountSnapshot
+        return schema.model_validate(snapshot).model_dump(exclude_none=True)
+    except PydanticValidationError as exc:
+        raise Validation(
+            "订单账号快照字段校验失败",
+            details={
+                "field": "account_snapshot",
+                "errors": [
+                    {
+                        "field": ".".join(str(part) for part in error["loc"]),
+                        "message": error["msg"],
+                    }
+                    for error in exc.errors()
+                ],
+            },
+        ) from exc
+
 
 
 def prepare_order_inputs(

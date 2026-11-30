@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from app.shared.audit import record_audit
 from app.shared.option_snapshots import update_option_label_snapshot
@@ -16,10 +17,23 @@ from app.core.errors import Validation
 from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction
 
-from ._shared import _audit_value
 from .date_shift import shift_accounting_dates
 
 _UNSET = object()
+
+
+def _audit_value(value: Any) -> Any:
+    """把订单快照转换为 JSON 可持久化的值。"""
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _audit_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_audit_value(item) for item in value]
+    return value
+
 
 
 def update_order(

@@ -1,94 +1,8 @@
-"""business.orders._shared：订单服务共用的审计序列化、账号快照归一与参与方角色校验。
-
-订单读取（get_order）已归位到 `app/shared/order_access.py`——它被 finance /
-policy / installments 共用，留在 orders 会让 policy 反向依赖 orders。
-"""
-
-from __future__ import annotations
-
-from collections.abc import Mapping
+"""订单参与方角色校验。"""
 from collections.abc import Sequence
-from datetime import date
-from decimal import Decimal
-from typing import Any
-from pydantic import ValidationError as PydanticValidationError
-from app.business.orders.account_snapshot_schema import ImportedOrderAccountSnapshot, OrderAccountSnapshot
-from app.business.inventory.profile import create_account
-from sqlalchemy.orm import Session
-from app.core.errors import (
-    ErrorCode,
-    Validation,
-)
-from app.domain.trade_models.account import Account
-from app.domain.enums import (
-    BusinessMode,
-    CounterpartyRole,
-    CustomerRole,
-    InventoryType,
-)
 
-def _audit_value(value: Any) -> Any:
-    """把订单快照转换为 JSON 可持久化的值。"""
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, dict):
-        return {key: _audit_value(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_audit_value(item) for item in value]
-    return value
-
-
-def _validate_existing_account_context(
-    order_type: str,
-    account: Account,
-) -> None:
-    """新建订单必须与已引用库存账号的业务类型匹配。"""
-    expected = {
-        "HS": (BusinessMode.SELF.value, InventoryType.RECOVERY.value),
-        "TH": (BusinessMode.DISTRIBUTION.value, InventoryType.PICKUP.value),
-        "DG": (BusinessMode.DISTRIBUTION.value, InventoryType.CONSIGNMENT.value),
-    }.get(order_type)
-    if expected is None:
-        return
-    expected_mode, expected_inventory = expected
-    if (
-        account.business_mode != expected_mode
-    ) or (
-        account.inventory_type != expected_inventory
-    ):
-        raise Validation(
-            "库存账号业务类型与订单类型不匹配",
-            details={
-                "order_type": order_type,
-                "account_id": account.id,
-                "business_mode": account.business_mode,
-                "inventory_type": account.inventory_type,
-                "expected_business_mode": expected_mode,
-                "expected_inventory_type": expected_inventory,
-            },
-        )
-
-
-def _normalize_account_snapshot(snapshot: dict[str, Any], *, allow_missing_account: bool = False) -> dict[str, Any]:
-    try:
-        schema = ImportedOrderAccountSnapshot if allow_missing_account else OrderAccountSnapshot
-        return schema.model_validate(snapshot).model_dump(exclude_none=True)
-    except PydanticValidationError as exc:
-        raise Validation(
-            "订单账号快照字段校验失败",
-            details={
-                "field": "account_snapshot",
-                "errors": [
-                    {
-                        "field": ".".join(str(part) for part in error["loc"]),
-                        "message": error["msg"],
-                    }
-                    for error in exc.errors()
-                ],
-            },
-        ) from exc
+from app.core.errors import ErrorCode, Validation
+from app.domain.enums import CounterpartyRole, CustomerRole
 
 
 _CUSTOMER_ROLES_BY_ORDER_TYPE: dict[str, frozenset[str]] = {
@@ -166,24 +80,3 @@ def _validate_participant_roles(
                 details={"counterparty_id": key[0], "role": role},
             )
         counterparty_seen.add(key)
-
-
-# --------------------------------------------------------------------- 订单
-def _create_inline_inventory_account(session: Session, *, order_type: str, game_account: str, actor: str, game_type: str | None, game_password: str | None, channel_region: str | None, bound_phone: str | None, has_secondary: bool | None, account_note: str | None, account_description: str | None = None, wallet_realname: str | None = None, camp_account: str | None = None, secondary_images: list[str] | None = None, wallet_realname_images: list[str] | None = None, extra_values: Mapping[str, Any] | None = None) -> Account:
-    mode, inventory_type = {
-        "HS": ("SELF", "RECOVERY"),
-        "TH": ("DISTRIBUTION", "PICKUP"),
-        "DG": ("DISTRIBUTION", "CONSIGNMENT"),
-    }[order_type]
-    return create_account(
-        session, game_account=game_account, actor=actor, game_type=game_type,
-        business_mode=mode, inventory_type=inventory_type, game_password=game_password,
-        channel_region=channel_region, bound_phone=bound_phone,
-        has_secondary=has_secondary, note=account_note,
-        account_description=account_description,
-        wallet_realname=wallet_realname,
-        camp_account=camp_account,
-        secondary_images=secondary_images,
-        wallet_realname_images=wallet_realname_images,
-        extra_values=extra_values,
-    )

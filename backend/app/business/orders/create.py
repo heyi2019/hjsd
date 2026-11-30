@@ -29,11 +29,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction, OrderStatus
 
-from app.business.orders._shared import (
-    _create_inline_inventory_account,
-    _validate_existing_account_context,
-    _validate_participant_roles,
-)
+from app.business.orders._shared import _validate_participant_roles
+from app.business.orders.create_inventory import _create_inline_inventory_account, _validate_existing_account_context
 from app.business.orders.create_inputs import prepare_order_inputs
 from app.business.orders.create_roles.guards import (
     _assert_no_duplicate_inventory_account,

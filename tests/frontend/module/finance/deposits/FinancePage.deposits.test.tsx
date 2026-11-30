@@ -26,6 +26,19 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：押金占用", () => {
+  it("重新打开押金登记时恢复默认操作人", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
+    let modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    await ui.click(within(modal).getByRole("button", { name: "Close" }));
+    await ui.click(screen.getByRole("button", { name: /新增占用/ }));
+    modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
+
   it("业务押金必须填写合作方，切换工作室押金后可不填", async () => {
     vi.mocked(depositsApi.create).mockResolvedValueOnce({ id: 12 } as never);
     renderLight(<FinancePage />, { user: "admin" });

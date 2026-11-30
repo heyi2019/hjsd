@@ -1,5 +1,5 @@
 import type { FormInstance } from "antd";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { BusinessActionModal as Modal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
@@ -70,6 +70,10 @@ export function FundsActionModal({
   accounts,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [openVersion, setOpenVersion] = useState(0);
+  useEffect(() => {
+    if (open) setOpenVersion((version) => version + 1);
+  }, [open]);
   return (
     <Modal title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
@@ -100,7 +104,7 @@ export function FundsActionModal({
         >
           {children}
           <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
-          {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} /> : null}
+          {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
           <PermissionButton
             permission={permission}
             type="primary"

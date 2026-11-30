@@ -81,7 +81,16 @@ export function useContractTableController(params: { contractType: string; reloa
       trade_date_to: dateTo || undefined,
     };
     await installmentsApi.totals(rangeParams)
-      .then((summary) => { if (seq === totalsSeqRef.current) setTotals(summary); })
+      .then((summary) => {
+        const validAmount = (value: unknown) => typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value);
+        if (!summary || !validAmount(summary.total_receivable) || !validAmount(summary.total_paid)
+            || !validAmount(summary.total_remaining) || !Number.isSafeInteger(summary.total_count)
+            || summary.total_count < 0 || !Number.isSafeInteger(summary.overdue_count)
+            || summary.overdue_count < 0 || summary.overdue_count > summary.total_count) {
+          throw new Error("分期合计数据不完整，请重新加载");
+        }
+        if (seq === totalsSeqRef.current) setTotals(summary);
+      })
       .catch((err) => { if (seq === totalsSeqRef.current) setTotalsError(normalizeError(err)); })
       .finally(() => { if (seq === totalsSeqRef.current) setTotalsLoading(false); });
   }, [contractType, dateFrom, dateTo, status]);
@@ -127,9 +136,9 @@ export function useContractTableController(params: { contractType: string; reloa
   });
 
   // 总应收 / 剩余应收都只采用后端下发值（含「不小于 0」的 clamp），前端不再自行推导。
-  const totalReceivable = totals?.total_receivable ?? "0.00";
-  const totalPaid = totals?.total_paid ?? "0.00";
-  const overdueCount = totals?.overdue_count ?? 0;
+  const totalReceivable = totals?.total_receivable ?? null;
+  const totalPaid = totals?.total_paid ?? null;
+  const overdueCount = totals?.overdue_count ?? null;
 
   const { arrange: arrangeColumns } = useListViewColumns("INSTALLMENT");
   // 所有依赖均为稳定引用：gameLabel(useCallback) / forms(FormInstance) / setXxxTarget(useState setter)
@@ -207,7 +216,7 @@ export function useContractTableController(params: { contractType: string; reloa
     isOperatorUpdating,
     totalReceivable,
     totalPaid,
-    totalCount: totals?.total_count ?? 0,
+    totalCount: totals?.total_count ?? null,
     overdueCount,
     employees,
     employeeError: employeeError ? normalizeError(employeeError) : null,

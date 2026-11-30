@@ -120,14 +120,14 @@ function ContractTable({
           </Space>
         <StatRow
           items={[
-            { label: "合约数", kind: "count", amount: totalsLoading || totalsError ? null : String(totalCount) },
+            { label: "合约数", kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
             { label: "总应收", amount: totalsLoading || totalsError ? null : totalReceivable },
             { label: "已收合计", amount: totalsLoading || totalsError ? null : totalPaid },
             {
               label: "逾期合约",
               kind: "count",
-              amount: totalsLoading || totalsError ? null : String(overdueCount),
-              tone: !totalsLoading && !totalsError && overdueCount > 0 ? "warn" : "plain",
+              amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
+              tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
             },
           ]}
         />

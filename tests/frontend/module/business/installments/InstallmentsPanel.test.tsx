@@ -289,6 +289,16 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.queryByText(/合计加载失败/)).not.toBeInTheDocument();
   });
 
+  it("合计字段缺失时显示错误而非零，并可重新加载", async () => {
+    vi.mocked(installmentsApi.totals).mockResolvedValueOnce({ total_count: 2 } as never);
+    renderLight(<InstallmentsPanel />, { user: "admin" });
+    expect(await screen.findByText(/分期合计数据不完整/)).toBeVisible();
+    expect(screen.getByText("HS0001-INS01")).toBeVisible();
+    expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("-");
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("500.00"));
+  });
+
   it("显示逾期入口筛选并可切回全部合约", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));

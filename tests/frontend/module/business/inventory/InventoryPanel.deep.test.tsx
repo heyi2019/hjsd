@@ -192,6 +192,27 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "新条件" })));
   });
 
+  it.each([
+    { option: /千寻（上架于/, button: "确认下架" },
+    { option: /本系统（上架于/, button: "确认出库" },
+  ])("同一账号刷新后 $button 完成仍正常关闭", async ({ option, button }) => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    vi.mocked(ordersApi.postEvent).mockReturnValueOnce(pending as never);
+    const onSystemOffsale = vi.fn().mockReturnValue(pending);
+    const onClose = vi.fn();
+    const records = consignmentListings(consignmentDetail.orders);
+    const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={onClose} onChanged={vi.fn()} onSystemOffsale={onSystemOffsale} />, { user: "admin" });
+    await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
+    await ui.click(await screen.findByText(option, { selector: ".ant-select-item-option-content" }));
+    await ui.type(screen.getByLabelText("下架原因"), "交易结束");
+    await ui.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(button === "确认下架" ? ordersApi.postEvent : onSystemOffsale).toHaveBeenCalledTimes(1));
+    rerender(<OrderPlatformOffsaleModal account={{ ...consignmentRow }} records={records} onClose={onClose} onChanged={vi.fn()} onSystemOffsale={onSystemOffsale} />);
+    await act(async () => finish());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("上一单下架完成后，不清空新订单的下架表单", async () => {
     let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
     vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

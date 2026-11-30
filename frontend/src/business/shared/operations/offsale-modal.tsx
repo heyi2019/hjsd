@@ -38,10 +38,11 @@ export function OrderPlatformOffsaleModal(props: {
   onChanged: () => void | Promise<void>;
 }) {
   const [form] = Form.useForm();
-  const write = useKeyedAsyncAction("offsale", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const accountKey = `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`;
+  const write = useKeyedAsyncAction("offsale", accountKey);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
-  const session = useRequestSession(props.account);
+  const session = useRequestSession(accountKey);
   const employeesRequest = useLatestRequest();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
@@ -76,7 +77,7 @@ export function OrderPlatformOffsaleModal(props: {
       if (employeesRequest.isCurrent(request)) setEmployees(items.filter((item) => item.is_active));
     }).catch((cause) => { if (employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
     return employeesRequest.invalidate;
-  }, [canSystemOffsale, employeesRequest, form, open, props.account, props.records.length]);
+  }, [accountKey, canSystemOffsale, employeesRequest, form, open, props.records.length]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

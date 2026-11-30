@@ -89,6 +89,11 @@ def test_report_csv_requires_explicit_columns():
         report_csv({"items": [{"order_no": "HS-1", "internal_id": 7}]})
 
 
+def test_report_csv_includes_visible_columns_when_values_are_missing():
+    text = report_csv({"items": [{"order_no": "HS-1"}]}, columns=[("order_no", "订单号", True), ("note", "备注", True), ("internal", "内部", False)])
+    assert _header(text) == ["row_type", "订单号", "备注"]
+
+
 def test_report_csv_translates_enum_values_and_keeps_row_type():
     """值中文：命中的码翻译，row_type / 金额保持原样。"""
     report = {

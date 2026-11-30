@@ -10,8 +10,7 @@ lists.export 与 stocks 台账导出只依赖 core，环断。
 - `columns` = 该报表对应列表作用域的**全部登记列** [(字段键, 中文表头, 是否可见)]：
   只导可见列、顺序同配置；「已登记但被隐藏」的列一律剔除；
   明细行里**未登记**的键一律不导；唯一例外是合计行独有的键，追加在末尾；
-- `force_registered_keys`：True 时可见登记列无论行里是否出现过都进表头
-  （主列表导出空数据也要完整表头）。
+- 可见登记列无论行里是否出现过都进表头，空数据也保留完整表头。
 - `value_labels` = {列 key: {代码值: 中文}}：只翻译「字符串且命中字典」的单元格；
   row_type 是导出专用机器标记（ITEM / TOTAL）：取值可经 value_labels["row_type"] 翻中文，
   表头文案由 `row_type_label` 控制（默认保持 "row_type"，主列表导出走 build_list_csv
@@ -67,7 +66,6 @@ def report_csv(
     *,
     columns: list[tuple[str, str, bool]],
     value_labels: dict[str, dict[str, str]] | None = None,
-    force_registered_keys: bool = False,
     row_type_label: str = ROW_TYPE_KEY,
     include_header: bool = True,
     include_row_type: bool = True,
@@ -80,11 +78,6 @@ def report_csv(
     ]
     if total is not None:
         rows.append({ROW_TYPE_KEY: "TOTAL", **total})
-    keys: list[str] = [ROW_TYPE_KEY]
-    for row in rows:
-        for key in row:
-            if key not in keys:
-                keys.append(key)
     item_keys: set[str] = {
         key for item in items if isinstance(item, dict) for key in item
     }
@@ -101,7 +94,6 @@ def report_csv(
         if (
             visible
             and key != ROW_TYPE_KEY
-            and (force_registered_keys or key in keys)
             and key not in fieldnames
         ):
             fieldnames.append(key)

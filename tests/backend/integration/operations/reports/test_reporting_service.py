@@ -106,7 +106,7 @@ def test_report_for_export_unsupported_raises(seeded_db):
 
 # ----------------------------------------------------------- report_csv 空数据
 def test_report_csv_empty_items_uses_registered_columns():
-    csv_text = report_csv({"items": [], "total": None}, columns=[("name", "名称", True)], force_registered_keys=True)
+    csv_text = report_csv({"items": [], "total": None}, columns=[("name", "名称", True)])
     assert csv_text.startswith("\ufeff")
     assert csv_text.lstrip("\ufeff").strip() == "row_type,名称"
 

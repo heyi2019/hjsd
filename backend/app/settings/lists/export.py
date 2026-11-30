@@ -195,8 +195,6 @@ def build_list_csv(
         report,
         columns=columns,
         value_labels=value_labels,
-        # 主列表空数据也要完整表头（报表保持旧行为：只导出现过的键）
-        force_registered_keys=True,
         # 机器行标记翻中文（明细/合计），与业务人员看到的界面同语言
         row_type_label="行类型",
         include_header=include_header,

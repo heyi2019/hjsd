@@ -34,8 +34,7 @@ def ledger_reference_values(session: Session, orders: list[Order]) -> dict[str, 
     prepare_ledger_export_rows(rows)
     # 复用正式导出格式及字典，避免导入侧维护另一套状态与日期文案。
     text = report_csv({"items": rows}, columns=[("order_no", "订单号", True), *_COLUMNS],
-                      value_labels=merge_static_value_labels(get_value_labels(session, "LEDGER"), scope_code="LEDGER"),
-                      force_registered_keys=True)
+                      value_labels=merge_static_value_labels(get_value_labels(session, "LEDGER"), scope_code="LEDGER"))
     return {row["订单号"]: {key: restore_spreadsheet_csv_text(value) for key, value in row.items()}
             for row in csv.DictReader(StringIO(text.lstrip("\ufeff")))}
 

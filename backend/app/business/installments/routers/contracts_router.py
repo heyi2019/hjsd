@@ -37,10 +37,10 @@ from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 from app.settings.lists.services import configs, labels as list_labels
-from app.settings.lists.export import build_list_csv, detail_json, readable_details, readable_value
+from app.settings.lists.export import build_list_csv
+from app.settings.lists.export_values import detail_json, inject_custom_columns, readable_details, readable_value
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
-from app.settings.lists.export import inject_custom_columns
 from app.core.actor import actor_name as _actor
 
 

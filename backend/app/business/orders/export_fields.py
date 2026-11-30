@@ -14,7 +14,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.business.shared.listing_state import operation_platform_text
 from app.settings.lists.services import labels as list_labels
-from app.settings.lists.export import detail_json
+from app.settings.lists.export_values import detail_json
 
 # 订单表单里的经办人字段：存用户 id 数组，导出前翻成姓名。
 RESPONSIBLE_ID_KEYS = ("business_responsible_ids", "delivery_responsible_ids", "sell_delivery_responsible_ids", "operation_responsible_ids")

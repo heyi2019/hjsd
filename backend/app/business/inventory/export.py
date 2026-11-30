@@ -14,7 +14,7 @@ from app.business.shared.order_detail.view.execution import load_order_execution
 from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
 from app.settings.lists.services import configs, labels as list_labels
-from app.settings.lists.export import readable_value
+from app.settings.lists.export_values import readable_value
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 
 

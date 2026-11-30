@@ -13,7 +13,7 @@ from app.business.orders.ledger_export_rows import prepare_ledger_export_rows
 from app.core.csv_cells import restore_spreadsheet_csv_text
 from app.core.report_csv import report_csv
 from app.domain.trade_models.order import Order
-from app.settings.lists.export import merge_static_value_labels
+from app.settings.lists.export_values import merge_static_value_labels
 from app.settings.lists.scopes import SCOPE_MAP
 from app.settings.lists.services.labels import get_value_labels
 

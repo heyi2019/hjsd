@@ -136,7 +136,7 @@ def test_report_csv_translates_custom_column_value():
 
 def test_report_csv_keeps_untranslated_values_intact():
     """未命中码 / 无映射的列 / None / 嵌套值都不该被翻译函数改写。"""
-    from app.settings.lists.export import merge_static_value_labels
+    from app.settings.lists.export_values import merge_static_value_labels
 
     labels = merge_static_value_labels({"status": {"ACTIVE": "自定义进行中"}}, scope_code="LEDGER")
     assert labels["status"]["ACTIVE"] == "自定义进行中"

@@ -289,7 +289,10 @@ def export_orders_xlsx(
         title="操作明细",
         rows=event_rows,
         columns=[column for column in ORDER_EVENT_EXPORT_COLUMNS if mode != "readable" or column[0] != "import_form_extra"],
-        value_labels={"event_type": option_labels.get("ORDER_EVENT_TYPE", {})},
+        value_labels={
+            "event_type": option_labels.get("ORDER_EVENT_TYPE", {}),
+            "delivery_direction": value_labels["delivery_direction"],
+        },
     )
     # 资金明细：类别使用资金原因编码（SALE/INSTALLMENT_PAYMENT 等），不复用订单事件编码；
     # 现金性质与方向重复，已从列里移除，不再需要该枚举

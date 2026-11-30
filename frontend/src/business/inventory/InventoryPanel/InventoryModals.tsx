@@ -68,7 +68,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
     <>
       {saleTarget ? (() => {
         const onCreated = async (account: NonNullable<typeof saleTarget>) => {
-          removeFromInventory(account.id, account.source_order_id ?? undefined);
+          removeFromInventory(account.id);
           await load();
           detail.dropExecutionCache(account.id);
         };

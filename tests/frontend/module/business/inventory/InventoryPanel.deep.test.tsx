@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
+import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import { installmentsApi } from "@/shared/api/installments.api";
@@ -161,6 +162,16 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("移除库存账号时清除该账号关联订单的展开状态", () => {
+    const removed = { current: new Set<number>() };
+    const { result } = renderHook(() => useExecutionCache({
+      setRows: vi.fn(), setError: vi.fn(), locallyRemovedIdsRef: removed,
+    }));
+    act(() => result.current.expandTo(["21:1", "23:1", "22:2", "21:11"]));
+    act(() => result.current.removeFromInventory(1));
+    expect(result.current.expandedOrderIds).toEqual(["22:2", "21:11"]);
+    expect(removed.current.has(1)).toBe(true);
+  });
   it("连续输入库存搜索词只查询最终内容", async () => {
     await openPanel([inStockRow]);
     vi.mocked(stocksApi.inventoryLedger).mockClear();

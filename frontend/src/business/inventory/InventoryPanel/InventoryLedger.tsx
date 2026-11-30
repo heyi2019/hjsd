@@ -8,6 +8,7 @@ import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
 import type { InventoryController } from "./useInventoryController";
+import { inventoryRowKey } from "./types";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../shared/employee-names";
@@ -164,7 +165,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         columns={displayColumns}
         rows={rows}
         loading={list.listLoading}
-        rowKey={(row) => `${row.id}:${row.account.id}`}
+        rowKey={(row) => inventoryRowKey(row.id, row.account.id)}
         page={page}
         pageSize={pageSize}
         total={list.totalCount}

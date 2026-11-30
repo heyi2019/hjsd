@@ -7,6 +7,10 @@ export type InventoryOrderRow = Order & {
   inventory_type: string | null;
 };
 
+export function inventoryRowKey(orderId: number, accountId: number): string {
+  return `${orderId}:${accountId}`;
+}
+
 export function inventoryTypeOfOrder(order: Pick<Order, "business_type">, account?: Pick<Account, "inventory_type"> | null) {
   return account?.inventory_type ?? order.business_type ?? null;
 }

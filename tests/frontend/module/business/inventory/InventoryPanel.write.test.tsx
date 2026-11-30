@@ -534,7 +534,7 @@ describe("InventoryPanel：写入与长路径", () => {
     function ControllerProbe() {
       const controller = useInventoryController({});
       return <><Form form={controller.detail.invEditExtraForm} />
-        <button onClick={() => { serverVisible = false; controller.actions.removeFromInventory(1, 21); void controller.list.load(); }}>售出</button>
+        <button onClick={() => { serverVisible = false; controller.actions.removeFromInventory(1); void controller.list.load(); }}>售出</button>
         <button onClick={() => { serverVisible = true; void controller.list.load(); }}>重新入库</button>
         <button onClick={() => void controller.actions.openEditor(accounts[0] as Account, 21)}>编辑</button>
         <button onClick={() => controller.detail.updateEditingAccount({ game_account: "acc-updated" })}>修改</button>

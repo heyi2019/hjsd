@@ -16,6 +16,7 @@ import type { CashflowTarget } from "../../../finance/cashflow/types";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { ActionExecution } from "./useExecutionCache";
+import { inventoryRowKey } from "./types";
 import { useInventoryCancellation } from "./useInventoryCancellation";
 
 export function useInventoryActions(params: {
@@ -91,14 +92,14 @@ export function useInventoryActions(params: {
     }
     const intent = editIntent.start();
     editorCancelPendingOpen();
-    const key = `${boundOrderId}:${account.id}`;
+    const key = inventoryRowKey(boundOrderId, account.id);
     const request = editRequestsRef.current[key] ?? loadEditorExecution(account, boundOrderId);
     editRequestsRef.current[key] = request;
     try {
       const detail = await request;
       if (!detail || !editIntent.isCurrent(intent) || !actionRequest.isCurrent(action)) return;
       const opened = await editorOpenEditor(detail.account, () => actionRequest.isCurrent(action));
-      if (opened && editIntent.isCurrent(intent) && actionRequest.isCurrent(action)) expandTo([`${boundOrderId}:${detail.account.id}`]);
+      if (opened && editIntent.isCurrent(intent) && actionRequest.isCurrent(action)) expandTo([inventoryRowKey(boundOrderId, detail.account.id)]);
     } finally {
       if (editRequestsRef.current[key] === request) delete editRequestsRef.current[key];
     }
@@ -208,7 +209,7 @@ export function useInventoryActions(params: {
     editorCancelPendingOpen();
     // 手风琴：一次只展开一行。展开详情严格按订单 ID 请求；账号仅用于资料编辑和动作适配。
     if (!expanded && inlineEditId === row.account.id) cancelInlineEdit();
-    expandTo(expanded ? [`${row.id}:${row.account.id}`] : []);
+    expandTo(expanded ? [inventoryRowKey(row.id, row.account.id)] : []);
     if (expanded) await loadOrderExecution(row.id);
   }
   function openPartyCard(party: OrderPartyLink) {

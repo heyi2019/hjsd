@@ -73,9 +73,9 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   refreshExecution,
   expandTo,
   } = cache;
-  const removeFromInventory = (accountId: number, orderId?: number) => {
+  const removeFromInventory = (accountId: number) => {
     markLocallyRemoved(accountId);
-    removeFromCache(accountId, orderId);
+    removeFromCache(accountId);
   };
 
   // —— 订单详情内联编辑状态机（onSaved 回写详情缓存与列表行）——

@@ -207,12 +207,10 @@ export function useExecutionCache({ setRows, setError, locallyRemovedIdsRef }: {
     });
   }
   /** 售出成功后先从当前视图移除，避免库存列表在异步重拉期间继续展示已售账号。 */
-  function removeFromInventory(accountId: number, orderId?: number) {
+  function removeFromInventory(accountId: number) {
     locallyRemovedIdsRef.current.add(accountId);
     setRows((current) => current.filter((row) => row.account.id !== accountId));
-    if (orderId != null) {
-      setExpandedOrderIds((current) => current.filter((id) => String(id) !== String(orderId)));
-    }
+    setExpandedOrderIds((current) => current.filter((id) => !String(id).endsWith(`:${accountId}`)));
   }
   /** 写操作后让详情缓存失效并立即重拉，避免展开区停在写之前的快照。
    *  必须 force：此时 useState 尚未提交，闭包里的 executionDetails 仍是旧值，不加 force 会被命中缓存直接 return。 */

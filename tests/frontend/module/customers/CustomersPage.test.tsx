@@ -898,6 +898,9 @@ describe("CustomersPage：行内动作", () => {
       const button = within(modal).getByRole("button", { name: "建档" });
       await ui.click(button);
       await waitFor(() => expect(customersApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
       await ui.click(button);
       expect(customersApi.create).toHaveBeenCalledTimes(1);
       await act(async () => { finish({ customer: customers[0], duplicate_candidates: [] } as never); await pending; });
@@ -916,9 +919,41 @@ describe("CustomersPage：行内动作", () => {
       const button = within(modal).getByRole("button", { name: "建档" });
       await ui.click(button);
       await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
       await ui.click(button);
       expect(counterpartiesApi.create).toHaveBeenCalledTimes(1);
       await act(async () => { finish(counterparties[0] as never); await pending; });
+    });
+
+    it.each(["客户", "合作方"])("%s编辑保存期间不能关闭弹窗", async (kind) => {
+      let finish!: (value: never) => void;
+      const pending = new Promise<never>((resolve) => { finish = resolve; });
+      if (kind === "客户") vi.mocked(customersApi.patch).mockReturnValueOnce(pending);
+      else {
+        vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+        vi.mocked(counterpartiesApi.patch).mockReturnValueOnce(pending);
+      }
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      if (kind === "客户") {
+        await ui.click((await screen.findAllByRole("button", { name: /详情/ }))[0]);
+        await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /编辑/ }));
+      } else {
+        await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+        await screen.findByText("CP-0001");
+        await ui.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "编辑" }));
+      }
+      const title = kind === "客户" ? "编辑客户 · CUS-0001" : "编辑合作方 · CP-0001";
+      const modal = (await screen.findByText(title)).closest("[role=dialog]") as HTMLElement;
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      const request = kind === "客户" ? customersApi.patch : counterpartiesApi.patch;
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
+      await act(async () => { finish({} as never); await pending; });
     });
     it("新建客户失败在弹窗显示原因", async () => {
       vi.mocked(customersApi.create).mockRejectedValueOnce(new Error("客户建档失败"));

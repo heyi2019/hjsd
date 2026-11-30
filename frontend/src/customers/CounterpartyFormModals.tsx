@@ -83,7 +83,7 @@ export function CounterpartyFormModals({
 
   return (
     <>
-      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} onCancel={() => { write.clearError(); onCloseCreate(); }} footer={null}>
+      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null}>
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
@@ -119,7 +119,10 @@ export function CounterpartyFormModals({
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
         fieldCount={6}
         open={Boolean(editTarget)}
+        closable={!write.pending}
+        maskClosable={!write.pending}
         onCancel={() => {
+          if (write.isPending()) return;
           write.clearError();
           onCloseEdit();
           editForm.resetFields();

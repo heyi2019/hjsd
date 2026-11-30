@@ -30,6 +30,8 @@ export function CustomerEditModal({
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
         fieldCount={6 + activeDefs.length}
         open={Boolean(editTarget)}
+        closable={!pending}
+        maskClosable={!pending}
         onCancel={onCancel}
         footer={null}
         destroyOnHidden

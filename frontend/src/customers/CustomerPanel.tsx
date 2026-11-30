@@ -138,7 +138,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         form={form}
         error={actionError}
         pending={actionPending}
-        onCancel={() => { clearActionError(); setCreateOpen(false); }}
+        onCancel={() => { if (write.isPending()) return; clearActionError(); setCreateOpen(false); }}
         onSubmit={submitCreate}
       />
       <CustomerEditModal
@@ -148,7 +148,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         editForm={editForm}
         error={actionError}
         pending={actionPending}
-        onCancel={cancelEdit}
+        onCancel={() => { if (!write.isPending()) cancelEdit(); }}
         onSubmit={submitEdit}
       />
       <CustomerDetailDrawer

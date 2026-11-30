@@ -31,6 +31,8 @@ export function CustomerCreateModal({
       <BusinessActionModal
         title="新建客户"
         open={createOpen}
+        closable={!pending}
+        maskClosable={!pending}
         onCancel={() => onCancel()}
         wrapClassName="customer-create-modal"
         fieldCount={5 + activeDefs.length}

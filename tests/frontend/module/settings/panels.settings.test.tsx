@@ -169,6 +169,19 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).setDefault).toHaveBeenCalledWith(2, true));
   });
 
+  it("切换默认游戏进行中禁止其他写操作", async () => {
+    let finish!: (value: never) => void;
+    vi.mocked(gameTypesApi.setDefault).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("checkbox", { name: "原神设为默认" }));
+    await waitFor(() => expect(gameTypesApi.setDefault).toHaveBeenCalled());
+    expect(screen.getByRole("checkbox", { name: "原神设为默认" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑王者荣耀" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeDisabled();
+    finish({} as never);
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled());
+  });
+
   it("管理员可新增游戏类型", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 

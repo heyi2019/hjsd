@@ -1,6 +1,7 @@
 import { BusinessActionModal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { FormInstance } from "antd";
 import type { ReactNode } from "react";
@@ -51,6 +52,7 @@ export function InstallmentActionModal({
   employees,
   children,
 }: InstallmentActionModalProps) {
+  const openVersion = useOpenVersion(open);
   return (
     <Modal title={title} open={open} onCancel={onCancel} footer={null}>
       <InlineError error={write.error} />
@@ -66,7 +68,7 @@ export function InstallmentActionModal({
         >
           {intro}
           {children}
-          <ResponsibleEmployeeSelect key={`${open}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix={testIdSuffix} />
           {outro}
           <PermissionButton

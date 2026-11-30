@@ -1,5 +1,6 @@
 import type { FormInstance } from "antd";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { BusinessActionModal as Modal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
@@ -70,10 +71,7 @@ export function FundsActionModal({
   accounts,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [openVersion, setOpenVersion] = useState(0);
-  useEffect(() => {
-    if (open) setOpenVersion((version) => version + 1);
-  }, [open]);
+  const openVersion = useOpenVersion(open);
   return (
     <Modal title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}

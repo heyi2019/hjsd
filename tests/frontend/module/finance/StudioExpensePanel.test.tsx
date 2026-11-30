@@ -435,6 +435,22 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(employeesApi.list).toHaveBeenCalled();
   });
 
+  it.each(["登记", "冲销"])("工作室收支%s弹窗重开后恢复默认操作人", async (kind) => {
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("房租");
+    const open = async () => {
+      if (kind === "登记") await ui.click(screen.getByRole("button", { name: /记一笔/ }));
+      else await ui.click(within(screen.getByText("CF-001").closest("tr") as HTMLElement).getByRole("button", { name: "冲销" }));
+    };
+    await open();
+    let modal = await screen.findByRole("dialog", { name: kind === "登记" ? /工作室收支登记/ : /冲销工作室收支/ });
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    await ui.click(within(modal).getByRole("button", { name: "Close" }));
+    await open();
+    modal = await screen.findByRole("dialog", { name: kind === "登记" ? /工作室收支登记/ : /冲销工作室收支/ });
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
+
   it("工作室收支通过填写原因冲销，保留原流水", async () => {
     resolveMockOnce(vi.mocked(cashflowsApi.reverse), { id: 61 });
     renderLight(<TestStudioExpensePanel />, { user: "admin" });

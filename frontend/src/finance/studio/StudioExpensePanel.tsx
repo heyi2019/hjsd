@@ -29,6 +29,7 @@ import { DataTable,
   Select,
   StatRow,
 } from "../../shared/ui";
+import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import type { FinancePageController } from "../useFinancePageController";
@@ -79,6 +80,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
     registerForm, reverseForm, write, submitRegister, submitReverse, openRegister, openEdit, closeRegister, openReverse, closeReverse } = useStudioActions(pools, ctrl, loadRef);
+  const registerVersion = useOpenVersion(registerOpen);
+  const reverseVersion = useOpenVersion(Boolean(reverseTarget));
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";
@@ -240,7 +243,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           <CfgItem name="note" label="备注">
             <Input.TextArea rows={2} />
           </CfgItem>
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix="studio-expense" />
           <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady || Boolean(ctrl && !ctrl.fundsReady)}>
             {editTarget ? "保存修改" : "登记入账"}
@@ -264,7 +267,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           <FieldConfigScope scope="STUDIOREV" active={Boolean(reverseTarget)}>
             <CfgItem name="reversed_on" label="冲销日期" alwaysActive rules={[{ required: true, message: "请选择冲销日期" }]}><DatePicker format="YYYY-MM-DD" /></CfgItem>
             <CfgItem name="reason" label="冲销原因" alwaysActive rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea rows={2} /></CfgItem>
-            <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+            <ResponsibleEmployeeSelect key={reverseVersion} name="operator_user_ids" label="操作人" employees={employees} />
             <CustomFieldSections testIdSuffix="studio-reverse" />
             <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>确认冲销</PermissionButton>
           </FieldConfigScope>

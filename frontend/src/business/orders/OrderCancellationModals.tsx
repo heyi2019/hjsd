@@ -4,7 +4,7 @@ import { CustomFieldSections } from "../../shared/forms/configurable-field/custo
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
-import { executionActionLabel, money, today } from "../../shared/lib/format";
+import { executionActionLabel, money } from "../../shared/lib/format";
 import { cancelRefundIntro } from "../../shared/lib/cancellationCopy";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../shared/cancellation/InventoryCancellationDialog";
@@ -48,7 +48,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       amountLabel={cancelScope === "INVREFUND" ? "退回金额" : "退款金额"}
       accountLabel={cancelScope === "INVREFUND" ? "收款账户" : "付款账户"}
       onCancel={closeCancelTransaction}
-      onFinish={(values) => void submitCancelTransaction({ ...values, cancelled_on: today() })}
+      onFinish={(values) => void submitCancelTransaction({ ...values, cancelled_on: cancelForm.getFieldValue("cancelled_on") })}
       description={cancelScope === "INVREFUND"
         ? <p className="muted">按实际退回金额冲销买入流水（剩余可冲 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}）；取消后账号退出库存，原有资金收支仍计入利润。</p>
         : <p className="muted">将冲销来源订单的售出流水（¥{money(sharedCancellationEvent?.remaining ?? "0.00")}），退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}

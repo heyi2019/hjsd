@@ -27,6 +27,7 @@ import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSee
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { installmentTotals, orderLedgerSummary, pageResponse, profitAllocationResponse } from "@fixtures/api-responses";
 import { today } from "@/shared/lib/format";
+import * as format from "@/shared/lib/format";
 import * as client from "@/shared/api/client";
 import type { Installment, InstallmentCancelResult } from "@/shared/api/types/installments";
 import type { Order } from "@/shared/api/types/orders";
@@ -1471,6 +1472,28 @@ describe("OrdersPage：操作与筛选分支", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
       expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } })));
+  });
+
+  it("取消售出跨日重试沿用同一日期与幂等键", async () => {
+    let date = "2026-11-30";
+    const todaySpy = vi.spyOn(format, "today").mockImplementation(() => date);
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
+    ] });
+    vi.mocked(ordersApi.postEvent).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({ event: { amount: "500.00" } } as never);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消售出");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
+    date = "2026-12-01";
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(2));
+    const [first, retry] = vi.mocked(ordersApi.postEvent).mock.calls;
+    expect(retry[1].occurred_on).toBe(first[1].occurred_on);
+    expect(retry[2]).toBe(first[2]);
+    todaySpy.mockRestore();
   });
 
   it("取消：按售出流水做部分退款冲销", async () => {

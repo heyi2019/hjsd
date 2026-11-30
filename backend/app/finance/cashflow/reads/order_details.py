@@ -17,9 +17,14 @@ from app.shared.order_amounts import business_cashflow_filter
 from app.shared.rebate_links import rebate_audit_evidence, rebate_links_match, rebate_timestamps
 
 
-def editable_rows(session: Session, order_id: int, user: CurrentUser, *,
-                  flows: list[Cashflow] | None = None) -> list[tuple[Cashflow, RebateRecord | None]]:
+def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tuple[Cashflow, RebateRecord | None]]:
     get_order(session, order_id, user)
+    return _editable_rows_for_order(session, order_id, user)
+
+
+def _editable_rows_for_order(session: Session, order_id: int, user: CurrentUser, *,
+                             flows: list[Cashflow] | None = None) -> list[tuple[Cashflow, RebateRecord | None]]:
+    """调用方已验证订单可见性。"""
     if flows is None:
         flows = list(session.scalars(select(Cashflow).where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all())
     numbers = [flow.flow_no for flow in flows]
@@ -96,7 +101,7 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
     get_order(session, order_id, user)
     flow_rows = session.execute(select(Cashflow, business_cashflow_filter().label("business_visible"))
                                 .where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all()
-    editable = editable_rows(session, order_id, user, flows=[flow for flow, _ in flow_rows])
+    editable = _editable_rows_for_order(session, order_id, user, flows=[flow for flow, _ in flow_rows])
     editable_by_id = {flow.id: rebate for flow, rebate in editable}
     rows = [(flow, editable_by_id.get(flow.id)) for flow, visible in flow_rows if visible and user.can_see_pool(flow.pool_id)]
     result = detail_outputs(session, rows)

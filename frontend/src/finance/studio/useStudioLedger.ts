@@ -9,12 +9,12 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [sortDesc, setSortDesc] = useState(true);
-  const [flows, setFlows] = useState<Cashflow[]>([]);
   const [summary, setSummary] = useState<{
     income: string;
     expense: string;
     net: string;
     count: number;
+    items: Cashflow[];
   } | null>(null);
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);
@@ -63,7 +63,6 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
         setPaging({ filterKey, page: lastPage, pageSize });
         return;
       }
-      setFlows(result.items);
       setSummary(result);
       setError(null);
     } catch (err) {
@@ -100,7 +99,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
 
   const combinedError = error ?? expenseResource.error;
   const waitingForOptions = periodState.ready && active && expenseResource.options === null;
-  return { sortDesc, setSortDesc, flows, summary, expenseItems: expenseResource.options ?? [],
+  return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [],
     loading: !combinedError && (loading || expenseResource.loading || waitingForOptions), error: combinedError,
     category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef };
 }

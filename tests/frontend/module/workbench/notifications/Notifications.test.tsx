@@ -16,7 +16,8 @@ import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { workbenchSummary } from "@fixtures/api-responses";
 import { useSession } from "@/shared/state/session";
 
-vi.mock("@/business/shared/order_detail/OrderDetail", () => ({ OrderDetail: ({ contextOrderId, onPartyClick }: { contextOrderId: number; onPartyClick?: (party: { entityType: "customer" | "counterparty"; id: number }) => void }) => <div>台账订单详情 {contextOrderId}<button onClick={() => onPartyClick?.({ entityType: "customer", id: 7 })}>客户详情</button><button onClick={() => onPartyClick?.({ entityType: "counterparty", id: 8 })}>合作方详情</button></div> }));
+const pendingCashflow = vi.hoisted(() => ({ promise: null as Promise<void> | null }));
+vi.mock("@/business/shared/order_detail/OrderDetail", () => ({ OrderDetail: ({ contextOrderId, onPartyClick, onCashflowChanged }: { contextOrderId: number; onPartyClick?: (party: { entityType: "customer" | "counterparty"; id: number }) => void; onCashflowChanged?: () => void }) => <div>台账订单详情 {contextOrderId}<button onClick={() => onPartyClick?.({ entityType: "customer", id: 7 })}>客户详情</button><button onClick={() => onPartyClick?.({ entityType: "counterparty", id: 8 })}>合作方详情</button><button onClick={() => void pendingCashflow.promise?.then(() => onCashflowChanged?.())}>提交资金明细</button></div> }));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/customers.api");
@@ -232,6 +233,40 @@ it("库存同步新增提醒后更新列表", async () => {
     await act(async () => { finishSync({ created: 1 }); });
     expect(await screen.findByRole("button", { name: /新库存提醒/ })).toBeInTheDocument();
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+  });
+
+it("旧订单资金保存完成后不重新加载当前订单", async () => {
+    let finish!: () => void;
+    pendingCashflow.promise = new Promise<void>((resolve) => { finish = resolve; });
+    const changed = vi.fn();
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (orderId) => ({ account: { id: orderId }, orders: [] }) as never);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const view = renderLight(<OrderDetailDialog orderId={1} onClose={() => {}} onChanged={changed} />, { user: "admin" });
+    await screen.findByText("台账订单详情 1");
+    fireEvent.click(screen.getByRole("button", { name: "提交资金明细" }));
+    view.rerender(<OrderDetailDialog orderId={2} onClose={() => {}} onChanged={changed} />);
+    await screen.findByText("台账订单详情 2");
+    const calls = vi.mocked(ordersApi.executionDetail).mock.calls.length;
+    await act(async () => { finish(); await pendingCashflow.promise; });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(calls);
+    expect(screen.getByText("台账订单详情 2")).toBeInTheDocument();
+    pendingCashflow.promise = null;
+  });
+
+it("当前订单资金保存完成后刷新详情和列表", async () => {
+    let finish!: () => void;
+    pendingCashflow.promise = new Promise<void>((resolve) => { finish = resolve; });
+    const changed = vi.fn();
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderLight(<OrderDetailDialog orderId={1} onClose={() => {}} onChanged={changed} />, { user: "admin" });
+    await screen.findByText("台账订单详情 1");
+    fireEvent.click(screen.getByRole("button", { name: "提交资金明细" }));
+    await act(async () => { finish(); await pendingCashflow.promise; });
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2));
+    expect(changed).toHaveBeenCalledTimes(1);
+    pendingCashflow.promise = null;
   });
 
 it("订单详情失败可重试并可打开客户和合作方", async () => {

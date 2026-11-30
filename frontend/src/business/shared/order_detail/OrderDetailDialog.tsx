@@ -1,5 +1,5 @@
 import { Button, Modal, Spin, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
 import "./OrderDetailDialog.css";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -19,6 +19,8 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   const [attempt, setAttempt] = useState(0);
   const [resolvedOrderId, setResolvedOrderId] = useState<number | null>(null);
   const session = useRequestSession(orderId);
+  const currentView = useRef({ orderId, detail });
+  currentView.current = { orderId, detail };
 
   useEffect(() => {
     const token = session.start();
@@ -53,7 +55,10 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     <Modal open wrapClassName="order-detail-dialog" title="订单详情" onCancel={onClose} footer={null} width={1200} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <div><Typography.Text type="warning">订单详情加载失败，可能没有查看权限。</Typography.Text><Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button></div>
-      ) : <OrderDetail onCashflowChanged={() => { setAttempt((n) => n + 1); onChanged?.(); }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(`/customers?${party.entityType === "customer" ? "customer_id" : "counterparty_id"}=${party.id}`) : undefined} />}
+      ) : <OrderDetail onCashflowChanged={() => {
+        if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
+        onChanged?.();
+      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(`/customers?${party.entityType === "customer" ? "customer_id" : "counterparty_id"}=${party.id}`) : undefined} />}
     </Modal>
   );
 }

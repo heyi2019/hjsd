@@ -23,7 +23,7 @@ export const cashflowsApi = {
   }) =>
     // total_in / total_out 由服务端按同一套筛选聚合，不受 limit 影响；前端不再对当页求和。
     api
-      .get<{ items: Cashflow[]; total: number; total_in?: string; total_out?: string }>("/cashflows", { params })
+      .get<{ items: Cashflow[]; total: number; total_in: string; total_out: string }>("/cashflows", { params })
       .then((r) => r.data),
   exportCsv: (params?: {
     pool_id?: number;

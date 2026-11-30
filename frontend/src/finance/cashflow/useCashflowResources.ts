@@ -75,6 +75,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
         offset: (requestedPage.page - 1) * requestedPage.pageSize,
       });
       if (listRequestId !== cashflowListRequestRef.current) return;
+      if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
+        throw new Error("资金流水数据不完整，请重新加载");
+      }
       if (typeof result.total_in !== "string" || typeof result.total_out !== "string"
         || !/^-?\d+(?:\.\d+)?$/.test(result.total_in) || !/^-?\d+(?:\.\d+)?$/.test(result.total_out)) {
         throw new Error("资金流水汇总数据不完整，请重新加载");

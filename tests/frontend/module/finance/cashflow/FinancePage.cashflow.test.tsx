@@ -300,7 +300,7 @@ describe("FinancePage：资金明细展示与筛选", () => {
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce({
       ...cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }),
       [missing]: undefined,
-    });
+    } as never);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
@@ -311,6 +311,17 @@ describe("FinancePage：资金明细展示与筛选", () => {
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("ZC00001")).toBeInTheDocument();
     expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("800.00");
+  });
+
+  it.each([{ total: -1 }, { items: undefined }])("资金流水分页数据无效时显示错误并可重试", async (invalid) => {
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce({ ...cashflowPage(cashflows), ...invalid } as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    expect(await screen.findByText(/资金流水数据不完整/)).toBeInTheDocument();
+    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("ZC00001")).toBeInTheDocument();
   });
 
   it("切换流水日期请求失败时展示原因并按当前日期重试", async () => {

@@ -373,6 +373,30 @@ def test_import_operator_rejects_ambiguous_former_name(seeded_db):
         resolve_operators(seeded_db, "shared-old", {"row": 2})
 
 
+def test_import_operator_rejects_separator_only(seeded_db):
+    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.core.errors import Validation
+
+    with pytest.raises(Validation, match="无法唯一匹配"):
+        resolve_operators(seeded_db, "、，,", {"row": 2})
+
+
+def test_import_operator_rejects_ambiguous_full_name_before_splitting(seeded_db):
+    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.core.errors import Validation
+    from app.domain.users import User
+
+    seeded_db.add_all([
+        User(username="combined-1", display_name="甲、乙", password_hash="test", role="OPERATOR"),
+        User(username="combined-2", display_name="甲、乙", password_hash="test", role="OPERATOR"),
+        User(username="single-a", display_name="甲", password_hash="test", role="OPERATOR"),
+        User(username="single-b", display_name="乙", password_hash="test", role="OPERATOR"),
+    ])
+    seeded_db.flush()
+    with pytest.raises(Validation, match="无法唯一匹配"):
+        resolve_operators(seeded_db, "甲、乙", {"row": 2})
+
+
 def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
     from sqlalchemy import event
     from app.business.orders.importing.operator_reference import resolve_operators

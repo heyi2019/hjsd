@@ -23,6 +23,8 @@ def resolve_operators(session: Session, raw: str, details: dict) -> list[int] | 
         ids = {user.id for user in users if user.username == value or user.display_name == value}
         return ids | former.get(value, set())
     full = matches(name)
+    if len(full) > 1 or (not full and not split_names):
+        raise Validation("操作人无法唯一匹配在职员工", details=details)
     parts = [name] if len(full) == 1 else split_names
     result = []
     for part in parts:
@@ -32,4 +34,4 @@ def resolve_operators(session: Session, raw: str, details: dict) -> list[int] | 
         result.append(next(iter(ids)))
     if len(result) != len(set(result)):
         raise Validation("操作人不能重复", details=details)
-    return result or None
+    return result

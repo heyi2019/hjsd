@@ -53,7 +53,7 @@ def scope_orders(stmt, session: Session, *, user: CurrentUser | None, mine: bool
         stmt = stmt.where(Order.trade_date <= trade_date_to)
     if mine and user is not None:
         stmt = stmt.where(mine_order_condition(user.id))
-    elif user is not None:
+    if user is not None:
         scope = owner_scope_filter(Order.owner_id, user, session)
         if scope is not None:
             stmt = stmt.where(scope)

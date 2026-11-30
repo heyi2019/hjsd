@@ -520,6 +520,13 @@ class TestGetAndListOrders:
         scoped_user = CurrentUser.build(id=other.id, username=other.username, roles=["OPERATOR"], owner_scope="SELF")
         assert order_customer_count(seeded_db, user=scoped_user, mine=True, trade_date_from=D, trade_date_to=D) == 1
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
+        hidden_order_customer = create_customer(seeded_db, display_name="仅关联越权订单", actor=other.username, owner_id=other.id)
+        hidden_order = _order(seeded_db, owner_id=users[0].id, form_extra={"business_responsible_ids": [other.id]})
+        seeded_db.add(OrderCustomerRole(order_id=hidden_order.id, customer_id=hidden_order_customer.id, role="BUYER"))
+        seeded_db.flush()
+        assert hidden_order.id not in {order.id for order in list_orders(seeded_db, user=scoped_user, mine=True)}
+        assert order_customer_count(seeded_db, user=scoped_user, mine=True, trade_date_from=D, trade_date_to=D) == 1
+        assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
 
     def test_unbound_historical_order_counts_in_personal_customer_views(self, seeded_client, seeded_db, headers):
         admin = DEV_USERS["admin"]

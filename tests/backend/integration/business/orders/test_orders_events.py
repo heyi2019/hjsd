@@ -37,6 +37,14 @@ TODAY2 = date(2026, 10, 18)
 
 
 class TestEventRules:
+    def test_sale_rejects_explicit_empty_mode_without_posting(self, seeded_db):
+        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        with pytest.raises(Validation, match="sale_mode 必须为"):
+            post_event(seeded_db, order.id, event_type="SELL", sale_mode="", amount="100",
+                       occurred_on=TODAY, actor="pytest")
+        assert seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all() == []
+        assert seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all() == []
+
     @pytest.mark.parametrize("event_type,operation_type,rebate_type", [
         ("OPERATE", "IMAGE", "BUY"),
         ("REBATE", "IMAGE", "BUY"),

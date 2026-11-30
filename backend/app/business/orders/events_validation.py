@@ -97,7 +97,7 @@ def _normalize_event_input(
             details={"field": "event_type", "value": event_type},
         ) from exc
     if event_type == EventType.SELL.value:
-        sale_mode = (sale_mode or SaleMode.FULL.value).strip().upper()
+        sale_mode = SaleMode.FULL.value if sale_mode is None else sale_mode.strip().upper()
         try:
             sale_mode = SaleMode(sale_mode).value
         except ValueError as exc:

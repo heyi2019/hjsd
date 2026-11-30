@@ -148,7 +148,12 @@ class TestOrdersApi:
             for error in created.json()["details"]["errors"]
         )
 
-    def test_retired_order_update_and_cancel_order_api(self, seeded_client, headers):
+    def test_retired_order_update_and_cancel_order_api(self, seeded_client, seeded_db, headers):
+        from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+        create_order_form_field(seeded_db, order_type_code="ORDERCANC", field_key="receipt",
+                                label="取消凭据", required=True, actor="pytest")
+        seeded_db.commit()
         created = seeded_client.post(
             "/api/orders",
             json={"order_type": "HS", "trade_date": D.isoformat()},
@@ -164,13 +169,24 @@ class TestOrdersApi:
         )
         assert updated.status_code == 405, updated.text
 
+        invalid = seeded_client.post(
+            f"/api/orders/{order_id}/cancel",
+            json={"reason": "接口撤单", "form_extra_scope": "ORDERCANC", "form_extra": {"receipt": "凭据"}},
+            headers=headers,
+        )
+        assert invalid.status_code == 422, invalid.text
+        assert "form_extra_scope" in invalid.text
+        missing = seeded_client.post(f"/api/orders/{order_id}/cancel", json={"reason": "接口撤单"}, headers=headers)
+        assert missing.status_code == 422, missing.text
+        assert "取消凭据" in missing.text
         cancelled = seeded_client.post(
             f"/api/orders/{order_id}/cancel",
-            json={"reason": "接口撤单"},
+            json={"reason": "接口撤单", "form_extra": {"receipt": "凭据"}},
             headers=headers,
         )
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()["status"] == "CANCELLED"
+        assert cancelled.json()["form_extra"]["receipt"] == "凭据"
 
     def test_scoped_user_cannot_assign_created_order_to_other_owner(
         self, seeded_client, seeded_db

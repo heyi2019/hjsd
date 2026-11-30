@@ -104,7 +104,7 @@ export const ordersApi = {
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: (orderId: number, payload: OrderExecutionEditPayload) =>
     api.patch<{ ok: boolean }>(`/orders/${orderId}/execution-edit`, payload).then((r) => r.data),
-  cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown>; form_extra_scope?: string }) =>
+  cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown> }) =>
     api.post<Order>(`/orders/${orderId}/cancel`, payload).then((r) => r.data),
   inventoryOffsale: (orderId: number, payload: {
     reason: string; occurred_on: string; unlisted_at: string; operator_user_ids?: number[];

@@ -358,9 +358,9 @@ def test_plain_order_cancel_cannot_skip_required_fields(seeded_db, seeded_client
     url = f"/api/orders/{order.id}/cancel"
     missing = seeded_client.post(url, json={"reason": "取消", "form_extra_scope": "REFUND"}, headers=headers)
     assert missing.status_code == 422, missing.text
-    assert "取消凭据" in missing.text
+    assert "form_extra_scope" in missing.text
     assert seeded_db.get(Order, order.id).status == "ACTIVE"
-    done = seeded_client.post(url, json={"reason": "取消", "form_extra_scope": "REFUND",
+    done = seeded_client.post(url, json={"reason": "取消",
                                         "form_extra": {"receipt": "凭据A"}}, headers=headers)
     assert done.status_code == 200, done.text
     assert seeded_db.get(Order, order.id).form_extra["receipt"] == "凭据A"

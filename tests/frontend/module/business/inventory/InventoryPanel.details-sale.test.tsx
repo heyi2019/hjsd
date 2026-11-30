@@ -28,6 +28,8 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { resolveMock } from "@fixtures/mock-api";
@@ -716,6 +718,36 @@ it("切换账号后旧售出人员重查失败不污染新表单", async () => {
   expect(screen.queryByText("售出操作人必填")).not.toBeInTheDocument();
   expect(messageError).toHaveBeenCalledWith("HS-2026-0001：售出操作人必填");
   expect(ordersApi.stockSale).not.toHaveBeenCalled();
+});
+
+it("售出等待操作人时字典刷新不改变已提交的其他平台", async () => {
+  const fields = allFormFields();
+  const template = fields.find((field) => field.order_type_code === "SALEREC")!;
+  fields.push(...["operator_user_ids", "delivery_responsible_ids"].map((field_key, index) => ({ ...template, id: 900 + index, field_key, field_type: "MULTI_SELECT", required: false, options: [] })));
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
+  let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+  vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByLabelText("交易平台"));
+  await ui.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
+  await ui.type(await screen.findByLabelText("其他平台"), "星河平台");
+  await ui.type(screen.getByLabelText("客户昵称"), "买家A");
+  await ui.click(screen.getByLabelText("客户来源"));
+  const options = await screen.findAllByText("其他", { selector: ".ant-select-item-option-content" });
+  await ui.click(options[options.length - 1]);
+  await ui.type(screen.getByLabelText("其他来源"), "朋友介绍");
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(2));
+  let finishOptions!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;
+  const pendingOptions = new Promise<Awaited<ReturnType<typeof optionSetsApi.list>>>((resolve) => { finishOptions = resolve; });
+  vi.mocked(optionSetsApi.list).mockReturnValue(pendingOptions);
+  act(() => clearOptionSetsCache());
+  await act(async () => finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]));
+  await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ customer_input: expect.objectContaining({ source: "朋友介绍" }), delivery_form_extra: expect.objectContaining({ intermediary_platform_other: "星河平台" }) }), expect.any(String)));
+  await act(async () => { finishOptions({ items: [] }); await pendingOptions; });
 });
 
 it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售出操作人时无需等待人员重查，提交期间防止重复操作", async (SaleModal) => {

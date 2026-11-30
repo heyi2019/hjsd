@@ -181,6 +181,8 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       return;
     }
     const submittedSession = session.current();
+    const customerSourceIsOther = optionHasBehavior("CUSTOMER_SOURCE", values.customer_source, "OTHER");
+    const platformIsOther = optionHasBehavior("INTERMEDIARY_PLATFORM", values.intermediary_platform, "OTHER");
     await write.run(async () => {
       setError(null);
       try {
@@ -212,7 +214,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           phone: values.customer_phone as string | undefined,
           wechat: values.customer_wechat as string | undefined,
           qq: values.customer_qq as string | undefined,
-          source: (optionHasBehavior("CUSTOMER_SOURCE", values.customer_source, "OTHER") ? values.customer_source_other : values.customer_source) as string | undefined,
+          source: (customerSourceIsOther ? values.customer_source_other : values.customer_source) as string | undefined,
           note: values.note as string | undefined,
         } : undefined;
         const deliveryFormExtra: Record<string, unknown> = {};
@@ -221,7 +223,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           if (value !== undefined && value !== null && value !== "") deliveryFormExtra[key] = value;
         }
         if (values.intermediary_platform !== undefined && values.intermediary_platform !== null && values.intermediary_platform !== "") {
-          deliveryFormExtra.intermediary_platform_other = optionHasBehavior("INTERMEDIARY_PLATFORM", values.intermediary_platform, "OTHER")
+          deliveryFormExtra.intermediary_platform_other = platformIsOther
             ? values.intermediary_platform_other || null : null;
         }
         const deliveryResponsibleIds = Array.isArray(values.delivery_responsible_ids)

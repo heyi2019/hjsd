@@ -7,7 +7,7 @@ import { positiveIntegerRules, requiredMoneyRules } from "../../shared/lib/valid
 import type { FinancePageController } from "../useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
-export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
   return (
@@ -18,7 +18,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
       write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
-      employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="pool_id" label="资金账户" rules={[{ required: true }]}>
         <Select aria-label="资金账户" options={poolOptions(pools)} />
@@ -52,7 +52,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
     </FundsActionModal>
   );
 }
-export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
+export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -60,7 +60,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
       write={write} permission="deposit.post" submitLabel="确认释放"
-      employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <>
           {returnTarget ? (
@@ -101,7 +101,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
   );
 }
 
-export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
+export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -109,7 +109,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
       scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}
       write={write} permission="deposit.post" submitLabel="确认损失"
-      employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <Typography.Paragraph type="warning">
           登记损失后该押金占用相应扣减，操作不可撤销，请核对金额与费用分类。
@@ -124,7 +124,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
   );
 }
 
-export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cancelTarget" | "setCancelTarget" | "cancelForm" | "submitCancelDeposit" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
+export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cancelTarget" | "setCancelTarget" | "cancelForm" | "submitCancelDeposit" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { cancelTarget, setCancelTarget, cancelForm, submitCancelDeposit, write, employees } = ctrl;
   return (
     <FundsActionModal
@@ -132,7 +132,7 @@ export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cance
       open={Boolean(cancelTarget)} onCancel={() => { setCancelTarget(null); cancelForm.resetFields(); }}
       scope="FUNDCANCEL" form={cancelForm} onFinish={submitCancelDeposit}
       write={write} permission="deposit.post" submitLabel="确认取消" danger
-      employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
         <>
           {cancelTarget ? (

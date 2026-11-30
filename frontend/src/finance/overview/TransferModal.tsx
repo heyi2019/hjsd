@@ -6,7 +6,7 @@ import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
-export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
@@ -15,7 +15,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}
       initialValues={{ occurred_on: today() }}
-      write={write} permission="finance.transfer" submitLabel="确认划转" employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      write={write} permission="finance.transfer" submitLabel="确认划转" employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="source_pool_id" label="转出资金账户" rules={[{ required: true }]}><Select options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="target_pool_id" label="转入资金账户" rules={[{ required: true }]}><Select options={poolOptions(pools)} /></CfgItem>

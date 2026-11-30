@@ -34,6 +34,7 @@ interface FundsActionModalProps {
   intro?: ReactNode;
   children: ReactNode;
   employees?: EmployeeOption[];
+  employeesReady: boolean;
   employeeError?: unknown;
   reloadEmployees?: () => Promise<unknown>;
   showOperator?: boolean;
@@ -62,6 +63,7 @@ export function FundsActionModal({
   intro,
   children,
   employees = [],
+  employeesReady,
   employeeError,
   reloadEmployees,
   showOperator = false,
@@ -85,6 +87,7 @@ export function FundsActionModal({
           scope={scope}
           form={form}
           onFinish={(values) => {
+            if (showOperator && !employeesReady) return;
             if (accounts && !accounts.ready) return;
             const unavailable = accounts?.fields.filter((field) => !accounts.pools.some((pool) => pool.id === Number(values[field]) && pool.status === "ACTIVE")) ?? [];
             if (unavailable.length) {
@@ -104,7 +107,7 @@ export function FundsActionModal({
             danger={danger}
             htmlType="submit"
             loading={write.pending}
-            disabled={accounts ? !accounts.ready : false}
+            disabled={(showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
           >
             {submitLabel}
           </PermissionButton>

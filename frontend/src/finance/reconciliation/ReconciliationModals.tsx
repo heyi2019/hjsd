@@ -6,7 +6,7 @@ import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
-export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
@@ -15,7 +15,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       scope="FUNDRECON" form={reconciliationForm} onFinish={submitReconciliation}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ reconciled_on: today() }}
-      write={write} permission="deposit.post" submitLabel="提交对账" employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      write={write} permission="deposit.post" submitLabel="提交对账" employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="pool_id" label="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
@@ -27,14 +27,14 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   );
 }
 
-export function ResolveModal({ ctrl }: { ctrl: Pick<FinancePageController, "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeeError" | "reloadEmployees"> }) {
+export function ResolveModal({ ctrl }: { ctrl: Pick<FinancePageController, "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { resolveTarget, setResolveTarget, resolveForm, resolveReconciliation, write, employees } = ctrl;
   return (
     <FundsActionModal
       title="核销对账差异" fieldCount={2}
       open={Boolean(resolveTarget)} onCancel={() => { setResolveTarget(null); resolveForm.resetFields(); }}
       scope="FUNDCLEAR" form={resolveForm} onFinish={resolveReconciliation}
-      write={write} permission="deposit.post" submitLabel="确认核销" employees={employees} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      write={write} permission="deposit.post" submitLabel="确认核销" employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="reason" label="处理说明" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>
     </FundsActionModal>

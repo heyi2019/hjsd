@@ -19,6 +19,7 @@ import { employeesApi } from "@/shared/api/org.api";
 import { cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { BusinessPeriodProvider } from "@/shared/state/businessPeriod";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/financePageSetup";
 
@@ -182,14 +183,35 @@ describe("FinancePage：资金账户卡片", () => {
     expect(result.current.balances[1].available).toBe("20.00");
     expect(result.current.overview?.total_funds).toBe("25.00");
   });
+  it("员工目录后台刷新期间资金操作不可提交", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
+    const submit = within(dialog).getByRole("button", { name: "确认划转" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockReturnValueOnce(pending);
+    act(() => notifyReferenceDataChanged("employees"));
+    await waitFor(() => expect(submit).toBeDisabled());
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
   it("资金表单提示员工目录加载失败并可重试", async () => {
-    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用"));
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
     const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
     expect(await within(dialog).findByText(/员工目录加载失败/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "确认划转" })).toBeDisabled();
     await ui.click(within(dialog).getByRole("button", { name: "重新加载" }));
+    expect(within(dialog).getByRole("button", { name: "确认划转" })).toBeDisabled();
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
     await waitFor(() => expect(within(dialog).queryByText(/员工目录加载失败/)).toBeNull());
+    expect(within(dialog).getByRole("button", { name: "确认划转" })).toBeEnabled();
     expect(employeesApi.list).toHaveBeenCalledTimes(2);
   });
 

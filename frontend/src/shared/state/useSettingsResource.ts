@@ -25,20 +25,26 @@ export function useSettingsResource<T>(
   );
   const sequence = useRef(0);
   const currentLoad = useRef(load);
+  const mounted = useRef(false);
   useLayoutEffect(() => { currentLoad.current = load; }, [load]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const reload = useCallback(async () => {
+    if (!mounted.current || currentLoad.current !== load) return;
     const request = ++sequence.current;
     setState((previous) => previous.source === load
       ? { ...previous, loading: true }
       : { source: load, data: null, loading: true, error: null });
     try {
       const next = await load();
-      if (request === sequence.current && currentLoad.current === load) {
+      if (mounted.current && request === sequence.current && currentLoad.current === load) {
         setState({ source: load, data: next, loading: false, error: null });
       }
     } catch (cause) {
-      if (request === sequence.current && currentLoad.current === load) {
+      if (mounted.current && request === sequence.current && currentLoad.current === load) {
         const normalized = normalizeError(cause);
         setState((previous) => ({ ...previous, error: normalized, loading: false }));
         options.onError?.(normalized);

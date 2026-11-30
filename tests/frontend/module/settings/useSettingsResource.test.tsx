@@ -70,4 +70,30 @@ describe("useSettingsResource", () => {
     expect(result.current.data).toEqual(["已有配置"]);
     expect(result.current.error?.message).toBe("刷新失败");
   });
+
+  it("旧目标持有的 reload 不能打断新目标的加载", async () => {
+    let finish!: (value: string[]) => void;
+    const pending = new Promise<string[]>((resolve) => { finish = resolve; });
+    const first = vi.fn().mockResolvedValue(["旧配置"]);
+    const second = vi.fn().mockReturnValue(pending);
+    const { result, rerender } = renderHook(({ load }) => useSettingsResource(load), { initialProps: { load: first } });
+    await waitFor(() => expect(result.current.data).toEqual(["旧配置"]));
+    const oldReload = result.current.reload;
+    rerender({ load: second });
+    await act(async () => { await oldReload(); });
+    expect(first).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(["新配置"]); await pending; });
+    expect(result.current.data).toEqual(["新配置"]);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("卸载后旧 reload 不再发起请求", async () => {
+    const load = vi.fn().mockResolvedValue(["配置"]);
+    const { result, unmount } = renderHook(() => useSettingsResource(load));
+    await waitFor(() => expect(result.current.data).toEqual(["配置"]));
+    const reload = result.current.reload;
+    unmount();
+    await act(async () => { await reload(); });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
 });

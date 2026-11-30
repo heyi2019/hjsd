@@ -29,6 +29,19 @@ beforeEach(() => {
 });
 
 describe("useLedgerInlineEdit", () => {
+  it.each(["展开", "编辑"])("%s订单时拒绝其他账号的详情", async (action) => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 999 }, orders: [] } as never);
+    function Probe() {
+      const ledger = useLedgerInlineEdit();
+      return <><Form form={ledger.invEditExtraForm} />
+        <button onClick={() => action === "展开" ? ledger.handleLedgerExpand(true, order1) : void ledger.openLedgerEditor(order1)}>{action}</button>
+        <span>{`缓存:${Object.keys(ledger.ledgerOrderDetails).length},编辑:${ledger.inlineEditId ?? "无"}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("账号详情与当前订单不一致，请刷新后重试"));
+    expect(screen.getByText("缓存:0,编辑:无")).toBeInTheDocument();
+  });
   it("参与方增删往返后不提交没有变化的角色", async () => {
     const selected = { ...order1, id: 1, account_id: 1 };
     const snapshot = { account: { id: 1, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;
@@ -85,9 +98,9 @@ describe("useLedgerInlineEdit", () => {
       .mockResolvedValueOnce(detail("最新详情", false));
     function Probe() {
       const ledger = useLedgerInlineEdit();
-      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.loadLedgerOrderDetail(1)}>展开</button>
+      return <><Form form={ledger.invEditExtraForm} /><button onClick={() => void ledger.loadLedgerOrderDetail(1, 1)}>展开</button>
         <button onClick={() => void ledger.openLedgerEditor(selected)}>编辑</button>
-        <button onClick={() => void ledger.loadLedgerOrderDetail(1, true)}>刷新</button>
+        <button onClick={() => void ledger.loadLedgerOrderDetail(1, 1, true)}>刷新</button>
         <span>{`预览:${ledger.ledgerOrderDetails[1]?.account.account_images?.[0] ?? "无"}`}</span>
         <span>{`详情:${ledger.ledgerOrderDetails[1]?.account.account_description ?? "无"}`}</span>
         <span>{`草稿:${ledger.editingAccount?.account_description ?? "无"},图片:${ledger.editingAccount?.account_images?.[0] ?? "无"}`}</span></>;
@@ -181,8 +194,8 @@ describe("useLedgerInlineEdit", () => {
     vi.mocked(ordersApi.executionDetail).mockReturnValueOnce(oldRequest).mockResolvedValueOnce(detail("最新详情"));
     function Probe() {
       const ledger = useLedgerInlineEdit();
-      return <><button onClick={() => void ledger.loadLedgerOrderDetail(1)}>读取</button>
-        <button onClick={() => void ledger.loadLedgerOrderDetail(1, true)}>刷新</button>
+      return <><button onClick={() => void ledger.loadLedgerOrderDetail(1, 1)}>读取</button>
+        <button onClick={() => void ledger.loadLedgerOrderDetail(1, 1, true)}>刷新</button>
         <span>{ledger.ledgerOrderDetails[1]?.account.account_description}</span></>;
     }
     renderLight(<Probe />, { user: "admin" });

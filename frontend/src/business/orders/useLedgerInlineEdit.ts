@@ -33,6 +33,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
   detailsRef.current = ledgerOrderDetails;
   expandedRef.current = expandedOrderIds;
   const detailRequestsRef = useRef<Partial<Record<number, Promise<AccountExecutionDetail | null>>>>({});
+  const orderAccountIds = useRef<Partial<Record<number, number>>>({});
   const detailVersions = useKeyedLatestRequest<number>();
   const editIntent = useLatestRequest();
   const invalidateDetailRequest = (orderId: number) => {
@@ -42,16 +43,26 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
   };
   const loadLedgerDetail = async (order: Pick<Order, "id" | "account_id">, force = false) => {
     if (order.account_id == null) return;
-    await loadLedgerOrderDetail(order.id, force);
+    await loadLedgerOrderDetail(order.id, order.account_id, force);
   };
-  const loadLedgerOrderDetail = async (orderId: number, force = false, full = false): Promise<AccountExecutionDetail | null> => {
-    if (!force && ledgerOrderDetails[orderId]) return ledgerOrderDetails[orderId];
+  const loadLedgerOrderDetail = async (orderId: number, accountId: number, force = false, full = false): Promise<AccountExecutionDetail | null> => {
+    if (orderAccountIds.current[orderId] !== undefined && orderAccountIds.current[orderId] !== accountId) {
+      invalidateDetailRequest(orderId);
+      setLedgerOrderDetails((current) => {
+        const next = { ...current };
+        delete next[orderId];
+        return next;
+      });
+    }
+    orderAccountIds.current[orderId] = accountId;
+    if (!force && ledgerOrderDetails[orderId]?.account.id === accountId) return ledgerOrderDetails[orderId];
     if (!force && detailRequestsRef.current[orderId]) return detailRequestsRef.current[orderId];
     const version = detailVersions.start(orderId);
     setLedgerOrderDetailLoading((current) => ({ ...current, [orderId]: true }));
     const request = ordersApi.executionDetail(orderId, full ? { fresh: true } : { imagePreviews: true, ...(force ? { fresh: true } : {}) })
       .then(async (detail) => {
         if (!detailVersions.isCurrent(orderId, version)) return null;
+        if (detail.account.id !== accountId) throw new Error("账号详情与当前订单不一致，请刷新后重试");
         setLedgerOrderDetails((current) => ({ ...current, [orderId]: detail }));
         void orderDetailEditor.ensureEmployees();
         return detail;
@@ -89,7 +100,10 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     }
     await Promise.all([...ids].filter((id) =>
       details[id] || expandedRef.current.includes(String(id)) || detailRequestsRef.current[id]
-    ).map((id) => loadLedgerOrderDetail(id, true)));
+    ).map((id) => {
+      const expectedAccountId = details[id]?.account.id ?? orderAccountIds.current[id] ?? accountId;
+      return expectedAccountId === undefined ? undefined : loadLedgerOrderDetail(id, expectedAccountId, true);
+    }));
   };
   const orderDetailEditor = useOrderDetailEditor({
     getExecutionDetail: (id) => Object.values(ledgerOrderDetails).find((detail) => detail.account.id === id),
@@ -124,7 +138,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
       const isCurrentAction = () => action === undefined || Boolean(params.actionRequest?.isCurrent(action));
       const intent = editIntent.start();
       orderDetailEditor.cancelPendingOpen();
-      let detail = await loadLedgerOrderDetail(order.id, false, !ledgerOrderDetails[order.id] && !detailRequestsRef.current[order.id]);
+      let detail = await loadLedgerOrderDetail(order.id, accountId, false, !ledgerOrderDetails[order.id] && !detailRequestsRef.current[order.id]);
       if (detail?.image_previews && editIntent.isCurrent(intent) && isCurrentAction()) {
         while (editIntent.isCurrent(intent) && isCurrentAction()) {
           invalidateDetailRequest(order.id);
@@ -133,6 +147,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
             const fullDetail = await ordersApi.executionDetail(order.id, { fresh: true });
             if (!editIntent.isCurrent(intent) || !isCurrentAction()) return;
             if (!detailVersions.isCurrent(order.id, version)) continue;
+            if (fullDetail.account.id !== accountId) throw new Error("账号详情与当前订单不一致，请刷新后重试");
             detail = fullDetail;
             setLedgerOrderDetails((current) => ({ ...current, [order.id]: fullDetail }));
             break;
@@ -166,7 +181,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     orderDetailEditor.cancelPendingOpen();
     // 手风琴：一次只展开一行，避免多行展开同时挂载多份详情导致 DOM 与页面长度翻倍。
     setExpandedOrderIds(expanded ? [String(record.id)] : []);
-    if (expanded && record.account_id != null) void loadLedgerOrderDetail(record.id);
+    if (expanded && record.account_id != null) void loadLedgerOrderDetail(record.id, record.account_id);
   };
 
   const cancelInlineEdit = () => {

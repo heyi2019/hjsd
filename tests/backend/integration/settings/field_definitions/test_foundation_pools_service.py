@@ -80,6 +80,20 @@ class TestPools:
         assert exc.value.code == ErrorCode.POOL_HAS_TRANSACTIONS
         assert db.scalar(select(Pool).where(Pool.code == pool.code)) is not None
 
+    def test_delete_blocked_by_reconciliation_without_cashflow(self, seeded_db):
+        from datetime import date
+        from app.domain.trade_models.cashflow import BalanceSnapshot, Reconciliation
+        from app.finance.reconciliation.service import create_reconciliation
+
+        pool = create_pool(seeded_db, name="已对账空账户", actor="pytest")
+        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 11, 1), account_label="银行", statement_balance="0", actor="pytest")
+        seeded_db.commit()
+        with pytest.raises(AppError, match="关联业务记录"):
+            delete_pool(seeded_db, pool.id, actor="pytest")
+        assert seeded_db.get(Pool, pool.id) is not None
+        assert seeded_db.scalar(select(Reconciliation.id).where(Reconciliation.pool_id == pool.id)) is not None
+        assert seeded_db.scalar(select(BalanceSnapshot.id).where(BalanceSnapshot.pool_id == pool.id)) is not None
+
     def test_delete_allowed_when_empty(self, db):
         pool = create_pool(db, name="空池", actor="pytest")
         db.commit()

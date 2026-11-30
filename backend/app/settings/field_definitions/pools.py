@@ -1,14 +1,16 @@
 """资金账户主数据服务。"""
 from __future__ import annotations
 from typing import cast
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
+from app.domain.trade_models.deposit_rebate import Deposit
+from app.domain.trade_models.order import OrderEvent
 from app.shared.option_codes import allocate_option_code
 from ._common import _required_name, _required_pool_type, _snapshot
 
@@ -186,6 +188,16 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     if _has_cashflow(session, pool_id):
         raise Validation(
             "该资金账户已产生流水，只能停用不能删除",
+            code=ErrorCode.POOL_HAS_TRANSACTIONS,
+            details={"pool_id": pool_id, "pool_code": pool.code},
+        )
+    has_references = session.scalar(select(or_(*(
+        select(model.id).where(model.pool_id == pool_id).exists()
+        for model in (Reconciliation, BalanceSnapshot, Deposit, OrderEvent)
+    ))))
+    if has_references:
+        raise Validation(
+            "该资金账户已有关联业务记录，只能停用不能删除",
             code=ErrorCode.POOL_HAS_TRANSACTIONS,
             details={"pool_id": pool_id, "pool_code": pool.code},
         )

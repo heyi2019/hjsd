@@ -136,7 +136,7 @@ export function PoolsPanel() {
               size="small"
               danger
               title="删除该资金账户"
-              description="仅可删除从未产生流水的资金账户；已产生流水的池只能停用。删除后不可恢复，请确认。"
+              description="仅可删除没有流水及其他业务记录的资金账户；已有业务记录的账户只能停用。删除后不可恢复，请确认。"
               okText="删除"
               onConfirm={() => remove(row)}
             >

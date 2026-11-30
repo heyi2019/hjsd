@@ -9,17 +9,24 @@ import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../
 import type { useOrderFormConfig } from "../../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 
-type RebateValues = { rebate_type?: "BUY" | "SELL"; amount?: string; collected_on?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> };
+export type RebateKind = "BUY" | "SELL";
+export type RebateValues = {
+  rebate_type?: RebateKind;
+  amount?: string;
+  collected_on?: string;
+  operator_user_ids?: number[];
+  form_extra?: Record<string, unknown>;
+};
 
 export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, employees, labels, onSubmit }: {
   config: ReturnType<typeof useOrderFormConfig>["config"];
   configReady: boolean;
   configError: ReturnType<typeof useOrderFormConfig>["error"];
   retryConfig: () => void;
-  form: FormInstance;
+  form: FormInstance<RebateValues>;
   formId: string;
   rebateOptions: { value: string; label: string; disabled: boolean }[];
-  availableKinds: ("BUY" | "SELL")[];
+  availableKinds: RebateKind[];
   employees: EmployeeOption[];
   labels: Record<string, string>;
   onSubmit: (values: RebateValues) => void | Promise<void>;
@@ -46,7 +53,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         <Radio.Group
           options={rebateOptions}
           onChange={(event) => {
-            const kind = event.target.value as "BUY" | "SELL";
+                  const kind = event.target.value as RebateKind;
             form.setFieldsValue({ rebate_type: kind });
           }}
         />

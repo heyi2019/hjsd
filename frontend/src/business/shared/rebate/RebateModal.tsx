@@ -20,9 +20,8 @@ import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
 import { RebateRegistrationForm } from "./RebateRegistrationForm";
+import type { RebateKind, RebateValues } from "./RebateRegistrationForm";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
-
-type RebateKind = "BUY" | "SELL";
 
 const REBATE_KIND_LABEL: Record<RebateKind, string> = {
   BUY: "买号返点（对应回收/提号）",
@@ -57,7 +56,7 @@ export function InventoryRebateModal(props: {
   const [editTarget, setEditTarget] = useState<Rebate | null>(null);
   const currentEditTarget = useRef(editTarget);
   currentEditTarget.current = editTarget;
-  const [form] = Form.useForm();
+  const [form] = Form.useForm<RebateValues>();
   const [editForm] = Form.useForm();
   const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const detailsRequest = useLatestRequest();
@@ -137,7 +136,7 @@ export function InventoryRebateModal(props: {
     }
   }, [open, loading, configReady, form, rebateOptions]);
 
-  const submit = async (values: { rebate_type?: RebateKind; amount?: string; collected_on?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const submit = async (values: RebateValues) => {
     const account = props.account;
     if (!account || !configReady) return;
     const kind = values.rebate_type;

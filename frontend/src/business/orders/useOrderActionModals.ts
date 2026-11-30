@@ -79,35 +79,22 @@ export function useOrderActionModals({
     return detail.account;
   };
 
-  const openOrderRebate = async (sourceOrder: Order) => {
+  const openAccountAction = async (sourceOrder: Order, open: (account: Account) => void) => {
     const request = actionRequest.start();
     try {
       const account = await loadOrderAccount(sourceOrder);
-      if (account && actionRequest.isCurrent(request)) setOrderRebateTarget(account);
+      if (account && actionRequest.isCurrent(request)) open(account);
     } catch (error) {
       if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
     }
   };
 
-  const openOrderSale = async (sourceOrder: Order) => {
-    const request = actionRequest.start();
-    try {
-      const account = await loadOrderAccount(sourceOrder);
-      if (account && actionRequest.isCurrent(request)) setOrderSaleTarget(account);
-    } catch (error) {
-      if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
-    }
-  };
+  const openOrderRebate = (sourceOrder: Order) => openAccountAction(sourceOrder, setOrderRebateTarget);
+  const openOrderSale = (sourceOrder: Order) => openAccountAction(sourceOrder, setOrderSaleTarget);
 
-  const openOrderConsignment = async (sourceOrder: Order) => {
-    const request = actionRequest.start();
-    try {
-      const account = await loadOrderAccount(sourceOrder);
-      if (account && actionRequest.isCurrent(request)) setOrderConsignmentTarget({ account, orderId: sourceOrder.id });
-    } catch (error) {
-      if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
-    }
-  };
+  const openOrderConsignment = (sourceOrder: Order) => openAccountAction(
+    sourceOrder, (account) => setOrderConsignmentTarget({ account, orderId: sourceOrder.id }),
+  );
 
   const closeOrderSale = () => { actionRequest.invalidate(); setOrderSaleTarget(null); };
   const closeOrderConsignment = () => { actionRequest.invalidate(); setOrderConsignmentTarget(null); };
@@ -115,15 +102,9 @@ export function useOrderActionModals({
   const closeOrderProfile = () => { actionRequest.invalidate(); setProfileTarget(null); };
   const closeOrderOffsale = () => { actionRequest.invalidate(); setOrderOffsaleTarget(null); };
 
-  const openOrderProfile = async (sourceOrder: Order, mode: "description" | "images") => {
-    const request = actionRequest.start();
-    try {
-      const account = await loadOrderAccount(sourceOrder);
-      if (account && actionRequest.isCurrent(request)) setProfileTarget({ account, mode, orderId: sourceOrder.id });
-    } catch (error) {
-      if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
-    }
-  };
+  const openOrderProfile = (sourceOrder: Order, mode: "description" | "images") => openAccountAction(
+    sourceOrder, (account) => setProfileTarget({ account, mode, orderId: sourceOrder.id }),
+  );
 
   const openOrderOffsale = async (sourceOrder: Order) => {
     const request = actionRequest.start();

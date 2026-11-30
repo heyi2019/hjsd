@@ -39,6 +39,57 @@ def _cashflow_original(flow, *fields):
     return {field: values[field] for field in fields}
 
 
+def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
+    from app.business.shared.order_detail.editing.events import validate_event_edits
+    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.core.security import CurrentUser
+    from app.domain.users import User
+
+    owner = seeded_db.scalar(select(User).order_by(User.id))
+    account = create_account(seeded_db, game_account="event-batch-scope", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=owner.id)
+    events = [OrderEvent(event_no=f"batch-event-{index}", order_id=order.id, event_type="OPERATE", amount=0,
+                         occurred_on=date(2026, 10, 1), is_posted=True, created_by="pytest", updated_by="pytest") for index in (1, 2)]
+    seeded_db.add_all(events)
+    seeded_db.flush()
+    payload = ExecutionEditRequest(events=[{"id": item.id, "amount": "0", "expected_amount": "0"} for item in events])
+    user = CurrentUser.build(id=owner.id, username=owner.username, roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
+    reads = []
+
+    def count_team_reads(conn, cursor, statement, parameters, context, executemany):
+        if "FROM users" in statement and "team_ids" in statement:
+            reads.append(statement)
+
+    connection = seeded_db.connection()
+    sqlalchemy_event.listen(connection, "before_cursor_execute", count_team_reads)
+    try:
+        changes, delta = validate_event_edits(seeded_db, account, order.id, payload, user)
+    finally:
+        sqlalchemy_event.remove(connection, "before_cursor_execute", count_team_reads)
+    assert len(changes) == 2
+    assert delta == 0
+    assert len(reads) == 1
+
+
+def test_event_edit_rejects_event_from_another_order(seeded_db):
+    from app.business.shared.order_detail.editing.events import validate_event_edits
+    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.core.errors import NotFound
+    from app.core.security import CurrentUser
+
+    account = create_account(seeded_db, game_account="event-other-order", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    other = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest")
+    event = OrderEvent(event_no="other-order-event", order_id=other.id, event_type="OPERATE", amount=0,
+                       occurred_on=date(2026, 10, 1), is_posted=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(event)
+    seeded_db.flush()
+    payload = ExecutionEditRequest(events=[{"id": event.id, "amount": "0", "expected_amount": "0"}])
+    admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    with pytest.raises(NotFound, match="执行记录不存在"):
+        validate_event_edits(seeded_db, account, order.id, payload, admin)
+
+
 def test_profile_edit_requires_original_values(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="profile-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

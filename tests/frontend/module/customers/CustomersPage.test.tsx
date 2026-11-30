@@ -80,6 +80,7 @@ const counterparties = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   seedOptionSets();
   vi.mocked(customerRows).mockResolvedValue(customers);
   vi.mocked(customersApi.options).mockResolvedValue(customers);

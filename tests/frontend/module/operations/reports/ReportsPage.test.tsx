@@ -81,6 +81,7 @@ vi.mock("@/shared/ui", async (importOriginal) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   // 每个用例重新挂桩，覆盖上一份用例 afterEach(resetAllMocks) 对桩实现的清空。
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock");
@@ -438,6 +439,17 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByText("所选区间无业务数据")).not.toBeVisible();
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
+  });
+
+  it("周期配置空响应不能使用默认日期加载报表，重试后才恢复", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValueOnce(undefined as never);
+    renderLight(<ReportsPage />, { user: "admin" });
+
+    expect(await screen.findByText("当期配置读取失败，请重试")).toBeVisible();
+    expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
+    expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: /重新加载/ }));
+    await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalled());
   });
 
   it("我的收益显示分润人员的真实姓名", async () => {

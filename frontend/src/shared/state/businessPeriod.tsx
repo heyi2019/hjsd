@@ -40,8 +40,8 @@ function usePeriodState(): PeriodState {
       Promise.resolve(optionSetsApi.get(BUSINESS_PERIOD_CODE)).then((config) => {
         const value = Number(config?.options?.find((item) => item.value === "start_day")?.label);
         if (cancelled || request !== version.current) return;
-        if (config && (!Number.isInteger(value) || value < 1 || value > 31)) throw new Error("当期起始日配置无效");
-        if (Number.isInteger(value) && value >= 1 && value <= 31) setStartDay(value);
+        if (!Number.isInteger(value) || value < 1 || value > 31) throw new Error("当期起始日配置无效");
+        setStartDay(value);
         setError(null);
         setReady(true);
       }).catch(() => {

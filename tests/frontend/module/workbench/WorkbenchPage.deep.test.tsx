@@ -39,7 +39,7 @@ let ui: ReturnType<typeof userEvent.setup>;
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
-  vi.mocked(optionSetsApi.get).mockResolvedValue(undefined as never);
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   vi.mocked(workbenchApi.summary).mockImplementation(async (period) =>
     workbenchSummary({ period: period === undefined ? currentReportPeriod() : period }));
   vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], next_cursor: null });

@@ -8,6 +8,7 @@ import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
+import { optionSetsApi } from "@/shared/api/options.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
@@ -48,6 +49,9 @@ export const cashflows = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({
+    code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [],
+  }) as never);
   vi.mocked(depositsApi.page).mockImplementation(async ({ limit, offset }) => {
     const items = await depositRows();
     return { items: items.slice(offset, offset + limit), total: items.length, limit, offset };

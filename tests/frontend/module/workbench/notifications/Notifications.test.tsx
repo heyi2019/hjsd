@@ -11,6 +11,7 @@ import { notificationsApi } from "@/shared/api/notifications.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { reportsApi } from "@/shared/api/reports.api";
+import { optionSetsApi } from "@/shared/api/options.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { workbenchSummary } from "@fixtures/api-responses";
@@ -38,6 +39,7 @@ vi.mock("@/shared/api/stocks.api");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   seedOrderFormFields();
   vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary());
   vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], next_cursor: null });

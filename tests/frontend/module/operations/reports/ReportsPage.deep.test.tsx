@@ -7,6 +7,7 @@ import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { setAntdDateRange } from "@fixtures/antdRange";
 import { commissionResponse, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
 import { appMessage } from "@/shared/ui/appFeedback";
+import { optionSetsApi } from "@/shared/api/options.api";
 
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
@@ -46,6 +47,7 @@ vi.mock("@/shared/ui", async (importOriginal) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], {}));
   resolveMock(vi.mocked(reportsApi.commission), commissionResponse([], { order_count: 0, profit_base: "0" }));
   vi.mocked(employeesApi.list).mockResolvedValue([]);

@@ -17,7 +17,7 @@ from app.business.shared.form_config.form_field_admin_ops.writes import create_o
 from app.domain.trade_models.form_config import OrderFormField
 from app.customers.customer_ops.writes import create_customer
 from app.customers.counterparties import create_counterparty
-from app.customers.leads import close_lead, convert_lead, create_lead
+from app.customers.leads_writes import close_lead, convert_lead, create_lead
 from app.core.errors import Conflict, Validation
 from app.customers.customer_merge import merge_customers
 from app.customers.customer_ops.writes import set_customer_status, update_customer

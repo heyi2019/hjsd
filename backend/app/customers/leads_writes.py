@@ -1,60 +1,26 @@
-"""customers.leads：客户需求（线索）的建档、编辑、转单与关闭。
-
-规则来源：CUS-01。转单只允许 `OPEN` 状态，转单后写入 `converted_order_id`。
-"""
+"""客户需求建档、编辑、转单与关闭。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
 from decimal import Decimal
 from typing import Any
-
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, Validation
-from app.core.like_pattern import like_contains
 from app.core.money import to_money
+from app.core.security import CurrentUser
+from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
+from app.domain.parties import CustomerLead
+from app.domain.trade_models.order import Order
+from app.shared.audit import record_audit
+from app.shared.form_values import _validate_required_extras, set_extra_values
 from app.shared.numbering import allocate_number
 from app.shared.operation_operators import upsert_operation_operators
-from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
-from app.domain.parties import Customer, CustomerLead
-from app.domain.trade_models.order import Order
-
-from ._common import _UNSET, _normalize_extra_values, _required_text, _validate_owner_id, apply_created_range
+from ._common import _UNSET, _normalize_extra_values, _required_text, _validate_owner_id
 from .customer_merge import assert_customer_usable
-from app.shared.form_values import _validate_required_extras, set_extra_values
-
-def _get_lead_for_user(
-    session: Session, lead_id: int, user: CurrentUser | None = None, *, for_update: bool = False
-) -> CustomerLead:
-    if for_update:
-        stmt = select(CustomerLead).where(CustomerLead.id == lead_id)
-        scope = owner_scope_filter(CustomerLead.owner_id, user, session) if user is not None else None
-        if scope is not None:
-            stmt = stmt.where(scope)
-        lead = session.scalar(stmt.with_for_update().execution_options(populate_existing=True))
-    else:
-        lead = session.get(CustomerLead, lead_id)
-    if lead is None:
-        raise NotFound("客户需求不存在", details={"lead_id": lead_id})
-    if user is not None:
-        scope = owner_scope_filter(CustomerLead.owner_id, user, session)
-        if scope is not None and not session.scalar(
-            select(CustomerLead.id).where(CustomerLead.id == lead_id, scope)
-        ):
-            raise NotFound("客户需求不存在", details={"lead_id": lead_id})
-    return lead
-
-
-def get_lead(
-    session: Session, lead_id: int, user: CurrentUser | None = None
-) -> CustomerLead:
-    return _get_lead_for_user(session, lead_id, user)
-
+from .leads_queries import _get_lead_for_user
 
 def create_lead(
     session: Session,
@@ -127,72 +93,6 @@ def create_lead(
         occurred_at=lead.created_at,
     )
     return lead
-
-
-def _lead_list_stmt(
-    session: Session,
-    *,
-    customer_id: int | None = None,
-    status: str | None = None,
-    keyword: str | None = None,
-    user: CurrentUser | None = None,
-    created_from: date | None = None,
-    created_to: date | None = None,
-):
-    stmt = apply_created_range(select(CustomerLead), CustomerLead.created_at, created_from, created_to)
-    if customer_id is not None:
-        stmt = stmt.where(CustomerLead.customer_id == customer_id)
-    if status is not None:
-        try:
-            LeadStatus(status)
-        except ValueError as exc:
-            raise Validation(
-                f"需求状态必须为 {LeadStatus.values()}",
-                details={"field": "status", "value": status},
-            ) from exc
-        stmt = stmt.where(CustomerLead.status == status)
-    if keyword:
-        pattern, escape = like_contains(keyword)
-        stmt = stmt.where(
-            or_(
-                CustomerLead.lead_no.ilike(pattern, escape=escape),
-                CustomerLead.target.ilike(pattern, escape=escape),
-                CustomerLead.customer_id.in_(select(Customer.id).where(or_(
-                    Customer.customer_no.ilike(pattern, escape=escape),
-                    Customer.display_name.ilike(pattern, escape=escape),
-                ))),
-            )
-        )
-    if user is not None:
-        scope = owner_scope_filter(CustomerLead.owner_id, user, session)
-        if scope is not None:
-            stmt = stmt.where(scope)
-    return stmt
-
-
-def list_leads(session: Session, *, customer_id: int | None = None, status: str | None = None,
-               keyword: str | None = None, user: CurrentUser | None = None,
-               limit: int | None = None, offset: int = 0, sort_desc: bool = True,
-               created_from: date | None = None, created_to: date | None = None) -> list[CustomerLead]:
-    stmt = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user,
-                           created_from=created_from, created_to=created_to)
-    if limit is not None:
-        stmt = stmt.limit(limit).offset(offset)
-    return list(session.scalars(stmt.order_by(CustomerLead.created_at.desc() if sort_desc else CustomerLead.created_at.asc(), CustomerLead.id.desc() if sort_desc else CustomerLead.id.asc())).all())
-
-
-def summarize_leads(session: Session, *, user: CurrentUser | None = None, customer_id: int | None = None,
-                    status: str | None = None, keyword: str | None = None,
-                    created_from: date | None = None, created_to: date | None = None) -> dict[str, int]:
-    """Return total and open lead counts within the same owner scope as the list."""
-    filtered = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user,
-                               created_from=created_from, created_to=created_to).subquery()
-    stmt = select(filtered.c.status, func.count(filtered.c.id)).group_by(filtered.c.status)
-    counts = dict(session.execute(stmt).all())
-    return {
-        "total_count": sum(counts.values()),
-        "open_count": counts.get(LeadStatus.OPEN.value, 0),
-    }
 
 
 def update_lead(

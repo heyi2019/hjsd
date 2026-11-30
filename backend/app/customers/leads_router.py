@@ -16,14 +16,15 @@ from app.core.security import (
 )
 from app.settings.auth.session import require_permissions
 from app.customers import schemas
-from app.customers.leads import (
+from app.customers.leads_writes import (
     close_lead as parties_close_lead,
     convert_lead as parties_convert_lead,
     create_lead as parties_create_lead,
-    get_lead as parties_get_lead,
-    list_leads as parties_list_leads,
-    summarize_leads as parties_summarize_leads,
     update_lead as parties_update_lead,
+)
+from app.customers.leads_queries import (
+    get_lead as parties_get_lead, list_leads as parties_list_leads,
+    summarize_leads as parties_summarize_leads,
 )
 from .router_output import _lead_output, _lead_outputs
 from ._filters import created_date_filter

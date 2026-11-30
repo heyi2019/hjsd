@@ -7,7 +7,6 @@
  */
 import { installmentsApi } from "../../../shared/api/installments.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
-import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { serializeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 import type { SaleCustomerInput } from "../../../shared/api/orders-api/orders";
@@ -21,15 +20,16 @@ interface CollectPaymentInput {
   isConsignment: boolean;
   customerInput?: SaleCustomerInput;
   deliveryFormExtra?: Record<string, unknown>;
-  idempotencyKey?: string;
+  idempotencyKey: string;
+  draftDate: string;
 }
 
 /** 全款收款：登记 SELL 事件，金额作为 PROFIT 份额入账。 */
 export async function collectFullPayment(input: CollectPaymentInput): Promise<void> {
-  const { sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey } = input;
+  const { sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
   await ordersApi.stockSale(sourceOrderId, {
     amount: values.amount as string,
-    occurred_on: today(),
+    occurred_on: draftDate,
     pool_id: values.pool_id as number,
     operator_user_ids: values.operator_user_ids as number[] | undefined,
     note: values.cashflow_note as string | undefined,
@@ -44,14 +44,14 @@ export async function collectFullPayment(input: CollectPaymentInput): Promise<vo
 
 /** 分期收款：建立库存分期出售合同（STOCK_SALE），并在确立时收首付（期次 0）。 */
 export async function collectInstallmentPayment(input: Omit<CollectPaymentInput, "isConsignment">): Promise<void> {
-  const { sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey } = input;
+  const { sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
   const schedule = serializeInstallmentSchedule(
     values.installment_schedule as Array<{ due_on?: unknown }> | undefined,
     (value) => value && typeof value === "object" && "format" in value
       ? (value as { format: (template: string) => string }).format("YYYY-MM-DD")
-      : today(),
+      : draftDate,
   );
-  const firstDueOn = schedule[0]?.due_on ?? today();
+  const firstDueOn = schedule[0]?.due_on ?? draftDate;
   await installmentsApi.stockSale({
     order_id: sourceOrderId,
     adjust_final_period: true,
@@ -64,7 +64,7 @@ export async function collectInstallmentPayment(input: Omit<CollectPaymentInput,
     per_period_service_fee: String(values.per_period_service_fee ?? 0),
     per_period: String(values.per_period ?? 0),
     first_due_on: firstDueOn,
-    paid_on: today(),
+    paid_on: draftDate,
     pool_id: values.pool_id as number | undefined,
     schedule,
     note: values.note as string | undefined,

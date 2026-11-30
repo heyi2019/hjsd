@@ -7,6 +7,8 @@ import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
+import { collectFullPayment, collectInstallmentPayment } from "@/business/shared/sale/receiver";
+import * as format from "@/shared/lib/format";
 import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
 import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
 import { OrderDetailDeliverySection } from "@/business/shared/order_detail/OrderDetailDeliverySection";
@@ -651,6 +653,21 @@ it("同目标同操作跨组件防重，不同操作互不阻塞并在失败后�
 describe("库存售出流程", () => {
 beforeEach(() => {
   seedOrderFormFields();
+});
+
+it.each(["全款", "分期"])("%s售出跨日重试沿用草稿日期", async (kind) => {
+  const todaySpy = vi.spyOn(format, "today").mockReturnValue("2026-12-01");
+  vi.mocked(ordersApi.stockSale).mockResolvedValue({} as never);
+  vi.mocked(installmentsApi.stockSale).mockResolvedValue({} as never);
+  const input = { sourceOrderId: 21, values: { amount: "100", pool_id: 3 }, isConsignment: false, idempotencyKey: "draft-key", draftDate: "2026-11-30" };
+  if (kind === "全款") {
+    await collectFullPayment(input);
+    expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ occurred_on: "2026-11-30" }), "draft-key");
+  } else {
+    await collectInstallmentPayment(input);
+    expect(installmentsApi.stockSale).toHaveBeenCalledWith(expect.objectContaining({ paid_on: "2026-11-30", first_due_on: "2026-11-30" }), "draft-key");
+  }
+  todaySpy.mockRestore();
 });
 
 it("同一账号对象刷新不影响进行中的售出收尾", async () => {

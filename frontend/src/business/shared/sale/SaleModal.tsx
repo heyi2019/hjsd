@@ -231,11 +231,13 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           ? (values.delivery_responsible_ids as unknown[]).filter((id): id is number => typeof id === "number")
           : [];
         if (deliveryResponsibleIds.length > 0) deliveryFormExtra.delivery_responsible_ids = deliveryResponsibleIds;
+        const draft = idempotency.get(submittedSession);
+        const draftDate = dayjs(draft.startedAt).format("YYYY-MM-DD");
         if (values.payment_method === "INSTALLMENT") {
-          await collectInstallmentPayment({ sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey: idempotency.get(submittedSession).key });
+          await collectInstallmentPayment({ sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
           appMessage.success("分期售出已创建，账号已进入分期中");
         } else {
-          await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: idempotency.get(submittedSession).key });
+          await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
           appMessage.success("账号已售出");
         }
         if (session.isCurrent(submittedSession)) {

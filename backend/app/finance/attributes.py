@@ -6,7 +6,6 @@ orders / installments 双方引用 domain 不再有反向依赖）；本文件�
 from __future__ import annotations
 
 import re
-from typing import Any
 
 from app.core.errors import Validation
 from app.domain.enums import AccountingAttribute
@@ -26,11 +25,10 @@ _COST_ATTRIBUTE_LABELS: dict[str, str] = {
 }
 
 
-def assert_order_cost_attribute(order: Any, accounting_attribute: str) -> None:
+def assert_order_cost_attribute(order_type: str, accounting_attribute: str) -> None:
     """挂单流水校验：成本科目必须与订单类型匹配（非成本科目不设限）。"""
     if accounting_attribute not in _COST_ATTRIBUTE_LABELS:
         return
-    order_type = getattr(order, "order_type", None)
     if order_type not in COST_ATTRIBUTES_BY_ORDER_TYPE:
         raise Validation(
             "成本科目仅适用于回收/提号订单，代挂订单无成本科目",

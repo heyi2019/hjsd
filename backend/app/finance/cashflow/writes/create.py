@@ -84,7 +84,7 @@ def create_cashflow(
     if order_id is not None:
         order = get_order(session, order_id, user)
         # 成本科目白名单：回收成本只归 HS、提号成本只归 TH，DG 两者皆禁（其余科目不设限）。
-        assert_order_cost_attribute(order, accounting_attribute)
+        assert_order_cost_attribute(order.order_type, accounting_attribute)
     try:
         normalized_ledger_type = CashflowLedgerType(ledger_type).value
     except ValueError as exc:

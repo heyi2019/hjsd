@@ -83,12 +83,12 @@ class InstallmentCreate(RequestModel):
     first_due_on: date
     note: str | None = None
     schedule: list[ScheduleCreate] | None = None
-    form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class StockSaleIn(InstallmentCreate):
     contract_type: Literal["STOCK_SALE"] = "STOCK_SALE"
+    form_extra: dict[str, Any] | None = None
     paid_on: date
     pool_id: int | None = Field(default=None, gt=0)
     customer_input: CustomerDraftInput | None = None

@@ -120,6 +120,9 @@ def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded
                "periods": 1, "per_period": "100", "first_due_on": TODAY.isoformat()}
     invalid = seeded_client.post("/api/installments", headers=headers, json={**payload, "extra_values": {}})
     assert invalid.status_code == 422, invalid.text
+    ignored_form = seeded_client.post("/api/installments", headers=headers,
+                                     json={**payload, "form_extra": {"receipt": "凭据"}})
+    assert ignored_form.status_code == 422, ignored_form.text
     stock_sale = seeded_client.post("/api/installments/stock-sale", headers=headers,
                                    json={**payload, "contract_type": "STOCK_SALE", "paid_on": TODAY.isoformat(), "extra_values": {}})
     assert stock_sale.status_code == 422, stock_sale.text

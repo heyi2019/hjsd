@@ -139,23 +139,13 @@ def test_report_export_matches_page_order(seeded_db, seeded_client, headers, rep
             assert len(rows) > len(order_numbers)  # one group expands to several people, kept together
 
 
-def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client, headers, monkeypatch):
-    import app.operations.reports.profit as profit_service
-
+def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client, headers):
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
         post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
         orders.append(order)
-    actual_extra_values = profit_service.get_extra_values_bulk
-    loaded_ids = []
-
-    def capture_extra_values(session, *, entity_type, entity_ids):
-        loaded_ids.append(list(entity_ids))
-        return actual_extra_values(session, entity_type=entity_type, entity_ids=entity_ids)
-
-    monkeypatch.setattr(profit_service, "get_extra_values_bulk", capture_extra_values)
     params = {"limit": 1, "offset": 1, "sort_desc": True}
     page = seeded_client.get("/api/reports/order-profit", params=params, headers=headers)
     assert page.status_code == 200, page.text
@@ -163,7 +153,6 @@ def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client
     assert data["count"] == 3
     assert [row["order_id"] for row in data["items"]] == [orders[1].id]
     assert data["total"] == {"income": "480.00", "cost": "300.00", "rebate": "0", "net_profit": "180.00"}
-    assert loaded_ids == [[orders[1].id]]
     ascending = seeded_client.get("/api/reports/order-profit", params={"limit": 2, "offset": 0, "sort_desc": False}, headers=headers)
     assert [row["order_id"] for row in ascending.json()["items"]] == [orders[0].id, orders[1].id]
     empty = seeded_client.get("/api/reports/order-profit", params={"limit": 1, "offset": 20}, headers=headers).json()
@@ -171,6 +160,43 @@ def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client
     exported = seeded_client.get("/api/reports/order-profit/export.csv", params={"sort_desc": "true"}, headers=headers)
     rows = [row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
     assert [row["订单号"] for row in rows] == [order.order_no for order in reversed(orders)]
+
+
+def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded_db, seeded_client, headers):
+    from app.domain.lists import ListCustomColumn
+
+    order = _order(seeded_db)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+    post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
+    order.form_extra = {**(order.form_extra or {}), "profit_note": "订单编码", "shared_tag": "订单旧值"}
+    order.option_label_snapshot = {"profit_note": "订单历史名称", "shared_tag": "订单旧名称"}
+    account = seeded_db.get(Account, order.account_id)
+    account.form_extra = {"shared_tag": "当前库存值"}
+    seeded_db.add_all([
+        ListCustomColumn(scope="RPT_ORDER_PROFIT", column_key="extra:profit_note", source_key="profit_note", label="订单字段", field_type="TEXT"),
+        ListCustomColumn(scope="RPT_ORDER_PROFIT", column_key="extra:shared_tag", source_key="shared_tag", label="库存字段", field_type="TEXT"),
+    ])
+    seeded_db.commit()
+    response = seeded_client.get("/api/reports/order-profit", headers=headers)
+    assert response.status_code == 200, response.text
+    row = next(item for item in response.json()["items"] if item["order_id"] == order.id)
+    assert {key: row["extra_values"][key] for key in ("profit_note", "shared_tag")} == {
+        "profit_note": "订单编码", "shared_tag": "当前库存值",
+    }
+    assert row["option_label_snapshot"] == {"profit_note": "订单历史名称"}
+    assert (row["income"], row["cost"], row["net_profit"]) == ("160.00", "100.00", "60.00")
+    export = seeded_client.get("/api/reports/order-profit/export.csv", headers=headers)
+    assert export.status_code == 200, export.text
+    record = next(item for item in csv.DictReader(io.StringIO(export.text.lstrip("\ufeff"))) if item["订单号"] == order.order_no)
+    assert (record["订单字段"], record["库存字段"]) == ("订单历史名称", "当前库存值")
+    unbound = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", bind_inventory=False,
+                           imported_order_no="DG0997")
+    post_event(seeded_db, unbound.id, event_type="SELL", amount="30", occurred_on=D, actor="pytest", historical_import=True)
+    unbound.account_snapshot = {"game_account": "历史账号", "extra_values": {"shared_tag": "账号快照值"}}
+    seeded_db.commit()
+    response = seeded_client.get("/api/reports/order-profit", headers=headers)
+    row = next(item for item in response.json()["items"] if item["order_id"] == unbound.id)
+    assert row["extra_values"]["shared_tag"] == "账号快照值"
 
 
 def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seeded_client, headers):

@@ -88,6 +88,8 @@ export interface OrderProfitRow {
   cost: string;
   rebate: string;
   net_profit: string;
+  extra_values: Record<string, unknown>;
+  option_label_snapshot: Record<string, string | Record<string, string>> | null;
 }
 
 export interface OrderProfitReport {

@@ -149,6 +149,7 @@ class OrderProfitItemOut(ReportModel):
     rebate: Decimal
     net_profit: Decimal
     extra_values: dict[str, Any]
+    option_label_snapshot: dict[str, str | dict[str, str]] | None = None
 
 
 class OrderProfitTotalOut(ReportModel):

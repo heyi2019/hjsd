@@ -16,11 +16,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
-from app.shared.form_values import get_extra_values_bulk
+from app.shared.order_extra_values import merged_order_extra_values
 from app.shared.rebate_links import active_rebate_filter
 from app.shared.order_sale import order_sale_date_expression
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.deposit_rebate import RebateRecord
 
@@ -48,7 +49,12 @@ def order_profit_detail(
             Order.trade_date.label("trade_date"),
             sale_date.label("sale_date"),
             Order.status.label("status"),
-        ),
+            Order.form_extra.label("order_extra"),
+            Order.option_label_snapshot.label("option_label_snapshot"),
+            Order.account_id.label("account_id"),
+            Order.account_snapshot["extra_values"].label("snapshot_extra"),
+            Account.form_extra.label("account_extra"),
+        ).outerjoin(Account, Account.id == Order.account_id),
         user,
         session,
     )
@@ -65,9 +71,6 @@ def order_profit_detail(
         order_ids = list(session.scalars(orders_stmt.with_only_columns(Order.id).order_by(*order_columns)))
         page_ids = order_ids[offset:offset + limit]
         orders = session.execute(orders_stmt.where(Order.id.in_(page_ids)).order_by(*order_columns)).all() if page_ids else []
-    extra_values = get_extra_values_bulk(
-        session, entity_type="order", entity_ids=[row.id for row in orders]
-    )
     cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
     rebate_by_order: dict[int, Decimal] = defaultdict(lambda: ZERO)
@@ -85,6 +88,10 @@ def order_profit_detail(
     no_totals = (ZERO, ZERO, ZERO)
     items = []
     for order in orders:
+        extra_values, snapshots = merged_order_extra_values(
+            order.order_extra, order.account_extra, order.snapshot_extra, order.option_label_snapshot,
+            has_account=order.account_id is not None,
+        )
         income, expense, _account_cost = cashflow_by_order.get(order.id, no_totals)
         rebate = rebate_by_order.get(order.id, ZERO)
         items.append(
@@ -100,7 +107,8 @@ def order_profit_detail(
                 # 返点收入已计入上面的 income，此处只作其中项展示，不重复加进净利。
                 "rebate": rebate,
                 "net_profit": income - expense,
-                "extra_values": extra_values.get(order.id, {}),
+                "extra_values": extra_values,
+                "option_label_snapshot": snapshots,
             }
         )
     income_total = sum((cashflow_by_order.get(order_id, no_totals)[0] for order_id in order_ids), ZERO)

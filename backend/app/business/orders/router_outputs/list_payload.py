@@ -17,6 +17,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.shared.option_snapshots import option_label_maps
+from app.shared.order_extra_values import merged_order_extra_values
 from app.business.orders.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.rules import rules_for_orders
@@ -102,16 +103,10 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     for order in orders:
         account = accounts_by_id.get(order.account_id)
         snapshot = order.account_snapshot or {}
-        account_values = account.form_extra if account else snapshot.get("extra_values")
-        # 账号字段以当前库存为准；未绑定库存的导入订单从订单快照读取。
-        extra_values = {
-            **(order.form_extra or {}),
-            **(account_values if isinstance(account_values, dict) else {}),
-        }
-        option_snapshot = dict(order.option_label_snapshot or {})
-        for key, value in (order.form_extra or {}).items():
-            if extra_values.get(key) != value:
-                option_snapshot.pop(key, None)
+        extra_values, option_snapshot = merged_order_extra_values(
+            order.form_extra, account.form_extra if account else None,
+            snapshot.get("extra_values"), order.option_label_snapshot, has_account=account is not None,
+        )
         events = events_by_order.get(order.id, [])
         installment = installments.get(order.id)
         amounts = amount_summaries[order.id]

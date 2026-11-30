@@ -181,7 +181,7 @@ def update_counterparty(
     extra_values: Mapping[str, Any] | None | object = _UNSET,
     **fields: Any,
 ) -> Counterparty:
-    item = get_counterparty(session, counterparty_id)
+    item = get_counterparty(session, counterparty_id, for_update=True)
     allowed_fields = {
         "display_name", "contact_name", "phone", "wechat", "qq", "source", "note",
     }

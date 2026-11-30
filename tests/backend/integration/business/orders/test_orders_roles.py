@@ -245,6 +245,30 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
                 status_audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "counterparty", AuditLog.entity_id == party_no).order_by(AuditLog.id)).all()
                 assert status_audits[-1].before_json == {"status": "ACTIVE"}
                 assert status_audits[-1].after_json == {"status": "DISABLED"}
+            from app.customers.counterparties import update_counterparty
+            editing = Event()
+
+            def restore_name():
+                with factory() as session:
+                    def observe_edit(_conn, _cursor, statement, _params, _context, _many):
+                        if "from counterparties" in statement.lower():
+                            editing.set()
+                    event.listen(session.connection(), "before_cursor_execute", observe_edit)
+                    update_counterparty(session, party_id, display_name="并发同行", actor="second")
+                    session.commit()
+
+            with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+                update_counterparty(first, party_id, display_name="新名称", actor="first")
+                future = executor.submit(restore_name)
+                assert editing.wait(10), "并发请求未到达合作方资料读取"
+                with pytest.raises(FutureTimeout):
+                    future.result(timeout=0.5)
+                first.commit()
+                future.result(timeout=10)
+            with factory() as session:
+                assert get_counterparty(session, party_id).display_name == "并发同行"
+                audit = session.scalars(select(AuditLog).where(AuditLog.entity_type == "counterparty", AuditLog.entity_id == party_no).order_by(AuditLog.id.desc())).first()
+                assert audit.before_json["display_name"] == "新名称"
     finally:
         if engine is not None:
             engine.dispose()

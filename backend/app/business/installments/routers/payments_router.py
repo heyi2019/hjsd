@@ -15,7 +15,8 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.business.installments import schemas
+from app.business.installments.operation_schema import CancelIn, DefaultIn, EarlySettlementIn, PaymentIn
+from app.business.installments.output_schema import InstallmentCancelResult, InstallmentOut, PaymentResult, ScheduleOut
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments import settlement as inst_settlement
@@ -32,14 +33,14 @@ default_manage = require_permissions(PERM_ORDER_UPDATE)
 from ._router_shared import _installment_output
 
 @router.post(
-    "/installments/{installment_id}/payments", response_model=schemas.PaymentResult
+    "/installments/{installment_id}/payments", response_model=PaymentResult
 )
 def pay_installment(
     installment_id: int,
-    payload: schemas.PaymentIn,
+    payload: PaymentIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_payment,
-) -> schemas.PaymentResult:
+) -> PaymentResult:
     installment, schedule = inst_pay(
         db,
         installment_id,
@@ -53,18 +54,18 @@ def pay_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return schemas.PaymentResult(
+    return PaymentResult(
         installment=_installment_output(db, installment),
-        schedule=schemas.ScheduleOut.model_validate(schedule),
+        schedule=ScheduleOut.model_validate(schedule),
     )
 
 def _cancel_installment(
     installment_id: int,
-    payload: schemas.CancelIn,
+    payload: CancelIn,
     db: Session,
     user: CurrentUser,
     form_scope: str,
-) -> schemas.InstallmentCancelResult:
+) -> InstallmentCancelResult:
     result = inst_cancel(
         db,
         installment_id,
@@ -76,7 +77,7 @@ def _cancel_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return schemas.InstallmentCancelResult(
+    return InstallmentCancelResult(
         installment=_installment_output(db, result["installment"]),
         order_status=result["order_status"],
         account_status=result["account_status"],
@@ -84,30 +85,30 @@ def _cancel_installment(
     )
 
 
-@router.post("/installments/{installment_id}/cancel", response_model=schemas.InstallmentCancelResult)
+@router.post("/installments/{installment_id}/cancel", response_model=InstallmentCancelResult)
 def cancel_installment(
-    installment_id: int, payload: schemas.CancelIn,
+    installment_id: int, payload: CancelIn,
     db: Session = Depends(get_db), user: CurrentUser = post_payment,
-) -> schemas.InstallmentCancelResult:
+) -> InstallmentCancelResult:
     return _cancel_installment(installment_id, payload, db, user, "INSTCANCEL")
 
 
-@router.post("/installments/{installment_id}/order-cancel", response_model=schemas.InstallmentCancelResult)
+@router.post("/installments/{installment_id}/order-cancel", response_model=InstallmentCancelResult)
 def cancel_installment_from_order(
-    installment_id: int, payload: schemas.CancelIn,
+    installment_id: int, payload: CancelIn,
     db: Session = Depends(get_db), user: CurrentUser = post_payment,
-) -> schemas.InstallmentCancelResult:
+) -> InstallmentCancelResult:
     return _cancel_installment(installment_id, payload, db, user, "INVCANCEL")
 
 @router.post(
-    "/installments/{installment_id}/settle-early", response_model=schemas.InstallmentOut
+    "/installments/{installment_id}/settle-early", response_model=InstallmentOut
 )
 def settle_early_installment(
     installment_id: int,
-    payload: schemas.EarlySettlementIn,
+    payload: EarlySettlementIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_payment,
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     item = inst_settlement.settle_early(
         db,
         installment_id,
@@ -122,14 +123,14 @@ def settle_early_installment(
     return _installment_output(db, item)
 
 @router.post(
-    "/installments/{installment_id}/default", response_model=schemas.InstallmentOut
+    "/installments/{installment_id}/default", response_model=InstallmentOut
 )
 def default_installment(
     installment_id: int,
-    payload: schemas.DefaultIn,
+    payload: DefaultIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     item = inst_settlement.mark_default(
         db,
         installment_id,

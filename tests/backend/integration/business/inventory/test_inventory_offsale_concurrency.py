@@ -447,7 +447,7 @@ def test_ten_users_edit_same_record_without_overwrite(v1_engine, kind):
 
 def test_ten_installment_sale_retries_create_one_contract(v1_engine):
     from app.business.installments.routers.contracts_router import create_stock_sale
-    from app.business.installments.schemas import StockSaleIn
+    from app.business.installments.create_schema import StockSaleIn
     from app.domain.foundation import Pool
     from app.domain.trade_models.installment import Installment
     from app.domain.users import User

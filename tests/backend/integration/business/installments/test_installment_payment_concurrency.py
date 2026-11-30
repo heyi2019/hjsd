@@ -28,7 +28,7 @@ pytestmark = pytest.mark.db
 
 def test_concurrent_operator_edits_record_the_serialized_previous_value(v1_engine):
     from app.business.installments.routers.schedules_router import update_installment_operation_operators
-    from app.business.installments.schemas import OperationOperatorsUpdateIn
+    from app.business.installments.operation_schema import OperationOperatorsUpdateIn
     from app.core.security import DEV_USERS
     from app.domain.foundation import AuditLog, BusinessOperationOperator
 

@@ -17,7 +17,8 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.business.installments import schemas
+from app.business.installments.operation_schema import DeliverIn, RecoverIn
+from app.business.installments.output_schema import DispositionOut, InstallmentOut, MarkOverdueOut
 from app.business.installments import recovery as inst_recovery
 from app.core.actor import actor_name as _actor
 
@@ -32,14 +33,14 @@ from ._router_shared import _installment_output
 
 @router.post(
     "/installments/{installment_id}/recover",
-    response_model=schemas.DispositionOut,
+    response_model=DispositionOut,
 )
 def recover_installment_account(
     installment_id: int,
-    payload: schemas.RecoverIn,
+    payload: RecoverIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
-) -> schemas.DispositionOut:
+) -> DispositionOut:
     item = inst_recovery.recover_account(
         db,
         installment_id,
@@ -51,31 +52,31 @@ def recover_installment_account(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return schemas.DispositionOut.model_validate(item)
+    return DispositionOut.model_validate(item)
 
 @router.get(
     "/installments/{installment_id}/dispositions",
-    response_model=list[schemas.DispositionOut],
+    response_model=list[DispositionOut],
 )
 def list_installment_dispositions(
     installment_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> list[schemas.DispositionOut]:
+) -> list[DispositionOut]:
     return [
-        schemas.DispositionOut.model_validate(item)
+        DispositionOut.model_validate(item)
         for item in inst_recovery.list_dispositions(db, installment_id, user)
     ]
 
 @router.post(
-    "/installments/{installment_id}/deliver", response_model=schemas.InstallmentOut
+    "/installments/{installment_id}/deliver", response_model=InstallmentOut
 )
 def deliver_installment(
     installment_id: int,
-    payload: schemas.DeliverIn,
+    payload: DeliverIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_delivery,
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     item = inst_recovery.deliver(
         db,
         installment_id,
@@ -92,15 +93,15 @@ def deliver_installment(
 
 @router.post(
     "/installments/mark-overdue",
-    response_model=schemas.MarkOverdueOut,
+    response_model=MarkOverdueOut,
     status_code=200,
 )
 def mark_overdue(
     as_of: date = Query(default_factory=date.today),
     db: Session = Depends(get_db),
     user: CurrentUser = post_delivery,
-) -> schemas.MarkOverdueOut:
-    return schemas.MarkOverdueOut(
+) -> MarkOverdueOut:
+    return MarkOverdueOut(
         marked=inst_recovery.mark_overdue(db, as_of=as_of, actor=_actor(user), user=user)
     )
 

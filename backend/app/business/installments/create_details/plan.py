@@ -5,7 +5,7 @@ from typing import Any
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from pydantic import ValidationError as PydanticValidationError
 from app.core.errors import Validation
-from app.business.installments.schemas import ScheduleCreate
+from app.business.installments.create_schema import ScheduleCreate
 from app.business.installments._shared import _non_negative
 
 def sale_installment_plan(

@@ -1245,7 +1245,7 @@ def test_stock_installment_retry_returns_same_contract(seeded_client, seeded_db,
 
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, headers, explicit_pool):
-    from app.business.installments import schemas
+    from app.business.installments.create_schema import StockSaleIn
     from app.business.installments.routers.contracts_router import create_stock_sale
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
@@ -1266,4 +1266,4 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
     assert response.status_code == 201, response.text
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
-        create_stock_sale(schemas.StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)
+        create_stock_sale(StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)

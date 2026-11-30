@@ -4,13 +4,14 @@ from sqlalchemy.orm import Session
 from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
 from app.domain.trade_models.installment import Installment
-from app.business.installments import create as inst_create, schemas
+from app.business.installments import create as inst_create
+from app.business.installments.create_schema import StockSaleIn
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 
 
-def execute_stock_sale(db: Session, payload: schemas.StockSaleIn, user: CurrentUser) -> Installment:
+def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> Installment:
     """在调用方事务中写入售出、分期合约及首付款。"""
     apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)

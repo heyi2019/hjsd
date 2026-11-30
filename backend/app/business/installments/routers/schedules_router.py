@@ -21,7 +21,8 @@ from app.settings.auth.session import (
 from app.domain.enums import AuditAction, CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.installments import schemas
+from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
+from app.business.installments.output_schema import InstallmentOut, ScheduleOut
 from app.business.installments import _shared as inst__shared
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
@@ -41,15 +42,15 @@ from ._router_shared import _installment_output, _schedule_output
 
 @router.put(
     "/installments/{installment_id}/operation-operators/{operation_key}",
-    response_model=schemas.InstallmentOut,
+    response_model=InstallmentOut,
 )
 def update_installment_operation_operators(
     installment_id: int,
     operation_key: str,
-    payload: schemas.OperationOperatorsUpdateIn,
+    payload: OperationOperatorsUpdateIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     """详情页只更新动作操作人，不改建单人和动作发生时间。"""
     # 与同一合约的收款及其他操作人修改串行，避免并发覆盖及错误审计前值。
     item = inst__shared.get_installment(db, installment_id, user, for_update=True)
@@ -98,12 +99,12 @@ def update_installment_operation_operators(
     )
     return _installment_output(db, item)
 
-@router.get("/installments/{installment_id}/schedules", response_model=list[schemas.ScheduleOut])
+@router.get("/installments/{installment_id}/schedules", response_model=list[ScheduleOut])
 def list_schedules(
     installment_id: int,
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
-) -> list[schemas.ScheduleOut]:
+) -> list[ScheduleOut]:
     installment = inst__shared.get_installment(db, installment_id, _user)
     rows = db.scalars(
         select(InstallmentSchedule)
@@ -114,15 +115,15 @@ def list_schedules(
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/waive",
-    response_model=schemas.ScheduleOut,
+    response_model=ScheduleOut,
 )
 def waive_schedule(
     installment_id: int,
     period_no: int,
-    payload: schemas.ScheduleWaiveIn,
+    payload: ScheduleWaiveIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
-) -> schemas.ScheduleOut:
+) -> ScheduleOut:
     item = inst_waive(
         db,
         installment_id,
@@ -140,15 +141,15 @@ def waive_schedule(
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/extend",
-    response_model=schemas.ScheduleOut,
+    response_model=ScheduleOut,
 )
 def extend_schedule(
     installment_id: int,
     period_no: int,
-    payload: schemas.ScheduleExtendIn,
+    payload: ScheduleExtendIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
-) -> schemas.ScheduleOut:
+) -> ScheduleOut:
     item = inst_extend(
         db,
         installment_id,

@@ -30,7 +30,8 @@ from app.settings.auth.session import (
 from app.domain.enums import AuditAction, OrderType
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from app.business.installments import schemas
+from app.business.installments.create_schema import InstallmentCreate, SaleInstallmentPlanIn, SaleInstallmentPlanOut, StockSaleIn
+from app.business.installments.output_schema import InstallmentOut, InstallmentTotalsOut
 from app.business.installments import create as inst_create
 from app.business.installments.stock_sale import execute_stock_sale
 from app.business.installments.create_details.plan import sale_installment_plan
@@ -51,7 +52,7 @@ manage = require_permissions(PERM_ORDER_CREATE)
 
 from ._router_shared import _installment_output, _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
 
-@router.get("/installments", response_model=PageOut[schemas.InstallmentOut])
+@router.get("/installments", response_model=PageOut[InstallmentOut])
 def list_installments_page(
     status: str | None = Query(default=None),
     order_id: int | None = Query(default=None),
@@ -63,14 +64,14 @@ def list_installments_page(
     sort_desc: bool = Query(default=True),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
-) -> PageOut[schemas.InstallmentOut]:
+) -> PageOut[InstallmentOut]:
     filters = dict(status=status, order_id=order_id, contract_type=contract_type,
                    trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=_user)
     items = inst_queries.list_installments(db, **filters, limit=limit, offset=offset, sort_desc=sort_desc)
     return PageOut(items=_installment_outputs(db, items, include_details=True),
                    total=inst_queries.count_installments(db, **filters), limit=limit, offset=offset)
 
-@router.get("/installments/totals", response_model=schemas.InstallmentTotalsOut)
+@router.get("/installments/totals", response_model=InstallmentTotalsOut)
 def installment_totals(
     status: str | None = Query(default=None),
     order_id: int | None = Query(default=None),
@@ -79,9 +80,9 @@ def installment_totals(
     trade_date_to: date | None = Query(default=None),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
-) -> schemas.InstallmentTotalsOut:
+) -> InstallmentTotalsOut:
     """分期台合计：与 `/installments` 同一套筛选条件（含 contract_type），Decimal 聚合，前端不再 reduce。"""
-    return schemas.InstallmentTotalsOut.model_validate(
+    return InstallmentTotalsOut.model_validate(
         inst_queries.installment_totals(
             db,
             status=status,
@@ -93,13 +94,13 @@ def installment_totals(
         )
     )
 
-@router.post("/installments/plan", response_model=schemas.SaleInstallmentPlanOut)
+@router.post("/installments/plan", response_model=SaleInstallmentPlanOut)
 def preview_sale_installment_plan(
-    payload: schemas.SaleInstallmentPlanIn,
+    payload: SaleInstallmentPlanIn,
     _user: CurrentUser = manage,
-) -> schemas.SaleInstallmentPlanOut:
+) -> SaleInstallmentPlanOut:
     """计算库存售出的分期金额；前端只展示该服务端结果。"""
-    return schemas.SaleInstallmentPlanOut.model_validate(
+    return SaleInstallmentPlanOut.model_validate(
         sale_installment_plan(**payload.model_dump())
     )
 
@@ -207,13 +208,13 @@ def export_installments_csv(
     )
     return file_response(content, f"分期与回款-{date.today().isoformat()}.{'xlsx' if is_workbook else 'csv'}", XLSX_MEDIA_TYPE if is_workbook else CSV_MEDIA_TYPE)
 
-@router.post("/installments/stock-sale", response_model=schemas.InstallmentOut, status_code=201)
+@router.post("/installments/stock-sale", response_model=InstallmentOut, status_code=201)
 def create_stock_sale(
-    payload: schemas.StockSaleIn,
+    payload: StockSaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = manage,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     """售出、建立合约与首付款在同一个请求事务中完成。"""
     if not (user.has(PERM_ORDER_EVENT_POST) or user.has(PERM_FINANCE_ORDER_EVENT_POST)):
         raise PermissionDenied("当前角色无权登记售出及分期收款")
@@ -229,19 +230,19 @@ def create_stock_sale(
             ).order_by(Cashflow.id.asc()).limit(1))
             if flow is None or not user.can_see_pool(flow.pool_id):
                 raise NotFound("资金流水不存在")
-        return schemas.InstallmentOut.model_validate(replay)
+        return InstallmentOut.model_validate(replay)
     item = execute_stock_sale(db, payload, user)
     result = _installment_output(db, item)
     complete_idempotency(record, result)
     return result
 
 
-@router.post("/installments", response_model=schemas.InstallmentOut, status_code=201)
+@router.post("/installments", response_model=InstallmentOut, status_code=201)
 def create_installment(
-    payload: schemas.InstallmentCreate,
+    payload: InstallmentCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = manage,
-) -> schemas.InstallmentOut:
+) -> InstallmentOut:
     item = inst_create.create_installment(
         db,
         order_id=payload.order_id,

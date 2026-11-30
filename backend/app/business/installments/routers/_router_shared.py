@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.business.installments import schemas
+from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
 from app.shared.operation_operators import (
@@ -27,8 +27,8 @@ INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
     ("installment_dispositions", "处置记录", True),
 ]
 
-def _schedule_output(row: InstallmentSchedule, contract_status: str) -> schemas.ScheduleOut:
-    return schemas.ScheduleOut.model_validate({
+def _schedule_output(row: InstallmentSchedule, contract_status: str) -> ScheduleOut:
+    return ScheduleOut.model_validate({
         **row.__dict__,
         "available_actions": actions.available_schedule_actions(
             row.status, contract_status, due_amount=row.due_amount,
@@ -37,7 +37,7 @@ def _schedule_output(row: InstallmentSchedule, contract_status: str) -> schemas.
     })
 
 
-def _operation_output(row: Any, installment_id: int, historical_periods: dict[tuple[int, int], int]) -> schemas.OperationOperatorOut:
+def _operation_output(row: Any, installment_id: int, historical_periods: dict[tuple[int, int], int]) -> OperationOperatorOut:
     parts = row.operation_key.split(":")
     period_no = None
     flow_no = None
@@ -47,7 +47,7 @@ def _operation_output(row: Any, installment_id: int, historical_periods: dict[tu
     elif parts[0] == "PAY" and len(parts) == 2 and parts[1].isdigit():
         period_no = historical_periods.get((installment_id, int(parts[1])))
         historical_summary = True
-    return schemas.OperationOperatorOut.model_validate({
+    return OperationOperatorOut.model_validate({
         **row.__dict__, "period_no": period_no, "flow_no": flow_no,
         "historical_summary": historical_summary,
     })
@@ -58,7 +58,7 @@ def _installment_outputs(
     items: Sequence[Installment],
     *,
     include_details: bool = False,
-) -> list[schemas.InstallmentOut]:
+) -> list[InstallmentOut]:
     if not items:
         return []
     order_ids = {item.order_id for item in items}
@@ -92,7 +92,7 @@ def _installment_outputs(
         ).all()
     } if historical_schedule_ids else {}
     return [
-        schemas.InstallmentOut.model_validate({
+        InstallmentOut.model_validate({
             **item.__dict__,
             "operator": item.created_by,
             "order": order_context[item.order_id],
@@ -100,7 +100,7 @@ def _installment_outputs(
                 _schedule_output(row, item.status)
                 for row in schedules_by_installment.get(item.id, [])
             ],
-            "dispositions": [schemas.DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],
+            "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],
             "operation_operators": [
                 _operation_output(row, item.id, historical_periods)
                 for row in operator_rows_by_installment.get(item.inst_no, [])
@@ -113,5 +113,5 @@ def _installment_outputs(
         for item in items
     ]
 
-def _installment_output(db: Session, item: Installment) -> schemas.InstallmentOut:
+def _installment_output(db: Session, item: Installment) -> InstallmentOut:
     return _installment_outputs(db, [item])[0]

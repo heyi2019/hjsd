@@ -13,6 +13,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import csv
+import importlib
 from io import BytesIO
 from openpyxl import load_workbook
 from datetime import date
@@ -26,6 +27,15 @@ from app.business.orders.create import create_order
 from app.business.installments import create as inst_create
 
 TODAY = date(2026, 10, 12)
+
+
+def test_installment_models_follow_business_responsibilities():
+    for module, name in (("create_schema", "StockSaleIn"),
+                         ("operation_schema", "PaymentIn"),
+                         ("output_schema", "InstallmentOut")):
+        model = getattr(importlib.import_module(f"app.business.installments.{module}"), name)
+        assert model.__module__ == f"app.business.installments.{module}"
+    assert importlib.util.find_spec("app.business.installments.schemas") is None
 
 
 def _contract(seeded_db, *, principal="1200.00", down_payment="200.00", periods=2, per_period="500.00"):
@@ -49,12 +59,12 @@ def _contract(seeded_db, *, principal="1200.00", down_payment="200.00", periods=
 
 
 def _output(seeded_db, contract: Installment):
-    from app.business.installments import schemas
+    from app.business.installments.output_schema import InstallmentOut
 
     seeded_db.refresh(contract)
     order = seeded_db.get(Order, contract.order_id)
     assert order is not None
-    return schemas.InstallmentOut.model_validate(
+    return InstallmentOut.model_validate(
         {
             **contract.__dict__,
             "order": {

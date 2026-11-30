@@ -818,6 +818,31 @@ def test_option_set_rejects_invalid_metadata(client, headers, field, value):
     assert client.get(f"{OPTION_SETS}/META_TEST", headers=headers).json()["label"] == "原名称"
 
 
+@pytest.mark.parametrize("payload", [
+    {"code": "BAD\x00CODE", "label": "测试"},
+    {"code": "BAD_LABEL", "label": "名\x00称"},
+    {"code": "BAD_GROUP", "label": "测试", "group": "组\x00别"},
+    {"code": "BAD_DESC", "label": "测试", "description": "说\x00明"},
+    {"code": "BAD_VALUE", "label": "测试", "options": [{"value": "A\x00B", "label": "名称"}]},
+    {"code": "BAD_ITEM", "label": "测试", "options": [{"value": "A", "label": "名\x00称"}]},
+])
+def test_option_set_rejects_nul_characters(client, headers, payload):
+    response = client.post(OPTION_SETS, json=payload, headers=headers)
+    assert response.status_code == 422, response.text
+
+
+def test_option_set_updates_reject_nul_characters(client, headers):
+    created = client.post(OPTION_SETS, json={"code": "NUL_TEST", "label": "测试"}, headers=headers)
+    assert created.status_code == 201, created.text
+    url = f"{OPTION_SETS}/NUL_TEST"
+    for payload in ({"label": "名\x00称"}, {"group": "组\x00别"}, {"description": "说\x00明"},
+                    {"options": [{"value": "A", "label": "名\x00称"}], "expected_options": []}):
+        response = client.put(url, json=payload, headers=headers)
+        assert response.status_code == 422, response.text
+    assert client.post(f"{url}/items", json={"label": "名\x00称"}, headers=headers).status_code == 422
+    assert client.get(url, headers=headers).json()["options"] == []
+
+
 def test_editable_option_cannot_change_code_via_bulk_update(client, headers):
     code = "IMMUTABLE_TEST"
     created = client.post(OPTION_SETS, json={"code": code, "label": "测试", "options": [{"value": "old", "label": "旧名称"}]}, headers=headers)

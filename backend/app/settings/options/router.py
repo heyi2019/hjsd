@@ -57,6 +57,8 @@ def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
     incoming = [item.model_dump() for item in options]
     values = [item["value"].strip() for item in incoming]
     labels = [item["label"].strip() for item in incoming]
+    if any("\x00" in item["value"] or "\x00" in item["label"] for item in incoming):
+        raise Validation("字典项不能包含空字符")
     if any(not value for value in values):
         raise Validation("字典项编码不能为空")
     if any(item["value"] != value for item, value in zip(incoming, values)):

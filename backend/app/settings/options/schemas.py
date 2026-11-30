@@ -5,8 +5,9 @@ from typing import Annotated, Any, List, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_serializer
 
-OptionSetLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
-OptionSetGroup = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+OptionSetLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[^\x00]*$")]
+OptionSetGroup = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00]*$")]
+OptionSetDescription = Annotated[str, StringConstraints(pattern=r"^[^\x00]*$")]
 
 
 class OptionItem(BaseModel):
@@ -52,7 +53,7 @@ class OptionItemCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    label: str = Field(min_length=1, max_length=128)
+    label: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]*$")
 
 
 class CustomDictionaryCreate(BaseModel):
@@ -112,7 +113,7 @@ class OptionSetCreate(BaseModel):
     group: OptionSetGroup = "GENERAL"
     editable: bool = True
     options: List[OptionItem] = []
-    description: str | None = None
+    description: OptionSetDescription | None = None
 
     @field_validator("code")
     @classmethod
@@ -121,6 +122,8 @@ class OptionSetCreate(BaseModel):
             raise ValueError("字典编码首尾不能有空白")
         if ":" in value:
             raise ValueError("字典编码不能包含冒号")
+        if "\x00" in value:
+            raise ValueError("字典编码不能包含空字符")
         return value
 
 
@@ -134,7 +137,7 @@ class OptionSetUpdate(BaseModel):
     editable: bool | None = None
     options: List[OptionItem] | None = None
     expected_options: List[OptionItem] | None = None
-    description: str | None = None
+    description: OptionSetDescription | None = None
 
 
 __all__ = [

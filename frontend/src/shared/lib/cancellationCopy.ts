@@ -1,12 +1,15 @@
 /** 分期售出取消后，回收和提号账号均回到库存。 */
 import { money } from "./format";
+import { compareMoney } from "./money";
 
 /** 取消成功的提示：含退款金额与账号归宿。 */
 export function cancelRefundSuccess(
   refundAmount: string | number | null | undefined,
   accountStatus?: string | null,
 ): string {
-  const summary = `退款已登记：¥${money(refundAmount)}`;
+  const summary = refundAmount != null && compareMoney(String(refundAmount), "0") === 0
+    ? "分期已取消，本次无退款流水"
+    : `退款已登记：¥${money(refundAmount)}`;
   return accountStatus === "WAITING" ? `${summary}，账号已回到库存` : summary;
 }
 

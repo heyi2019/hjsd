@@ -152,6 +152,8 @@ describe("cancellationCopy：分期取消文案唯一源", () => {
   it("分期取消：提示退款和账号回流", () => {
     expect(cancelRefundSuccess("50.00", "WAITING")).toBe("退款已登记：¥50.00，账号已回到库存");
     expect(cancelRefundSuccess("50.00", null)).toBe("退款已登记：¥50.00");
+    expect(cancelRefundSuccess("0.00", null)).toBe("分期已取消，本次无退款流水");
+    expect(cancelRefundSuccess("0.00", "WAITING")).toBe("分期已取消，本次无退款流水，账号已回到库存");
     expect(cancelRefundIntro()).toBe("按已收款原资金账户退款；有关联账号时，取消后账号回到库存。");
   });
 

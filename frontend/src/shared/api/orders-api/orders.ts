@@ -91,9 +91,11 @@ export const ordersApi = {
       ...(options.fresh ? { refreshCache: true } : {}),
       ...(options.imagePreviews ? { params: { image_previews: true } } : {}),
     } as CacheAwareRequestConfig : undefined).then((r) => {
-      if (!Array.isArray(r.data.orders) || r.data.orders.some((order) =>
-        !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
-          !item || !Number.isSafeInteger(item.event_id) || item.event_id <= 0))) {
+      if (!r.data || !Array.isArray(r.data.orders) || r.data.orders.some((order) =>
+        !order || !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
+          !item || !Number.isSafeInteger(item.event_id) || item.event_id <= 0
+          || typeof item.platform !== "string" || !item.platform.trim()
+          || typeof item.listed_at !== "string" || !item.listed_at.trim()))) {
         throw new Error("上架状态不可用，请重新加载");
       }
       return r.data;

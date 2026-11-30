@@ -29,6 +29,22 @@ def user_id_for_actor(session: Session, username: str, *, active_only: bool = Fa
     return session.scalar(stmt)
 
 
+def former_active_user_ids(session: Session, usernames: Sequence[str]) -> dict[str, set[int]]:
+    """批量解析曾用登录名，保留多账号冲突供调用方判定。"""
+    if not usernames:
+        return {}
+    former = _former_usernames().subquery()
+    rows = session.execute(
+        select(former.c.username, User.id)
+        .join(User, cast(User.id, String) == former.c.user_key)
+        .where(former.c.username.in_(usernames), User.is_active.is_(True))
+    )
+    result: dict[str, set[int]] = {}
+    for username, user_id in rows:
+        result.setdefault(username, set()).add(user_id)
+    return result
+
+
 def actor_names(session: Session, usernames: Sequence[str]) -> list[str]:
     """Expand selected usernames to their original actor labels, without changing history."""
     names = select(

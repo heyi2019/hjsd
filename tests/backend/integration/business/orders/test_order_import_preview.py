@@ -332,6 +332,47 @@ def test_import_operator_with_separator_matches_full_name_once(seeded_db):
     assert len(queries) <= 2
 
 
+def test_import_multiple_operators_resolves_former_names_in_bounded_queries(seeded_db):
+    from sqlalchemy import event
+    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.domain.foundation import AuditLog
+    from app.domain.users import User
+
+    people = [User(username=f"current-{i}", display_name=f"员工{i}", password_hash="test", role="OPERATOR") for i in range(3)]
+    seeded_db.add_all(people)
+    seeded_db.flush()
+    seeded_db.add(AuditLog(entity_type="user", entity_id=str(people[1].id), action="USER_UPDATE", actor="old-name",
+                           before_json={"username": "old-name"}, after_json={"username": "current-1"}))
+    seeded_db.flush()
+    queries = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        if statement.lstrip().lower().startswith("select"):
+            queries.append(statement)
+    event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+    try:
+        result = resolve_operators(seeded_db, "员工0、old-name、员工2", {"row": 2})
+    finally:
+        event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+    assert result == [person.id for person in people]
+    assert len(queries) <= 2
+
+
+def test_import_operator_rejects_ambiguous_former_name(seeded_db):
+    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.core.errors import Validation
+    from app.domain.foundation import AuditLog
+    from app.domain.users import User
+
+    people = [User(username=f"renamed-{i}", display_name=f"操作人{i}", password_hash="test", role="OPERATOR") for i in range(2)]
+    seeded_db.add_all(people)
+    seeded_db.flush()
+    seeded_db.add_all(AuditLog(entity_type="user", entity_id=str(person.id), action="USER_UPDATE", actor="shared-old",
+                                before_json={"username": "shared-old"}, after_json={"username": person.username}) for person in people)
+    seeded_db.flush()
+    with pytest.raises(Validation, match="无法唯一匹配"):
+        resolve_operators(seeded_db, "shared-old", {"row": 2})
+
+
 def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
     from sqlalchemy import event
     from app.business.orders.importing.operator_reference import resolve_operators

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.users import User
-from app.shared.user_identity import user_id_for_actor
+from app.shared.user_identity import former_active_user_ids
 
 
 def resolve_operators(session: Session, raw: str, details: dict) -> list[int] | None:
@@ -18,12 +18,10 @@ def resolve_operators(session: Session, raw: str, details: dict) -> list[int] | 
     users = session.execute(select(User.id, User.username, User.display_name).where(
         User.is_active.is_(True), or_(User.username.in_(candidates), User.display_name.in_(candidates)),
     )).all()
+    former = former_active_user_ids(session, list(candidates))
     def matches(value: str) -> set[int]:
         ids = {user.id for user in users if user.username == value or user.display_name == value}
-        actor_id = user_id_for_actor(session, value, active_only=True)
-        if actor_id is not None:
-            ids.add(actor_id)
-        return ids
+        return ids | former.get(value, set())
     full = matches(name)
     parts = [name] if len(full) == 1 else split_names
     result = []

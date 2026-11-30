@@ -52,7 +52,7 @@ export function BusinessPeriodSettingsPanel() {
     </div>
     <PermissionGate permission="option-set.manage">
       <FieldConfigScope scope="SYSPERIOD" active>
-        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || Boolean(error)}>
+        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || saving || Boolean(error)}>
           <div className="business-period-settings__content">
             <div className="business-period-settings__field">
               <CfgItem alwaysActive name="start_day" label="每月起始日" rules={[

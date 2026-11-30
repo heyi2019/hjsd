@@ -164,6 +164,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledTimes(1));
     await act(async () => { fireEvent.submit(form); });
     expect(screen.getByRole("button", { name: /保存当期设置/ })).toHaveClass("ant-btn-loading");
+    expect(input).toBeDisabled();
     expect(optionSetsApi.update).toHaveBeenCalledTimes(1);
   });
   it("保存每月起始日并更新统一周期", async () => {

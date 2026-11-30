@@ -975,6 +975,30 @@ describe("OrderDetail", () => {
     expect(onPartyEdit).not.toHaveBeenCalled();
   });
 
+  it.each([ ["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"] ])("%s 切换订单后旧参与方创建不阻塞新订单", async (orderType, selectName, buttonName) => {
+    const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `TEST${id}`, order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
+    let finishOld!: (value: never) => void;
+    const pending = new Promise<never>((resolve) => { finishOld = resolve; });
+    const created = orderType === "HS" ? { customer: { id: 11, customer_no: "C011", display_name: "新订单客户" } } : { id: 11, counterparty_no: "CP011", display_name: "新订单客户", type: "PEER", status: "ACTIVE" };
+    const create = orderType === "HS" ? vi.spyOn(customersApi, "create") : vi.spyOn(counterpartiesApi, "create");
+    create.mockReturnValueOnce(pending).mockResolvedValueOnce(created as never);
+    const onPartyEdit = vi.fn();
+    const { rerender } = renderApp(<OrderDetail row={account} detail={detail(22)} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
+    let select = await screen.findByRole("combobox", { name: selectName });
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.type(select, "旧订单客户");
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(buttonName) }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    rerender(<OrderDetail row={account} detail={detail(23)} contextOrderId={23} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
+    select = await screen.findByRole("combobox", { name: selectName });
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.type(select, "新订单客户");
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(buttonName) }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(onPartyEdit).toHaveBeenCalledWith(23, expect.objectContaining({ entity_id: 11 }));
+    await act(async () => finishOld((orderType === "HS" ? { customer: { id: 10, customer_no: "C010", display_name: "旧订单客户" } } : { id: 10, counterparty_no: "CP010", display_name: "旧订单客户", type: "PEER", status: "ACTIVE" }) as never));
+  });
+
   it("切换订单后，旧订单的客户搜索结果不能覆盖新订单候选", async () => {
     const detail = (id: number) => ({ orders: [{ active_consignments: [], order_id: id, order_no: `HS${id}`, order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } }) as unknown as AccountExecutionDetail;
     let finishOld!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;

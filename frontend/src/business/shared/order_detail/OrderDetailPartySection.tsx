@@ -6,7 +6,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { usePartyOptions } from "./usePartyOptions";
@@ -79,8 +79,8 @@ export function OrderDetailPartySection({
       ...counterparties.map((item) => ({ value: item.id, label: `${item.counterparty_no} · ${item.display_name}` })),
     ];
   }, [order?.counterparties, counterparties, selectedCounterpartyIds, partyDrafts]);
-  const customerCreate = useAsyncAction();
-  const counterpartyCreate = useAsyncAction();
+  const customerCreate = useKeyedAsyncAction("order-party-customer", String(meta.orderId ?? "closed"));
+  const counterpartyCreate = useKeyedAsyncAction("order-party-counterparty", String(meta.orderId ?? "closed"));
   const session = useRequestSession(editing ? meta.orderId : null);
 
   useEffect(() => {

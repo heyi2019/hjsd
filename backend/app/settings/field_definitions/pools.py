@@ -1,5 +1,6 @@
 """资金账户主数据服务。"""
 from __future__ import annotations
+from typing import cast
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
@@ -10,6 +11,8 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.option_codes import allocate_option_code
 from ._common import _get_pool_or_404, _required_name, _required_pool_type, _snapshot
+
+_NOT_PROVIDED = object()
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.id)
@@ -106,7 +109,7 @@ def update_pool(
     actor: str,
     expected: dict,
     name: str | None = None,
-    note: str | None = None,
+    note: str | None | object = _NOT_PROVIDED,
     pool_type: str | None = None,
     is_default: bool | None = None,
 ) -> Pool:
@@ -125,8 +128,8 @@ def update_pool(
     before = _snapshot(pool, ("name", "note", "pool_type", "is_default"))
     if name is not None:
         pool.name = next_name
-    if note is not None:
-        pool.note = note
+    if note is not _NOT_PROVIDED:
+        pool.note = cast(str | None, note)
     if pool_type is not None:
         pool.pool_type = next_pool_type
     if is_default is not None:

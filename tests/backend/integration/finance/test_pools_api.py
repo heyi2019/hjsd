@@ -17,6 +17,18 @@ from app.domain.foundation import Pool
 POOLS = "/api/pools"
 
 
+def test_pool_update_distinguishes_omitted_note_from_explicit_null(client, headers):
+    created = client.post(POOLS, json={"name": "备注测试", "note": "原备注"}, headers=headers).json()
+    keys = ("name", "pool_type", "note", "is_default")
+    renamed = client.patch(f"{POOLS}/{created['id']}", json={"expected": {key: created[key] for key in keys}, "name": "改名"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["note"] == "原备注"
+    cleared = client.patch(f"{POOLS}/{created['id']}", json={"expected": {key: renamed.json()[key] for key in keys}, "note": None}, headers=headers)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["note"] is None
+    assert client.get(POOLS, headers=headers).json()[0]["note"] is None
+
+
 def test_stale_edit_does_not_restore_previous_default_pool(client, headers):
     first = client.post(POOLS, json={"name": "原默认", "is_default": True}, headers=headers).json()
     second = client.post(POOLS, json={"name": "新默认"}, headers=headers).json()

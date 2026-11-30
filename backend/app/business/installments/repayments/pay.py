@@ -73,7 +73,7 @@ def pay(
             },
         )
 
-    schedule = _pick_schedule(session, installment, period_no, paid_on)
+    schedule = _pick_schedule(session, installment, period_no)
     outstanding = (
         to_money(schedule.due_amount)
         - to_money(schedule.received_amount)
@@ -167,7 +167,7 @@ def pay(
 
 
 def _pick_schedule(
-    session: Session, installment: Installment, period_no: int | None, paid_on: date
+    session: Session, installment: Installment, period_no: int | None
 ) -> InstallmentSchedule:
     if period_no is not None:
         schedule = session.scalar(

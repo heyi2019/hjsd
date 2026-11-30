@@ -273,7 +273,7 @@ class TestPayGuards:
         # 直调私有函数覆盖"所有期次已收满"防御分支
         _, contract = self._settled_dg(seeded_db, "allpaid")
         with pytest.raises(Validation) as exc:
-            inst_pick(seeded_db, contract, None, TODAY)
+            inst_pick(seeded_db, contract, None)
         assert "所有期次已收满" in str(exc.value)
 
 # ------------------------------------------------------------------ 交付守卫

@@ -52,6 +52,8 @@ export function OrderDetailPartySection({
   const [counterpartiesReady, setCounterpartiesReady] = useState(false);
   const [customersError, setCustomersError] = useState<{ message: string; code?: string } | null>(null);
   const [counterpartiesError, setCounterpartiesError] = useState<{ message: string; code?: string } | null>(null);
+  const [customerCreateError, setCustomerCreateError] = useState<{ message: string; code?: string } | null>(null);
+  const [counterpartyCreateError, setCounterpartyCreateError] = useState<{ message: string; code?: string } | null>(null);
   const [customerRetry, setCustomerRetry] = useState(0);
   const [counterpartyRetry, setCounterpartyRetry] = useState(0);
   const [selectedCustomers, setSelectedCustomers] = useState<Record<string, number[]>>({});
@@ -85,6 +87,8 @@ export function OrderDetailPartySection({
 
   useEffect(() => {
     setNewCustomerNames({});
+    setCustomerCreateError(null);
+    setCounterpartyCreateError(null);
   }, [editing, meta.orderId]);
 
   useEffect(() => {
@@ -156,6 +160,7 @@ export function OrderDetailPartySection({
     if (!name || !orderId || !customersReady) return;
     const submittedSession = session.current();
     await customerCreate.run(async () => {
+      setCustomerCreateError(null);
       try {
         const existing = (await customersApi.options(name, true))[0];
         if (!session.isCurrent(submittedSession)) return;
@@ -173,7 +178,9 @@ export function OrderDetailPartySection({
         }
         setNewCustomerNames((current) => ({ ...current, [role]: "" }));
       } catch (error) {
-        appMessage.error(error instanceof Error ? error.message : "新建客户失败");
+        const normalized = normalizeError(error);
+        if (session.isCurrent(submittedSession)) setCustomerCreateError(normalized);
+        else appMessage.error(normalized.message);
       }
     });
   };
@@ -184,6 +191,7 @@ export function OrderDetailPartySection({
     if (!name || !orderId || !counterpartiesReady) return;
     const submittedSession = session.current();
     await counterpartyCreate.run(async () => {
+      setCounterpartyCreateError(null);
       try {
         if (!counterpartyRole) return;
         const [existing] = await counterpartiesApi.options(counterpartyRole, name, true);
@@ -202,7 +210,9 @@ export function OrderDetailPartySection({
         }
         searchCounterparties("");
       } catch (error) {
-        appMessage.error(error instanceof Error ? error.message : "新建渠道方失败");
+        const normalized = normalizeError(error);
+        if (session.isCurrent(submittedSession)) setCounterpartyCreateError(normalized);
+        else appMessage.error(normalized.message);
       }
     });
   };
@@ -237,6 +247,8 @@ export function OrderDetailPartySection({
           <Space direction="vertical" className="order-detail__party-editor">
             <ErrorBanner error={customersError} onRetry={() => setCustomerRetry((value) => value + 1)} />
             <ErrorBanner error={counterpartiesError} onRetry={() => setCounterpartyRetry((value) => value + 1)} />
+            <ErrorBanner error={customerCreateError} />
+            <ErrorBanner error={counterpartyCreateError} />
             {customerRoles.map(({ role, label }) => {
               const selected = selectedCustomers[role] ?? [];
               return <div className="order-detail__party-row" key={role}>

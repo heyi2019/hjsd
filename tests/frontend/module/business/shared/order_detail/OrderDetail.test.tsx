@@ -812,6 +812,31 @@ describe("OrderDetail", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { kind: "客户", select: "选择买家", button: "新建买家", fail: "客户创建失败" },
+    { kind: "合作方", select: "选择合作方", button: "新建合作方", fail: "合作方创建失败" },
+  ])("$kind 创建失败在参与方区域显示并允许重试", async ({ kind, select, button, fail }) => {
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    const create = kind === "客户"
+      ? vi.spyOn(customersApi, "create").mockRejectedValueOnce(new Error(fail))
+      : vi.spyOn(counterpartiesApi, "create").mockRejectedValueOnce(new Error(fail));
+    create.mockResolvedValueOnce((kind === "客户"
+      ? { customer: { id: 91, customer_no: "C091", display_name: "新参与方" } }
+      : { id: 92, counterparty_no: "CP092", display_name: "新参与方", type: "PEER", status: "ACTIVE" }) as never);
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const input = await screen.findByRole("combobox", { name: select });
+    await waitFor(() => expect(input).toBeEnabled());
+    await userEvent.type(input, "新参与方");
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(button) }));
+    const error = await screen.findByText(fail);
+    expect(error.closest('[role="alert"]')).toBeInTheDocument();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("combobox", { name: select })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(button) }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(fail)).not.toBeInTheDocument());
+  });
+
   it("其他入口更新参与方草稿时保留当前正在输入的客户搜索词", async () => {
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const { rerender } = renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={{}} />);

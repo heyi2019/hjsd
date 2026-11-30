@@ -1645,3 +1645,92 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
         admin.dispose()
+
+
+def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accounts(v1_engine, concurrency_schema_template, monkeypatch):
+    from importlib import import_module
+    from app.business.orders.importing.parser import parse_order_import
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.account import Account
+
+    importer = import_module('app.business.orders.importing.execute')
+    order_create = import_module('app.business.orders.create')
+    database = f"heijin_import_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    imported_lock = Event()
+    resume_import = Event()
+    normal_checked = Event()
+    normal_attempted = Event()
+    original_reserve = importer.reserve_stock_numbers
+    original_create = order_create._create_inline_inventory_account
+
+    def pause_after_reserve(*args, **kwargs):
+        result = original_reserve(*args, **kwargs)
+        imported_lock.set()
+        assert resume_import.wait(10)
+        return result
+
+    def mark_normal_checked(*args, **kwargs):
+        normal_checked.set()
+        return original_create(*args, **kwargs)
+
+    monkeypatch.setattr(importer, 'reserve_stock_numbers', pause_after_reserve)
+    monkeypatch.setattr(order_create, '_create_inline_inventory_account', mark_normal_checked)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor='pytest', include_example_data=True)
+            session.add(User(username='pytest', display_name='测试', password_hash='unused'))
+            session.commit()
+        user = CurrentUser.build(id=1, username='pytest', roles=('ADMIN',), owner_scope='ALL')
+        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,游戏账号/产品,回收价\n'
+                                               'KU_00991,DG0991,代挂,race-account,\n').encode())
+
+        def do_import():
+            with factory() as session:
+                try:
+                    importer.execute_order_import(session, tables, existing='skip', sections=set(), user=user)
+                    session.commit()
+                    return 'created'
+                except Validation as exc:
+                    session.rollback()
+                    return f'rejected: {exc.message} {exc.details}'
+
+        def do_order():
+            with factory() as session:
+                def observe_lock(_conn, _cursor, statement, _parameters, _context, _many):
+                    if 'pg_advisory_xact_lock' in statement.lower():
+                        normal_attempted.set()
+                event.listen(session.connection(), 'before_cursor_execute', observe_lock)
+                try:
+                    create_order(session, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
+                                 account_snapshot={'game_account': 'race-account'})
+                    session.commit()
+                    return 'created'
+                except Validation as exc:
+                    session.rollback()
+                    return f'rejected: {exc.message} {exc.details}'
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            imported = executor.submit(do_import)
+            try:
+                assert imported_lock.wait(10), f'导入未进入库存编号锁: {imported.result() if imported.done() else "超时"}'
+                normal = executor.submit(do_order)
+                assert normal_attempted.wait(10), f'建单未尝试获取账号锁: {normal.result() if normal.done() else "超时"}'
+                assert not normal_checked.wait(0.2), '导入期间建单越过账号锁'
+            finally:
+                resume_import.set()
+            outcomes = [imported.result(timeout=15), normal.result(timeout=15)]
+        assert outcomes[0] == 'created' and outcomes[1].startswith('rejected:'), outcomes
+        with factory() as session:
+            accounts = session.scalars(select(Account).where(Account.game_account == 'race-account', Account.status == 'WAITING')).all()
+            assert len(accounts) == 1, f'并发产生 {len(accounts)} 条未售库存: {outcomes}'
+    finally:
+        resume_import.set()
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()

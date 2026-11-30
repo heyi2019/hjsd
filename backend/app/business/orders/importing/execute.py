@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.orders.create import create_order
+from app.business.orders.create_roles.guards import lock_inventory_account
 from app.business.orders.mutations import update_order
 from app.core.errors import Validation
 from app.core.security import CurrentUser
@@ -76,6 +77,9 @@ def _execute_order_import(
     inventory_rows = [(row, record) for row, record in zip(preview["rows"], records, strict=True)
                       if inventory_mode and row["action"] in {"create", "inventory"}]
     if inventory_rows:
+        # 与普通建单保持同一锁顺序：账号在库存编号序列之前；多账号按名称排序。
+        for identifier in sorted({record.get("游戏账号/产品", "").strip() for _row, record in inventory_rows} - {""}):
+            lock_inventory_account(session, identifier)
         reserve_stock_numbers(session, [number for _row, record in inventory_rows if (number := stock_number(record))])
     # 先锁全部涉及的序列，再重新检查重号与权限，避免预检后被并发建单抢占。
     _reserve_numbers(session, [row["order_no"] for row in preview["rows"] if row["action"] == "create"])

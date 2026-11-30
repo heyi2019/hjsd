@@ -10,6 +10,12 @@ from app.core.errors import ErrorCode, Validation
 from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
 
+def lock_inventory_account(session: Session, game_account: str) -> None:
+    """串行化同一账号的库存创建，事务结束后自动释放。"""
+    lock_key = int.from_bytes(sha256(f"order-inventory:{game_account}".encode()).digest()[:8], "big", signed=True)
+    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+
+
 def _assert_no_duplicate_inventory_account(
     session: Session,
     *,
@@ -29,8 +35,7 @@ def _assert_no_duplicate_inventory_account(
     """
     # 缺游戏类型时按账号判重，因此锁也只按账号分组，覆盖有无类型的并发请求。
     # 事务结束自动释放；不同账号无需互相等待。
-    lock_key = int.from_bytes(sha256(f"order-inventory:{game_account}".encode()).digest()[:8], "big", signed=True)
-    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    lock_inventory_account(session, game_account)
     filters = [
         Account.game_account == game_account,
         Account.status != AccountStatus.VOID.value,

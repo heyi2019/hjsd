@@ -14,6 +14,7 @@ import { OrderDetailDeliverySection } from "@/business/shared/order_detail/Order
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
+import { useInventoryExport } from "@/business/inventory/InventoryPanel/useInventoryExport";
 import { useInventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
@@ -67,6 +68,16 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("导出进行时连续触发只发出一次请求", () => {
+    vi.mocked(stocksApi.inventoryLedgerExport).mockReturnValue(new Promise(() => {}));
+    function Probe() {
+      const { handleExport } = useInventoryExport({});
+      return <button onClick={() => { void handleExport("full"); void handleExport("xlsx"); }}>导出</button>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "导出" }));
+    expect(stocksApi.inventoryLedgerExport).toHaveBeenCalledTimes(1);
+  });
   it.each(["上架", "下架"])("%s 弹窗切换订单后恢复默认操作人", async (action) => {
     vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
       account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],

@@ -1,5 +1,5 @@
 /** StudioExpensePanel：工作室支出登记。 */
-import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -230,6 +230,20 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText(/工作室收支汇总数据不完整/)).toBeInTheDocument();
     expect(screen.queryByText("CF-001")).toBeNull();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("CF-001")).toBeInTheDocument();
+  });
+
+  it("收支加载失败后连续重试只发一次请求，并显示加载状态", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof studioExpensesApi.summary>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof studioExpensesApi.summary>>>((resolve) => { finish = resolve; });
+    vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("收支加载失败")).mockReturnValueOnce(pending);
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    expect(await screen.findByText("收支加载失败")).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "重新加载" });
+    act(() => { fireEvent.click(retry); fireEvent.click(retry); });
+    expect(studioExpensesApi.summary).toHaveBeenCalledTimes(2);
+    expect(retry).toHaveClass("ant-btn-loading");
+    await act(async () => { finish(studioExpenseSummary(expenseFlows as never)); await pending; });
     expect(await screen.findByText("CF-001")).toBeInTheDocument();
   });
 

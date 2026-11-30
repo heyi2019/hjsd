@@ -18,6 +18,9 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const retryInFlight = useRef(false);
+  const retrySequence = useRef(0);
 
   const [category, setCategory] = useState<string | undefined>(undefined);
 
@@ -73,18 +76,31 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   loadRef.current = load;
 
   useEffect(() => {
+    retrySequence.current += 1;
+    retryInFlight.current = false;
+    setRetrying(false);
     if (periodState.ready && active) void load();
     return () => { loadSeqRef.current += 1; };
   }, [load, periodState.ready, active]);
 
+  useEffect(() => () => { retrySequence.current += 1; }, []);
+
   const retry = useCallback(() => {
+    if (retryInFlight.current) return;
+    retryInFlight.current = true;
+    const request = ++retrySequence.current;
+    setRetrying(true);
     if (expenseResource.error) expenseResource.retry();
-    void load();
+    void load().finally(() => {
+      if (request !== retrySequence.current) return;
+      retryInFlight.current = false;
+      setRetrying(false);
+    });
   }, [expenseResource.error, expenseResource.retry, load]);
 
   const combinedError = error ?? expenseResource.error;
   const waitingForOptions = periodState.ready && active && expenseResource.options === null;
   return { sortDesc, setSortDesc, flows, summary, expenseItems: expenseResource.options ?? [],
     loading: !combinedError && (loading || expenseResource.loading || waitingForOptions), error: combinedError,
-    category, setCategory, filterKey, setPaging, page, pageSize, retry, loadRef };
+    category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef };
 }

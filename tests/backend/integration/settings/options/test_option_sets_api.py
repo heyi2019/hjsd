@@ -757,6 +757,22 @@ def test_history_archives_cannot_be_edited_via_option_api(seeded_db, seeded_clie
     assert seeded_client.get(url, headers=headers).json()["options"] == original["options"]
 
 
+@pytest.mark.parametrize("options", [
+    [{"value": "A", "label": "一"}, {"value": "A", "label": "二"}],
+    [{"value": "A", "label": "一"}, {"value": "B", "label": "一"}],
+    [{"value": "", "label": "一"}],
+    [{"value": "A", "label": "   "}],
+])
+def test_option_set_rejects_ambiguous_options(client, headers, options):
+    bad = client.post(OPTION_SETS, json={"code": "INVALID_OPTIONS", "label": "测试", "options": options}, headers=headers)
+    assert bad.status_code == 422, bad.text
+    created = client.post(OPTION_SETS, json={"code": "VALID_OPTIONS", "label": "测试"}, headers=headers)
+    assert created.status_code == 201, created.text
+    updated = client.put(f"{OPTION_SETS}/VALID_OPTIONS", json={"options": options, "expected_options": []}, headers=headers)
+    assert updated.status_code == 422, updated.text
+    assert client.get(f"{OPTION_SETS}/VALID_OPTIONS", headers=headers).json()["options"] == []
+
+
 def test_option_update_rejects_stale_options(client, headers):
     code = "STALE_OPTIONS"
     created = client.post(OPTION_SETS, json={"code": code, "label": "并发字典", "options": [{"value": "A", "label": "旧项"}]}, headers=headers)

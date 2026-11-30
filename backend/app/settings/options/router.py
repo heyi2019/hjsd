@@ -53,6 +53,19 @@ MANAGED_OPTION_CODES = frozenset({
 })
 
 
+def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
+    incoming = [item.model_dump() for item in options]
+    values = [item["value"].strip() for item in incoming]
+    labels = [item["label"].strip() for item in incoming]
+    if any(not value for value in values):
+        raise Validation("字典项编码不能为空")
+    if any(not label for label in labels):
+        raise Validation("展示文案不能为空")
+    if len(set(values)) != len(values) or len(set(labels)) != len(labels):
+        raise Validation("字典项编码和名称不能重复")
+    return incoming
+
+
 def _output(row: OptionSet) -> schemas.OptionSetOut:
     result = schemas.OptionSetOut.model_validate(row)
     if row.code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE":
@@ -120,8 +133,9 @@ def create_option_set(
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
+    options = _validate_options(payload.options)
     if payload.code == REMINDER_CODE:
-        validate_reminder_options([item.model_dump() for item in payload.options])
+        validate_reminder_options(options)
     if db.scalars(select(OptionSet).where(OptionSet.code == payload.code)).first():
         raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     _, fixed = builtin_option_set_policy()
@@ -132,7 +146,7 @@ def create_option_set(
         label=payload.label,
         group=payload.group,
         editable=payload.editable,
-        options=[item.model_dump() for item in payload.options],
+        options=options,
         description=payload.description,
     ).on_conflict_do_nothing(index_elements=["code"]).returning(OptionSet))
     if row is None:
@@ -202,7 +216,7 @@ def update_option_set(
     elif payload.editable is not None:
         row.editable = payload.editable
     if payload.options is not None:
-        incoming = [item.model_dump() for item in payload.options]
+        incoming = _validate_options(payload.options)
         # 赋值前的旧值快照：editable 分支归档用、死枚举分支校验用，
         # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
         previous_options = row.options or []
@@ -212,8 +226,6 @@ def update_option_set(
                 raise Validation("字典项编码不可修改，新增选项请使用新增接口")
             if any(item.get("behavior") != previous[item["value"]].get("behavior") for item in incoming):
                 raise Validation("字典项业务含义不可修改")
-            if len({item["value"] for item in incoming}) != len(incoming) or len({item["label"] for item in incoming}) != len(incoming):
-                raise Validation("字典项编码和名称不能重复")
         if row.editable:
             # 可编辑字典：允许增删选项，移除项归档留痕。
             kept = {item["value"] for item in incoming}
@@ -233,13 +245,6 @@ def update_option_set(
                     code=ErrorCode.VALIDATION_ERROR,
                     details={"code": code},
                 )
-        blank = [opt["value"] for opt in incoming if not opt["label"].strip()]
-        if blank:
-            raise AppError(
-                "展示文案不能为空",
-                code=ErrorCode.VALIDATION_ERROR,
-                details={"code": code, "values": blank},
-            )
         # 单点赋值：两分支校验全部通过后才覆盖，不依赖赋值顺序。
         row.options = incoming
     if payload.description is not None:

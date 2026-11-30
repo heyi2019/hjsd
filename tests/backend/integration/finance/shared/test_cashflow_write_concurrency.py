@@ -956,6 +956,38 @@ def test_pool_delete_waits_for_cashflow_then_rejects(v1_engine, concurrency_sche
         with factory() as session:
             assert session.get(Pool, pool_id) is not None
             assert len(session.scalars(select(Cashflow).where(Cashflow.pool_id == pool_id)).all()) == 1
+            other = create_pool(session, name="先删除账户", actor="pytest")
+            other_id = other.id
+            session.commit()
+
+        ready, begin_write, lock_attempted = Event(), Event(), Event()
+
+        def write_after_delete():
+            with factory() as session:
+                assert session.get(Pool, other_id) is not None
+                ready.set()
+                assert begin_write.wait(10)
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "pg_advisory_xact_lock_shared" in statement.lower():
+                        lock_attempted.set()
+                event.listen(session.connection(), "before_cursor_execute", before)
+                with pytest.raises(AppError, match="资金账户不存在"):
+                    create_cashflow(session, pool_id=other_id, occurred_on=date(2026, 11, 1), direction="OUT", category="OTHER", amount="10", actor="pytest")
+                session.rollback()
+
+        with factory() as remover, ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(write_after_delete)
+            assert ready.wait(10)
+            delete_pool(remover, other_id, actor="pytest")
+            begin_write.set()
+            assert lock_attempted.wait(10)
+            with pytest.raises(FutureTimeout):
+                future.result(timeout=0.3)
+            remover.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            assert session.get(Pool, other_id) is None
+            assert not session.scalars(select(Cashflow).where(Cashflow.pool_id == other_id)).all()
     finally:
         engine.dispose()
         with admin.connect() as connection:

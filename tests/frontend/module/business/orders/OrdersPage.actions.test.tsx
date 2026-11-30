@@ -1657,10 +1657,14 @@ it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
   await ui.click(within(rowA).getByRole("button", { name: "编辑" }));
   await ui.click(within(rowA).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledTimes(1));
+  expect(within(rowA).getByLabelText("编辑金额")).toBeDisabled();
+  expect(within(rowA).getByLabelText("编辑收支备注")).toBeDisabled();
+  expect(within(rowA).getByLabelText("编辑创建时间")).toBeDisabled();
   view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />);
   const rowB = (await screen.findByText("乙费用")).closest("tr")!;
   expect(within(rowB).getByRole("button", { name: "编辑" })).toBeEnabled();
   await ui.click(within(rowB).getByRole("button", { name: "编辑" }));
+  expect(within(rowB).getByLabelText("编辑金额")).toBeEnabled();
   await ui.click(within(rowB).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(2, 12, expect.anything()));
   await act(async () => { finish(first); await pending; });

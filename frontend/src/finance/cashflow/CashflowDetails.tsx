@@ -138,7 +138,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     {canRead && showSummary ? <CashflowSummary rows={rows} unavailable={loading || Boolean(error)} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
-    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}>
+    {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
       <DataTable<OrderCashflowDetail> ariaLabel="资金明细表" className="cashflow-details-table" columns={columns} rows={rows} rowKey="id" size="small" pagination={false} loading={loading} scroll={{ x: 684 }} emptyText={error ? "资金明细加载失败" : "暂无资金明细"} page={1} pageSize={10} total={rows.length} onPageChange={() => undefined} />
     </Form> : null}
   </section>;

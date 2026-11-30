@@ -113,7 +113,7 @@ def create_option_set(
         action="OPTION_SET_CREATE",
         entity_type="option_set",
         entity_id=row.code,
-        actor=getattr(user, "username", "system"),
+        actor=user.username,
         after=_audit_snapshot(row),
     )
     db.flush()
@@ -182,7 +182,7 @@ def update_option_set(
             # 可编辑字典：允许增删选项，移除项归档留痕。
             kept = {item["value"] for item in incoming}
             removed = [item for item in previous_options if item.get("value") not in kept]
-            archive_option_items(db, code, removed, actor=getattr(user, "username", "system"))
+            archive_option_items(db, code, removed, actor=user.username)
         else:
             # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
             # 增删或改顺序会让业务语义漂移，故值序列必须逐项全等；
@@ -206,7 +206,7 @@ def update_option_set(
         action="OPTION_SET_UPDATE",
         entity_type="option_set",
         entity_id=row.code,
-        actor=getattr(user, "username", "system"),
+        actor=user.username,
         before=before,
         after=_audit_snapshot(row),
     )
@@ -251,7 +251,7 @@ def create_option_item(
         new_option["behavior"] = behavior
     row.options = [*options, new_option]
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="option_set", entity_id=row.code,
-                 actor=getattr(user, "username", "system"), before={"options": before}, after={"options": row.options})
+                 actor=user.username, before={"options": before}, after={"options": row.options})
     db.flush()
     return option_set_output(row)
 
@@ -272,13 +272,13 @@ def delete_option_set(
     builtins, _ = builtin_option_set_policy()
     if code in builtins:
         raise Validation("系统内置词典不可删除", details={"code": code})
-    archive_option_items(db, code, list(row.options or []), actor=getattr(user, "username", "system"))
+    archive_option_items(db, code, list(row.options or []), actor=user.username)
     record_audit(
         db,
         action="OPTION_SET_DELETE",
         entity_type="option_set",
         entity_id=row.code,
-        actor=getattr(user, "username", "system"),
+        actor=user.username,
         before=_audit_snapshot(row),
     )
     db.delete(row)

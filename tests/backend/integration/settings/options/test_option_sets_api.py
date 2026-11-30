@@ -31,6 +31,24 @@ def test_description_can_be_cleared_and_changes_are_audited(seeded_client, seede
     assert audits[-1].after_json["description"] is None
 
 
+def test_option_set_writes_record_authenticated_actor(seeded_client, seeded_db, headers):
+    from app.domain.foundation import AuditLog
+
+    code = "AUDIT_ACTOR_TEST"
+    url = f"{OPTION_SETS}/{code}"
+    created = seeded_client.post(OPTION_SETS, json={"code": code, "label": "审计测试", "editable": True}, headers=headers)
+    assert created.status_code == 201, created.text
+    added = seeded_client.post(f"{url}/items", json={"label": "测试选项"}, headers=headers)
+    assert added.status_code == 201, added.text
+    updated = seeded_client.put(url, json={"options": [], "expected_options": added.json()["options"]}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    deleted = seeded_client.delete(url, headers=headers)
+    assert deleted.status_code == 204, deleted.text
+    audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "option_set", AuditLog.entity_id == code).order_by(AuditLog.id)).all()
+    assert [audit.action for audit in audits] == ["OPTION_SET_CREATE", "OPTION_SET_UPDATE", "OPTION_SET_UPDATE", "OPTION_SET_DELETE"]
+    assert all(audit.actor == "admin" for audit in audits)
+
+
 def _put_options(client, url, *, json, headers):
     current = client.get(url, headers=headers)
     assert current.status_code == 200, current.text

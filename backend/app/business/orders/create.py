@@ -22,7 +22,6 @@ from app.settings.field_definitions.sequences import next_order_no
 from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
-from app.shared.form_values import set_extra_values
 from app.business.inventory._common import validate_account_profile_scope
 from app.business.inventory.profile import get_account
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
@@ -61,7 +60,6 @@ def create_order(
     note: str | None = None,
     customer_roles: Sequence[tuple[int, str]] = (),
     counterparty_roles: Sequence[tuple[int, str]] = (),
-    extra_values: Mapping[str, Any] | None = None,
     form_extra: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
     imported_order_no: str | None = None,
@@ -345,14 +343,6 @@ def create_order(
         )
         session.add(_counterparty_role(order.id, counterparty_id, role))
     session.flush()
-    set_extra_values(
-        session,
-        entity_type="order",
-        entity_id=order.id,
-        values=(extra_values or {}).items(),
-        require_all=True,
-    )
-
     audit_after: dict[str, Any] = {
         "order_type": order.order_type, "status": order.status, "roles": role_records,
         "imported": imported_order_no is not None,

@@ -140,6 +140,14 @@ class TestOrdersApi:
             for error in created.json()["details"]["errors"]
         )
 
+    def test_create_order_rejects_retired_top_level_extra_values(self, seeded_client, headers):
+        response = seeded_client.post(
+            "/api/orders", headers=headers,
+            json={"order_type": "TH", "trade_date": D.isoformat(), "extra_values": {}},
+        )
+        assert response.status_code == 422
+        assert "extra_values" in response.text
+
     def test_retired_order_update_and_cancel_order_api(self, seeded_client, seeded_db, headers):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

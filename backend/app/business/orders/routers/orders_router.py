@@ -179,7 +179,6 @@ def create_order(
         note=payload.note,
         customer_roles=customer_roles,
         counterparty_roles=counterparty_roles,
-        extra_values=payload.extra_values,
         form_extra=payload.form_extra,
         user=user,
     )

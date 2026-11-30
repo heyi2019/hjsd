@@ -36,7 +36,6 @@ class OrderCreate(BaseModel):
     )
     owner_id: int | None = None
     note: str | None = None
-    extra_values: dict[str, object] = Field(default_factory=dict)
     # 建单表单自定义字段值（由 OrderFormField 配置驱动），独立存储于订单 form_extra。
     form_extra: dict[str, object] | None = None
     customer_roles: list[CustomerRoleInput] = Field(default_factory=list)

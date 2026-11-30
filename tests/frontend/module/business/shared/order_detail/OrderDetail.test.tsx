@@ -1473,8 +1473,13 @@ it("切换订单后旧资金保存不阻止新订单编辑", async () => {
   const rowB = (await screen.findByText("乙返点")).closest("tr")!;
   const edit = within(rowB).getByRole("button", { name: "编辑" });
   expect(edit).toBeEnabled();
-  await userEvent.click(edit);
-  await userEvent.click(within(rowB).getByRole("button", { name: "保存" }));
+  view.rerender(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />);
+  const againA = (await screen.findByText("甲返点")).closest("tr")!;
+  expect(within(againA).getByRole("button", { name: "编辑" })).toBeDisabled();
+  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
+  const againB = (await screen.findByText("乙返点")).closest("tr")!;
+  await userEvent.click(within(againB).getByRole("button", { name: "编辑" }));
+  await userEvent.click(within(againB).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(2, 6, expect.anything()));
   await act(async () => { finish(first); await pending; });
   expect(screen.getByText("乙返点")).toBeInTheDocument();

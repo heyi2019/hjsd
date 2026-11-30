@@ -207,6 +207,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
     const second = { ...consignmentRow, id: 2, source_order_id: 99, game_account: "acc-2" } as Account;
     rerender(<OrderPlatformOffsaleModal account={second} records={records} onClose={onClose} onChanged={onChanged} onSystemOffsale={onSystemOffsale} />);
+    expect(screen.getByRole("button", { name: "确认下架" })).not.toHaveClass("ant-btn-loading");
+    rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={onClose} onChanged={onChanged} onSystemOffsale={onSystemOffsale} />);
+    expect(screen.getByRole("button", { name: "确认下架" })).toHaveClass("ant-btn-loading");
+    rerender(<OrderPlatformOffsaleModal account={second} records={records} onClose={onClose} onChanged={onChanged} onSystemOffsale={onSystemOffsale} />);
     fireEvent.change(screen.getByLabelText("下架原因"), { target: { value: "第二单草稿" } });
     await act(async () => finish({} as never));
     expect(onClose).not.toHaveBeenCalled();

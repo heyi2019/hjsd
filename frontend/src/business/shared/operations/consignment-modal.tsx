@@ -16,7 +16,7 @@ import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFo
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { activeConsignmentListings, availableConsignmentPlatforms } from "./consignment-logic";
@@ -32,7 +32,8 @@ export function OrderConsignmentModal(props: {
   onCreated: (account: Account, orderId: number) => void | Promise<void>;
 }) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const write = useAsyncAction();
+  const actionKey = `${props.account?.id ?? "closed"}:${props.orderId ?? props.account?.source_order_id ?? "none"}`;
+  const write = useKeyedAsyncAction(actionKey);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);
@@ -41,7 +42,7 @@ export function OrderConsignmentModal(props: {
   const [listingError, setListingError] = useState<{ message: string; code?: string } | null>(null);
   const requestGeneration = useLatestRequest();
   const employeesRequest = useLatestRequest();
-  const session = useRequestSession(props.account);
+  const session = useRequestSession(actionKey);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [sourceOrderId, setSourceOrderId] = useState<number | null>(props.orderId ?? props.account?.source_order_id ?? null);
   const [form] = Form.useForm();

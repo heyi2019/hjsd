@@ -9,7 +9,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { BusinessActionModal, BusinessRegistrationForm, InlineError } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import "./profile-modal.css";
@@ -56,7 +56,7 @@ export function OrderProfileModal({
 }) {
   const [description, setDescription] = useState("");
   const [images, setImages] = useState<UploadFile[]>([]);
-  const write = useAsyncAction();
+  const write = useKeyedAsyncAction(`${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`);
   const saving = write.pending;
   const session = useRequestSession(target);
   const employeesRequest = useLatestRequest();

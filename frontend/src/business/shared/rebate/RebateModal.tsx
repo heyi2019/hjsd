@@ -19,7 +19,7 @@ import { CustomFieldSections } from "../../../shared/forms/configurable-field/cu
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
@@ -46,9 +46,9 @@ export function InventoryRebateModal(props: {
 }) {
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const createWrite = useAsyncAction();
-  const editWrite = useAsyncAction();
-  const deleteWrite = useAsyncAction();
+  const createWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const editWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const deleteWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
   const submitting = createWrite.pending;
   const editSubmitting = editWrite.pending;
   const [editError, setEditError] = useState<{ message: string; code?: string } | null>(null);

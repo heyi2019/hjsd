@@ -39,7 +39,7 @@ export function OrderDetailFinanceSection({
           </Descriptions.Item>)}
         </Descriptions>
       </div> : null}
-      {orderId != null ? <CashflowDetails key={orderId} orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} showSummary />
+      {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} showSummary />
         : <Typography.Text type="secondary">暂无资金明细</Typography.Text>}
     </div>
   </div>;

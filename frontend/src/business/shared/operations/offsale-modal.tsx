@@ -15,7 +15,7 @@ import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmpl
 import type { ConsignmentListing } from "./consignment-logic";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 
@@ -38,7 +38,7 @@ export function OrderPlatformOffsaleModal(props: {
   onChanged: () => void | Promise<void>;
 }) {
   const [form] = Form.useForm();
-  const write = useAsyncAction();
+  const write = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const session = useRequestSession(props.account);

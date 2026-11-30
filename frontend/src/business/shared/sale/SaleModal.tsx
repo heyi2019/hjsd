@@ -20,7 +20,7 @@ import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { collectFullPayment, collectInstallmentPayment } from "./receiver";
 import { SaleFinanceCard } from "./SaleFinanceCard";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { compareMoney } from "../../../shared/lib/money";
@@ -66,7 +66,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const write = useAsyncAction();
+  const write = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
   const submitting = write.pending;
   const session = useRequestSession(account);
   const idempotency = useIdempotencyDraft();
@@ -296,15 +296,15 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
 /** 回收账号售出（RECOVERY）。 */
 export function RecoverySaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="RECOVERY" title="售出回收账号" buyerInfoTitle="买家信息" />;
+  return <InventorySaleModalBase {...props} inventoryType="RECOVERY" title="售出回收账号" buyerInfoTitle="买家信息" />;
 }
 
 /** 提号账号售出（PICKUP）。 */
 export function PickupSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="PICKUP" title="售出提号账号" buyerInfoTitle="买家信息" />;
+  return <InventorySaleModalBase {...props} inventoryType="PICKUP" title="售出提号账号" buyerInfoTitle="买家信息" />;
 }
 
 /** 代挂账号售出（CONSIGNMENT），买家为委托方。 */
 export function ConsignmentSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase key={`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`} {...props} inventoryType="CONSIGNMENT" title="售出代挂账号" buyerInfoTitle="委托方信息" />;
+  return <InventorySaleModalBase {...props} inventoryType="CONSIGNMENT" title="售出代挂账号" buyerInfoTitle="委托方信息" />;
 }

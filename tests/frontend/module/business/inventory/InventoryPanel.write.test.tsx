@@ -1148,9 +1148,38 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(ordersApi.postEvent).toHaveBeenCalledTimes(1);
     rerender(<OrderConsignmentModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
     await screen.findByText("acc-2");
+    expect(screen.getByRole("button", { name: "确认上架" })).not.toHaveClass("ant-btn-loading");
+    rerender(<OrderConsignmentModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />);
+    await screen.findByText("acc-1");
+    expect(screen.getByRole("button", { name: "确认上架" })).toHaveClass("ant-btn-loading");
+    rerender(<OrderConsignmentModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
+    await screen.findByText("acc-2");
     await act(async () => finish({} as never));
     expect(onClose).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }), 21);
+  });
+
+  it("同一账号切换业务订单时旧上架完成不关闭新订单", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
+    vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
+      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    }) as never);
+    const onClose = vi.fn();
+    const onCreated = vi.fn();
+    const account = accounts[0] as Account;
+    const { rerender } = renderLight(<OrderConsignmentModal account={account} orderId={21} onClose={onClose} onCreated={onCreated} />, { user: "admin" });
+    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
+    await waitFor(() => expect(platform).toBeEnabled());
+    await ui.click(platform);
+    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
+    fireEvent.submit(platform.closest("form")!);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
+    rerender(<OrderConsignmentModal account={account} orderId={22} onClose={onClose} onCreated={onCreated} />);
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(22));
+    await act(async () => finish({} as never));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: account.id }), 21);
   });
 
   it("寄售登记到来源订单，不创建 DG 代挂订单", async () => {

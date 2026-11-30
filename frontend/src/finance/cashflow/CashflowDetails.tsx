@@ -6,7 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { orderCashflowsApi, type OrderCashflowDetail, type OrderCashflowSnapshot } from "../../shared/api/orderCashflows.api";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSelect";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { moneyRules } from "../../shared/lib/validators";
 import { CASHFLOW_CATEGORY_LABEL } from "../../shared/lib/labels";
@@ -35,7 +35,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   const [form] = Form.useForm();
   const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const request = useLatestRequest();
-  const write = useAsyncAction();
+  const write = useKeyedAsyncAction(String(orderId));
   const [revision, setRevision] = useState(0);
   const refresh = useRef({ key: refreshKey, pending: false });
   useEffect(() => {

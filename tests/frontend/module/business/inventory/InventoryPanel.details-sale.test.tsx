@@ -641,6 +641,11 @@ it("上一单售出完成后，不清空或关闭新订单的表单", async () =
   rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
   await waitFor(() => expect(screen.getByText("acc-2")).toBeInTheDocument());
   expect(screen.getByRole("button", { name: /确认售出/ })).not.toHaveClass("ant-btn-loading");
+  rerender(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />);
+  await screen.findByText("acc-1");
+  expect(screen.getByRole("button", { name: /确认售出/ })).toHaveClass("ant-btn-loading");
+  rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
+  await screen.findByText("acc-2");
   fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "200" } });
   await act(async () => finish({} as never));
   expect(onClose).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@ import { useSession } from "../../shared/state/session";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import dayjs from "dayjs";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -28,7 +28,7 @@ export function CashflowModal({
 }: CashflowModalProps) {
   const scope = "REFUND";
   const [form] = Form.useForm<CashflowFormValues>();
-  const write = useAsyncAction();
+  const write = useKeyedAsyncAction(String(target?.orderId ?? "closed"));
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   // 弹窗会复用表单；关闭或切换目标后，旧请求不能改动新的表单。
@@ -138,7 +138,7 @@ export function CashflowModal({
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
         </FieldConfigScope>
       </BusinessRegistrationForm>
-      {showDetails && target ? <CashflowDetails key={target.orderId} orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
+      {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
     </BusinessActionModal>
   );
 }

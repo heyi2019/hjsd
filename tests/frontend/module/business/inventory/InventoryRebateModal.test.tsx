@@ -113,7 +113,7 @@ describe("InventoryRebateModal", () => {
   it("上一单返点保存完成后，不关闭新订单的返点弹窗", async () => {
     seedOrderFormFields();
     let finish!: (value: Awaited<ReturnType<typeof rebatesApi.create>>) => void;
-    vi.mocked(rebatesApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(rebatesApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce({} as never);
     vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
       account: id === 21 ? accounts[0] : accounts[1], orders: [{ order_id: id, order_type: "HS", events: [] }],
     }) as never);
@@ -127,6 +127,20 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledTimes(1));
     rerender(<InventoryRebateModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
     await waitFor(() => expect(screen.getByText("acc-2")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "确认登记" })).not.toHaveClass("ant-btn-loading");
+    rerender(<InventoryRebateModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />);
+    await screen.findByText("acc-1");
+    expect(screen.getByRole("button", { name: "确认登记" })).toHaveClass("ant-btn-loading");
+    rerender(<InventoryRebateModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
+    await screen.findByText("acc-2");
+    const nextAmount = await screen.findByLabelText("返点金额");
+    await waitFor(() => expect(screen.getByRole("button", { name: "确认登记" })).toBeEnabled());
+    fireEvent.change(nextAmount, { target: { value: "200" } });
+    await ui.click(screen.getByRole("button", { name: "确认登记" }));
+    await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledTimes(2));
+    expect(rebatesApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ source_order_id: 22 }), expect.any(String));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    onClose.mockClear();
     await act(async () => finish({} as never));
     expect(onClose).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }));

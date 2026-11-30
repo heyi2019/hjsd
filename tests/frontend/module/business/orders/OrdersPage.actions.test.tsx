@@ -999,7 +999,17 @@ describe("OrdersPage：操作与筛选分支", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(first).not.toBeVisible());
     await openRowMenu("DG-2026-0002", "资金收支");
-    const second = await modalOf(/资金收支 · DG-2026-0002/);
+    let second = await modalOf(/资金收支 · DG-2026-0002/);
+    expect(second.querySelector(".ant-modal-footer .ant-btn-primary")).not.toHaveClass("ant-btn-loading");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(second).not.toBeVisible());
+    await openRowMenu("HS-2026-0001", "资金收支");
+    const firstAgain = await modalOf(/资金收支 · HS-2026-0001/);
+    expect(firstAgain.querySelector(".ant-modal-footer .ant-btn-primary")).toHaveClass("ant-btn-loading");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(firstAgain).not.toBeVisible());
+    await openRowMenu("DG-2026-0002", "资金收支");
+    second = await modalOf(/资金收支 · DG-2026-0002/);
     fireEvent.change(within(second).getByLabelText("金额"), { target: { value: "200" } });
     await act(async () => { if (result === "成功") finish({} as never); else fail(new Error("第一单提交失败")); });
     expect(second).toBeVisible();

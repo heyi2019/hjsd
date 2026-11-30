@@ -106,6 +106,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
     const second = { ...account, id: 8, source_order_id: 72, source_order_no: "HS0072", game_account: "acc-002", account_description: "第二单" };
     rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} onError={onError} />);
     await waitFor(() => expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("第二单"));
+    expect(screen.getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
     fireEvent.change(screen.getByPlaceholderText("补充账号等级、资源、限制等信息"), { target: { value: "第二单草稿" } });
     await act(async () => finish({ ok: true }));
     expect(onClose).not.toHaveBeenCalled();

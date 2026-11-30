@@ -128,7 +128,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
         {createdPicker}
         <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
       </Space>
-      <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : String(summary?.total_count ?? 0) }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : String(summary?.open_count ?? 0), tone: "warn" }]} />
+      <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       <DataTable<Lead>
         columns={arrangeColumns(columns)}
         rows={error ? [] : rows}

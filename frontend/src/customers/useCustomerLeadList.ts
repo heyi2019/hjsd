@@ -48,6 +48,11 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     const dates = createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
       const result = await leadsApi.summary({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) });
+      if (!result || !Number.isSafeInteger(result.total_count) || result.total_count < 0
+          || !Number.isSafeInteger(result.open_count) || result.open_count < 0
+          || result.open_count > result.total_count) {
+        throw new Error("客户需求统计数据不完整，请重新加载");
+      }
       if (summaryRequest.isCurrent(request)) setSummary(result);
     } catch (err) {
       if (summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));

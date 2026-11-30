@@ -198,6 +198,14 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("3");
   });
 
+  it("需求汇总缺失统计字段时提示错误而不显示零", async () => {
+    vi.mocked(leadsApi.summary).mockResolvedValueOnce({ total_count: 2 } as never);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    expect(await screen.findByText("客户需求统计数据不完整，请重新加载")).toBeInTheDocument();
+    expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("LD-1")).toBeInTheDocument();
+  });
+
   it("当前末页的数据被移除后回到仍有数据的页", async () => {
     let closed = false;
     const last = { ...leads[0], id: 3, lead_no: "LD-LAST" };

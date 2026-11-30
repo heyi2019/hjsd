@@ -19,7 +19,7 @@ from app.business.installments import create as inst_create
 from app.finance.rebates import create_rebate, update_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.orders.router_outputs.detail import _order_detail_output, _order_details_output
+from app.business.orders.router_outputs.detail import _order_details_output
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import OrderEvent
@@ -94,7 +94,7 @@ class TestOrdersApi:
         seeded_db.flush()
         for roles in (["ADMIN"], ["EMPLOYEE"], ["VIEWER"]):
             user = CurrentUser.build(id=1, username="pytest", roles=roles)
-            expected = [_order_detail_output(seeded_db, order, user).model_dump(mode="json") for order in (first, second)]
+            expected = [_order_details_output(seeded_db, [order], user)[0].model_dump(mode="json") for order in (first, second)]
             actual = [item.model_dump(mode="json") for item in _order_details_output(seeded_db, [first, second], user)]
             assert actual == expected
 

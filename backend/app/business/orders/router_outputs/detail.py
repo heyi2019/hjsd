@@ -6,44 +6,32 @@ from collections import defaultdict
 import json
 from typing import Any
 
-from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
-from app.shared.rebate_links import REBATE_CORRECTION_REASON, rebate_timestamps
-from app.domain.attachments import Attachment
-from app.domain.foundation import AuditLog, Pool
+from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
-from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.domain.trade_models.order import Order
 from app.business.orders import schemas
 from app.business.orders.output_labels import _selected_operator_label
 from app.business.orders.router_outputs.detail_preload import load_detail_batch
 from app.business.orders.router_outputs._shared import (
     _apply_common_output,
     _event_output,
-    _operator_names,
     cancellable_by_event,
 )
 
 
-def _order_detail_output(
-    db: Session, order: Order, user: CurrentUser, *, preloaded: dict[str, Any] | None = None
+def _assemble_order_detail(
+    order: Order, user: CurrentUser, data: dict[str, Any]
 ) -> schemas.OrderDetailOut:
     """订单详情统一返回主字段和执行事件，避免前端再拼接隐式查询。"""
     output = schemas.OrderDetailOut.model_validate(order)
     _apply_common_output(output, order)
-    from app.business.profit_allocation.rules import rules_for_orders
-    profit_rules = preloaded["profit_rules"] if preloaded is not None else rules_for_orders(db, [order])
-    rule = profit_rules.get(order.id)
+    rule = data["profit_rules"].get(order.id)
     output.profit_rule = rule.rule_type if rule else None
-    events = preloaded["events"].get(order.id, []) if preloaded is not None else db.scalars(
-        select(OrderEvent)
-        .where(OrderEvent.order_id == order.id)
-        .order_by(OrderEvent.occurred_on, OrderEvent.id)
-    ).all()
-    operator_names = preloaded["operator_names"] if preloaded is not None else _operator_names(db, events)
+    events = data["events"].get(order.id, [])
+    operator_names = data["operator_names"]
     cancellable = cancellable_by_event(list(events))
     event_numbers = {event.id: event.event_no for event in events}
     output.events = [
@@ -59,17 +47,8 @@ def _order_detail_output(
         }) for event in events
     ]
     if user.has(PERM_FINANCE_READ):
-        cashflows = preloaded["cashflows"].get(order.id, []) if preloaded is not None else db.scalars(
-            select(Cashflow)
-            .where(Cashflow.order_id == order.id)
-            .order_by(Cashflow.occurred_on, Cashflow.id)
-        ).all()
-        if preloaded is not None:
-            pool_codes = preloaded["pool_codes"]
-        else:
-            pool_ids = {flow.pool_id for flow in cashflows}
-            pool_codes = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
-            operator_names = {**operator_names, **_operator_names(db, cashflows)}
+        cashflows = data["cashflows"].get(order.id, [])
+        pool_codes = data["pool_codes"]
         rebate_event_times = {event.event_no: event.posted_at or event.created_at
                               for event in events if event.event_type == "REBATE"}
 
@@ -104,12 +83,8 @@ def _order_detail_output(
             )
             for item in cashflows if user.can_see_pool(item.pool_id)
         ]
-        rebates = preloaded["rebates"].get(order.id, []) if preloaded is not None else db.scalars(
-            select(RebateRecord)
-            .where(RebateRecord.source_order_id == order.id)
-            .order_by(RebateRecord.id)
-        ).all()
-        rebate_times = preloaded["rebate_times"] if preloaded is not None else rebate_timestamps(db, list(rebates))
+        rebates = data["rebates"].get(order.id, [])
+        rebate_times = data["rebate_times"]
         flows_by_event: dict[str, list[Cashflow]] = defaultdict(list)
         for flow in cashflows:
             if flow.source_type == "ORDER_EVENT" and flow.source_id:
@@ -148,17 +123,11 @@ def _order_detail_output(
             )
             for item in rebates if unrestricted or item.rebate_no in visible_rebate_numbers
         ]
-    installments = preloaded["installments"].get(order.id, []) if preloaded is not None else db.scalars(
-        select(Installment).where(Installment.order_id == order.id).order_by(Installment.id.desc())
-    ).all()
+    installments = data["installments"].get(order.id, [])
     installment = installments[0] if installments else None
     if installment is not None:
         output.installment = schemas.OrderInstallmentOut.model_validate(installment)
-        schedules = preloaded["schedules"].get(installment.id, []) if preloaded is not None else db.scalars(
-            select(InstallmentSchedule)
-            .where(InstallmentSchedule.installment_id == installment.id)
-            .order_by(InstallmentSchedule.period_no)
-        ).all()
+        schedules = data["schedules"].get(installment.id, [])
         output.installment_schedule = [
             schemas.OrderScheduleOut.model_validate(item) for item in schedules
         ]
@@ -171,31 +140,16 @@ def _order_detail_output(
             if item.pool_id is not None and user.can_see_pool(item.pool_id)
         )
     if attachment_refs:
-        if preloaded is not None:
-            attachments = sorted(
-                (item for ref in attachment_refs for item in preloaded["attachments"].get(ref, [])),
-                key=lambda item: (item.created_at, item.id),
-            )
-        else:
-            attachments = db.scalars(
-                select(Attachment).where(Attachment.deleted_at.is_(None), or_(*(
-                    (Attachment.entity_type == entity_type) & (Attachment.entity_id == entity_id)
-                    for entity_type, entity_id in attachment_refs
-                ))).order_by(Attachment.created_at, Attachment.id)
-            ).all()
+        attachments = sorted(
+            (item for ref in attachment_refs for item in data["attachments"].get(ref, [])),
+            key=lambda item: (item.created_at, item.id),
+        )
         output.attachments = [
             schemas.AttachmentOut.model_validate(item)
             for item in attachments
         ]
     if user.has(PERM_AUDIT_READ):
-        audit_rows = preloaded["audits"].get(order.order_no, []) if preloaded is not None else db.scalars(
-            select(AuditLog)
-            .where(
-                AuditLog.entity_type == "order",
-                AuditLog.entity_id == order.order_no,
-            )
-            .order_by(AuditLog.id)
-        ).all()
+        audit_rows = data["audits"].get(order.order_no, [])
         output.audit = [
             schemas.OrderAuditOut.model_validate(
                 {
@@ -224,4 +178,4 @@ def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> l
             for detail in _order_details_output(db, orders[start:start + 500], user)
         ]
     data = load_detail_batch(db, orders, user)
-    return [_order_detail_output(db, order, user, preloaded=data) for order in orders]
+    return [_assemble_order_detail(order, user, data) for order in orders]

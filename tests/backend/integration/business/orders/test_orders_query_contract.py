@@ -98,7 +98,7 @@ class TestGetAndListOrders:
         assert admin.json()["account_snapshot"]["game_password"] == "secret-value"
 
     def test_order_and_execution_details_limit_financial_rows_to_authorized_pools(self, seeded_db):
-        from app.business.orders.router_outputs.detail import _order_detail_output
+        from app.business.orders.router_outputs.detail import _order_details_output
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
         from app.domain.foundation import Pool
         from app.finance.cashflow.writes.create import create_cashflow
@@ -114,7 +114,7 @@ class TestGetAndListOrders:
                         amount="30", actor="pytest", order_id=order.id, source_type="ORDER_EVENT", source_id=sell.event_no)
         user = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({allowed.id}))
 
-        ordinary = _order_detail_output(seeded_db, order, user)
+        ordinary = _order_details_output(seeded_db, [order], user)[0]
         assert {flow.pool_id for flow in ordinary.cashflows} == {allowed.id}
         execution = load_order_execution_detail(seeded_db, order.id, user)
         event_flows = [flow for event in execution.orders[0].events for flow in event.cashflows]
@@ -135,7 +135,7 @@ class TestGetAndListOrders:
     def test_rebate_details_and_exports_follow_pool_scope_without_changing_whole_profit(self, seeded_db, seeded_client):
         from io import BytesIO
         from openpyxl import load_workbook
-        from app.business.orders.router_outputs.detail import _order_detail_output
+        from app.business.orders.router_outputs.detail import _order_details_output
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
         from app.domain.foundation import Pool
         from app.finance.rebates import create_rebate
@@ -152,8 +152,8 @@ class TestGetAndListOrders:
         seeded_db.commit()
         visible = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({default.id}))
         restricted = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({other.id}))
-        assert [item.rebate_no for item in _order_detail_output(seeded_db, order, visible).rebates] == [rebate.rebate_no]
-        assert not _order_detail_output(seeded_db, order, restricted).rebates
+        assert [item.rebate_no for item in _order_details_output(seeded_db, [order], visible)[0].rebates] == [rebate.rebate_no]
+        assert not _order_details_output(seeded_db, [order], restricted)[0].rebates
         visible_detail = load_order_execution_detail(seeded_db, order.id, visible)
         assert visible_detail.finance_summary.rebate_income == Decimal("12.00")
         detail = load_order_execution_detail(seeded_db, order.id, restricted)

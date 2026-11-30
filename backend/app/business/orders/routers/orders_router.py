@@ -37,7 +37,7 @@ from app.business.orders.queries import (
 
 from app.core.actor import actor_name as _actor
 from ..router_outputs._shared import _order_output
-from ..router_outputs.detail import _order_detail_output
+from ..router_outputs.detail import _order_details_output
 from ..router_outputs.list_payload import order_list_payload
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
@@ -234,7 +234,7 @@ def get_order(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
 ) -> schemas.OrderDetailOut:
-    return _order_detail_output(db, orders_get_order(db, order_id, _user), _user)
+    return _order_details_output(db, [orders_get_order(db, order_id, _user)], _user)[0]
 @router.post("/orders/{order_id}/cancel", response_model=schemas.OrderOut)
 def cancel_order(
     order_id: int,

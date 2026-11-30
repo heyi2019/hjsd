@@ -109,6 +109,25 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it.each(["登记", "编辑"])("工作室收支%s提交期间锁定金额", async (action) => {
+    if (action === "登记") vi.mocked(cashflowsApi.create).mockReturnValueOnce(new Promise(() => {}));
+    else vi.mocked(cashflowsApi.update).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("CF-001");
+    if (action === "登记") await ui.click(screen.getByRole("button", { name: "记一笔" }));
+    else await ui.click(within(screen.getByText("CF-001").closest("tr")!).getByRole("button", { name: "编辑" }));
+    const modal = await screen.findByRole("dialog", { name: action === "登记" ? /工作室收支登记/ : /编辑工作室收支/ });
+    if (action === "登记") {
+      await pickSelect(modal, 0, /经营主池/);
+      await pickSelect(modal, 1, /房租/);
+      await ui.type(within(modal).getByLabelText("金额"), "100");
+    }
+    await ui.click(within(modal).getByRole("button", { name: action === "登记" ? "登记入账" : "保存修改" }));
+    await waitFor(() => expect(action === "登记" ? cashflowsApi.create : cashflowsApi.update).toHaveBeenCalledTimes(1));
+    expect(within(modal).getByLabelText("金额")).toBeDisabled();
+    expect(within(modal).getByRole("radio", { name: "收入" })).toBeDisabled();
+  });
+
   it("工作室收支保存后不等待列表刷新即可继续操作", async () => {
     let finishRefresh!: () => void;
     const refresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
@@ -479,6 +498,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.type(within(modal).getByLabelText("冲销原因"), "登记错误");
     await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
     await waitFor(() => expect(cashflowsApi.reverse).toHaveBeenCalled());
+    expect(within(modal).getByLabelText("冲销原因")).toBeDisabled();
     expect(vi.mocked(cashflowsApi.reverse).mock.results[0].value).toBe(pending);
     await ui.keyboard("{Escape}");
     expect(modal).toBeVisible();

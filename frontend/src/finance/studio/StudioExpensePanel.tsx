@@ -208,6 +208,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           wrapperCol={{ flex: "auto" }}
           scope="STUDIOEXP"
           form={registerForm}
+          disabled={write.pending}
           onFinish={(values) => { if (employeesReady) void submitRegister(values); }}
         >
           <FieldConfigScope scope="STUDIOEXP" active={registerOpen}>
@@ -224,6 +225,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
             {/* 两项互斥且高频：分段控件一步可选，比「点开下拉再选」少一次点击 */}
             <Segmented
               block
+              disabled={write.pending}
               options={DIRECTION_OPTIONS}
               onChange={(value) => {
                 setRegisterDirection(String(value));
@@ -263,7 +265,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       >
         <InlineError error={write.error} />
         <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} />
-        <BusinessRegistrationForm scope="STUDIOREV" form={reverseForm} onFinish={(values) => { if (employeesReady) void submitReverse(values); }}>
+        <BusinessRegistrationForm scope="STUDIOREV" form={reverseForm} disabled={write.pending} onFinish={(values) => { if (employeesReady) void submitReverse(values); }}>
           <FieldConfigScope scope="STUDIOREV" active={Boolean(reverseTarget)}>
             <CfgItem name="reversed_on" label="冲销日期" alwaysActive rules={[{ required: true, message: "请选择冲销日期" }]}><DatePicker format="YYYY-MM-DD" /></CfgItem>
             <CfgItem name="reason" label="冲销原因" alwaysActive rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea rows={2} /></CfgItem>

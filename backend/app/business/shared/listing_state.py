@@ -8,6 +8,21 @@ from app.core.errors import Validation
 from app.domain.trade_models.order import OrderEvent
 
 
+def operation_platform_text(operation_type: str | None, extra: dict[str, Any]) -> str:
+    """运营事件显示其平台名称快照；本系统下架显示实际目标。"""
+    if operation_type == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
+        return "本系统"
+    labels = extra.get("consignment_platform_labels")
+    labels = labels if isinstance(labels, dict) else {}
+    platforms = extra.get("consignment_platforms")
+    if not isinstance(platforms, list):
+        return ""
+    return "、".join(
+        labels.get(value.strip()) or value.strip()
+        for value in platforms if isinstance(value, str) and value.strip()
+    )
+
+
 def validate_unique_platforms(platforms: object) -> None:
     if isinstance(platforms, list):
         names = [value.strip() for value in platforms if isinstance(value, str) and value.strip()]

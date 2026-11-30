@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.core.money import to_money
 from app.domain.enums import IN_STOCK_ORDER_TYPES, OrderType
+from app.business.shared.listing_state import operation_platform_text
 
 from .extras import build_detail_extras
 from .finance_rows import build_finance_rows
@@ -39,16 +40,6 @@ EVENT_ACTION = {
     "CANCEL": "取消",
     "OPERATE": "运营",
 }
-def _platforms(value: Any) -> list[str]:
-    return [item.strip() for item in value if isinstance(item, str) and item.strip()] if isinstance(value, list) else []
-
-
-def _platform_text(extra: dict[str, Any]) -> str:
-    labels = extra.get("consignment_platform_labels")
-    labels = labels if isinstance(labels, dict) else {}
-    return "、".join(labels.get(value, value) for value in _platforms(extra.get("consignment_platforms")))
-
-
 def _event_action(event: Any, order_type: str) -> str:
     if event.event_type == "BUY":
         return ENTRY_ACTION.get(order_type, "账号入库")
@@ -70,7 +61,7 @@ def _platform_values(order: AccountExecutionOrderOut) -> list[str]:
 def _consignment_platform(order: AccountExecutionOrderOut) -> str:
     for event in order.events:
         if event.event_type == "OPERATE" and event.operation_type == "CONSIGNMENT":
-            platform = _platform_text(event.form_extra)
+            platform = operation_platform_text(event.operation_type, event.form_extra)
             if platform:
                 return platform
     return "-"
@@ -78,7 +69,7 @@ def _consignment_platform(order: AccountExecutionOrderOut) -> str:
 
 def _event_platform(order: AccountExecutionOrderOut, event: Any, has_system_unlisted: bool) -> str:
     if event.event_type == "OPERATE":
-        platform = _platform_text(event.form_extra)
+        platform = operation_platform_text(event.operation_type, event.form_extra)
         return platform or "-"
     if event.event_type != "CANCEL":
         return "-"
@@ -108,12 +99,12 @@ def _operation_rows(
     unlist = _latest_operation(orders, "UNLIST")
     description = _latest_operation(orders, "DESCRIPTION")
     image = _latest_operation(orders, "IMAGE")
-    consignment_platform = _platform_text(consignment.form_extra) if consignment else ""
+    consignment_platform = operation_platform_text(consignment.operation_type, consignment.form_extra) if consignment else ""
     price = consignment.form_extra.get("consignment_price") if consignment else None
     listed_content = consignment_platform
     if price not in (None, ""):
         listed_content = f"{listed_content} / 寄售价 ¥{to_money(price):,.2f}" if listed_content else f"寄售价 ¥{to_money(price):,.2f}"
-    unlisted_content = "本系统" if unlist and unlist.form_extra.get("platform_unlist_scope") == "SYSTEM" else (_platform_text(unlist.form_extra) if unlist else "")
+    unlisted_content = operation_platform_text(unlist.operation_type, unlist.form_extra) if unlist else ""
     return [
         DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=format_event_operator(consignment) if consignment else "-", event_id=consignment.id if consignment else None),
         DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=format_event_operator(unlist) if unlist else "-", event_id=unlist.id if unlist else None),

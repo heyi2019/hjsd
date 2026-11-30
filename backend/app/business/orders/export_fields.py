@@ -12,6 +12,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
+from app.business.shared.listing_state import operation_platform_text
 from app.settings.lists.services import labels as list_labels
 from app.settings.lists.export import detail_json
 
@@ -105,17 +106,7 @@ def _event_platform(event: dict, detail: dict) -> str | None:
     """
     if event.get("event_type") == "OPERATE":
         extra = event.get("form_extra") or {}
-        if event.get("operation_type") == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
-            return "本系统"
-        labels = extra.get("consignment_platform_labels")
-        labels = labels if isinstance(labels, dict) else {}
-        platforms = extra.get("consignment_platforms")
-        if not isinstance(platforms, list):
-            return "-"
-        return "、".join(
-            labels.get(value.strip()) or value.strip()
-            for value in platforms if isinstance(value, str) and value.strip()
-        ) or "-"
+        return operation_platform_text(event.get("operation_type"), extra) or "-"
     if event.get("event_type") != "CANCEL":
         return "-"
     extra = detail.get("form_extra") or {}

@@ -59,6 +59,29 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
     assert relisted.status_code == 201, relisted.text
 
 
+def test_historical_system_unlisting_has_consistent_execution_and_export_platform(seeded_db, seeded_client, headers):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "historical-system-unlist"})
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                                      form_extra={"consignment_platforms": ["平台甲"]})
+    unlisting, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
+                                               form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台甲"]})
+    unlisting.form_extra = {**unlisting.form_extra, "platform_unlist_scope": "SYSTEM"}
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    execution_row = next(row for row in detail.json()["detail_view"]["execution_rows"] if row["event_id"] == unlisting.id)
+    assert execution_row["platform"] == "本系统"
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    sheet = list(load_workbook(BytesIO(exported.content), data_only=True)["操作明细"].values)
+    rows = [dict(zip(sheet[0], row)) for row in sheet[1:]]
+    assert next(row for row in rows if row["事件号"] == unlisting.event_no)["平台"] == execution_row["platform"]
+
+
 def test_consignment_platform_code_keeps_original_name_after_rename(seeded_db, seeded_client, headers):
     from app.domain.options import OptionSet
     from app.settings.field_definitions.catalog_seed import seed_catalog

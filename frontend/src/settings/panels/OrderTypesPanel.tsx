@@ -12,6 +12,8 @@ import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable
 
 export function OrderTypesPanel() {
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
+  const [createError, setCreateError] = useState<NormalizedError | null>(null);
+  const [editError, setEditError] = useState<NormalizedError | null>(null);
   const [editTarget, setEditTarget] = useState<OrderType | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editForm] = Form.useForm();
@@ -36,6 +38,7 @@ export function OrderTypesPanel() {
     if (createInFlight.current) return;
     createInFlight.current = true;
     setCreating(true);
+    setCreateError(null);
     try {
       await orderTypesApi.create({
         code: String(values.code).trim().toUpperCase(),
@@ -50,7 +53,7 @@ export function OrderTypesPanel() {
       createForm.resetFields();
       setMutationError(null);
       await reload();
-    } catch (err) { appMessage.error(normalizeError(err).message); }
+    } catch (err) { setCreateError(normalizeError(err)); }
     finally { createInFlight.current = false; setCreating(false); }
   };
 
@@ -60,6 +63,7 @@ export function OrderTypesPanel() {
     if (!editTarget || updateInFlight.current) return;
     updateInFlight.current = true;
     setUpdating(true);
+    setEditError(null);
     try {
       await orderTypesApi.update(editTarget.id, {
         name: values.name as string,
@@ -72,7 +76,7 @@ export function OrderTypesPanel() {
       editForm.resetFields();
       setMutationError(null);
       await reload();
-    } catch (err) { setMutationError(normalizeError(err)); }
+    } catch (err) { setEditError(normalizeError(err)); }
     finally { updateInFlight.current = false; setUpdating(false); }
   };
 
@@ -93,7 +97,7 @@ export function OrderTypesPanel() {
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "是" : "否"} />
       ),
     },
-    { title: "操作", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" onClick={() => { setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
+    { title: "操作", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" onClick={() => { setEditError(null); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
               permission="order-type.manage"
               size="small"
               title={row.is_active ? `停用业务类型「${row.name}」` : `启用业务类型「${row.name}」`}
@@ -110,7 +114,7 @@ export function OrderTypesPanel() {
   return (
     <section className="order-types-panel">
       <div className="order-types-panel__actions">
-        <PermissionButton permission="order-type.manage" type="primary" disabled={Boolean(error)} onClick={() => { createForm.resetFields(); setCreateOpen(true); }}>
+        <PermissionButton permission="order-type.manage" type="primary" disabled={Boolean(error)} onClick={() => { setCreateError(null); createForm.resetFields(); setCreateOpen(true); }}>
           新建类型
         </PermissionButton>
       </div>
@@ -137,12 +141,13 @@ export function OrderTypesPanel() {
         title="新建业务类型"
         fieldCount={6}
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => { if (!createInFlight.current) setCreateOpen(false); }}
         okText="创建"
         onOk={() => void createForm.submit()}
         confirmLoading={creating}
         okButtonProps={{ disabled: creating }}
       >
+        <ErrorBanner error={createError} />
         <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
@@ -171,7 +176,8 @@ export function OrderTypesPanel() {
           </CfgItem>
         </BusinessRegistrationForm></FieldConfigScope>
       </BusinessActionModal>
-      <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.code}` : "编辑业务类型"} fieldCount={5} open={Boolean(editTarget)} onCancel={() => { setEditTarget(null); editForm.resetFields(); }} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+      <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.code}` : "编辑业务类型"} fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!updateInFlight.current) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+        <ErrorBanner error={editError} />
         <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

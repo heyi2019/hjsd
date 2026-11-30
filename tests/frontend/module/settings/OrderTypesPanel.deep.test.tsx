@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { OrderTypesPanel } from "@/settings/panels/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 
@@ -33,6 +34,7 @@ async function rowOf(code: string): Promise<HTMLElement> {
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
+  seedOrderFormFields();
   vi.mocked(orderTypesApi.list).mockResolvedValue(rows);
   vi.mocked(orderTypesApi.create).mockResolvedValue({ id: 99, code: "XY", name: "新业务" } as never);
   vi.spyOn(message, "success").mockImplementation((() => undefined) as never);
@@ -67,7 +69,7 @@ describe("OrderTypesPanel.deep", () => {
     await ui.type(within(modal).getByLabelText("名称"), "坏业务");
     await ui.click(within(modal).getByRole("button", { name: /创建/ }));
     await waitFor(() => expect(vi.mocked(orderTypesApi.create)).toHaveBeenCalled());
-    expect(message.error).toHaveBeenCalledWith(expect.stringMatching(/create fail/));
+    expect(await within(modal).findByText(/create fail/)).toBeInTheDocument();
   });
 
 

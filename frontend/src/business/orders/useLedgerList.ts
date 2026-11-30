@@ -51,8 +51,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState("all");
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [saleOperatorIds, setSaleOperatorIds] = useState<number[]>([]);
-  const [myOperatorId, setMyOperatorId] = useState<number | undefined>();
   const [myOperator, setMyOperator] = useState<{ id: number; display_name: string } | undefined>();
+  const myOperatorId = myOperator?.id;
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(() => (
     initialTradeDateFrom && initialTradeDateTo
       ? [dayjs(initialTradeDateFrom), dayjs(initialTradeDateTo)]
@@ -150,7 +150,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   useEffect(() => {
     if (!active || !initialMine) {
-      setMyOperatorId(undefined);
       setMyOperator(undefined);
       return;
     }
@@ -158,11 +157,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     void employeesApi.list().then((employees) => {
       if (cancelled) return;
       const employee = employees.find((item) => item.is_active && item.username === username);
-      setMyOperatorId(employee?.id);
       setMyOperator(employee ? { id: employee.id, display_name: employee.display_name } : undefined);
     }).catch(() => {
       if (!cancelled) {
-        setMyOperatorId(undefined);
         setMyOperator(undefined);
       }
     });

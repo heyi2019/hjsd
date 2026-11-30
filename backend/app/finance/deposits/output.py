@@ -21,9 +21,12 @@ def _deposit_action_histories(db: Session, deposit_ids: list[int]) -> dict[str, 
     ).order_by(Cashflow.id)).all()
     histories: dict[str, list[DepositActionOut]] = {}
     for flow in rows:
-        action = {"DEPOSIT_HOLD": "HOLD", "DEPOSIT_RELEASE": "RETURN", "DEPOSIT_CANCEL": "CANCEL"}.get(flow.category)
-        if action is None and flow.direction == "OUT":
-            action = "LOSS"
+        if flow.direction == "OUT":
+            action = "HOLD" if flow.category == "DEPOSIT_HOLD" else "LOSS"
+        elif flow.direction == "IN":
+            action = {"DEPOSIT_RELEASE": "RETURN", "DEPOSIT_CANCEL": "CANCEL"}.get(flow.category)
+        else:
+            continue
         if action is None:
             continue
         histories.setdefault(flow.source_id, []).append(DepositActionOut(

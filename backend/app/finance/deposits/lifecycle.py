@@ -227,7 +227,7 @@ def lose_deposit(
         uppercase=True,
         type_message="押金损失必须填写费用分类",
     )
-    if label in {"DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_LOSS", "TRANSFER"}:
+    if label in {"DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL", "DEPOSIT_LOSS", "TRANSFER"}:
         raise Validation("押金损失费用分类不能使用系统分类", details={"field": "category"})
     money = _positive(amount, field="amount")
     outstanding = _outstanding(deposit)

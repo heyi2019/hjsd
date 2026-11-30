@@ -53,6 +53,30 @@ def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, he
     assert actions() == []
 
 
+def test_deposit_loss_rejects_cancel_system_category(seeded_db):
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
+    with pytest.raises(Validation, match="押金损失费用分类不能使用系统分类"):
+        lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY,
+                     category="deposit_cancel", reason="损失", actor="pytest")
+    assert deposit.lost_amount == Decimal("0")
+
+
+def test_deposit_loss_with_historical_cancel_category_remains_loss_in_history(seeded_client, seeded_db, headers):
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
+    loss = lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY,
+                        category="OTHER", reason="损失", actor="pytest")
+    loss.category = "DEPOSIT_CANCEL"
+    seeded_db.flush()
+    for endpoint in ("/api/deposits", "/api/deposits/page"):
+        response = seeded_client.get(endpoint, headers=headers)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        items = body if isinstance(body, list) else body["items"]
+        item = next(row for row in items if row["id"] == deposit.id)
+        assert [row["action"] for row in item["action_history"]] == ["HOLD", "LOSS"]
+        assert item["action_history"][1]["flow_no"] == loss.flow_no
+
+
 def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_db, headers):
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY,
                              actor="pytest", operator_user_ids=[1])

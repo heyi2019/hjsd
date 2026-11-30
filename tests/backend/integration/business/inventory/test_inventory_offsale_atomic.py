@@ -52,11 +52,47 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
     listings = response.json()["orders"][0]["active_consignments"]
     assert [(item["event_id"], item["platform"], item["price"]) for item in listings] == [(first.id, "平台乙", "120")]
     assert listings[0]["listed_at"].startswith("2026-11-01")
+    events = response.json()["orders"][0]["events"]
+    unlisted_at = next(event["occurred_at"] for event in events if event["id"] == unlisted.id)
+    assert response.json()["detail_view"]["lifecycle"]["removed_at"] == unlisted_at
+    import csv
+    import io
+    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    assert exported.status_code == 200, exported.text
+    record = next(row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["订单号"] == order.order_no)
+    assert record["下架时间"] == unlisted_at[:16].replace("T", " ")
     relisted = seeded_client.post(f"/api/orders/{order.id}/events", headers=headers, json={
         "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": "2026-11-03",
         "form_extra": {"consignment_platforms": ["平台甲"]},
     })
     assert relisted.status_code == 201, relisted.text
+
+
+def test_financial_reversal_does_not_become_unlisting_time(seeded_db, seeded_client, headers):
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "reversal-not-unlisting"})
+    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    post_event(seeded_db, order.id, event_type="CANCEL", amount="20", occurred_on=date(2026, 11, 2),
+               actor="pytest", offset_event_id=buy.id, pool_id=buy.pool_id, reason="部分退款")
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["detail_view"]["lifecycle"]["removed_at"] is None
+
+
+@pytest.mark.parametrize("order_type", ["HS", "DG"])
+def test_inventory_offsale_without_platform_listing_keeps_unlisted_time(seeded_db, seeded_client, headers, order_type):
+    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"no-listing-{order_type}"})
+    seeded_db.commit()
+    payload = {"reason": "取消", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
+    if order_type == "HS":
+        payload["amount"] = "0"
+    saved = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers=headers, json=payload)
+    assert saved.status_code == 200, saved.text
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["detail_view"]["lifecycle"]["removed_at"] == "2026-11-02T12:00:00"
 
 
 def test_historical_system_unlisting_has_consistent_execution_and_export_platform(seeded_db, seeded_client, headers):

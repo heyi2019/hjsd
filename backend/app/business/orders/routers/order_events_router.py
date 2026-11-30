@@ -132,8 +132,10 @@ def inventory_offsale(
             before = {"order_status": order.status, "account_status": account.status}
             order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL", entity="订单")
             account.status = transition(ACCOUNT_TRANSITIONS, account.status, "VOID", entity="账号")
-            if checked_extra:
-                order.form_extra = {**(order.form_extra or {}), **checked_extra}
+            order.form_extra = {
+                **(order.form_extra or {}), **checked_extra,
+                "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes"),
+            }
             order.updated_by = account.updated_by = _actor(user)
             record_audit(db, action="ORDER_CANCEL", entity_type="inventory_cancel", entity_id=order.order_no,
                 actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)

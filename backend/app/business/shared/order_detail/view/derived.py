@@ -169,7 +169,18 @@ def build_detail_view(
     deposit_loss_flow_nos: set[str] | None = None,
 ) -> OrderDetailViewOut:
     sell = next(((event, order) for order in orders for event in order.events if event.event_type == "SELL"), None)
-    cancel = next(((event, order) for order in orders for event in order.events if event.event_type == "CANCEL"), None)
+    unlisted = _latest_operation(orders, "UNLIST")
+    removed_times = [unlisted.occurred_at] if unlisted and unlisted.occurred_at else []
+    for order in orders:
+        value = order.extra_values.get("platform_unlisted_at")
+        if order.status != "CANCELLED" or not isinstance(value, str):
+            continue
+        try:
+            timestamp = datetime.fromisoformat(value)
+        except ValueError:
+            continue
+        if timestamp.tzinfo is None:
+            removed_times.append(timestamp)
     notes = next((order.note.strip() for order in orders if order.order_type != "DG" and order.note and order.note.strip()), "-")
     return OrderDetailViewOut(
         execution_rows=_execution_rows(orders),
@@ -178,7 +189,7 @@ def build_detail_view(
         operation_rows=_operation_rows(orders, account_description=account_description, account_images=account_images),
         lifecycle=DetailLifecycleOut(
             sold_at=sell[0].occurred_at if sell else None,
-            removed_at=cancel[0].occurred_at if cancel else None,
+            removed_at=max(removed_times, default=None),
         ),
         order_notes=notes,
         parties=_parties(orders),

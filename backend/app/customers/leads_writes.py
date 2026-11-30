@@ -1,4 +1,4 @@
-"""客户需求建档、编辑、转单与关闭。"""
+"""客户需求建档与编辑。"""
 from __future__ import annotations
 
 from collections.abc import Mapping

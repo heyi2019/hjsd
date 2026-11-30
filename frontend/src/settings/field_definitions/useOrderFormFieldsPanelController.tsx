@@ -39,6 +39,9 @@ export function useOrderFormFieldsPanelController({
   );
   const [rows, setRows] = useState<OrderFormField[]>([]);
   const [rowsLoading, setRowsLoading] = useState(true);
+  const [rowsError, setRowsError] = useState<{ message: string; code?: string } | null>(null);
+  const rowsReadyRef = useRef(false);
+  const rowsReady = !rowsLoading && !rowsError;
   const [gameTypeNames, setGameTypeNames] = useState<string[]>([]);
   const [intermediaryPlatformNames, setIntermediaryPlatformNames] = useState<string[]>([]);
   const [intermediaryTypeNames, setIntermediaryTypeNames] = useState<string[]>([]);
@@ -87,8 +90,10 @@ export function useOrderFormFieldsPanelController({
     invalidateToggle();
     resetSection();
     activeTypeRef.current = code;
+    rowsReadyRef.current = false;
     setRows([]);
     setRowsLoading(true);
+    setRowsError(null);
     setError(null);
     setActiveType(code);
     setEditingId(null);
@@ -103,15 +108,18 @@ export function useOrderFormFieldsPanelController({
   const load = useCallback(async (code: string) => {
     if (!mountedRef.current || activeTypeRef.current !== code) return;
     const seq = ++loadSeqRef.current;
+    rowsReadyRef.current = false;
     setRowsLoading(true);
     try {
       const rows = await orderFormFieldsApi.list(code, true);
       if (seq !== loadSeqRef.current || activeTypeRef.current !== code) return;
       if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
       setRows(rows);
+      setRowsError(null);
       setError(null);
+      rowsReadyRef.current = true;
     } catch (err) {
-      if (seq === loadSeqRef.current && activeTypeRef.current === code) setError(normalizeError(err));
+      if (seq === loadSeqRef.current && activeTypeRef.current === code) setRowsError(normalizeError(err));
     } finally {
       if (mountedRef.current && seq === loadSeqRef.current && activeTypeRef.current === code) setRowsLoading(false);
     }
@@ -131,13 +139,14 @@ export function useOrderFormFieldsPanelController({
     void optionSetsApi.get("COMPENSATION_TYPE").then((item) => setCompensationTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
   }, []);
 
-  const { sectionError, sectionLoading, sectionSaving, sectionReady,
+  const { sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
     orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,
     saveSection, loadSectionLabels, resetSection } = useOrderFormSections({
       activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
     });
+  const sectionReady = sectionConfigReady && rowsReady;
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
@@ -172,12 +181,13 @@ export function useOrderFormFieldsPanelController({
 
   const columns = buildOrderFormFieldColumns({
     orderedSectionOptions, pendingIds, toggleRequired, activeType, rows,
+    rowsReady, isRowsReady: () => rowsReadyRef.current,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   });
 
   const editorForm = renderOrderFormFieldEditorForm({
-    form, editorFormId, submit, editingId, fixedLabelField, saving,
+    form, editorFormId, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
     sectionReady,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
@@ -190,6 +200,7 @@ export function useOrderFormFieldsPanelController({
     activeType,
     changeScope,
     rowsLoading,
+    rowsError,
     editingId,
     sectionFilter,
     setSectionFilter,

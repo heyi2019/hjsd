@@ -176,7 +176,7 @@ export function renderOrderFormFieldEditorForm(params: {
         ) : null}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
         <Form.Item>
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={saving}>
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={!sectionReady || saving}>
             {editingId === null ? "新增字段" : "保存字段"}
           </PermissionButton>
         </Form.Item>

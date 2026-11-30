@@ -72,6 +72,23 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("字段刷新失败时保留列表但暂停编辑，重试后恢复", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关" })]);
+    vi.mocked(orderFormFieldsApi.update).mockResolvedValue(undefined as never);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const toggle = await screen.findByLabelText("必填_flag");
+    vi.mocked(orderFormFieldsApi.list).mockRejectedValue(new Error("字段刷新失败"));
+    await ui.click(toggle);
+    const alert = (await screen.findByText("字段刷新失败")).closest('[role="alert"]') as HTMLElement;
+    expect(screen.getByRole("button", { name: "编辑字段开关" })).toBeDisabled();
+    expect(screen.getByLabelText("必填_flag")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增字段" })).toBeDisabled();
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关", required: true })]);
+    await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑字段开关" })).toBeEnabled());
+    expect(screen.getByLabelText("必填_flag")).toBeChecked();
+  });
+
   it("字段列表响应异常时显示错误并可重试", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(undefined as never);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });

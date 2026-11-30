@@ -39,6 +39,7 @@ export function OrderFormFieldsPanel({
     loadSectionLabels,
     orderedSectionOptions,
     rowsLoading,
+    rowsError,
     sectionFilter,
     sectionError,
     sectionLoading,
@@ -50,6 +51,7 @@ export function OrderFormFieldsPanel({
   return (
     <section className="order-form-fields-panel">
       <ErrorBanner error={error} onRetry={() => void load(activeType)} />
+      <ErrorBanner error={rowsError} onRetry={() => void load(activeType)} retrying={rowsLoading} />
       <ErrorBanner error={sectionError} onRetry={() => void loadSectionLabels(activeType)} retrying={sectionLoading} />
       <div className="settings-subpanel order-form-fields__container">
         <div className="order-form-fields__toolbar">

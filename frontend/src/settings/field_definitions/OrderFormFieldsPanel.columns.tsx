@@ -21,6 +21,8 @@ export function buildOrderFormFieldColumns(params: {
   toggleRequired: (row: OrderFormField, checked: boolean) => Promise<void>;
   activeType: string;
   rows: OrderFormField[];
+  rowsReady: boolean;
+  isRowsReady: () => boolean;
   gameTypeNames: string[];
   intermediaryPlatformNames: string[];
   intermediaryTypeNames: string[];
@@ -29,7 +31,7 @@ export function buildOrderFormFieldColumns(params: {
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
   const {
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, rowsReady, isRowsReady,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   } = params;
@@ -55,10 +57,10 @@ export function buildOrderFormFieldColumns(params: {
           >
             <Switch
               checked={value}
-              disabled={Boolean(row.required_locked) || pendingIds.has(row.id)}
+              disabled={!rowsReady || Boolean(row.required_locked) || pendingIds.has(row.id)}
               loading={pendingIds.has(row.id)}
               aria-label={`必填_${row.field_key}`}
-              onChange={(checked: boolean) => void toggleRequired(row, checked)}
+              onChange={(checked: boolean) => { if (isRowsReady()) void toggleRequired(row, checked); }}
             />
           </PermissionGate>
           {row.required_when ? (
@@ -103,7 +105,7 @@ export function buildOrderFormFieldColumns(params: {
               permission="field-definition.manage"
               size="small"
               aria-label={`编辑${row.label}`}
-              disabled={pendingIds.has(row.id)}
+              disabled={!rowsReady || pendingIds.has(row.id)}
               onClick={() => startEditing(row)}
             >
               编辑
@@ -111,13 +113,14 @@ export function buildOrderFormFieldColumns(params: {
             <ConfirmButton
               permission="field-definition.manage"
               size="small"
-              disabled={Boolean(row.required_locked) || pendingIds.has(row.id)}
+              disabled={!rowsReady || Boolean(row.required_locked) || pendingIds.has(row.id)}
               title={row.is_active ? `停用字段「${row.label}」` : `启用字段「${row.label}」`}
               description={row.is_active
                 ? "停用后该字段从建单表单消失（自定义字段值保留在订单数据中）。若被其它字段的条件必填引用，需先解除条件。"
                 : "启用后该字段重新出现在建单表单中。"}
               danger={row.is_active}
               onConfirm={async () => {
+                if (!isRowsReady()) return;
                 await orderFormFieldsApi.setActive(row.id, !row.is_active);
                 await load(activeType);
               }}
@@ -130,11 +133,12 @@ export function buildOrderFormFieldColumns(params: {
                     permission="field-definition.manage"
                     size="small"
                     danger
-                    disabled={!row.is_custom || pendingIds.has(row.id)}
+                    disabled={!rowsReady || !row.is_custom || pendingIds.has(row.id)}
                     title={`删除字段「${row.label}」`}
                     description="删除后不可恢复；自定义字段的历史值仍保留在订单 form_extra 中。"
                     okText="确认删除"
                     onConfirm={async () => {
+                      if (!isRowsReady()) return;
                       await orderFormFieldsApi.remove(row.id);
                       appMessage.success("字段已删除");
                       await load(activeType);

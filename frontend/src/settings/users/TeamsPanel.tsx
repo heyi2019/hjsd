@@ -60,7 +60,7 @@ export function TeamsPanel() {
             </ConfirmButton> },
       ]}
     />
-    <BusinessRegistrationForm form={form} layout="inline" onFinish={submit}>
+    <BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" rules={[{ required: true }]}><Input placeholder="团队名称" /></Form.Item>
       <Form.Item name="description"><Input placeholder="说明（可选）" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>新增团队</PermissionButton>

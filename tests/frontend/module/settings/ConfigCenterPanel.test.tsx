@@ -59,6 +59,22 @@ beforeEach(() => {
 });
 
 describe("ConfigCenterPanel", () => {
+  it("新增字典提交期间锁定输入", async () => {
+    const field = { field_id: 88, order_type_code: "CUSTOMER", field_key: "preference", field_label: "客户偏好",
+      scope_label: "客户建档", field_type: "SELECT", is_active: true };
+    vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [], available_fields: [field] } as never);
+    vi.mocked(optionSetsApi.createCustom).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "新增字典" }));
+    const dialog = within(screen.getByRole("dialog", { name: "新增字典" }));
+    await userEvent.type(dialog.getByLabelText("字典名称"), "偏好字典");
+    await userEvent.click(dialog.getByRole("combobox", { name: "关联扩展字段" }));
+    await userEvent.click(await screen.findByText("客户建档 · 客户偏好"));
+    await userEvent.click(dialog.getByRole("button", { name: "创建" }));
+    await waitFor(() => expect(optionSetsApi.createCustom).toHaveBeenCalledTimes(1));
+    expect(dialog.getByLabelText("字典名称")).toBeDisabled();
+    expect(dialog.getByRole("combobox", { name: "关联扩展字段" })).toBeDisabled();
+  });
   it("切换自定义字典时关闭旧字典的删除确认", async () => {
     const field = { order_type_code: "CUSTOMER", scope_label: "客户建档", field_type: "SELECT", is_active: true };
     vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [

@@ -67,6 +67,19 @@ describe("UsersPanel：用户管理动作", () => {
     await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/users/7", expect.objectContaining({ display_name: "新业务同事" })));
   });
 
+  it("新增用户提交期间锁定输入", async () => {
+    vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
+    await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
+    await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
+    await ui.click(screen.getByRole("button", { name: /新增用户/ }));
+    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
+    expect(screen.getByPlaceholderText("用户名")).toBeDisabled();
+    expect(screen.getByPlaceholderText("姓名")).toBeDisabled();
+  });
+
   it("编辑用户进行中禁止重复提交和关闭", async () => {
     vi.mocked(client.api).patch.mockReturnValueOnce(new Promise(() => {}));
     renderLight(<UsersPanel />, { user: "admin" });

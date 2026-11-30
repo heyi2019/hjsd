@@ -161,7 +161,7 @@ export function ConfigCenterPanel() {
         okText="创建"
       >
         <InlineError error={createError} />
-        {createOpen && <BusinessRegistrationForm form={createForm} layout="vertical" onFinish={createDictionary}>
+        {createOpen && <BusinessRegistrationForm form={createForm} layout="vertical" onFinish={createDictionary} disabled={creating}>
           <Form.Item name="label" label="字典名称" rules={[{ required: true, whitespace: true, message: "请输入字典名称" }]}>
             <Input maxLength={128} placeholder="请输入字典名称" />
           </Form.Item>

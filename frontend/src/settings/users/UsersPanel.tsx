@@ -137,7 +137,7 @@ export function UsersPanel() {
             </ConfirmButton><PermissionButton permission="user.manage" size="small" onClick={() => { resetAction.clearError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton></Space> },
       ]}
     />
-    <BusinessRegistrationForm name="createUser" form={form} layout="inline" onFinish={submit}>
+    <BusinessRegistrationForm name="createUser" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input placeholder="用户名" /></Form.Item>
       <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input placeholder="姓名" /></Form.Item>
       <Form.Item name="phone" label="手机号" rules={PHONE_RULES}><Input placeholder="手机号（用于免密登录）" autoComplete="tel" /></Form.Item>

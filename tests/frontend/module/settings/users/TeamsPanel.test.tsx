@@ -78,6 +78,17 @@ describe("TeamsPanel：团队管理", () => {
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已创建");
   });
 
+  it("新增团队提交期间锁定输入", async () => {
+    vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<TeamsPanel />, { user: "admin" });
+    await screen.findByText("T01");
+    await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
+    await ui.click(screen.getByRole("button", { name: /新增团队/ }));
+    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
+    expect(screen.getByPlaceholderText("团队名称")).toBeDisabled();
+    expect(screen.getByPlaceholderText("说明（可选）")).toBeDisabled();
+  });
+
   it("新增失败提示错误", async () => {
     vi.mocked(client.api).post.mockRejectedValue(new Error("create fail"));
     renderLight(<TeamsPanel />, { user: "admin" });

@@ -20,7 +20,7 @@ vi.mock("@/shared/forms/configurable-field/context", () => ({
   FieldConfigContext: createContext({}),
   SectionLabelsContext: createContext({}),
   FieldConfigStatus: () => null,
-  useOrderFormConfig: () => ({ config: {} }),
+  useOrderFormConfig: () => ({ config: {}, loading: false, ready: true, error: null, retry: () => undefined }),
   useOrderFormSectionLabels: () => ({ labels: {} }),
 }));
 vi.mock("@/shared/forms/configurable-field/custom-fields", () => ({

@@ -72,7 +72,7 @@ export function CreateBusinessModal(props: {
   const userChangedFormRef = useRef(false);
   const formId = "business-order-form";
   // 弹窗打开时按业务类型读取字段配置。
-  const { config, ready: configReady = true, error: configError, retry: retryConfig } = useOrderFormConfig(orderType);
+  const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(orderType);
   const { labels } = useOrderFormSectionLabels(orderType);
   // 关闭弹窗即清空表单：antd Form 默认 preserve=true，destroyOnHidden 只销毁 DOM 不丢表单实例值，
   // 仅成功路径显式 resetFields；取消/点遮罩关闭会残留上次输入，故在 open 变 false 时统一 reset。
@@ -255,7 +255,7 @@ export function CreateBusinessModal(props: {
             : {}),
         }}
       >
-        <FieldConfigStatus scope={orderType} ready={configReady} error={configError ?? null} retry={retryConfig ?? (() => undefined)} />
+        <FieldConfigStatus scope={orderType} ready={configReady} error={configError} retry={retryConfig} />
         <FieldConfigContext.Provider value={config}>
           <CustomFieldSectionsProvider>
             <SectionLabelsContext.Provider value={labels}>

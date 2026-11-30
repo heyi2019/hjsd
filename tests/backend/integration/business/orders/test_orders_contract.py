@@ -162,6 +162,45 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
         list_row = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])[0]
         assert list_row["cost_amount"] == Decimal("110.00")
 
+
+def test_initial_costs_resolve_default_once_and_honor_explicit_pool(seeded_client, seeded_db, headers):
+    from sqlalchemy import event
+    from app.domain.foundation import Pool
+
+    default = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    other = seeded_db.scalar(select(Pool).where(Pool.id != default.id))
+    reads = []
+
+    def count_default_reads(conn, cursor, statement, parameters, context, executemany):
+        if "FROM pools" in statement and "WHERE pools.status =" in statement:
+            reads.append(statement)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", count_default_reads)
+    try:
+        response = seeded_client.post("/api/orders", headers=headers, json={
+            "order_type": "HS", "trade_date": D.isoformat(),
+            "account_snapshot": {"game_account": "cost-default-snapshot"},
+            "initial_buy": {"amount": "100", "occurred_on": D.isoformat(), "pool_id": default.id},
+            "initial_costs": [
+                {"amount": "1", "occurred_on": D.isoformat()},
+                {"amount": "2", "occurred_on": D.isoformat(), "pool_id": other.id},
+                {"amount": "3", "occurred_on": D.isoformat()},
+            ],
+        })
+    finally:
+        event.remove(connection, "before_cursor_execute", count_default_reads)
+    assert response.status_code == 201, response.text
+    flows = list(seeded_db.scalars(select(Cashflow).where(
+        Cashflow.order_id == response.json()["id"], Cashflow.source_type == "ORDER",
+    ).order_by(Cashflow.id)))
+    assert [(flow.amount, flow.pool_id) for flow in flows] == [
+        (Decimal("1"), default.id), (Decimal("2"), other.id), (Decimal("3"), default.id),
+    ]
+    assert seeded_db.get(Account, response.json()["account_id"]).cost_amount == Decimal("106")
+    assert len(reads) == 1
+
+
 def test_order_success_time_is_inventory_entry_time(seeded_db):
     account = create_account(
         seeded_db,

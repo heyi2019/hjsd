@@ -1,6 +1,11 @@
 import { api } from "./client";
-import type { CustomDictionary, CustomDictionaryCatalog, OptionSet, OptionSetList } from "./types/common";
+import type { CustomDictionary, CustomDictionaryCatalog, OptionItem, OptionSet, OptionSetList } from "./types/common";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
+
+type OptionSetUpdate = Omit<Partial<OptionSet>, "options"> & (
+  | { options: OptionItem[]; expected_options: OptionItem[] }
+  | { options?: never; expected_options?: never }
+);
 
 function optionSetsChanged<T>(value: T): T {
   notifyReferenceDataChanged("optionSets");
@@ -19,6 +24,6 @@ export const optionSetsApi = {
     api.delete(`/custom-dictionaries/${fieldId}`).then((r) => optionSetsChanged(r.data)),
   addItem: (code: string, label: string) =>
     api.post<OptionSet>(`/option-sets/${code}/items`, { label }).then((r) => optionSetsChanged(r.data)),
-  update: (code: string, payload: Partial<OptionSet>) =>
+  update: (code: string, payload: OptionSetUpdate) =>
     api.put<OptionSet>(`/option-sets/${code}`, payload).then((r) => optionSetsChanged(r.data)),
 };

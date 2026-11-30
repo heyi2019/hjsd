@@ -22,18 +22,18 @@ export function BusinessPeriodSettingsPanel() {
     const config = await optionSetsApi.get(BUSINESS_PERIOD_CODE);
     const start = Number(config.options?.find((item) => item.value === "start_day")?.label);
     if (!Number.isInteger(start) || start < 1 || start > 31) throw new Error("当期起始日配置无效");
-    return start;
+    return { start, options: config.options ?? [] };
   }, []);
   const { data, loading, error: loadError, reload } = useSettingsResource(load);
   const error = mutationError ?? loadError;
   const preview = Number.isInteger(startDay) && startDay >= 1 && startDay <= 31 ? currentReportPeriod(undefined, startDay) : null;
-  useEffect(() => { if (data != null) form.setFieldsValue({ start_day: data }); }, [data, form]);
+  useEffect(() => { if (data != null) form.setFieldsValue({ start_day: data.start }); }, [data, form]);
   const save = async ({ start_day }: { start_day: number }) => {
-    if (saveInFlight.current) return;
+    if (saveInFlight.current || !data) return;
     saveInFlight.current = true;
     setSaving(true);
     try {
-      await optionSetsApi.update(BUSINESS_PERIOD_CODE, { options: [{ value: "start_day", label: String(start_day) }] });
+      await optionSetsApi.update(BUSINESS_PERIOD_CODE, { options: [{ value: "start_day", label: String(start_day) }], expected_options: data.options });
       announceBusinessPeriodChange(start_day);
       setMutationError(null);
       appMessage.success("当期设置已保存");

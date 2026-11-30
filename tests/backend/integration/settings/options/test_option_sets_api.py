@@ -13,6 +13,12 @@ from app.domain.trade_models.form_config import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
+def _put_options(client, url, *, json, headers):
+    current = client.get(url, headers=headers)
+    assert current.status_code == 200, current.text
+    return client.put(url, json={**json, "expected_options": current.json()["options"] or []}, headers=headers)
+
+
 @pytest.mark.parametrize("action", ["create", "update", "add_item", "delete"])
 def test_option_set_writes_participate_in_caller_transaction(db, action):
     from types import SimpleNamespace
@@ -441,7 +447,7 @@ def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client
     assert first.status_code == 201, first.text
     assert first.json()["options"] == [{"value": "test_source_01", "label": "微博"}]
 
-    assert client.put(url, json={"options": []}, headers=headers).status_code == 200
+    assert _put_options(client, url, json={"options": []}, headers=headers).status_code == 200
     second = client.post(f"{url}/items", json={"label": "闲鱼"}, headers=headers)
     assert second.status_code == 201, second.text
     assert second.json()["options"] == [{"value": "test_source_02", "label": "闲鱼"}]
@@ -452,7 +458,7 @@ def test_removed_dictionary_item_keeps_its_historical_label(client, headers, db)
     assert client.post(OPTION_SETS, json={"code": "TEST_ARCHIVE", "label": "来源"}, headers=headers).status_code == 201
     url = f"{OPTION_SETS}/TEST_ARCHIVE"
     assert client.post(f"{url}/items", json={"label": "微博"}, headers=headers).status_code == 201
-    assert client.put(url, json={"options": []}, headers=headers).status_code == 200
+    assert _put_options(client, url, json={"options": []}, headers=headers).status_code == 200
     assert option_labels_by_code(db, ["TEST_ARCHIVE"])["TEST_ARCHIVE"]["test_archive_01"] == "微博"
 
 
@@ -473,13 +479,13 @@ def test_special_option_keeps_its_business_meaning_when_label_changes(client, he
     assert option["value"] == "intermediary_type_01"
     assert option["behavior"] == "COMPENSATION"
     option["label"] = "保障交易"
-    saved = client.put(url, json={"options": [option]}, headers=headers)
+    saved = _put_options(client, url, json={"options": [option]}, headers=headers)
     assert saved.status_code == 200, saved.text
     assert saved.json()["options"][0]["behavior"] == "COMPENSATION"
     changed_code = {**option, "value": "intermediary_type_99"}
-    assert client.put(url, json={"options": [changed_code]}, headers=headers).status_code == 422
+    assert _put_options(client, url, json={"options": [changed_code]}, headers=headers).status_code == 422
     missing_behavior = {"value": option["value"], "label": option["label"]}
-    assert client.put(url, json={"options": [missing_behavior]}, headers=headers).status_code == 422
+    assert _put_options(client, url, json={"options": [missing_behavior]}, headers=headers).status_code == 422
 
 
 def test_seeded_customer_and_yes_no_options_use_codes(seeded_db):
@@ -525,12 +531,12 @@ def test_builtin_enum_stays_locked_even_if_legacy_editable_flag_was_changed(seed
     url = f"{OPTION_SETS}/INVENTORY_STATUS"
     assert seeded_client.get(url, headers=headers).json()["editable"] is False
     assert seeded_client.put(url, json={"editable": True}, headers=headers).status_code == 422
-    assert seeded_client.put(url, json={"options": [{"value": "FAKE", "label": "错误"}]}, headers=headers).status_code == 422
+    assert _put_options(seeded_client, url, json={"options": [{"value": "FAKE", "label": "错误"}]}, headers=headers).status_code == 422
     assert seeded_client.delete(url, headers=headers).status_code == 422
     assert seeded_client.get(url, headers=headers).json()["options"] == original
     renamed = [dict(item) for item in original]
     renamed[0]["label"] = "已更新的显示名"
-    saved = seeded_client.put(url, json={"options": renamed}, headers=headers)
+    saved = _put_options(seeded_client, url, json={"options": renamed}, headers=headers)
     assert saved.status_code == 200, saved.text
     assert saved.json()["editable"] is False
     assert saved.json()["options"] == renamed
@@ -547,7 +553,7 @@ def test_allocation_types_are_fixed_even_though_old_seed_marks_them_editable(see
     url = f"{OPTION_SETS}/ALLOCATION_TYPE"
     result = seeded_client.get(url, headers=headers)
     assert result.json()["editable"] is False
-    assert seeded_client.put(url, json={"options": [{"value": "OTHER", "label": "其他"}]}, headers=headers).status_code == 422
+    assert _put_options(seeded_client, url, json={"options": [{"value": "OTHER", "label": "其他"}]}, headers=headers).status_code == 422
 
 
 def test_accounting_dictionary_uses_current_15_values_without_rewriting_legacy_on_read(seeded_client, seeded_db, headers):
@@ -566,7 +572,7 @@ def test_accounting_dictionary_uses_current_15_values_without_rewriting_legacy_o
     assert row.options == legacy
     changed = [dict(item) for item in data["options"]]
     changed[0]["label"] = "不一致的名称"
-    assert seeded_client.put(url, json={"options": changed}, headers=headers).status_code == 422
+    assert _put_options(seeded_client, url, json={"options": changed}, headers=headers).status_code == 422
 
 
 def test_accounting_dictionary_labels_follow_frontend_authoritative_labels():
@@ -619,13 +625,13 @@ def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers)
     assert response.status_code == 201, response.text
 
     for value in ("0", "366", "1e2", "1.0", "+14", " 14 ", "1\n", "１４", "9" * 5000):
-        response = client.put(url, json={"options": [{"value": "inventory_aging_days", "label": value}]}, headers=headers)
+        response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": value}]}, headers=headers)
         assert response.status_code == 422, value
         assert client.get(url, headers=headers).json()["options"] == options
 
-    response = client.put(url, json={"options": [{"value": "inventory_aging_days", "label": "1"}]}, headers=headers)
+    response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": "1"}]}, headers=headers)
     assert response.status_code == 200, response.text
-    response = client.put(url, json={"options": [{"value": "inventory_aging_days", "label": "0" * 5000 + "1"}]}, headers=headers)
+    response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": "0" * 5000 + "1"}]}, headers=headers)
     assert response.status_code == 200, response.text
 
 
@@ -648,13 +654,13 @@ def test_business_reminder_configuration_rejects_invalid_switches(client, header
         for bad in ("false", "true", "2", " "):
             invalid = [dict(item) for item in valid]
             invalid[index]["label"] = bad
-            response = client.put(url, json={"options": invalid}, headers=headers)
+            response = _put_options(client, url, json={"options": invalid}, headers=headers)
             assert response.status_code == 422, response.text
             assert client.get(url, headers=headers).json()["options"] == valid
 
     valid[1]["label"] = "0"
     valid[2]["label"] = "1"
-    saved = client.put(url, json={"options": valid}, headers=headers)
+    saved = _put_options(client, url, json={"options": valid}, headers=headers)
     assert saved.status_code == 200, saved.text
     assert saved.json()["options"] == valid
 
@@ -680,9 +686,9 @@ def test_seeded_order_event_dictionary_excludes_retired_cost(seeded_client, seed
     period = next(item for item in body["items"] if item["code"] == "BUSINESS_PERIOD")
     assert period["options"] == [{"value": "start_day", "label": "16"}]
     for bad in ("0", "32", "abc", "1.5"):
-        response = seeded_client.put(f"{OPTION_SETS}/BUSINESS_PERIOD", json={"options": [{"value": "start_day", "label": bad}]}, headers=headers)
+        response = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD", json={"options": [{"value": "start_day", "label": bad}]}, headers=headers)
         assert response.status_code == 422
-    response = seeded_client.put(f"{OPTION_SETS}/BUSINESS_PERIOD", json={"options": [{"value": "start_day", "label": "10"}]}, headers=headers)
+    response = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD", json={"options": [{"value": "start_day", "label": "10"}]}, headers=headers)
     assert response.status_code == 200
     assert seeded_client.delete(f"{OPTION_SETS}/BUSINESS_PERIOD", headers=headers).status_code == 422
 
@@ -730,14 +736,29 @@ def test_filter_by_group_and_editable(client, headers):
     assert {i["code"] for i in only_g2["items"]} == {"B1"}
 
 
+def test_option_update_rejects_stale_options(client, headers):
+    code = "STALE_OPTIONS"
+    created = client.post(OPTION_SETS, json={"code": code, "label": "并发字典", "options": [{"value": "A", "label": "旧项"}]}, headers=headers)
+    assert created.status_code == 201, created.text
+    previous = created.json()["options"]
+    missing = client.put(f"{OPTION_SETS}/{code}", json={"options": []}, headers=headers)
+    assert missing.status_code == 422
+    added = client.post(f"{OPTION_SETS}/{code}/items", json={"label": "新项"}, headers=headers)
+    assert added.status_code == 201, added.text
+    stale = client.put(f"{OPTION_SETS}/{code}", json={"options": [], "expected_options": previous}, headers=headers)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    assert client.get(f"{OPTION_SETS}/{code}", headers=headers).json()["options"] == added.json()["options"]
+
+
 def test_update_options_on_editable_set(client, headers):
     client.post(
         OPTION_SETS,
         json={"code": "GAME_TAG", "label": "游戏标签", "editable": True, "options": [{"value": "HOT", "label": "热门"}]},
         headers=headers,
     )
-    updated = client.put(
-        f"{OPTION_SETS}/GAME_TAG",
+    updated = _put_options(
+        client, f"{OPTION_SETS}/GAME_TAG",
         json={"options": [{"value": "HOT", "label": "热门"}, {"value": "CLASSIC", "label": "经典"}]},
         headers=headers,
     )
@@ -752,8 +773,8 @@ def test_dead_enum_rejects_option_change(client, headers):
         json={"code": "CUSTOM_FIXED", "label": "库存状态", "editable": False, "options": [{"value": "IN_STOCK", "label": "在库"}]},
         headers=headers,
     )
-    bad = client.put(
-        f"{OPTION_SETS}/CUSTOM_FIXED",
+    bad = _put_options(
+        client, f"{OPTION_SETS}/CUSTOM_FIXED",
         json={"options": [{"value": "X", "label": "越权值"}]},
         headers=headers,
     )
@@ -776,8 +797,8 @@ def test_dead_enum_allows_label_only_change(client, headers):
         },
         headers=headers,
     )
-    ok = client.put(
-        f"{OPTION_SETS}/CUSTOM_FIXED",
+    ok = _put_options(
+        client, f"{OPTION_SETS}/CUSTOM_FIXED",
         json={"options": [{"value": "IN_STOCK", "label": "在库中"}, {"value": "SOLD", "label": "已售出"}]},
         headers=headers,
     )
@@ -799,8 +820,8 @@ def test_dead_enum_rejects_reorder(client, headers):
         },
         headers=headers,
     )
-    bad = client.put(
-        f"{OPTION_SETS}/CUSTOM_FIXED",
+    bad = _put_options(
+        client, f"{OPTION_SETS}/CUSTOM_FIXED",
         json={"options": [{"value": "DONE", "label": "已完成"}, {"value": "ACTIVE", "label": "进行中"}]},
         headers=headers,
     )
@@ -818,8 +839,8 @@ def test_dead_enum_rejects_blank_label(client, headers):
         },
         headers=headers,
     )
-    bad = client.put(
-        f"{OPTION_SETS}/CUSTOM_FIXED",
+    bad = _put_options(
+        client, f"{OPTION_SETS}/CUSTOM_FIXED",
         json={"options": [{"value": "OPEN", "label": "   "}]},
         headers=headers,
     )

@@ -63,7 +63,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
   const updateOptions = (options: OptionItem[], onSuccess?: () => void) =>
     runMutation(() => linkedFieldId !== undefined
       ? orderFormFieldsApi.update(linkedFieldId, { options, expected_options: rows })
-      : optionSetsApi.update(code, { options }), onSuccess);
+      : optionSetsApi.update(code, { options, expected_options: rows }), onSuccess);
   const save = async ({ option }: { option: string }) => {
     if (!canEdit) return;
     const label = option.trim(); if (!label) return;

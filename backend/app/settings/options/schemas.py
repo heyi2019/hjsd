@@ -122,6 +122,7 @@ class OptionSetUpdate(BaseModel):
     group: str | None = None
     editable: bool | None = None
     options: List[OptionItem] | None = None
+    expected_options: List[OptionItem] | None = None
     description: str | None = None
 
 

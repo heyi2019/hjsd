@@ -21,7 +21,7 @@ export function BusinessReminderSettingsPanel() {
 
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_REMINDER_CONFIG_CODE);
-    return parseBusinessReminderConfig(config?.options);
+    return { values: parseBusinessReminderConfig(config?.options), options: config.options ?? [] };
   }, []);
   const handleLoadError = useCallback(() => {
     form.setFieldsValue(DEFAULT_BUSINESS_REMINDER_CONFIG);
@@ -30,7 +30,7 @@ export function BusinessReminderSettingsPanel() {
   const error = write.error ?? loadError;
 
   useEffect(() => {
-    if (loadedConfig) form.setFieldsValue(loadedConfig);
+    if (loadedConfig) form.setFieldsValue(loadedConfig.values);
   }, [form, loadedConfig]);
 
   const reloadSection = useCallback(async () => {
@@ -42,7 +42,8 @@ export function BusinessReminderSettingsPanel() {
     if (!loadedConfig || loading || loadError) return;
     await write.run(async () => {
       await optionSetsApi.update(BUSINESS_REMINDER_CONFIG_CODE, {
-        options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig, ...values }),
+        options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig.values, ...values }),
+        expected_options: loadedConfig.options,
       });
       appMessage.success("业务提醒配置已保存");
       await reload();

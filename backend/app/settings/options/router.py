@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AppError, ErrorCode, Validation
+from app.core.errors import AppError, Conflict, ErrorCode, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
@@ -162,6 +162,12 @@ def update_option_set(
     if code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
     row = _locked_option_set(db, code)
+    if payload.options is not None:
+        if payload.expected_options is None:
+            raise Validation("更新选项时必须提供原选项", details={"field": "expected_options"})
+        current_options = [item.model_dump() for item in (_output(row).options or [])]
+        if [item.model_dump() for item in payload.expected_options] != current_options:
+            raise Conflict("选项已被修改，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     _, fixed = builtin_option_set_policy()
     fixed_values = code in fixed
     if fixed_values and payload.editable:

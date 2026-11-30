@@ -287,7 +287,7 @@ describe("基础资料变更后的选项", () => {
     renderLight(<DictionaryProbe />, { user: "admin" });
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
 
-    await act(async () => { await optionSetsApi.update("PAYMENT_PLATFORM", { options: [{ value: "new", label: "新平台" }] }); });
+    await act(async () => { await optionSetsApi.update("PAYMENT_PLATFORM", { options: [{ value: "new", label: "新平台" }], expected_options: [] }); });
     await waitFor(() => expect(screen.getByTestId("平台选项")).toHaveTextContent("新平台"));
     await act(async () => { resolveOld({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "old", label: "旧平台" }] }] } as never); });
     expect(screen.getByTestId("平台选项")).toHaveTextContent("新平台");

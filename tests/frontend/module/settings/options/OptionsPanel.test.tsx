@@ -52,6 +52,7 @@ describe("OptionDictionarySection", () => {
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("COMPENSATION_TYPE", {
       options: [{ value: "compensation_type_01", label: "首年保障" }],
+      expected_options: [{ value: "compensation_type_01", label: "首保" }],
     }));
   });
 
@@ -113,6 +114,8 @@ describe("BusinessPeriodSettingsPanel", () => {
   it("保存当期设置时显示进度并阻止重复提交", async () => {
     vi.clearAllMocks();
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.update).mockReturnValue(new Promise(() => {}));
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
@@ -126,6 +129,8 @@ describe("BusinessPeriodSettingsPanel", () => {
   });
   it("保存每月起始日并更新统一周期", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.update).mockResolvedValue(undefined as never);
     const changed = vi.fn();
     window.addEventListener("business-period-config-changed", changed);
@@ -137,7 +142,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     fireEvent.blur(input);
     expect(await screen.findByText("每月 10 日开始")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
-    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_PERIOD", { options: [{ value: "start_day", label: "10" }] }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_PERIOD", { options: [{ value: "start_day", label: "10" }], expected_options: [{ value: "start_day", label: "16" }] }));
     expect(changed).toHaveBeenCalled();
     window.removeEventListener("business-period-config-changed", changed);
   });

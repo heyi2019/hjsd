@@ -8,8 +8,8 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
-import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import type { InventoryCancellationValues } from "../../shared/cancellation/InventoryCancellationDialog";
@@ -45,6 +45,8 @@ export function useInventoryCancellation({
   const [voidPools, setVoidPools] = useState<Pool[]>([]);
   const [voidForm] = Form.useForm<InventoryCancellationValues>();
   const voidWrite = useAsyncAction();
+  const [voidError, setVoidError] = useState<{ message: string; code?: string } | null>(null);
+  const idempotency = useIdempotencyDraft();
 
   async function openVoid(account: Account) {
     const request = actionRequest.start();
@@ -55,6 +57,7 @@ export function useInventoryCancellation({
     }
     try {
       await withActionDetail(account, request, poolsApi.list(), (detail, poolList) => {
+        setVoidError(null);
         setVoidPools(poolList.filter((pool) => pool.status === "ACTIVE"));
         const buy = findCancelableBuy(detail);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
@@ -69,6 +72,7 @@ export function useInventoryCancellation({
   function closeVoid() {
     if (voidWrite.isPending()) return;
     actionRequest.invalidate();
+    setVoidError(null);
     setVoidTarget(null);
     voidForm.resetFields();
   }
@@ -78,17 +82,20 @@ export function useInventoryCancellation({
     if (!target) return;
     const session = actionRequest.current();
     await voidWrite.run(async () => {
+      setVoidError(null);
       try {
+        const draft = idempotency.get(session);
+        const unlistedAt = dayjs(draft.startedAt).format("YYYY-MM-DDTHH:mm");
         const payload = {
           amount: values.amount,
-          occurred_on: today(),
+          occurred_on: unlistedAt.slice(0, 10),
           ...(Number(values.amount) > 0 ? { pool_id: Number(values.pool_id) } : {}),
           portion: target.portion,
           ...(target.eventId != null && Number(values.amount) > 0 ? { offset_event_id: target.eventId } : {}),
           reason: values.reason.trim(),
           form_extra: formExtraOrUndefined(values.form_extra),
         };
-        await ordersApi.inventoryOffsale(target.orderId, { ...payload, unlisted_at: dayjs().format("YYYY-MM-DDTHH:mm") });
+        await ordersApi.inventoryOffsale(target.orderId, { ...payload, unlisted_at: unlistedAt }, draft.key);
         const success = "入库已取消，账号已退出库存";
         appMessage.success(actionRequest.isCurrent(session) ? success : `${target.account.source_order_no ?? `账号 ${target.account.id}`}：${success}`);
         dropExecutionCache(target.account.id);
@@ -100,11 +107,11 @@ export function useInventoryCancellation({
         void load();
       } catch (cause) {
         const error = normalizeError(cause);
-        if (actionRequest.isCurrent(session)) setError(error);
+        if (actionRequest.isCurrent(session)) setVoidError(error);
         else appMessage.error(`${target.account.source_order_no ?? `账号 ${target.account.id}`}：${error.message}`);
       }
     });
   }
 
-  return { voidTarget, voidPools, voidForm, voiding: voidWrite.pending, openVoid, closeVoid, submitVoid };
+  return { voidTarget, voidPools, voidForm, voidError, voiding: voidWrite.pending, openVoid, closeVoid, submitVoid };
 }

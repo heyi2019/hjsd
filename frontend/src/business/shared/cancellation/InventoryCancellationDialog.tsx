@@ -7,6 +7,7 @@ import {
   AdaptiveFormGrid,
   BusinessActionModal,
   BusinessRegistrationForm,
+  ErrorBanner,
   MoneyInput,
   Select,
 } from "../../../shared/ui";
@@ -66,6 +67,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   amountLabel?: string;
   accountLabel?: string;
   submitting?: boolean;
+  error?: { message: string; code?: string } | null;
   allowZeroRefund?: boolean;
   onCancel: () => void;
   onFinish: (values: T) => void | Promise<void>;
@@ -86,6 +88,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       onOk={() => props.form.submit()}
       onCancel={props.onCancel}
     >
+      <ErrorBanner error={props.error ?? null} />
       <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

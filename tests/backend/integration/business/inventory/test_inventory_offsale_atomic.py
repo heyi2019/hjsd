@@ -1,6 +1,7 @@
 """INVENTORY-04 库存下架与关联平台事件保持原子性。"""
 
 from datetime import date
+from dataclasses import replace
 
 import pytest
 from _execution_snapshot import event_original
@@ -12,13 +13,42 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.business.orders.routers.order_events_router import inventory_offsale
-from app.core.errors import Validation
+from app.core.errors import PermissionDenied, Validation
 from app.core.database import get_db
 from app.core.security import DEV_USERS
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
+
+
+@pytest.mark.parametrize(("order_type", "amount"), [("HS", "0"), ("HS", "30"), ("DG", None)])
+def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, seeded_client, headers, order_type, amount):
+    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1),
+                         actor="pytest", account_snapshot={"game_account": f"retry-{order_type}"})
+    buy = None
+    if amount == "30":
+        buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
+    seeded_db.commit()
+    payload = {"reason": "取消交易", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
+    if amount is not None:
+        payload["amount"] = amount
+    if buy:
+        payload.update(pool_id=buy.pool_id, offset_event_id=buy.id)
+    url = f"/api/orders/{order.id}/inventory-offsale"
+    request_headers = {**headers, "Idempotency-Key": "inventory-offsale-retry"}
+    first = seeded_client.post(url, json=payload, headers=request_headers)
+    assert first.status_code == 200, first.text
+    before = len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all())
+    retry = seeded_client.post(url, json=payload, headers=request_headers)
+    assert retry.status_code == 200 and retry.json() == first.json()
+    assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == before
+    conflict = seeded_client.post(url, json={**payload, "reason": "不同原因"}, headers=request_headers)
+    assert conflict.status_code == 409
+    admin = DEV_USERS["admin"]
+    restricted = replace(admin, permissions=frozenset())
+    with pytest.raises(PermissionDenied):
+        inventory_offsale(order.id, schemas.InventoryOffsaleIn(**payload), seeded_db, restricted, "inventory-offsale-retry")
 
 
 def _conditional_receipt(seeded_db, scope, dependency):

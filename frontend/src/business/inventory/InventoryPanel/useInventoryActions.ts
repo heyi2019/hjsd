@@ -135,7 +135,7 @@ export function useInventoryActions(params: {
     while (result && isActive() && !result.isCurrent()) result = await loadActionExecution(account, isActive, options);
     if (result?.isCurrent()) onReady(result.detail, values);
   }
-  const { voidTarget, voidPools, voidForm, voiding, openVoid, closeVoid, submitVoid } = useInventoryCancellation({
+  const { voidTarget, voidPools, voidForm, voidError, voiding, openVoid, closeVoid, submitVoid } = useInventoryCancellation({
     actionRequest, dropExecutionCache, load, setError, withActionDetail,
   });
   async function openCashflow(account: Account) {
@@ -232,6 +232,7 @@ export function useInventoryActions(params: {
     detailTarget,
     setDetailTarget,
     voidTarget,
+    voidError,
     closeVoid,
     voidPools,
     voidForm,

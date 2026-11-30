@@ -223,6 +223,21 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(screen.getByRole("button", { name: "确认出库" })).toBeInTheDocument();
   });
 
+  it("代挂出库重试复用草稿键和下架时间", async () => {
+    const onSystemOffsale = vi.fn().mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce(undefined);
+    renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={onSystemOffsale} />, { user: "admin" });
+    await ui.click(screen.getByRole("combobox", { name: "下架平台" }));
+    await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
+    await ui.type(screen.getByLabelText("下架原因"), "交易结束");
+    await ui.click(screen.getByRole("button", { name: "确认出库" }));
+    expect(await screen.findByText(/网络超时/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "确认出库" }));
+    await waitFor(() => expect(onSystemOffsale).toHaveBeenCalledTimes(2));
+    const [first, retry] = onSystemOffsale.mock.calls;
+    expect(retry[0]).toEqual(first[0]);
+    expect(first[0].idempotencyKey).toMatch(/^[0-9a-f]{32}$/);
+  });
+
   it("已选择的平台记录消失后提交时提示重新选择", async () => {
     const records = consignmentListings(consignmentDetail.orders);
     const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
@@ -376,7 +391,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       21,
       expect.objectContaining({ amount: "80", pool_id: 3, offset_event_id: 31 }),
-    ));
+     expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("回收账号全额取消入库后提示退出库存", async () => {
@@ -400,7 +415,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.type(within(modal).getByLabelText("取消原因"), "取消入库回归");
     await ui.click(within(modal).getByRole("button", { name: /确认冲销/ }));
 
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "100", pool_id: 3 })));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "100", pool_id: 3 }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("入库已取消，账号已退出库存"));
   });
 
@@ -413,8 +428,27 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
     await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "0.00", reason: "取消交易" })));
-    expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.not.objectContaining({ pool_id: expect.anything() }));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "0.00", reason: "取消交易" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
+    expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.not.objectContaining({ pool_id: expect.anything() }), expect.stringMatching(/^[0-9a-f]{32}$/));
+  });
+
+  it("库存取消入库重试复用草稿键与下架时间", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: inStockRow, orders: [{ order_id: 21, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([]);
+    vi.mocked(ordersApi.inventoryOffsale).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({ ok: true });
+    await openPanel([inStockRow]);
+    await clickOperation(rowOf(1), "取消");
+    const modal = await screen.findByRole("dialog", { name: /取消入库登记/ });
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
+    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
+    expect(await within(modal).findByText(/网络超时/)).toBeInTheDocument();
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "确认冲销" })).not.toHaveClass("ant-btn-loading"));
+    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(2));
+    const [first, retry] = vi.mocked(ordersApi.inventoryOffsale).mock.calls;
+    expect(retry).toEqual(first);
+    expect(first[2]).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it("库存取消入库使用退款表单字段并过滤已清空的值", async () => {
@@ -438,7 +472,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.clear(optional);
     await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21,
-      expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } })));
+      expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     expect(orderFormFieldsApi.list).toHaveBeenCalledWith("INVREFUND", true);
   });
 
@@ -516,7 +550,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
         reason: "代挂结束",
         unlisted_at: expect.any(String),
       }),
-    ));
+     expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it.each([
@@ -623,7 +657,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(88, expect.objectContaining({ reason: "代挂结束" })));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(88, expect.objectContaining({ reason: "代挂结束" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("导出：读取明细并提示失败条数", async () => {

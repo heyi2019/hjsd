@@ -59,6 +59,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
     voidForm,
     voidPools,
     voidTarget,
+    voidError,
     voiding,
     closeVoid,
   } = actions;
@@ -110,6 +111,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         open={Boolean(voidTarget)}
         okText="确认冲销"
         submitting={voiding}
+        error={voidError}
         form={voidForm}
         scope="INVREFUND"
         amount={voidTarget?.amount ?? "0.00"}
@@ -126,7 +128,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         account={platformOffsaleTarget?.account ?? null}
         records={platformOffsaleTarget?.records ?? []}
         onClose={() => setPlatformOffsaleTarget(null)}
-        onSystemOffsale={async ({ reason, unlisted_at, operator_user_ids, form_extra }) => {
+        onSystemOffsale={async ({ reason, unlisted_at, operator_user_ids, form_extra, idempotencyKey }) => {
           const target = platformOffsaleTarget;
           if (!target?.account.source_order_id) throw new Error("当前账号没有可出库的来源订单");
           try {
@@ -136,7 +138,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
               occurred_on: unlisted_at.slice(0, 10),
               unlisted_at,
               form_extra,
-            });
+            }, idempotencyKey);
             appMessage.success("寄售记录已下架，账号已出库");
             void load();
             refreshExecution(target.account);

@@ -165,6 +165,10 @@ class InventoryOffsaleIn(BaseModel):
     offset_event_id: int | None = Field(default=None, gt=0)
 
 
+class InventoryOffsaleOut(BaseModel):
+    ok: bool
+
+
 class OrderBaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -930,7 +930,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(within(modal).getByLabelText("收款账户"));
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
     await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(22, expect.objectContaining({ amount: "250.00", offset_event_id: 202, reason: "第二单" })));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(22, expect.objectContaining({ amount: "250.00", offset_event_id: 202, reason: "第二单" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("库存取消详情加载期间切换到售出，迟到的取消结果不能打断新操作", async () => {

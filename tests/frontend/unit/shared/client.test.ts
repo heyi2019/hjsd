@@ -39,7 +39,7 @@ it("订单详情拒绝缺失上架状态的响应，并接受空上架列表", a
   }
 });
 
-it("三种资金写入接口通过请求头传递幂等键", async () => {
+it("资金及出库写入接口通过请求头传递幂等键", async () => {
   const oldAdapter = api.defaults.adapter;
   const captured: Array<{ url?: string; key: unknown }> = [];
   const adapter: AxiosAdapter = async (config) => {
@@ -51,10 +51,12 @@ it("三种资金写入接口通过请求头传递幂等键", async () => {
     await cashflowsApi.create({ amount: "5.00" }, "cashflow-key");
     await orderCashflowsApi.create(1, { amount: "5.00" }, "order-flow-key");
     await ordersApi.postEvent(1, { event_type: "BUY", occurred_on: "2026-11-25" }, "event-key");
+    await ordersApi.inventoryOffsale(1, { reason: "取消", occurred_on: "2026-11-25", unlisted_at: "2026-11-25T12:00" }, "offsale-key");
     expect(captured).toEqual([
       { url: "/cashflows", key: "cashflow-key" },
       { url: "/orders/1/cashflows", key: "order-flow-key" },
       { url: "/orders/1/events", key: "event-key" },
+      { url: "/orders/1/inventory-offsale", key: "offsale-key" },
     ]);
   } finally {
     api.defaults.adapter = oldAdapter;

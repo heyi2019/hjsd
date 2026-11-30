@@ -109,7 +109,7 @@ export const ordersApi = {
   inventoryOffsale: (orderId: number, payload: {
     reason: string; occurred_on: string; unlisted_at: string; operator_user_ids?: number[];
     form_extra?: Record<string, unknown>; amount?: string; pool_id?: number; portion?: string; offset_event_id?: number;
-  }) => api.post<{ ok: boolean }>(`/orders/${orderId}/inventory-offsale`, payload).then((r) => r.data),
+  }, key: string) => api.post<{ ok: boolean }>(`/orders/${orderId}/inventory-offsale`, payload, idempotencyConfig(key)).then((r) => r.data),
   create: (payload: {
     order_type: string;
     trade_date: string;

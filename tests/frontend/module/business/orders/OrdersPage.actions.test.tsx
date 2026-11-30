@@ -1302,7 +1302,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ offset_event_id: 101, amount: "1000.00" }),
-      )
+       expect.stringMatching(/^[0-9a-f]{32}$/))
     );
   });
 
@@ -1338,7 +1338,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       21,
       expect.objectContaining({ offset_event_id: 2101, pool_id: 7 }),
-    ));
+     expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("连续取消不同订单时，旧请求不能覆盖当前订单及退款金额", async () => {
@@ -1364,7 +1364,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("250.00");
     expect(within(modal).getByLabelText("取消原因")).toHaveValue("第二单");
     await clickModalOk(modal);
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(2, expect.objectContaining({ amount: "250.00", offset_event_id: 202, reason: "第二单" })));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(2, expect.objectContaining({ amount: "250.00", offset_event_id: 202, reason: "第二单" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("取消交易提交中重复确认只发送一次", async () => {
@@ -1438,7 +1438,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ pool_id: 7, operator_user_ids: expect.arrayContaining([expect.any(Number)]) }),
-    ));
+     expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("未售出订单无买入流水时可零退款取消", async () => {
@@ -1449,7 +1449,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
     await clickModalOk(modal);
-    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1, expect.objectContaining({ amount: "0.00", reason: "取消交易" })));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1, expect.objectContaining({ amount: "0.00", reason: "取消交易" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("订单入口取消入库展示所有板块字段并过滤空值", async () => {
@@ -1471,7 +1471,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.clear(optional);
     await clickModalOk(modal);
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
-      expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } })));
+      expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("取消售出跨日重试沿用同一日期与幂等键", async () => {

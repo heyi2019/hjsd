@@ -55,9 +55,17 @@ def inventory_offsale(
     payload: schemas.InventoryOffsaleIn,
     db: Session = Depends(get_db),
     user: CurrentUser = update_orders,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict[str, bool]:
     """平台下架与库存出库共用一次请求事务。"""
     order = orders_get_order(db, order_id, user)
+    if not user.has(PERM_ORDER_EVENT_POST):
+        raise PermissionDenied("当前角色无权登记库存下架事件")
+    if idempotency_key is not None and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
+        raise PermissionDenied("当前角色无权访问该资金账户")
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/inventory-offsale", key=idempotency_key, payload=payload)
+    if replay is not None:
+        return replay
     order = db.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
@@ -67,8 +75,6 @@ def inventory_offsale(
         raise Validation("下架时间须为本地时间且日期须与业务日期一致")
     if not payload.reason.strip():
         raise Validation("取消必须填写原因")
-    if not user.has(PERM_ORDER_EVENT_POST):
-        raise PermissionDenied("当前角色无权登记库存下架事件")
     form_scope = "INVOID" if order.order_type == CONSIGNMENT_ORDER_TYPE else "INVREFUND"
     field_context = {
         "reason": payload.reason, "amount": payload.amount, "pool_id": payload.pool_id,
@@ -139,6 +145,7 @@ def inventory_offsale(
             order.updated_by = account.updated_by = _actor(user)
             record_audit(db, action="ORDER_CANCEL", entity_type="inventory_cancel", entity_id=order.order_no,
                 actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)
+    complete_idempotency(record, schemas.InventoryOffsaleOut(ok=True))
     return {"ok": True}
 
 @router.post("/orders/{order_id}/stock-sale", response_model=schemas.EventPostResult, status_code=201)

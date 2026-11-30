@@ -158,6 +158,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   detailTarget,
   setDetailTarget,
   voidTarget,
+  voidError,
   closeVoid,
   voidPools,
   voidForm,
@@ -283,6 +284,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       voidForm,
       voidPools,
       voidTarget,
+      voidError,
       voiding,
     },
   };

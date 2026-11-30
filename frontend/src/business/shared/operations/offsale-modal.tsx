@@ -34,7 +34,7 @@ export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
   records: ConsignmentListing[];
   onClose: () => void;
-  onSystemOffsale: (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => void | Promise<void>;
+  onSystemOffsale: (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>; idempotencyKey: string }) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
 }) {
   const [form] = Form.useForm();
@@ -87,7 +87,8 @@ export function OrderPlatformOffsaleModal(props: {
       await write.run(async () => {
         setError(null);
         try {
-          await props.onSystemOffsale({ reason: values.reason.trim(), unlisted_at: (values.unlisted_at ?? dayjs()).format("YYYY-MM-DDTHH:mm"), operator_user_ids: values.operator_user_ids, form_extra: formExtraOrUndefined(values.form_extra) });
+          const draft = idempotency.get(submittedSession);
+          await props.onSystemOffsale({ reason: values.reason.trim(), unlisted_at: (values.unlisted_at ?? dayjs(draft.startedAt)).format("YYYY-MM-DDTHH:mm"), operator_user_ids: values.operator_user_ids, form_extra: formExtraOrUndefined(values.form_extra), idempotencyKey: draft.key });
           if (session.isCurrent(submittedSession)) {
             form.resetFields();
             close();

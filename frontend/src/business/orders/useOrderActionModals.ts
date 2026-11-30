@@ -152,7 +152,7 @@ export function useOrderActionModals({
     ]);
   };
 
-  const handleOrderSystemOffsale = async (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const handleOrderSystemOffsale = async (payload: { reason: string; unlisted_at: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>; idempotencyKey: string }) => {
     const target = orderOffsaleTarget;
     if (!target) return;
     try {
@@ -162,7 +162,7 @@ export function useOrderActionModals({
         occurred_on: payload.unlisted_at.slice(0, 10),
         unlisted_at: payload.unlisted_at,
         form_extra: payload.form_extra,
-      });
+      }, payload.idempotencyKey);
       appMessage.success("寄售记录已下架，账号已出库");
       void refreshOffsale(target).catch(() => appMessage.warning("已出库，但刷新失败，请手动刷新"));
     } catch (error) {

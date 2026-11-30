@@ -159,15 +159,16 @@ export function useOrderCancellation(params: {
           if (cancelScope === "INVREFUND" && order.account_id != null) {
             const amount = values.amount ?? selected?.remaining ?? "0.00";
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
+            const draft = idempotency.get(session);
             await ordersApi.inventoryOffsale(order.id, {
               amount,
               occurred_on: values.cancelled_on,
-              unlisted_at: `${values.cancelled_on}T${dayjs().format("HH:mm")}`,
+              unlisted_at: `${values.cancelled_on}T${dayjs(draft.startedAt).format("HH:mm")}`,
               ...(Number(amount) > 0 ? { pool_id: Number(values.pool_id), offset_event_id: selected?.event.id } : {}),
               operator_user_ids: operatorUserIds,
               reason: values.reason.trim(),
               form_extra: formExtra,
-            });
+            }, draft.key);
             success("交易已取消，账号已退出库存");
             complete();
             return;

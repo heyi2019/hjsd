@@ -1169,6 +1169,8 @@ describe("InventoryPanel：写入与长路径", () => {
     const form = platform.closest("form")!;
     fireEvent.submit(form);
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("寄售价格")).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeDisabled();
     fireEvent.submit(form);
     await act(async () => { await Promise.resolve(); });
     expect(ordersApi.postEvent).toHaveBeenCalledTimes(1);

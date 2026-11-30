@@ -208,6 +208,8 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.type(screen.getByLabelText("下架原因"), "交易结束");
     await ui.click(screen.getByRole("button", { name: button }));
     await waitFor(() => expect(button === "确认下架" ? ordersApi.postEvent : onSystemOffsale).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("下架原因")).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "下架平台" })).toBeDisabled();
     rerender(<OrderPlatformOffsaleModal account={{ ...consignmentRow }} records={records} onClose={onClose} onChanged={vi.fn()} onSystemOffsale={onSystemOffsale} />);
     await act(async () => finish());
     expect(onClose).toHaveBeenCalledTimes(1);

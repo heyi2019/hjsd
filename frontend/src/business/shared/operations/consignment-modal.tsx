@@ -180,6 +180,7 @@ export function OrderConsignmentModal(props: {
           wrapperCol={{ flex: "auto" }}
           scope="CONSIGN"
           form={form}
+          disabled={submitting}
           onFinish={submit}
         >
           <FieldConfigStatus scope="CONSIGN" ready={configReady} error={configError} retry={retryConfig} />
@@ -191,7 +192,7 @@ export function OrderConsignmentModal(props: {
             {platforms.length ? (
               <Select
                 aria-label="寄售平台"
-                disabled={!listingReady}
+                disabled={!listingReady || submitting}
                 placeholder="请选择本次上架的平台"
                 options={availablePlatforms}
                 notFoundContent="当前平台均已上架"

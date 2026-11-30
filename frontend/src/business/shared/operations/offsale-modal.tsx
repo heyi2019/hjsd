@@ -167,7 +167,7 @@ export function OrderPlatformOffsaleModal(props: {
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="INVOID" form={form} onFinish={submit}>
+          wrapperCol={{ flex: "auto" }} scope="INVOID" form={form} onFinish={submit} disabled={submitting}>
           <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
           <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
             <Select

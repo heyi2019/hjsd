@@ -80,6 +80,9 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
+  ["src/settings/field_definitions/OrderFormFieldsPanel.columns.tsx", [
+    '<Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button>',
+  ]],
   ["src/operations/reports/CommissionReport.tsx", [
     '<Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button>',
   ]],

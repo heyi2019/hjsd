@@ -8,6 +8,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { optionSet } from "@fixtures/api-responses";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -559,6 +560,62 @@ describe("OrderFormFieldsPanel", () => {
     await ui.click(screen.getByRole("button", { name: "编辑游戏类型" }));
     await ui.click(screen.getByRole("button", { name: /配置游戏类型/ }));
     expect(onConfigureGameTypes).toHaveBeenCalledOnce();
+  });
+
+  it("游戏类型加载失败时提示并可重试，不显示空数据", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ field_key: "game_type", label: "游戏类型", field_type: "SELECT" }),
+    ]);
+    vi.mocked(gameTypesApi.list).mockRejectedValueOnce(new Error("网络错误"));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const retry = await screen.findByRole("button", { name: "重试游戏类型主数据" });
+    expect(screen.queryByText("游戏类型主数据 · 暂无等 0 项")).not.toBeInTheDocument();
+    vi.mocked(gameTypesApi.list).mockResolvedValue([
+      { id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: false },
+    ]);
+    await ui.click(retry);
+    expect(await screen.findByText("游戏类型主数据 · 王者荣耀等 1 项")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["intermediary_platform", "INTERMEDIARY_PLATFORM", "经手平台主数据"],
+    ["intermediary_type", "INTERMEDIARY_TYPE", "中介类型主数据"],
+    ["compensation_type", "COMPENSATION_TYPE", "包赔类型主数据"],
+  ])("%s 选项加载失败后可单独重试", async (field, code, label) => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ field_key: field, label, field_type: "SELECT" }),
+    ]);
+    let failed = true;
+    vi.mocked(optionSetsApi.get).mockImplementation(async (requested) => {
+      if (requested === code && failed) throw new Error("网络错误");
+      return optionSet({ options: requested === code ? [{ value: "one", label: "选项一" }] : [] });
+    });
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const retry = await screen.findByRole("button", { name: `重试${label}` });
+    expect(screen.queryByText(`${label} · 暂无等 0 项`)).not.toBeInTheDocument();
+    failed = false;
+    await ui.click(retry);
+    expect(await screen.findByText(`${label} · 选项一等 1 项`)).toBeInTheDocument();
+  });
+
+  it("主数据变更后刷新字段中的游戏和选项摘要", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 1, field_key: "game_type", label: "游戏类型" }),
+      makeField({ id: 2, field_key: "intermediary_platform", label: "经手平台" }),
+    ]);
+    vi.mocked(gameTypesApi.list).mockResolvedValue([]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    expect(await screen.findByText("游戏类型主数据 · 暂无等 0 项")).toBeInTheDocument();
+    expect(await screen.findByText("经手平台主数据 · 暂无等 0 项")).toBeInTheDocument();
+    vi.mocked(gameTypesApi.list).mockResolvedValue([
+      { id: 1, value: "game_01", name: "新游戏", sort_order: 1, is_active: true, is_default: false },
+    ]);
+    vi.mocked(optionSetsApi.get).mockImplementation(async (code) => optionSet({
+      options: code === "INTERMEDIARY_PLATFORM" ? [{ value: "one", label: "新平台" }] : [],
+    }));
+    act(() => { notifyReferenceDataChanged("gameTypes"); notifyReferenceDataChanged("optionSets"); });
+    expect(await screen.findByText("游戏类型主数据 · 新游戏等 1 项")).toBeInTheDocument();
+    expect(await screen.findByText("经手平台主数据 · 新平台等 1 项")).toBeInTheDocument();
   });
 
   it("编辑字段时将编辑区展开在该字段行的下方", async () => {

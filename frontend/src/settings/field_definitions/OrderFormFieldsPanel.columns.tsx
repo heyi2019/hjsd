@@ -1,5 +1,5 @@
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
-import { Space, Switch, Tooltip, Typography } from "antd";
+import { Button, Space, Switch, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
@@ -14,6 +14,13 @@ import {
 } from "./OrderFormFieldsPanel.fragments";
 
 type LabelOption = { value: string; label: string };
+type ReferenceNames = { data: string[] | null; loading: boolean; error: unknown; reload: () => Promise<void> };
+
+function referenceNames(label: string, resource: ReferenceNames) {
+  if (resource.error) return <span>{label} · 加载失败 <Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button></span>;
+  if (resource.loading || !resource.data) return `${label} · 加载中`;
+  return `${label} · ${resource.data.slice(0, 2).join("、") || "暂无"}等 ${resource.data.length} 项`;
+}
 
 export function buildOrderFormFieldColumns(params: {
   orderedSectionOptions: LabelOption[];
@@ -23,10 +30,10 @@ export function buildOrderFormFieldColumns(params: {
   rows: OrderFormField[];
   rowsReady: boolean;
   isRowsReady: () => boolean;
-  gameTypeNames: string[];
-  intermediaryPlatformNames: string[];
-  intermediaryTypeNames: string[];
-  compensationTypeNames: string[];
+  gameTypeNames: ReferenceNames;
+  intermediaryPlatformNames: ReferenceNames;
+  intermediaryTypeNames: ReferenceNames;
+  compensationTypeNames: ReferenceNames;
   load: (code: string) => Promise<void>;
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
@@ -78,11 +85,11 @@ export function buildOrderFormFieldColumns(params: {
       title: "选项",
       dataIndex: "options",
       render: (value: Array<{ value: string; label: string }> | null | undefined, row) =>
-        row.field_key === "game_type" ? `游戏类型主数据 · ${gameTypeNames.slice(0, 2).join("、") || "暂无"}等 ${gameTypeNames.length} 项` :
+        row.field_key === "game_type" ? referenceNames("游戏类型主数据", gameTypeNames) :
         row.field_key === "channel_region" ? "游戏类型渠道／区服主数据 · 随游戏类型联动" :
-        row.field_key === "intermediary_platform" ? `经手平台主数据 · ${intermediaryPlatformNames.slice(0, 2).join("、") || "暂无"}等 ${intermediaryPlatformNames.length} 项` :
-        row.field_key === "intermediary_type" ? `中介类型主数据 · ${intermediaryTypeNames.slice(0, 2).join("、") || "暂无"}等 ${intermediaryTypeNames.length} 项` :
-        row.field_key === "compensation_type" ? `包赔类型主数据 · ${compensationTypeNames.slice(0, 2).join("、") || "暂无"}等 ${compensationTypeNames.length} 项` :
+        row.field_key === "intermediary_platform" ? referenceNames("经手平台主数据", intermediaryPlatformNames) :
+        row.field_key === "intermediary_type" ? referenceNames("中介类型主数据", intermediaryTypeNames) :
+        row.field_key === "compensation_type" ? referenceNames("包赔类型主数据", compensationTypeNames) :
         row.field_key === "payment_pool_id" ? "资金账户主数据 · 随资金账户配置联动" :
         ["customer_source", "dg_customer_source"].includes(row.field_key) ? "客户来源主数据 · 回收/代挂共用" :
         value && value.length

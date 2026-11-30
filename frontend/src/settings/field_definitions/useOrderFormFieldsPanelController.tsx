@@ -1,7 +1,5 @@
 import { Form } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { gameTypesApi } from "../../shared/api/misc.api";
-import { optionSetsApi } from "../../shared/api/options.api";
 import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError } from "../../shared/api/client";
@@ -19,6 +17,7 @@ import { renderOrderFormFieldEditorForm } from "./OrderFormFieldsPanel.editorFor
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
 import { useOrderFormFieldToggle } from "./useOrderFormFieldToggle";
 import { useOrderFormSections } from "./useOrderFormSections";
+import { useFieldReferenceNames } from "./useFieldReferenceNames";
 
 /** 组合字段列表、编辑器和板块配置。 */
 export function useOrderFormFieldsPanelController({
@@ -42,10 +41,7 @@ export function useOrderFormFieldsPanelController({
   const [rowsError, setRowsError] = useState<{ message: string; code?: string } | null>(null);
   const rowsReadyRef = useRef(false);
   const rowsReady = !rowsLoading && !rowsError;
-  const [gameTypeNames, setGameTypeNames] = useState<string[]>([]);
-  const [intermediaryPlatformNames, setIntermediaryPlatformNames] = useState<string[]>([]);
-  const [intermediaryTypeNames, setIntermediaryTypeNames] = useState<string[]>([]);
-  const [compensationTypeNames, setCompensationTypeNames] = useState<string[]>([]);
+  const { gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames } = useFieldReferenceNames();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
@@ -132,12 +128,7 @@ export function useOrderFormFieldsPanelController({
   useEffect(() => {
     void load(activeType);
   }, [activeType, load]);
-  useEffect(() => {
-    void gameTypesApi.list({ include_inactive: false }).then((items) => setGameTypeNames(items.map((item) => item.name))).catch(() => undefined);
-    void optionSetsApi.get("INTERMEDIARY_PLATFORM").then((item) => setIntermediaryPlatformNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
-    void optionSetsApi.get("INTERMEDIARY_TYPE").then((item) => setIntermediaryTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
-    void optionSetsApi.get("COMPENSATION_TYPE").then((item) => setCompensationTypeNames((item.options ?? []).map((option) => option.label))).catch(() => undefined);
-  }, []);
+
 
   const { sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,

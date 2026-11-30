@@ -133,6 +133,7 @@ export function ListColumnsPanel() {
               </PermissionButton>
               {row.custom ? (
                 <ConfirmButton
+                  key={activeScope}
                   permission="field-definition.manage"
                   size="small"
                   danger
@@ -203,6 +204,7 @@ export function ListColumnsPanel() {
           隐藏所选
         </PermissionButton>
         <ConfirmButton
+          key={activeScope}
           permission="field-definition.manage"
           title="恢复默认列配置"
           description="清空该列表的全部显示配置，回到初始顺序与全列显示（自定义列定义保留）。此操作不可撤销，会记入审计。"

@@ -212,6 +212,32 @@ describe("ListColumnsPanel", () => {
     expect(screen.queryByText("对方 / 来源")).not.toBeInTheDocument();
   });
 
+  it("切换列表后旧目标的恢复确认不再有效", async () => {
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "恢复默认列配置" }));
+    expect(await screen.findByText("确认恢复")).toBeInTheDocument();
+    const master = screen.getByTestId("list-columns-master");
+    await userEvent.click(within(master).getByRole("combobox"));
+    await userEvent.click(await screen.findByTitle("库存中心"));
+    await screen.findByText("库存编号");
+    expect(screen.queryByText("确认恢复")).not.toBeInTheDocument();
+    expect(listColumnsApi.reset).not.toHaveBeenCalled();
+  });
+
+  it("切换列表后相同字段的旧删除确认不再有效", async () => {
+    vi.mocked(listColumnsApi.all).mockResolvedValue([ledgerWithCustom, { ...inventory, columns: [...inventory.columns, customColumn] }]);
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("VIP 标签");
+    await userEvent.click(screen.getByRole("button", { name: "删除_extra:vip_tag" }));
+    expect(await screen.findByText("确认删除")).toBeInTheDocument();
+    await userEvent.click(within(screen.getByTestId("list-columns-master")).getByRole("combobox"));
+    await userEvent.click(await screen.findByTitle("库存中心"));
+    await screen.findByText("库存编号");
+    expect(screen.queryByText("确认删除")).not.toBeInTheDocument();
+    expect(listColumnsApi.removeCustom).not.toHaveBeenCalled();
+  });
+
   it("保存中切换列表，成功或失败都只更新原列表", async () => {
     // 后端保存结果：party 被隐藏。首次 all() 仍是旧快照（party 可见）。
     const savedLedger: ListScopeConfig = {

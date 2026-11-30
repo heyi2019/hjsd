@@ -126,6 +126,8 @@ def create_cashflow(
         money = _positive(amount, field="amount")
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)
     scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value else form_extra_scope
+    if scope is None and form_extra is not None:
+        raise Validation("独立业务资金流水不支持扩展字段", details={"field": "form_extra"})
     checked_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,
@@ -134,7 +136,7 @@ def create_cashflow(
                      "category": category, "amount": amount, "note": note,
                      "operator_user_ids": operator_user_ids, **(form_extra_context or {})},
         )
-        if scope else dict(form_extra or {})
+        if scope else None
     )
     flow = Cashflow(
         flow_no=imported_flow_no or allocate_flow_no(session, direction),

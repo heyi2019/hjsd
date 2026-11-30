@@ -22,6 +22,7 @@ from sqlalchemy import select
 
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.form_config import OrderFormField
+from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
@@ -29,27 +30,27 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow
 TODAY = date(2026, 10, 4)
 
 
-def test_independent_cashflows_ignore_retired_fundflow_configuration(seeded_client, seeded_db, headers):
-    """历史录入流水配置不应妨碍手工业务流水，扩展值仍应保留。"""
+def test_independent_business_cashflow_rejects_retired_form_values(seeded_client, seeded_db, headers):
+    """独立业务流水不再接收旧表单值；历史数据仍保留。"""
     seeded_db.add(OrderFormField(order_type_code="FUNDFLOW", field_key="legacy_receipt", label="旧凭据",
                                  field_type="TEXT", is_custom=True, is_active=True, required=True,
                                  created_by="pytest", updated_by="pytest"))
     seeded_db.commit()
     pool = _pool(seeded_db)
     flow = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="IN",
-                           category="OTHER", amount="10", actor="pytest", form_extra={"note_extra": "保留"})
-    assert flow.form_extra == {"note_extra": "保留"}
+                           category="OTHER", amount="10", actor="pytest")
+    flow.form_extra = {"note_extra": "历史值"}
     seeded_db.commit()
-    response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
-        "amount": "11", "form_extra": {"note_extra": "保留"},
-    })
-    assert response.status_code == 201, response.text
-    assert response.json()["form_extra"] == {"note_extra": "保留"}
-    invalid = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER",
-        "amount": "11", "form_extra_scope": "FUNDFLOW",
-    })
+    payload = {"pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": "IN", "category": "OTHER", "amount": "11"}
+    response = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={**payload, "form_extra": {"note_extra": "旧输入"}})
+    assert response.status_code == 422, response.text
+    assert seeded_db.get(Cashflow, flow.id).form_extra == {"note_extra": "历史值"}
+    created = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()["form_extra"] is None
+    invalid = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                 json={**payload, "form_extra_scope": "FUNDFLOW"})
     assert invalid.status_code == 422, invalid.text
     assert "form_extra_scope" in invalid.text
 

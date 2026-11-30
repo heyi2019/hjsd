@@ -1,19 +1,11 @@
 """订单导出的详情、事件、资金和返点明细行组装。"""
 from __future__ import annotations
 
-from collections.abc import Sequence
 from decimal import Decimal
 
-from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.domain.foundation import Pool
-from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
-from app.domain.users import User
 from app.business.shared.listing_state import operation_platform_text
-from app.settings.lists.services import labels as list_labels
 from app.settings.lists.export_values import detail_json
 
 # 订单表单里的经办人字段：存用户 id 数组，导出前翻成姓名。
@@ -36,49 +28,6 @@ def _money_or_none(value: object) -> Decimal | None:
         return to_money(value)
     except ValueError:
         return None
-
-
-def _detail_value_labels(db: Session) -> dict[str, dict[str, str]]:
-    """订单详情的动态字典，供导出和回流核对使用。"""
-    from app.domain.options import OptionSet
-    from app.shared.game_references import game_reference_labels
-    codes = ("COMPENSATION_TYPE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE")
-    labels = list_labels.option_labels_by_code(db, codes)
-    result = {code.lower(): labels[code] for code in codes if code in labels}
-    platform = db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
-    result["intermediary_platform_behavior"] = {
-        item["value"]: item["behavior"] for item in (platform.options or []) if item.get("behavior")
-    } if platform else {}
-    _games, result["channel_region"] = game_reference_labels(db)
-    return result
-
-
-def _account_export_profiles(db: Session, orders: Sequence[Order]) -> dict[int, dict[str, object]]:
-    """批量读取当前库存资料；图片只取数量，不加载图片内容。"""
-    account_ids = {order.account_id for order in orders if order.account_id is not None}
-    if not account_ids:
-        return {}
-    image_count = case(
-        (func.json_typeof(Account.account_images) == "array", func.json_array_length(Account.account_images)),
-        else_=0,
-    ).label("account_image_count")
-    profiles = db.execute(select(
-        Account.id, Account.channel_region, Account.bound_phone, Account.has_secondary,
-        Account.account_description, image_count,
-    ).where(Account.id.in_(account_ids))).mappings().all()
-    return {profile["id"]: dict(profile) for profile in profiles}
-
-
-def _pool_name_map(db: Session) -> dict[int, str]:
-    return {pool.id: pool.name for pool in db.scalars(select(Pool)).all()}
-
-
-def user_name_map(db: Session) -> dict[int, str]:
-    """全量用户 {id: 显示名}：用户量级很小，导出时一次取回翻经办人字段。"""
-    return {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User)).all()
-    }
 
 
 def _translate_responsible_ids(
@@ -274,16 +223,3 @@ def _order_detail_export_fields(
         "detail_attachments": detail_json(detail.get("attachments") or [], value_labels),
         "detail_audit": detail_json(detail.get("audit") or [], value_labels),
     }
-
-
-__all__ = [
-    "_detail_value_labels",
-    "_account_export_profiles",
-    "_pool_name_map",
-    "user_name_map",
-    "_event_platform",
-    "_order_event_export_rows",
-    "_cashflow_export_rows",
-    "_rebate_export_rows",
-    "_order_detail_export_fields",
-]

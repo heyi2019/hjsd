@@ -277,6 +277,27 @@ describe("基础资料变更后的选项", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("停用期间字典更新后重新启用，不返回旧选项", async () => {
+    clearOptionSetsCache();
+    let finish!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof optionSetsApi.list>>>((resolve) => { finish = resolve; });
+    vi.spyOn(optionSetsApi, "list")
+      .mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "old", label: "旧平台" }] }] } as never)
+      .mockReturnValueOnce(pending);
+    const { result, rerender } = renderHook(({ enabled }) => useOptionSetResource("PAYMENT_PLATFORM", enabled), {
+      initialProps: { enabled: true },
+    });
+    await waitFor(() => expect(result.current.options?.[0].label).toBe("旧平台"));
+    rerender({ enabled: false });
+    expect(result.current.options).toBeNull();
+    act(() => clearOptionSetsCache());
+    rerender({ enabled: true });
+    expect(result.current.options).toBeNull();
+    expect(result.current.loading).toBe(true);
+    await act(async () => { finish({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never); await pending; });
+    expect(result.current.options?.[0].label).toBe("新平台");
+  });
+
   it("选项字典更新后，已打开页面使用新选项，旧请求不能覆盖新选项", async () => {
     clearOptionSetsCache();
     let resolveOld!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;

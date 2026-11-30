@@ -82,7 +82,15 @@ function useOptionSets(enabled: boolean) {
     };
   }, [enabled]);
   const retry = useCallback(() => clearOptionSetsCache(), []);
-  return { map, loading: enabled && loading, error: enabled ? error : null, retry };
+  // 停用的消费者不会收到缓存失效通知，重新启用时不能返回上一代词典。
+  const currentMap = enabled && map === cache ? map : null;
+  const currentError = enabled && map === cache ? error : null;
+  return {
+    map: currentMap,
+    loading: enabled && !currentError && (loading || currentMap === null),
+    error: currentError,
+    retry,
+  };
 }
 
 export function useOptionSetResource(code: string, enabled = true) {

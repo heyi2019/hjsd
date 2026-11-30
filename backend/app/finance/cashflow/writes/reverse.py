@@ -49,6 +49,8 @@ def reverse_cashflow(
         type_message="冲销流水必须填写原因",
     )
     flow = _get_cashflow(session, cashflow_id, user, for_update=True)
+    if flow.ledger_type != CashflowLedgerType.STUDIO.value and form_extra is not None:
+        raise Validation("业务资金冲销不支持扩展字段", details={"field": "form_extra"})
     if flow.source_type == CashflowSourceType.REVERSAL.value:
         raise Validation("冲销流水不能再次冲销", details={"cashflow_id": cashflow_id})
     if flow.source_type == CashflowSourceType.ORDER_EVENT.value:
@@ -104,7 +106,7 @@ def reverse_cashflow(
                      "operator_user_ids": operator_user_ids, "pool_id": flow.pool_id,
                      "amount": flow.amount, "direction": flow.direction, "category": flow.category},
         )
-                    if scope else dict(form_extra or {})) or None,
+                    if scope else None) or None,
         reviewed_by=actor,
         reviewed_at=now_second(),
         created_by=actor,

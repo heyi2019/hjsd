@@ -189,14 +189,23 @@ def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
         )
 
 
-def test_business_reverse_ignores_retired_fundreverse_configuration(seeded_db):
+def test_business_reverse_rejects_retired_form_values(seeded_client, seeded_db, headers):
     seeded_db.add(OrderFormField(
         order_type_code="FUNDREVERSE", field_key="receipt", label="凭据", field_type="TEXT",
         required=True, is_custom=True, is_active=True, created_by="pytest", updated_by="pytest",
     ))
     seeded_db.flush()
     flow = _make_flow(seeded_db, direction="IN", amount="30")
+    flow.form_extra = {"historical": "保留"}
+    seeded_db.flush()
+    response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers, json={
+        "reversed_on": TODAY.isoformat(), "reason": "错录", "form_extra": {"receipt": "旧凭据"},
+    })
+    assert response.status_code == 422
+    assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
     reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录")
+    assert flow.form_extra == {"historical": "保留"}
+    assert reversal.form_extra is None
     assert reversal.source_id == flow.flow_no
     assert reversal.direction == "OUT"
     assert reversal.amount == Decimal("30.00")

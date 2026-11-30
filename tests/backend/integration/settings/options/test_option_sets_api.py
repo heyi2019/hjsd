@@ -13,6 +13,24 @@ from app.domain.trade_models.form_config import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
+def test_description_can_be_cleared_and_changes_are_audited(seeded_client, seeded_db, headers):
+    from app.domain.foundation import AuditLog
+
+    url = f"{OPTION_SETS}/DESC_TEST"
+    created = seeded_client.post(OPTION_SETS, json={"code": "DESC_TEST", "label": "字典", "description": "原说明"}, headers=headers)
+    assert created.status_code == 201, created.text
+    renamed = seeded_client.put(url, json={"label": "新名称"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["description"] == "原说明"
+    cleared = seeded_client.put(url, json={"description": None}, headers=headers)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["description"] is None
+    audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "option_set", AuditLog.entity_id == "DESC_TEST").order_by(AuditLog.id)).all()
+    assert audits[0].after_json["description"] == "原说明"
+    assert audits[-1].before_json["description"] == "原说明"
+    assert audits[-1].after_json["description"] is None
+
+
 def _put_options(client, url, *, json, headers):
     current = client.get(url, headers=headers)
     assert current.status_code == 200, current.text

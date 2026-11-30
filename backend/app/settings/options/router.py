@@ -81,6 +81,11 @@ def _output(row: OptionSet) -> schemas.OptionSetOut:
     return result.model_copy(update={"editable": False}) if row.code in fixed else result
 
 
+def _audit_snapshot(row: OptionSet) -> dict:
+    return {"label": row.label, "group": row.group, "editable": row.editable,
+            "options": row.options, "description": row.description}
+
+
 def _locked_option_set(db: Session, code: str) -> OptionSet:
     db.flush()
     row = db.scalar(select(OptionSet).where(OptionSet.code == code)
@@ -164,7 +169,7 @@ def create_option_set(
         entity_type="option_set",
         entity_id=row.code,
         actor=getattr(user, "username", "system"),
-        after={"label": row.label, "group": row.group, "editable": row.editable, "options": row.options},
+        after=_audit_snapshot(row),
     )
     db.flush()
     return _output(row)
@@ -208,12 +213,7 @@ def update_option_set(
     if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" and payload.options is not None:
         if [item.model_dump() for item in payload.options] != accounting_attribute_options():
             raise Validation("核算属性取值与名称由系统统一维护")
-    before = {
-        "label": row.label,
-        "group": row.group,
-        "editable": row.editable,
-        "options": row.options,
-    }
+    before = _audit_snapshot(row)
     if payload.label is not None:
         row.label = payload.label
     if payload.group is not None:
@@ -254,7 +254,7 @@ def update_option_set(
                 )
         # 单点赋值：两分支校验全部通过后才覆盖，不依赖赋值顺序。
         row.options = incoming
-    if payload.description is not None:
+    if "description" in payload.model_fields_set:
         row.description = payload.description
     record_audit(
         db,
@@ -263,7 +263,7 @@ def update_option_set(
         entity_id=row.code,
         actor=getattr(user, "username", "system"),
         before=before,
-        after={"label": row.label, "group": row.group, "editable": row.editable, "options": row.options},
+        after=_audit_snapshot(row),
     )
     db.flush()
     return _output(row)
@@ -334,7 +334,7 @@ def delete_option_set(
         entity_type="option_set",
         entity_id=row.code,
         actor=getattr(user, "username", "system"),
-        before={"label": row.label, "group": row.group, "options": row.options},
+        before=_audit_snapshot(row),
     )
     db.delete(row)
     db.flush()

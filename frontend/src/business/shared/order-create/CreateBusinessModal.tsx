@@ -65,7 +65,7 @@ export function CreateBusinessModal(props: {
   const session = useRequestSession(props.open ? orderType : null);
   const [form] = Form.useForm();
   const submitErrorVisible = useRef(false);
-  const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; gameAccount: string } | null>(null);
+  const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; payload: Parameters<typeof ordersApi.create>[0]; gameAccount: string } | null>(null);
   const [abandonConfirmOpen, setAbandonConfirmOpen] = useState(false);
   const initialValuesRef = useRef<Record<string, unknown>>({});
   const initializedFormRef = useRef(false);
@@ -109,7 +109,7 @@ export function CreateBusinessModal(props: {
     }
   }, [form, gameTypes, isRecovery, isTh, orderType, props.open]);
 
-  const submit = async (values: Record<string, unknown>, confirmRepurchase = false) => {
+  const submit = async (values: Record<string, unknown>, confirmedPayload?: Parameters<typeof ordersApi.create>[0]) => {
     if (!configReady) return;
     const prefix = isTh ? "supplier_" : isDg ? "dg_customer_" : "customer_";
     const nicknameField = `${prefix}nickname`;
@@ -125,30 +125,33 @@ export function CreateBusinessModal(props: {
     }
     const submittedSession = session.current();
     await write.run(async () => {
+      let payload = confirmedPayload;
       try {
         // 判重已后移到后端（POST /orders）：未售出重复由后端返回 INVENTORY_ACCOUNT_IN_STOCK
         // 并在 game_account 字段上提示；已售出重复返回 REPURCHASE_CONFIRM_REQUIRED，
         // 由确认弹窗决定是否按复购回流继续。前端不再拉库存台账自行比对。
-        const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
-        const resolvedCustomerSource = resolveCustomerSource(values, isDg);
-        const note = buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource);
-        const initialCosts = buildInitialCosts(values, isRecovery, isTh);
-        await ordersApi.create({
-          order_type: props.initialOrderType,
-          trade_date: today(),
-          // 2026-10-28 口径：账号资料统一走 account_snapshot（与建单一致），
-          // 后端据此内联建库存账号并发放 KU_ 编号；与单独账号字段互斥。
-          account_snapshot: buildAccountSnapshot(values, accountExtraValues),
-          account_id: undefined,
-          // 后端判重：仅当用户已确认复购回流时，同一「已售出」账号才放行。
-          confirm_repurchase: confirmRepurchase,
-          note,
-          customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
-          counterparty_input: buildCounterpartyInput({ values, isTh }),
-          initial_buy: buildInitialBuy(values, isRecovery, isTh),
-          initial_costs: initialCosts,
-          form_extra: Object.keys(orderFormExtra).length ? orderFormExtra : undefined,
-        });
+        if (!payload) {
+          const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
+          const resolvedCustomerSource = resolveCustomerSource(values, isDg);
+          const note = buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource);
+          const initialCosts = buildInitialCosts(values, isRecovery, isTh);
+          payload = {
+            order_type: props.initialOrderType,
+            trade_date: today(),
+            // 后端据账号快照内联建库存账号并发放 KU_ 编号。
+            account_snapshot: buildAccountSnapshot(values, accountExtraValues),
+            account_id: undefined,
+            // 仅在用户确认复购后放行已售出账号。
+            confirm_repurchase: false,
+            note,
+            customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
+            counterparty_input: buildCounterpartyInput({ values, isTh }),
+            initial_buy: buildInitialBuy(values, isRecovery, isTh),
+            initial_costs: initialCosts,
+            form_extra: Object.keys(orderFormExtra).length ? orderFormExtra : undefined,
+          };
+        }
+        await ordersApi.create(payload);
         const success = isDg ? "代挂订单已创建，获客信息已保存" : "订单已创建";
         appMessage.success(session.isCurrent(submittedSession) ? success : `${MODAL_TITLES[orderType]}：${success}`);
         if (session.isCurrent(submittedSession)) {
@@ -173,7 +176,7 @@ export function CreateBusinessModal(props: {
         if (normalized.code === "REPURCHASE_CONFIRM_REQUIRED") {
           submitErrorVisible.current = true;
           form.setFields([{ name: "game_account", errors: [normalized.message] }]);
-          setRepurchasePrompt({ values, gameAccount: String(values.game_account ?? "").trim() });
+          if (payload) setRepurchasePrompt({ values, payload, gameAccount: String(values.game_account ?? "").trim() });
           return;
         }
         submitErrorVisible.current = true;
@@ -285,7 +288,7 @@ export function CreateBusinessModal(props: {
         form.setFields([{ name: "game_account", errors: [] }]);
         setLoadError(null);
         setRepurchasePrompt(null);
-        await submit(prompt.values, true);
+        await submit(prompt.values, { ...prompt.payload, confirm_repurchase: true });
       }}
       onCancel={() => setRepurchasePrompt(null)}
     />

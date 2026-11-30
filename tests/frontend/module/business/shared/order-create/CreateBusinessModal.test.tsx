@@ -519,6 +519,31 @@ it("FE-023：已售出的相同游戏账号按复购确认后允许回流建单"
     );
   });
 
+it("复购确认期间字典刷新仍沿用首次提交的交付内容", async () => {
+  vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" }).mockResolvedValueOnce({ id: 1 } as never);
+  await openTypedModal("HS", "admin");
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByLabelText("客户昵称"), "张三");
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
+  await pickMainPool();
+  await ui.click(screen.getByLabelText("交易平台"));
+  await ui.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
+  await ui.type(await screen.findByLabelText("其他平台"), "星河平台");
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await screen.findByText("检测到重复游戏账号");
+  let finishOptions!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;
+  const pendingOptions = new Promise<Awaited<ReturnType<typeof optionSetsApi.list>>>((resolve) => { finishOptions = resolve; });
+  vi.mocked(optionSetsApi.list).mockReturnValue(pendingOptions);
+  act(() => clearOptionSetsCache());
+  await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(ordersApi.create).mock.calls[1][0]).toEqual({ ...vi.mocked(ordersApi.create).mock.calls[0][0], confirm_repurchase: true });
+  await act(async () => { finishOptions({ items: [] }); await pendingOptions; });
+});
+
 it("复购确认后提交失败，再换游戏类型时不能沿用旧确认", async () => {
   vi.mocked(ordersApi.create)
     .mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" })

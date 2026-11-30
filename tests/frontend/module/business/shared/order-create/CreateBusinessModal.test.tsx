@@ -590,7 +590,7 @@ it("复购确认前配置新增必填项时返回草稿补填", async () => {
   act(() => notifyReferenceDataChanged("formFields"));
   await screen.findByLabelText("新增凭据");
   await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
-  expect(await screen.findByText("请补齐必填项后再创建订单")).toBeInTheDocument();
+  expect(await screen.findByText("字段配置已更新，请检查后重新提交")).toBeInTheDocument();
   expect(ordersApi.create).toHaveBeenCalledTimes(1);
 });
 

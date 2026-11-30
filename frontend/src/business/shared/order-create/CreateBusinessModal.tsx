@@ -285,21 +285,14 @@ export function CreateBusinessModal(props: {
       onConfirm={async () => {
         const prompt = repurchasePrompt;
         if (!prompt || !configReady) return;
-        const token = session.current();
         form.setFields([{ name: "game_account", errors: [] }]);
-        if (config !== prompt.config) {
-          try {
-            await form.validateFields();
-          } catch {
-            if (session.isCurrent(token)) {
-              setRepurchasePrompt(null);
-              submitErrorVisible.current = true;
-              setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
-            }
-            return;
-          }
+        const sortedConfig = (value: FieldConfigMap) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+        if (JSON.stringify(sortedConfig(config)) !== JSON.stringify(sortedConfig(prompt.config))) {
+          setRepurchasePrompt(null);
+          submitErrorVisible.current = true;
+          setLoadError({ code: "FORM_VALIDATION", message: "字段配置已更新，请检查后重新提交" });
+          return;
         }
-        if (!session.isCurrent(token)) return;
         setLoadError(null);
         setRepurchasePrompt(null);
         await submit(prompt.values, { ...prompt.payload, confirm_repurchase: true });

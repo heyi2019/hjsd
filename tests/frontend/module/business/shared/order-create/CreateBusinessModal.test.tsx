@@ -18,6 +18,7 @@ import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -106,7 +107,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(client.currentUser).mockRejectedValue(new Error("backend unavailable"));
   clearOptionSetsCache();
-  vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });
+  seedOptionSets();
   seedOrderFormFields();
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);
   resolveMock(vi.mocked(poolsApi.list), [{ id: 1, name: "主账户", code: "MAIN", status: "ACTIVE" }]);

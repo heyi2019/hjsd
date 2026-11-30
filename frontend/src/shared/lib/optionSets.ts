@@ -87,7 +87,9 @@ function useOptionSets(enabled: boolean) {
 
 export function useOptionSetResource(code: string, enabled = true) {
   const state = useOptionSets(enabled);
-  return { options: state.map?.[code] ?? null, loading: state.loading, error: state.error, retry: state.retry };
+  const missing = enabled && state.map !== null && !Object.prototype.hasOwnProperty.call(state.map, code);
+  const error = state.error ?? (missing ? { message: "选项词典不存在，请重新加载" } : null);
+  return { options: state.map?.[code] ?? null, loading: state.loading, error, retry: state.retry };
 }
 
 /** 组件用：按 code 取单个选项列表（加载中为 null）。 */

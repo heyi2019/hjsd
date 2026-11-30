@@ -1,6 +1,6 @@
 import { Form } from "antd";
 import { useState } from "react";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -15,7 +15,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Account } from "@/shared/api/types/accounts";
 import type { EmployeeOption } from "@/shared/api/types/org";
-import { clearOptionSetsCache, loadOptionSets, useOptionSet } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache, loadOptionSets, useOptionSet, useOptionSetResource } from "@/shared/lib/optionSets";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "@/shared/forms/configurable-field/context";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
@@ -209,6 +209,16 @@ describe("基础资料变更后的选项", () => {
     vi.spyOn(optionSetsApi, "list").mockResolvedValueOnce({} as never).mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never);
     await expect(loadOptionSets()).rejects.toThrow();
     await expect(loadOptionSets()).resolves.toMatchObject({ PAYMENT_PLATFORM: [{ value: "new", label: "新平台" }] });
+  });
+
+  it("所需字典缺失时显示错误，重试后允许合法空选项", async () => {
+    clearOptionSetsCache();
+    vi.spyOn(optionSetsApi, "list").mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [] }] } as never);
+    const { result } = renderHook(() => useOptionSetResource("PAYMENT_PLATFORM"));
+    await waitFor(() => expect(result.current.error?.message).toMatch(/词典/));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.options).toEqual([]));
+    expect(result.current.error).toBeNull();
   });
 
   it("选项字典更新后，已打开页面使用新选项，旧请求不能覆盖新选项", async () => {

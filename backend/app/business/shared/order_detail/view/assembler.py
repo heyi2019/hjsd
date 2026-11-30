@@ -17,7 +17,6 @@ def build_order_outputs(
     orders: list[Any],
     *,
     order_extra_values: dict[int, dict[str, object]],
-    field_defs_by_type: dict[str, dict[str, Any]],
     cashflows_by_order: dict[int, list[Any]],
     customers_by_order: dict[int, list[Any]],
     counterparties_by_order: dict[int, list[Any]],
@@ -30,23 +29,7 @@ def build_order_outputs(
         events = events_by_order.get(order.id, [])
         events_by_id = {event.id: event for event in events}
         active = active_listings_from_events(events) if order.status != "CANCELLED" else set()
-        definitions = field_defs_by_type.get(order.order_type, {})
         extra_values = order_extra_values.get(order.id, {})
-        extra_fields = [
-            {
-                "key": key,
-                "label": definitions.get(key).label if definitions.get(key) else key,
-                "section": definitions.get(key).section if definitions.get(key) else "EXTRA",
-                "value": value,
-                **({"value_labels": {item["value"]: item["label"] for item in (definitions[key].options or [])
-                                    if isinstance(item, dict) and isinstance(item.get("value"), str)
-                                    and isinstance(item.get("label"), str)}}
-                   if definitions.get(key) and definitions[key].is_custom
-                   and definitions[key].field_type in {"SELECT", "MULTI_SELECT"} else {}),
-            }
-            for key, value in extra_values.items()
-            if value not in (None, "", [])
-        ]
         outputs.append(
             AccountExecutionOrderOut(
                 order_id=order.id,
@@ -63,7 +46,6 @@ def build_order_outputs(
                 note=order.note,
                 option_label_snapshot=order.option_label_snapshot,
                 extra_values=extra_values,
-                extra_fields=extra_fields,
                 cashflows=cashflows_by_order.get(order.id, []),
                 customers=customers_by_order.get(order.id, []),
                 counterparties=counterparties_by_order.get(order.id, []),

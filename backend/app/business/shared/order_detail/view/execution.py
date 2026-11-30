@@ -105,7 +105,6 @@ def assemble_order_execution_detail(
     outputs = build_order_outputs(
         orders,
         order_extra_values=relations.order_extra_values,
-        field_defs_by_type=relations.field_defs_by_type,
         cashflows_by_order=visible_cashflows,
         customers_by_order=relations.customers_by_order,
         counterparties_by_order=relations.counterparties_by_order,
@@ -131,6 +130,7 @@ def assemble_order_execution_detail(
         orders=outputs,
         detail_view=build_detail_view(
             outputs,
+            field_defs_by_type=relations.field_defs_by_type,
             account_description=account.account_description,
             account_images=account.account_images or [],
             action_model_rebate_nos=rebate_nos,

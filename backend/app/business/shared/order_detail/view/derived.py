@@ -21,6 +21,7 @@ from .schemas import (
 )
 
 if TYPE_CHECKING:
+    from app.domain.trade_models.form_config import OrderFormField
     from .execution_schemas import AccountExecutionOrderOut
 
 INVENTORY_ORDER_TYPES = frozenset(OrderType.values())
@@ -125,6 +126,7 @@ def _parties(orders: list[AccountExecutionOrderOut]) -> list[DetailPartyOut]:
 def build_detail_view(
     orders: list[AccountExecutionOrderOut],
     *,
+    field_defs_by_type: dict[str, dict[str, OrderFormField]],
     account_description: str | None = None,
     account_images: list[str] | None = None,
     action_model_rebate_nos: set[str] | None = None,
@@ -139,5 +141,5 @@ def build_detail_view(
         lifecycle=build_lifecycle(orders),
         order_notes=notes,
         parties=_parties(orders),
-        extras=build_detail_extras(orders),
+        extras=build_detail_extras(orders, field_defs_by_type),
     )

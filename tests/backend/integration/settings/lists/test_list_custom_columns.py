@@ -256,10 +256,9 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
     row = next(csv.DictReader(io.StringIO(exported.lstrip("\ufeff"))))
     assert json.loads(row["历史标签"]) == ["甲", "乙"]
     views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
-                                field_defs_by_type={"HS": {"old_features": field}},
                                 cashflows_by_order={}, customers_by_order={}, counterparties_by_order={},
                                 rebates_by_order={}, events_by_order={})
-    assert build_detail_extras(views)[0].value == "甲、乙"
+    assert build_detail_extras(views, {"HS": {"old_features": field}})[0].value == "甲、乙"
     assert views[0].model_dump()["extra_values"]["old_features"] == ["old_features_01", "old_features_02"]
     assert "extra_fields" not in views[0].model_dump()
 
@@ -273,10 +272,9 @@ def test_order_detail_does_not_display_empty_multi_select(seeded_db):
     seeded_db.add(order)
     seeded_db.flush()
     views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
-                                field_defs_by_type={"HS": {"empty_tags": field}},
                                 cashflows_by_order={}, customers_by_order={}, counterparties_by_order={},
                                 rebates_by_order={}, events_by_order={})
-    assert build_detail_extras(views) == []
+    assert build_detail_extras(views, {"HS": {"empty_tags": field}}) == []
 
 
 def test_order_detail_multi_select_without_labels_displays_each_original_value(seeded_db):
@@ -288,9 +286,9 @@ def test_order_detail_multi_select_without_labels_displays_each_original_value(s
     seeded_db.add(order)
     seeded_db.flush()
     views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
-                                field_defs_by_type={}, cashflows_by_order={}, customers_by_order={},
+                                cashflows_by_order={}, customers_by_order={},
                                 counterparties_by_order={}, rebates_by_order={}, events_by_order={})
-    assert build_detail_extras(views)[0].value == "old_a、old_b"
+    assert build_detail_extras(views, {})[0].value == "old_a、old_b"
 
 
 def test_add_custom_column_with_custom_label(seeded_client, headers, seeded_db):

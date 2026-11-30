@@ -8,6 +8,7 @@ from app.business.shared.delivery_fields import SELL_DELIVERY_FIELDS
 from .schemas import DetailExtraOut
 
 if TYPE_CHECKING:
+    from app.domain.trade_models.form_config import OrderFormField
     from .execution_schemas import AccountExecutionOrderOut
 
 INTERNAL_EXTRA_KEYS = frozenset({
@@ -20,26 +21,31 @@ INTERNAL_EXTRA_KEYS = frozenset({
 })
 
 
-def build_detail_extras(orders: list[AccountExecutionOrderOut]) -> list[DetailExtraOut]:
+def build_detail_extras(
+    orders: list[AccountExecutionOrderOut], field_defs_by_type: dict[str, dict[str, OrderFormField]],
+) -> list[DetailExtraOut]:
     result: list[DetailExtraOut] = []
     for order in orders:
-        for field in order.extra_fields:
-            key = str(field.get("key", ""))
+        definitions = field_defs_by_type.get(order.order_type, {})
+        for key, value in order.extra_values.items():
+            if value in (None, "", []) or not str(value).strip():
+                continue
+            definition = definitions.get(key)
             if key in SELL_DELIVERY_FIELDS or any(key == item or key.endswith(f"-{item}") for item in INTERNAL_EXTRA_KEYS): continue
-            value = field.get("value")
-            if value in (None, "") or not str(value).strip(): continue
             label = (order.option_label_snapshot or {}).get(key)
             if isinstance(value, str) and isinstance(label, str):
                 value = label
             else:
-                labels = field.get("value_labels") if isinstance(field.get("value_labels"), dict) else {}
+                labels = {item["value"]: item["label"] for item in (definition.options or [])
+                          if isinstance(item, dict) and isinstance(item.get("value"), str)
+                          and isinstance(item.get("label"), str)} if definition and definition.is_custom and definition.field_type in {"SELECT", "MULTI_SELECT"} else {}
                 if isinstance(label, dict):
                     labels = {**labels, **label}
                 if isinstance(value, str):
                     value = labels.get(value, value)
                 elif isinstance(value, list):
                     value = "、".join(labels.get(item, item) if isinstance(item, str) else str(item) for item in value)
-            result.append(DetailExtraOut(key=f"{order.order_no}-{key}", label=str(field.get("label", key)), value=str(value), section=str(field.get("section", "EXTRA"))))
+            result.append(DetailExtraOut(key=f"{order.order_no}-{key}", label=definition.label if definition else key, value=str(value), section=definition.section if definition else "EXTRA"))
     return result
 
 

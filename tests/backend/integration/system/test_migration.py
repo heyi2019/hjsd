@@ -1004,13 +1004,14 @@ def test_upgrade_0002_keeps_custom_option_names_in_detail_and_export(migration_0
             trade_date=order.trade_date, created_at=order.created_at, status=order.status,
             operator="-", events=[], option_label_snapshot=order.option_label_snapshot,
             extra_values=order.form_extra,
-            extra_fields=[{"key": "legacy_quality_tag", "label": "历史质量", "section": "PARTICIPANT",
-                           "value": order.form_extra["legacy_quality_tag"]},
-                          {"key": "legacy_feature_tags", "label": "历史标签", "section": "PARTICIPANT",
-                           "value": order.form_extra["legacy_feature_tags"]}],
         )
-        assert build_detail_extras([view])[0].value == "原质量"
-        assert build_detail_extras([view])[1].value == "原甲、原乙"
+        fields = {item.field_key: item for item in session.scalars(select(OrderFormField).where(
+            OrderFormField.order_type_code == "HS",
+            OrderFormField.field_key.in_(["legacy_quality_tag", "legacy_feature_tags"]),
+        )).all()}
+        extras = build_detail_extras([view], {"HS": fields})
+        assert extras[0].value == "原质量"
+        assert extras[1].value == "原甲、原乙"
         deleted_order = session.scalar(select(Order).where(Order.order_no == "HS9983"))
         assert deleted_order.form_extra["legacy_quality_tag"] == "legacy_quality_tag_02"
         assert deleted_order.option_label_snapshot["legacy_quality_tag"] == "已删原名称"

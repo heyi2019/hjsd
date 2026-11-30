@@ -14,7 +14,7 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool, event, text
+from sqlalchemy import engine_from_config, pool, text
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -74,15 +74,10 @@ def run_migrations_online() -> None:
                     "ALTER COLUMN version_num TYPE VARCHAR(64)"
                 )
             )
-    # 覆盖 database.py 的全局 connect 监听：SQLite 的 batch 重建父表（orders）
-    # 需临时关闭外键。PostgreSQL 不认识 PRAGMA，不能注册这条监听。
-    if settings.alembic_url.startswith("sqlite"):
-        event.listen(connectable, "connect", lambda c, p: c.execute("PRAGMA foreign_keys=OFF"))
     with connectable.connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
-            render_as_batch=settings.alembic_url.startswith("sqlite"),
             compare_type=True,
             transactional_ddl=True,  # 由 Alembic 统一 COMMIT，避免 DDL/版本戳在连接关闭时静默回滚
         )

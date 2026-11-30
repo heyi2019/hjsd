@@ -11,6 +11,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { useStudioActions } from "@/finance/studio/useStudioActions";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
@@ -108,6 +109,28 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("工作室收支保存后不等待列表刷新即可继续操作", async () => {
+    let finishRefresh!: () => void;
+    const refresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: () => refresh }));
+    await act(async () => {
+      void result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" });
+      await Promise.resolve();
+    });
+    expect(cashflowsApi.create).toHaveBeenCalledTimes(1);
+    expect(result.current.write.pending).toBe(false);
+    await act(async () => finishRefresh());
+  });
+  it("工作室收支保存后刷新失败时提示已保存", async () => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: async () => { throw new Error("刷新失败"); } }));
+    await act(async () => result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" }));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("工作室收支已保存，但刷新失败，请手动刷新"));
+    expect(result.current.write.error).toBeNull();
+    warning.mockRestore();
+  });
   it.each([undefined, "INVALID"])("无效收支方向 %s 不得登记工作室流水", async (direction) => {
     const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: async () => undefined }));
     await act(async () => result.current.submitRegister({ pool_id: 1, direction, amount: "100", category: "房租" }));

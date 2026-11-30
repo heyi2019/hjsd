@@ -27,6 +27,12 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
   const [reverseForm] = Form.useForm();
   const write = useAsyncAction();
   const idempotency = useIdempotencyDraft();
+  const refreshAfterWrite = (message: string) => {
+    void Promise.all([
+      Promise.resolve().then(() => loadRef.current()),
+      Promise.resolve().then(() => ctrl?.load()),
+    ]).catch(() => appMessage.warning(message));
+  };
 
   const submitRegister = async (values: Record<string, unknown>) => {
     if (ctrl && !ctrl.fundsReady) return;
@@ -62,7 +68,7 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
       setRegisterOpen(false);
       setEditTarget(null);
       registerForm.resetFields();
-      await Promise.all([loadRef.current(), ctrl?.load()]);
+      refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
     });
   };
 
@@ -78,7 +84,7 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
       appMessage.success("工作室收支已冲销");
       setReverseTarget(null);
       reverseForm.resetFields();
-      await Promise.all([loadRef.current(), ctrl?.load()]);
+      refreshAfterWrite("工作室收支已冲销，但刷新失败，请手动刷新");
     });
   };
 

@@ -71,7 +71,7 @@ export async function currentUser(): Promise<SessionUser> {
 
 /** 启动/登录前置检查：确认后端和数据库已就绪。 */
 export async function checkBackendHealth(): Promise<void> {
-  await api.get("/health", { timeout: 3_000 });
+  await api.get("/health", { timeout: 3_000, bypassCache: true } as CacheAwareRequestConfig);
 }
 
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {

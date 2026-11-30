@@ -218,7 +218,7 @@ describe("checkBackendHealth：启动前置检查", () => {
   it("请求统一健康接口", async () => {
     const request = vi.spyOn(api, "get").mockResolvedValue({ data: { status: "ok" } } as never);
     await checkBackendHealth();
-    expect(request).toHaveBeenCalledWith("/health", { timeout: 3_000 });
+    expect(request).toHaveBeenCalledWith("/health", expect.objectContaining({ timeout: 3_000 }));
     request.mockRestore();
   });
 });

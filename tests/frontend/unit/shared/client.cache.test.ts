@@ -61,7 +61,7 @@ vi.mock("axios", async (importOriginal) => {
 });
 
 import axios from "axios";
-import { clearApiCache, setDevUser } from "@/shared/api/client";
+import { checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -78,6 +78,12 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     clearApiCache();
     localStorage.removeItem("hj.dev-user");
     (axios as any).__resetCalls();
+  });
+
+  it("每次健康检查都请求后端，不能复用上一次成功结果", async () => {
+    await checkBackendHealth();
+    await checkBackendHealth();
+    expect((axios as any).__getCallCount()).toBe(2);
   });
 
   it("页面计时会等待缓存适配器背后的真实请求", async () => {

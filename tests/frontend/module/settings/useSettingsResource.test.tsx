@@ -31,4 +31,43 @@ describe("useSettingsResource", () => {
     expect(result.current.error).toBeNull();
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it("切换加载目标后立即隐藏旧数据，失败不会恢复旧目标", async () => {
+    let rejectNext!: (error: Error) => void;
+    const next = new Promise<string[]>((_resolve, reject) => { rejectNext = reject; });
+    const first = vi.fn().mockResolvedValue(["旧配置"]);
+    const second = vi.fn().mockReturnValue(next);
+    const { result, rerender } = renderHook(({ load }) => useSettingsResource(load), { initialProps: { load: first } });
+    await waitFor(() => expect(result.current.data).toEqual(["旧配置"]));
+    rerender({ load: second });
+    expect(result.current.data).toBeNull();
+    expect(result.current.loading).toBe(true);
+    await act(async () => { rejectNext(new Error("新配置读取失败")); });
+    expect(result.current.error?.message).toBe("新配置读取失败");
+    expect(result.current.data).toBeNull();
+  });
+
+  it("旧目标请求失败不能覆盖新目标或触发旧错误提示", async () => {
+    let rejectOld!: (error: Error) => void;
+    const old = new Promise<string[]>((_resolve, reject) => { rejectOld = reject; });
+    const first = vi.fn().mockReturnValue(old);
+    const second = vi.fn().mockResolvedValue(["新配置"]);
+    const onError = vi.fn();
+    const { result, rerender } = renderHook(({ load }) => useSettingsResource(load, { onError }), { initialProps: { load: first } });
+    rerender({ load: second });
+    await waitFor(() => expect(result.current.data).toEqual(["新配置"]));
+    await act(async () => { rejectOld(new Error("旧请求失败")); });
+    expect(result.current.data).toEqual(["新配置"]);
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("同一目标刷新失败时保留已加载的数据并报告错误", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["已有配置"]).mockRejectedValueOnce(new Error("刷新失败"));
+    const { result } = renderHook(() => useSettingsResource(load));
+    await waitFor(() => expect(result.current.data).toEqual(["已有配置"]));
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.data).toEqual(["已有配置"]);
+    expect(result.current.error?.message).toBe("刷新失败");
+  });
 });

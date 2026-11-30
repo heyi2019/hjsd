@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../api/client";
 
 interface SettingsResourceState<T> {
@@ -20,28 +20,29 @@ export function useSettingsResource<T>(
   load: () => Promise<T>,
   options: SettingsResourceOptions = {},
 ): SettingsResourceState<T> {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<NormalizedError | null>(null);
+  const [state, setState] = useState<{ source: () => Promise<T>; data: T | null; loading: boolean; error: NormalizedError | null }>(
+    () => ({ source: load, data: null, loading: true, error: null }),
+  );
   const sequence = useRef(0);
+  const currentLoad = useRef(load);
+  useLayoutEffect(() => { currentLoad.current = load; }, [load]);
 
   const reload = useCallback(async () => {
     const request = ++sequence.current;
-    setLoading(true);
+    setState((previous) => previous.source === load
+      ? { ...previous, loading: true }
+      : { source: load, data: null, loading: true, error: null });
     try {
       const next = await load();
-      if (request === sequence.current) {
-        setData(next);
-        setError(null);
+      if (request === sequence.current && currentLoad.current === load) {
+        setState({ source: load, data: next, loading: false, error: null });
       }
     } catch (cause) {
-      if (request === sequence.current) {
+      if (request === sequence.current && currentLoad.current === load) {
         const normalized = normalizeError(cause);
-        setError(normalized);
+        setState((previous) => ({ ...previous, error: normalized, loading: false }));
         options.onError?.(normalized);
       }
-    } finally {
-      if (request === sequence.current) setLoading(false);
     }
   }, [load, options.onError]);
 
@@ -50,5 +51,7 @@ export function useSettingsResource<T>(
     return () => { sequence.current += 1; };
   }, [reload]);
 
-  return { data, loading, error, reload };
+  return state.source === load
+    ? { data: state.data, loading: state.loading, error: state.error, reload }
+    : { data: null, loading: true, error: null, reload };
 }

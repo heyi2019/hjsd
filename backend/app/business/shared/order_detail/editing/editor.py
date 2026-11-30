@@ -65,6 +65,21 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     if len({item.order_id for item in payload.orders}) != len(payload.orders):
         raise Validation("同一订单不能重复修改")
 
+    for item in payload.events:
+        if item.expected is not None:
+            fields = {field for field in ("occurred_at", "form_extra", "operator_user_ids") if getattr(item, field) is not None}
+            if "note" in item.model_fields_set:
+                fields.add("note")
+            if not fields <= item.expected.keys():
+                raise Validation("执行记录的并发检查字段不完整")
+    for item in payload.cashflows:
+        if item.expected is not None:
+            fields = {field for field in ("amount", "pool_id", "occurred_at", "operator_user_ids") if getattr(item, field) is not None}
+            if "note" in item.model_fields_set:
+                fields.add("note")
+            if not fields <= item.expected.keys():
+                raise Validation("资金明细的并发检查字段不完整")
+
     payload = prepare_cashflow_event_edits(db, order_id, payload, user)
     lock_edit_pools(db, order_id, payload, user)
     shifted_days = next(((item.occurred_at.date() - order.trade_date).days for item in payload.orders

@@ -52,6 +52,26 @@ def test_order_edit_requires_original_values(seeded_client, seeded_db, headers):
     assert seeded_db.get(Order, order.id).note == "原备注"
 
 
+@pytest.mark.parametrize("kind", ["event", "cashflow"])
+def test_execution_edit_rejects_incomplete_expected_fields(seeded_client, seeded_db, headers, kind):
+    account = create_account(seeded_db, game_account=f"partial-snapshot-{kind}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    event, flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest", note="原备注")
+    seeded_db.commit()
+    item = {"note": "新备注", "operator_user_ids": [1], "expected": {"note": "原备注"}}
+    payload = {"events": [], "cashflows": []}
+    if kind == "event":
+        payload["events"] = [{**item, "id": event.id, "expected_amount": "100", "amount": "100"}]
+    else:
+        payload["cashflows"] = [{**item, "flow_no": flow.flow_no}]
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json=payload)
+    assert response.status_code == 422, response.text
+    seeded_db.expire_all()
+    target = seeded_db.get(OrderEvent if kind == "event" else Cashflow, event.id if kind == "event" else flow.id)
+    assert target.note == "原备注"
+    assert not target.operator_user_ids
+
+
 def test_stale_quick_profile_does_not_create_operation(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="stale-quick-profile", business_mode="SELF", inventory_type="RECOVERY", account_description="其他人修改", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

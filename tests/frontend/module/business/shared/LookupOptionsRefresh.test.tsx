@@ -85,6 +85,25 @@ beforeEach(() => {
 });
 
 describe("基础资料变更后的选项", () => {
+  it("切换业务类型时不显示上一类型的板块标题，迟到响应不能覆盖当前标题", async () => {
+    let finishOld!: (value: Record<string, string>) => void;
+    let finishNew!: (value: Record<string, string>) => void;
+    const list = vi.spyOn(orderFormFieldsApi, "listSectionLabels")
+      .mockResolvedValueOnce({ EXTRA: "回收标题" })
+      .mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { finishNew = resolve; }));
+    const { result, rerender } = renderHook(({ scope }) => useOrderFormSectionLabels(scope), { initialProps: { scope: "HS" } });
+    await waitFor(() => expect(result.current.labels.EXTRA).toBe("回收标题"));
+    rerender({ scope: "TH" });
+    expect(result.current.labels).toEqual({});
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    rerender({ scope: "DG" });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    await act(async () => { finishNew({ EXTRA: "代挂标题" }); });
+    await act(async () => { finishOld({ EXTRA: "提号旧标题" }); });
+    expect(result.current.labels.EXTRA).toBe("代挂标题");
+  });
+
   it("游戏资料刷新响应异常时保留已有名称，重试可接受空列表", async () => {
     vi.mocked(gameTypesApi.list)
       .mockResolvedValueOnce([{ id: 1, value: "game_01", name: "原游戏", sort_order: 1, is_active: true, is_default: false }])

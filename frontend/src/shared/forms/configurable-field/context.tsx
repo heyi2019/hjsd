@@ -12,6 +12,7 @@ export type FieldConfigMap = Record<string, OrderFormField>;
 
 /** 配置未就绪时的稳定空表：避免每次渲染返回新 {}，使下游依赖 config 的 useMemo 反复失效。 */
 const EMPTY_FIELD_CONFIG: FieldConfigMap = Object.freeze({}) as FieldConfigMap;
+const EMPTY_SECTION_LABELS: Record<string, string> = Object.freeze({});
 
 export function fieldConfigFor(config: FieldConfigMap, key: string): OrderFormField | undefined {
   return config[key];
@@ -83,13 +84,13 @@ export function useOrderFormSectionLabels(orderType: string | undefined): {
   labels: Record<string, string>;
   loading: boolean;
 } {
-  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState<{ scope: string; labels: Record<string, string> } | null>(null);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => subscribeReferenceDataChanged("formSections", () => setRevision((value) => value + 1)), []);
   useEffect(() => {
     if (!orderType) {
-      setLabels({});
+      setLoaded(null);
       return undefined;
     }
     let cancelled = false;
@@ -97,10 +98,10 @@ export function useOrderFormSectionLabels(orderType: string | undefined): {
     Promise.resolve(orderFormFieldsApi.listSectionLabels(orderType))
       .then((rows) => {
         if (cancelled) return;
-        setLabels(rows ?? {});
+        setLoaded({ scope: orderType, labels: rows ?? {} });
       })
       .catch(() => {
-        if (!cancelled) setLabels({});
+        if (!cancelled) setLoaded(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -109,7 +110,7 @@ export function useOrderFormSectionLabels(orderType: string | undefined): {
       cancelled = true;
     };
   }, [orderType, revision]);
-  return { labels, loading };
+  return { labels: loaded && loaded.scope === orderType ? loaded.labels : EMPTY_SECTION_LABELS, loading };
 }
 
 /** 配置上下文：CreateBusinessModal 注入当前业务类型的字段配置，各 Section 默认从此读取。 */

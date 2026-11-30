@@ -16,6 +16,8 @@ test_finance_cashflows_service / test_foundation_pools_service）。
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 
 from sqlalchemy import select
@@ -83,7 +85,7 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
             "occurred_on": TODAY.isoformat(),
             "pool_id": pool.id,
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert buy.status_code == 201, buy.text
     cashflow_no = buy.json()["cashflow_no"]
@@ -144,7 +146,7 @@ def test_recycle_flow_pool_balance_is_signed_sum_of_cashflows(
             "occurred_on": TODAY.isoformat(),
             "pool_id": pool.id,
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert buy.status_code == 201, buy.text
 

@@ -76,7 +76,7 @@ class TestOrdersApi:
     def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client):
         headers = {"X-Dev-User": "employee"}
         sale = seeded_client.post("/api/orders/1/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "occurred_on": D.isoformat()})
-        listing = seeded_client.post("/api/orders/1/events", headers=headers, json={
+        listing = seeded_client.post("/api/orders/1/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": D.isoformat(),
         })
         assert sale.status_code == listing.status_code == 403
@@ -423,6 +423,8 @@ def test_order_event_retry_replays_and_different_key_is_new_operation(seeded_cli
     payload = {"event_type": "BUY", "amount": "100", "occurred_on": D.isoformat(), "note": "事件幂等"}
     path = f"/api/orders/{order.id}/events"
     key = {**headers, "Idempotency-Key": "event-one"}
+    missing = seeded_client.post(path, json=payload, headers=headers)
+    assert missing.status_code == 422
     first = seeded_client.post(path, json=payload, headers=key)
     replay = seeded_client.post(path, json=payload, headers=key)
     conflict = seeded_client.post(path, json={**payload, "amount": "101"}, headers=key)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
@@ -158,7 +159,6 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app)
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
-    from uuid import uuid4
     from app.core.database import get_db
     from app.domain.base import Base
     from app.domain.enums import SequenceKey
@@ -195,7 +195,7 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app)
             before_flows = len(session.scalars(select(Cashflow.id).where(Cashflow.order_id == order_id)).all())
         app.dependency_overrides[get_db] = request_session
         with TestClient(app) as client:
-            result = client.post(f"/api/orders/{order_id}/events", headers={"X-Dev-User": "admin"}, json={
+            result = client.post(f"/api/orders/{order_id}/events", headers={**{"X-Dev-User": "admin"}, "Idempotency-Key": uuid4().hex}, json={
                 "event_type": "SELL", "amount": "800", "occurred_on": TODAY2.isoformat(), "operator_user_ids": [1],
             })
         assert result.status_code == 422, result.text
@@ -335,7 +335,7 @@ def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, se
             "occurred_on": TODAY2.isoformat(),
             "operator_user_ids": [seller_id],
         },
-        headers={"X-Dev-User": "admin"},
+        headers={**{"X-Dev-User": "admin"}, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code in (200, 201), resp.text
 

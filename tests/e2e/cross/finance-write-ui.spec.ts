@@ -203,7 +203,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const orderBody = (await order.json()) as { id: number; order_no: string };
     const orderNo = orderBody.order_no;
     const evt = await request.post(`${API_BASE}/orders/${orderBody.id}/events`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { event_type: "BUY", amount: "100.00", occurred_on: "2026-10-21" },
     });
     expect(evt.status()).toBe(201);
@@ -241,7 +241,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(order.status()).toBe(201);
     const orderId = (await order.json()).id as number;
     const buy = await request.post(`${API_BASE}/orders/${orderId}/events`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { event_type: "BUY", amount: "1200.00", occurred_on: "2026-10-21" },
     });
     expect(buy.status()).toBe(201);

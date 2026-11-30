@@ -12,7 +12,7 @@ test("已交付分期订单可从页面登记退款", async ({ page, request }) 
   } });
   expect(created.status()).toBe(201);
   const order = await created.json();
-  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
+  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
   expect(buyEvent.status()).toBe(201);
   const installment = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);

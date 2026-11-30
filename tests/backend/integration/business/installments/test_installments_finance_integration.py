@@ -1,6 +1,8 @@
 """INSTALLMENT-01 账号、分期、押金和返点的跨业务联动。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from _deposit_test_data import deposit_counterparty
 
 from datetime import date
@@ -387,7 +389,7 @@ class TestBusinessFinanceIntegrationApi:
         seeded_client.post(
             f"/api/orders/{order['id']}/events",
             json={"event_type": "BUY", "amount": "800.00", "occurred_on": TODAY.isoformat()},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         contract = seeded_client.post(
             "/api/installments",

@@ -27,7 +27,7 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
   for (const [eventType, amount] of [["BUY", "100.00"], ["SELL", "600.00"]]) {
-    const response = await request.post(`${base}/orders/${order.id}/events`, { headers: ADMIN, data: {
+    const response = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
       event_type: eventType, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
     } });
     expect(response.status(), await response.text()).toBe(201);
@@ -90,7 +90,7 @@ test("订单台账下架弹窗使用后端当前上架记录", async ({ page, re
   } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
-  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: ADMIN, data: {
+  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     event_type: "OPERATE", operation_type: "CONSIGNMENT", occurred_on: TRADE_DATE,
     operator_user_ids: [1], form_extra: { consignment_platforms: ["千寻"], listed_at: `${TRADE_DATE}T10:00:00` },
   } });
@@ -150,7 +150,7 @@ test("订单完整生命周期：建单→详情可见→编辑→取消并保�
   // 取消后原凭证仍可查询，历史物理删除接口不可清除它。
   expect(
     (await request.delete(`${base}/orders/${order.id}`, { headers: ADMIN, data: { reason: "E2E 生命周期清理" } })).status(),
-  ).toBe(422);
+  ).toBe(405);
   const retained = await request.get(`${base}/orders/${order.id}`, { headers: ADMIN });
   expect(retained.status()).toBe(200);
   expect((await retained.json()).status).toBe("CANCELLED");
@@ -206,7 +206,7 @@ test("分润比例即时换算并按最新利润保存", async ({ page, request 
   expect(created.status()).toBe(201);
   const order = await created.json();
   for (const [eventType, amount] of [["BUY", "100.00"], ["SELL", "600.00"]]) {
-    const response = await request.post(`${base}/orders/${order.id}/events`, { headers: ADMIN, data: {
+    const response = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
       event_type: eventType, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
     } });
     expect(response.status(), await response.text()).toBe(201);
@@ -282,7 +282,7 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
   } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
-  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: ADMIN, data: {
+  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     event_type: "BUY", amount: "1234567.89", occurred_on: TRADE_DATE, operator_user_ids: [1],
     note: "这是一条较长的历史导入备注，用于核对原始订单与资金流水信息是否完整显示。",
   } });

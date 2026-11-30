@@ -188,7 +188,7 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
     assert exported.status_code == 200, exported.text
     record = next(row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["订单号"] == order.order_no)
     assert record["下架时间"] == unlisted_at[:16].replace("T", " ")
-    relisted = seeded_client.post(f"/api/orders/{order.id}/events", headers=headers, json={
+    relisted = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": "2026-11-03",
         "form_extra": {"consignment_platforms": ["平台甲"]},
     })
@@ -328,11 +328,11 @@ def test_consignment_conditions_use_selected_platform_and_operators(seeded_db, s
     url = f"/api/orders/{order.id}/events"
     payload = {"event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": "2026-11-02",
                "operator_user_ids": [1], "form_extra": {"consignment_platforms": ["测试平台"]}}
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422 and "条件凭据" in missing.text
-    spoofed = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], dependency: []}}, headers=headers)
+    spoofed = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], dependency: []}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert spoofed.status_code == 422 and "条件凭据" in spoofed.text
-    saved = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers=headers)
+    saved = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 201, saved.text
     assert saved.json()["event"]["form_extra"]["receipt"] == "凭据A"
 
@@ -417,9 +417,9 @@ def test_cancel_event_conditions_use_reason_and_amount(seeded_db, seeded_client,
     payload = {"event_type": "CANCEL", "amount": "30", "occurred_on": "2026-11-02", "reason": "取消交易",
                "offset_event_id": source.id, "pool_id": source.pool_id, "finalize_sale_cancel": is_sale}
     url = f"/api/orders/{order.id}/events"
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422 and "条件凭据" in missing.text
-    saved = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers=headers)
+    saved = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 201, saved.text
     assert saved.json()["event"]["form_extra"]["receipt"] == "凭据A"
 
@@ -436,9 +436,9 @@ def test_platform_unlist_conditions_use_original_form_values(seeded_db, seeded_c
                "form_extra": {"consignment_event_id": listing.id, "consignment_platforms": ["测试平台"],
                               "platform_unlisted_at": "2026-11-02T12:00", "platform_unlist_scope": "PLATFORM"}}
     url = f"/api/orders/{order.id}/events"
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422 and "条件凭据" in missing.text
-    saved = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers=headers)
+    saved = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 201, saved.text
     assert saved.json()["event"]["form_extra"]["receipt"] == "凭据A"
 
@@ -506,13 +506,13 @@ def test_sale_cancel_event_cannot_change_field_scope(seeded_db, seeded_client, h
                "occurred_on": "2026-11-02", "offset_event_id": sale.id, "pool_id": sale.pool_id,
                "reason": "退货"}
     url = f"/api/orders/{order.id}/events"
-    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers=headers)
+    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert invalid.status_code == 422, invalid.text
     assert "form_extra_scope" in invalid.text
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     assert "取消凭据" in missing.text
-    done = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers=headers)
+    done = seeded_client.post(url, json={**payload, "form_extra": {"receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert done.status_code == 201, done.text
     assert done.json()["event"]["form_extra"]["receipt"] == "凭据A"
 
@@ -526,13 +526,13 @@ def test_consignment_event_cannot_change_field_scope(seeded_db, seeded_client, h
     payload = {"event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": "2026-11-02",
                "form_extra": {"consignment_platforms": ["测试平台"]}}
     url = f"/api/orders/{order.id}/events"
-    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers=headers)
+    invalid = seeded_client.post(url, json={**payload, "form_extra_scope": "REFUND"}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert invalid.status_code == 422, invalid.text
     assert "form_extra_scope" in invalid.text
-    missing = seeded_client.post(url, json=payload, headers=headers)
+    missing = seeded_client.post(url, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     assert "上架凭据" in missing.text
-    done = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers=headers)
+    done = seeded_client.post(url, json={**payload, "form_extra": {**payload["form_extra"], "receipt": "凭据A"}}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert done.status_code == 201, done.text
     assert done.json()["event"]["form_extra"]["receipt"] == "凭据A"
 

@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 from decimal import Decimal
 
@@ -135,7 +137,7 @@ def test_posted_event_response_carries_the_same_value(seeded_client, seeded_db, 
 
     response = seeded_client.post(
         f"/api/orders/{order.id}/events",
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
         json={
             "event_type": "CANCEL",
             "amount": "300.00",

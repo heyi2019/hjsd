@@ -11,6 +11,8 @@ HS 回收单（带账号快照）→ 记 BUY 事件（采购成本）→ 记 SEL
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 from decimal import Decimal
 
@@ -65,7 +67,7 @@ def test_flow_b_hs_sell_end_to_end(seeded_client, headers, seeded_db):
             "event_type": EventType.BUY.value, "amount": "1000.00",
             "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert buy.status_code == 201, buy.text
 
@@ -81,7 +83,7 @@ def test_flow_b_hs_sell_end_to_end(seeded_client, headers, seeded_db):
             "event_type": EventType.SELL.value, "amount": "1500.00",
             "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert sell.status_code == 201, sell.text
 

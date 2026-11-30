@@ -204,7 +204,7 @@ def post_event(
     payload: schemas.EventCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_events,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> schemas.EventPostResult:
     order = orders_get_order(db, order_id, user)
     event_type = payload.event_type.strip().upper()
@@ -214,7 +214,7 @@ def post_event(
                 "财务只能登记买号或售出事件",
                 details={"allowed_event_types": ["BUY", "SELL"], "event_type": event_type},
             )
-    if idempotency_key is not None and payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
+    if payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{order_id}/events", key=idempotency_key, payload=payload)
     if replay is not None:

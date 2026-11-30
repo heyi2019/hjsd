@@ -15,10 +15,8 @@ from app.domain.foundation import IdempotencyRecord
 
 
 def reserve_idempotency(
-    db: Session, *, user_id: int, scope: str, key: str | None, payload: BaseModel,
+    db: Session, *, user_id: int, scope: str, key: str, payload: BaseModel,
 ) -> tuple[IdempotencyRecord | None, dict | None]:
-    if key is None:
-        return None, None
     if not re.fullmatch(r"[!-~]{1,128}", key):
         raise Validation("Idempotency-Key 必须为 1 至 128 个可见 ASCII 字符")
     body = json.dumps(
@@ -47,5 +45,6 @@ def reserve_idempotency(
 
 
 def complete_idempotency(record: IdempotencyRecord | None, response: BaseModel) -> None:
-    if record is not None:
-        record.response = response.model_dump(mode="json")
+    if record is None:
+        raise RuntimeError("不能完成已回放的幂等记录")
+    record.response = response.model_dump(mode="json")

@@ -1,6 +1,8 @@
 """ORDER-01 tests/backend/test_orders：订单、事件、现金流派生（A01 / A02 / A03）。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 from decimal import Decimal
 from sqlalchemy import select
@@ -103,7 +105,7 @@ class TestOrdersApi:
                 "amount": "-1.00",
                 "occurred_on": TODAY.isoformat(),
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
 
         assert response.status_code == 422
@@ -139,7 +141,7 @@ class TestOrdersApi:
                 "occurred_on": TODAY.isoformat(),
                 "portion": "PRINCIPAL",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert buy.status_code == 201
 
@@ -156,7 +158,7 @@ class TestOrdersApi:
                 "bound_phone_owner": "李四",
                 "operator_user_ids": [1],
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert event.status_code == 201
         body = event.json()
@@ -188,7 +190,7 @@ class TestOrdersApi:
                 "occurred_on": TODAY.isoformat(),
                 "portion": "PROFIT",
             },
-            headers=viewer_headers,
+            headers={**viewer_headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 403
         assert response.json()["code"] == ErrorCode.PERMISSION_DENIED

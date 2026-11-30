@@ -38,7 +38,7 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   } });
   expect(created.status()).toBe(201);
   const order = await created.json();
-  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
+  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
   expect(buyEvent.status()).toBe(201);
   const response = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
   expect(response.status()).toBe(201);

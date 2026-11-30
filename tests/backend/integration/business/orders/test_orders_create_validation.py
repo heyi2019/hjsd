@@ -121,14 +121,14 @@ class TestCreateOrderValidation:
 
         buy = seeded_client.post(
             f"/api/orders/{order.id}/events",
-            headers=auth,
+            headers={**auth, "Idempotency-Key": uuid4().hex},
             json={"event_type": "BUY", "amount": "100", "occurred_on": D.isoformat(), "pool_id": 1},
         )
         assert buy.status_code == 201, buy.text
 
         sell = seeded_client.post(
             f"/api/orders/{order.id}/events",
-            headers=auth,
+            headers={**auth, "Idempotency-Key": uuid4().hex},
             json={"event_type": "SELL", "amount": "120", "occurred_on": D.isoformat(), "pool_id": 1},
         )
         assert sell.status_code == 201, sell.text
@@ -144,7 +144,7 @@ class TestCreateOrderValidation:
 
         response = seeded_client.post(
             f"/api/orders/{order.id}/events",
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
             json={
                 "event_type": "COST",
                 "amount": "10",

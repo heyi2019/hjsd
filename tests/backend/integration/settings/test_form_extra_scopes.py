@@ -271,7 +271,7 @@ def test_post_event_persists_form_extra(seeded_client, seeded_db, headers):
             "note": "作图",
             "form_extra": {"channel": "微信", "ticket_no": "TK-1"},
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert response.status_code == 201, response.text
     event = seeded_db.get(OrderEvent, response.json()["event"]["id"])
@@ -308,7 +308,7 @@ def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
     sold = seeded_client.post(
         f"/api/orders/{order['id']}/events",
         json={"event_type": "SELL", "amount": "160", "occurred_on": D, "operator_user_ids": [1]},
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert sold.status_code == 201, sold.text
     seeded_db.get(Order, order["id"]).status = "COMPLETED"

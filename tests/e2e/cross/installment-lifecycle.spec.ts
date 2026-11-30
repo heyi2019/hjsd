@@ -34,7 +34,7 @@ async function createBoughtHsOrder(request: any): Promise<number> {
   const orderId = (await orderRes.json()).id as number;
 
   const buyRes = await request.post(`${apiBase()}/orders/${orderId}/events`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { event_type: "BUY", amount: "1200.00", occurred_on: TRADE_DATE },
   });
   expect(buyRes.status(), "BUY 入库事件失败").toBe(201);

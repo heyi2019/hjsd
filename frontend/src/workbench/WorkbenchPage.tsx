@@ -4,6 +4,7 @@ import { Card } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
+import { useRequestSession } from "../shared/hooks/useLatestRequest";
 import { ErrorBanner, PageHeader } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
@@ -25,7 +26,8 @@ function currentGreeting() {
 }
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
-  const { displayName, username } = useSession();
+  const { displayName, username, dataOwnerKey } = useSession();
+  const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const [greeting, setGreeting] = useState(currentGreeting);
   useEffect(() => {
     if (!active) return;
@@ -56,9 +58,11 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   };
   const openWorkbenchPath = (path: string) => onWorkbenchNavigate?.(path);
   const openPendingProfitAllocation = async (notificationId?: number) => {
-    if (!onWorkbenchNavigate) return;
+    if (!onWorkbenchNavigate || !active) return;
+    const token = pendingSession.start();
     try {
       const target = await notificationsApi.pendingOrder(notificationId);
+      if (!pendingSession.isCurrent(token)) return;
       if (!target.order_no) {
         appMessage.warning("没有找到待配置分润的订单");
         return;
@@ -70,7 +74,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
       const notificationQuery = notificationId === undefined ? "" : `&notification_id=${notificationId}`;
       onWorkbenchNavigate(`/business/ledger?allocation_order_id=${target.order_id}${notificationQuery}&keyword=${encodeURIComponent(target.order_no)}`);
     } catch (error) {
-      appMessage.error(normalizeError(error).message);
+      if (pendingSession.isCurrent(token)) appMessage.error(normalizeError(error).message);
     }
   };
   return (

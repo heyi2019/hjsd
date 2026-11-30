@@ -451,6 +451,19 @@ it("点击分润待配置通知跳转到对应订单的分润配置入口", asyn
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });
 
+it("离开工作台后迟到的待分润查询不再跳转", async () => {
+    let finish!: (result: Awaited<ReturnType<typeof notificationsApi.pendingOrder>>) => void;
+    vi.mocked(notificationsApi.pendingOrder).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 7, title: "待配置", message: "订单 HS7", notification_type: "PROFIT_PENDING", entity_type: "order", entity_id: "HS7", read_at: null }], next_cursor: null });
+    const navigate = vi.fn();
+    const view = renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: /订单 HS7/ }));
+    await waitFor(() => expect(notificationsApi.pendingOrder).toHaveBeenCalledWith(7));
+    view.rerender(<WorkbenchPage onWorkbenchNavigate={navigate} active={false} />);
+    await act(async () => { finish({ order_no: "HS0007", order_id: 7 }); });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
 it("待配置通知订单不可见时提示且不跳转", async () => {
     const navigate = vi.fn();
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);

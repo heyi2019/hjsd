@@ -29,6 +29,17 @@ from app.shared.form_field_rules import validate_form_extra
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.finance.rebate_access import LockedRebate, lock_rebate_links
 
+
+def _restore_rebate_links(locked: LockedRebate) -> bool:
+    """恢复已核验的返点、事件及流水关联，返回是否修复了缺失关联。"""
+    record, event, flow = locked
+    repaired = event.source_type != CashflowSourceType.REBATE.value or not event.source_id or not flow.source_id
+    event.source_type = CashflowSourceType.REBATE.value
+    event.source_id = record.rebate_no
+    flow.source_id = event.event_no
+    return repaired
+
+
 # --------------------------------------------------------------------- 返点
 def create_rebate(
     session: Session,
@@ -214,10 +225,7 @@ def update_locked_rebate(
     old_extra = dict(record.form_extra or {})
     if form_extra is not None:
         record.form_extra = validate_form_extra(session, order_type_code="INVREBATE", values=form_extra) or None
-    repaired_link = action_event.source_type != "REBATE" or not action_event.source_id or not flow.source_id
-    action_event.source_type = CashflowSourceType.REBATE.value
-    action_event.source_id = record.rebate_no
-    flow.source_id = action_event.event_no
+    repaired_link = _restore_rebate_links(locked)
     action_event.amount = record.amount
     action_event.occurred_on = record.collected_on
     if collected_at is not None:
@@ -262,9 +270,7 @@ def delete_locked_rebate(session: Session, locked: LockedRebate, *, actor: str, 
 
     record, event, flow = locked
     # 经创建审计验证的历史缺失关联，在同一事务内修复后再撤销。
-    event.source_type = CashflowSourceType.REBATE.value
-    event.source_id = record.rebate_no
-    flow.source_id = event.event_no
+    _restore_rebate_links(locked)
     session.flush()
     reversal = reverse_cashflow(session, flow.id, reversed_on=reversed_on or now_second().date(), actor=actor,
                                 reason=REBATE_CORRECTION_REASON, user=user,

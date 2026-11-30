@@ -134,6 +134,7 @@ describe("测试夹具隔离", () => {
       personal_orders: 2,
       personal_customers: 0,
       personal_earnings: "3.00",
+      personal_earnings_pending: false,
       inventory: { account_count: 0, aging_count: 0, overdue_count: 0 },
       installments: { total_count: 0, overdue_count: 0 },
     });

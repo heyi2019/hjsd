@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import type { BusinessOrderType } from "../../business/shared/order-create/CreateBusinessModal";
+import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
 

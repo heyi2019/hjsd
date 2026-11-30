@@ -150,3 +150,4 @@ export interface OrderScheduleRow {
   waived_amount: string;
   status: string;
 }
+export type BusinessOrderType = "HS" | "TH" | "DG";

@@ -1,9 +1,32 @@
 import { today } from "../../../../shared/lib/format";
 import type { FieldConfigMap } from "../../../../shared/forms/configurable-field/context";
 import { configurableLabel, optionHasBehavior } from "../../../../shared/lib/optionSets";
+import type { BusinessOrderType } from "../../../../shared/api/types/orders";
+import type { ordersApi } from "../../../../shared/api/orders-api/orders";
 
 /** 建单表单值。字段由后端表单配置驱动，故保持 Record 形态。 */
 type Values = Record<string, unknown>;
+
+/** 将建单表单和字段配置转换为订单创建请求。 */
+export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, orderType: BusinessOrderType): Parameters<typeof ordersApi.create>[0] {
+  const isRecovery = orderType === "HS";
+  const isTh = orderType === "TH";
+  const isDg = orderType === "DG";
+  const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
+  const resolvedCustomerSource = resolveCustomerSource(values, isDg);
+  return {
+    order_type: orderType,
+    trade_date: today(),
+    account_snapshot: buildAccountSnapshot(values, accountExtraValues),
+    confirm_repurchase: false,
+    note: buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource),
+    customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
+    counterparty_input: buildCounterpartyInput({ values, isTh }),
+    initial_buy: buildInitialBuy(values, isRecovery, isTh),
+    initial_costs: buildInitialCosts(values, isRecovery, isTh),
+    form_extra: Object.keys(orderFormExtra).length ? orderFormExtra : undefined,
+  };
+}
 
 /** 账号自定义字段（ACCOUNT_PRODUCT）归集到 account_snapshot，其余留在订单 form_extra。 */
 export function splitFormExtra(values: Values, config: FieldConfigMap) {

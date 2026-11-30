@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Order } from "../../shared/api/types/orders";
-import type { BusinessOrderType } from "../shared/order-create/CreateBusinessModal";
+import type { BusinessOrderType } from "../../shared/api/types/orders";
 import { DEFAULT_BUSINESS_CENTER_TAB, type BusinessCenterEntryTab, type BusinessCenterTab } from "../businessCenter";
 import { useLedgerList } from "./useLedgerList";
 import type { InitialLedgerFilters } from "./useLedgerList";

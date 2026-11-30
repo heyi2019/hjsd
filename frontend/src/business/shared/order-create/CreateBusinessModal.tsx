@@ -6,7 +6,7 @@ import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, Sect
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } from "../../../shared/forms/configurable-field/custom-fields";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
-import { today } from "../../../shared/lib/format";
+import type { BusinessOrderType } from "../../../shared/api/types/orders";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
 import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
@@ -14,22 +14,11 @@ import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
 import "./CreateBusinessModal.css";
-import {
-  buildAccountSnapshot,
-  buildCounterpartyInput,
-  buildCustomerInput,
-  buildInitialBuy,
-  buildInitialCosts,
-  buildOrderNote,
-  resolveCustomerSource,
-  splitFormExtra,
-} from "./create/submit-helpers";
+import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
-
-export type BusinessOrderType = "HS" | "TH" | "DG";
 
 const MODAL_TITLES: Record<string, string> = {
   HS: "新建回收订单",
@@ -131,25 +120,7 @@ export function CreateBusinessModal(props: {
         // 并在 game_account 字段上提示；已售出重复返回 REPURCHASE_CONFIRM_REQUIRED，
         // 由确认弹窗决定是否按复购回流继续。前端不再拉库存台账自行比对。
         if (!payload) {
-          const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
-          const resolvedCustomerSource = resolveCustomerSource(values, isDg);
-          const note = buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource);
-          const initialCosts = buildInitialCosts(values, isRecovery, isTh);
-          payload = {
-            order_type: props.initialOrderType,
-            trade_date: today(),
-            // 后端据账号快照内联建库存账号并发放 KU_ 编号。
-            account_snapshot: buildAccountSnapshot(values, accountExtraValues),
-            account_id: undefined,
-            // 仅在用户确认复购后放行已售出账号。
-            confirm_repurchase: false,
-            note,
-            customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
-            counterparty_input: buildCounterpartyInput({ values, isTh }),
-            initial_buy: buildInitialBuy(values, isRecovery, isTh),
-            initial_costs: initialCosts,
-            form_extra: Object.keys(orderFormExtra).length ? orderFormExtra : undefined,
-          };
+          payload = buildCreateOrderPayload(values, config, orderType);
         }
         await ordersApi.create(payload);
         const success = isDg ? "代挂订单已创建，获客信息已保存" : "订单已创建";

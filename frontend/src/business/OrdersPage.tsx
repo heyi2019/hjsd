@@ -5,7 +5,7 @@ import { ErrorBanner, PermissionButton } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import { installmentsApi } from "../shared/api/installments.api";
 import { normalizeError } from "../shared/api/client";
-import type { BusinessOrderType } from "./shared/order-create/CreateBusinessModal";
+import type { BusinessOrderType } from "../shared/api/types/orders";
 import { BUSINESS_CREATE_ITEMS } from "./orders/helpers";
 import { OrderModals } from "./orders/OrdersPage.modals";
 import { useOrdersPageController } from "./orders/useOrdersPageController";

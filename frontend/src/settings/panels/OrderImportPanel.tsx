@@ -40,19 +40,24 @@ export function OrderImportPanel() {
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const busy = useRef(false);
   const request = useLatestRequest();
+  const historyRequest = useLatestRequest();
   const selected = mode === "details" ? sections : [];
 
   const refreshHistory = useCallback(async () => {
+    const token = historyRequest.start();
     setHistoryLoading(true);
     try {
-      setHistory(await orderImportApi.history());
-      setHistoryError("");
+      const data = await orderImportApi.history();
+      if (historyRequest.isCurrent(token)) {
+        setHistory(data);
+        setHistoryError("");
+      }
     } catch (cause) {
-      setHistoryError(importError(cause).message);
+      if (historyRequest.isCurrent(token)) setHistoryError(importError(cause).message);
     } finally {
-      setHistoryLoading(false);
+      if (historyRequest.isCurrent(token)) setHistoryLoading(false);
     }
-  }, []);
+  }, [historyRequest]);
   useEffect(() => { void refreshHistory(); }, [refreshHistory]);
 
   async function revert(id: number) {

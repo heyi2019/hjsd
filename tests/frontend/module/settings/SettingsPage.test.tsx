@@ -97,6 +97,33 @@ it("订单导入记录展示批次并在撤回后更新状态", async () => {
   expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/order-imports/history/18/revert");
 });
 
+it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let finishOld!: (value: unknown) => void;
+  const batch = { id: 21, file_name: "新批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00",
+    created: 1, updated: 0, skipped: 0, inventories_created: 1, status: "imported", reversible: true, reason: null };
+  let historyCalls = 0;
+  vi.mocked(client.api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") {
+      historyCalls += 1;
+      return (historyCalls === 1 ? new Promise((resolve) => { finishOld = resolve; }) : Promise.resolve({ data: [batch] })) as never;
+    }
+    return Promise.resolve({ data: [] }) as never;
+  });
+  vi.mocked(client.api.post)
+    .mockResolvedValueOnce({ data: { rows: [], available_sections: {}, selected_sections: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, inventories_created: 1, events_created: 0,
+      events_matched: 0, cashflows_created: 0, cashflows_matched: 0, cashflows_renumbered: [], rebates_created: 0, rebates_updated: 0 } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "订单导入" }));
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "新批次.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: "确认导入" }));
+  expect(await screen.findByText("新批次.csv")).toBeInTheDocument();
+  await act(async () => finishOld({ data: [] }));
+  expect(screen.getByText("新批次.csv")).toBeInTheDocument();
+});
+
 it("业务字典按账号流转、资金动作和账务动作三层结构渲染", async () => {
   renderLight(<SettingsPage />, { user: "admin" });
   await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());

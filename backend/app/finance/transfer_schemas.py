@@ -23,7 +23,6 @@ class TransferRepair(RequestModel):
     counterpart_pool_id: int
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    form_extra: dict[str, Any] | None = None
 
 
 class TransferOut(BaseModel):

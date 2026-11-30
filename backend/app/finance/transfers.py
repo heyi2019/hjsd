@@ -116,7 +116,6 @@ def repair_transfer(
     counterpart_pool_id: int,
     actor: str,
     reason: str,
-    form_extra: dict[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
@@ -172,7 +171,6 @@ def repair_transfer(
         reviewed_by=source.reviewed_by,
         reviewed_at=source.reviewed_at,
         note=f"修复划转 {transfer}: {text_reason}",
-        form_extra=dict(form_extra or {}) or None,
         created_by=actor,
         updated_by=actor,
     )

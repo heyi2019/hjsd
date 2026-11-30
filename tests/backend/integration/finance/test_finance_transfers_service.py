@@ -149,20 +149,23 @@ def test_repair_transfer_completes_single_side(seeded_db):
 
 
 def test_repair_transfer_ignores_retired_form_configuration(seeded_db):
-    """修复仍可补齐流水，并保留传入的扩展值，不再读取已下线表单字段。"""
+    """修复不读取已下线表单，并保留原流水历史扩展值。"""
     invest, profit = _pools(seeded_db)
     tid = _make_single_side(seeded_db, source=invest, target=profit)
     seeded_db.add(OrderFormField(order_type_code="FUNDREPAIR", field_key="retired_required",
         label="旧必填", field_type="TEXT", required=True, is_custom=True, is_active=True,
         created_by="pytest", updated_by="pytest"))
+    original = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == tid))
+    original.form_extra = {"legacy_note": "保留"}
     seeded_db.flush()
 
     repaired = transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
-        actor="pytest", reason="补齐", form_extra={"legacy_note": "保留"})
+        actor="pytest", reason="补齐")
     outgoing, incoming = repaired["cashflows"]
     assert (outgoing.direction, incoming.direction) == ("OUT", "IN")
     assert outgoing.amount == incoming.amount == Decimal("10.00")
-    assert incoming.form_extra == {"legacy_note": "保留"}
+    assert outgoing.form_extra == {"legacy_note": "保留"}
+    assert incoming.form_extra is None
     with pytest.raises(Validation, match="已完整"):
         transfers.repair_transfer(seeded_db, tid, counterpart_pool_id=profit.id,
             actor="pytest", reason="重复")

@@ -176,7 +176,6 @@ def repair_transfer(
         counterpart_pool_id=payload.counterpart_pool_id,
         actor=_actor(user),
         reason=payload.reason,
-        form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )

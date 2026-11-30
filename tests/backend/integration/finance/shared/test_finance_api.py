@@ -1084,6 +1084,14 @@ class TestFinanceApi:
         )
         seeded_db.flush()
 
+        rejected = seeded_client.post(
+            "/api/transfers/TR-REPAIR-API/repair",
+            json={"counterpart_pool_id": profit.id, "reason": "补齐对端流水", "form_extra": {"legacy_note": "旧字段"}},
+            headers=headers,
+        )
+        assert rejected.status_code == 422
+        assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == "TR-REPAIR-API")).all()) == 1
+
         response = seeded_client.post(
             "/api/transfers/TR-REPAIR-API/repair",
             json={

@@ -423,12 +423,17 @@ describe("ListColumnsPanel", () => {
   });
 
   it("历史列可指定来源且保留列配置", async () => {
-    const historical = { ...customColumn, source_key: "vip_tag", source_scope: null };
+    const historical = { ...customColumn, source_key: "vip_tag", source_scope: null, field_type: "SELECT" };
     vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, columns: [...ledger.columns, historical] }, inventory]);
+    vi.mocked(listColumnsApi.customFields).mockResolvedValue([
+      { scope: "CUSTOMER", scope_label: "客户建档", field_key: "vip_tag", label: "VIP 标签", field_type: "SELECT", options: [] },
+      { scope: "HS", scope_label: "回收", field_key: "vip_tag", label: "不匹配的文本", field_type: "TEXT", options: [] },
+    ]);
     vi.mocked(listColumnsApi.bindSource).mockResolvedValue({ ...ledger, columns: [...ledger.columns, { ...historical, source_scope: "CUSTOMER" }] });
     renderLight(<ListColumnsPanel />);
     await userEvent.click(await screen.findByRole("button", { name: `指定来源_${historical.key}` }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
+    expect(screen.queryByTitle("不匹配的文本（vip_tag）")).not.toBeInTheDocument();
     await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
     await userEvent.click(screen.getByRole("button", { name: /确认来源/ }));
     await waitFor(() => expect(listColumnsApi.bindSource).toHaveBeenCalledWith("LEDGER", historical.key, "CUSTOMER"));

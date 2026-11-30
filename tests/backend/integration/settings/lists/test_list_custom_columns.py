@@ -141,6 +141,7 @@ def test_historical_column_can_bind_source_without_losing_settings(seeded_client
     assert result.status_code == 200, result.text
     column = next(item for item in result.json()["columns"] if item["key"] == "extra:shared_choice")
     assert column["source_scope"] == "TH"
+    assert column["field_type"] == "SELECT"
     assert column["value_labels"] == {"OLD": "原值", "A": "提号甲", "B": "提号"}
     assert column["label"] == "历史列" and not column["is_visible"] and column["fixed"] == "left"
     changed = seeded_client.put("/api/list-columns/LEDGER/custom/extra:shared_choice/source", headers=headers,

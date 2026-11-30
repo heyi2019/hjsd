@@ -220,6 +220,7 @@ export function useListColumnsController() {
     const groups = new Map<string, Array<{ value: string; label: string }>>();
     for (const item of fieldOptions) {
       if (bindingColumn && item.field_key !== bindingColumn.source_key) continue;
+      if (bindingColumn?.field_type && item.field_type !== bindingColumn.field_type) continue;
       const group =
         item.data_only
           ? "数据中已有值（按原值展示）"

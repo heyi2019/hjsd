@@ -55,6 +55,8 @@ export interface ListColumnConfig {
   source_key?: string | null;
   /** 来源表单；历史列没有记录时为空。 */
   source_scope?: string | null;
+  /** 创建列时记录的字段类型。 */
+  field_type?: string | null;
   /** 选项码 → 中文展示名（SELECT / MULTI_SELECT） */
   value_labels?: Record<string, string> | null;
 }

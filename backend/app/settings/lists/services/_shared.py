@@ -113,6 +113,7 @@ def _merge(
                 "custom": True,
                 "source_key": definition.source_key,
                 "source_scope": definition.source_scope,
+                "field_type": definition.field_type,
                 "value_labels": {**(current_labels or {}).get((definition.source_scope, definition.source_key), {}), **(definition.value_labels or {})} or None,
                 "is_visible": row.is_visible if row is not None else True,
                 "sort_order": row.sort_order if row is not None else base + position * 10,

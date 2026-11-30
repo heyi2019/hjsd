@@ -21,6 +21,7 @@ class ListColumnOut(BaseModel):
     custom: bool = False
     source_key: str | None = None
     source_scope: str | None = None
+    field_type: str | None = None
     value_labels: dict[str, str] | None = None
 
 

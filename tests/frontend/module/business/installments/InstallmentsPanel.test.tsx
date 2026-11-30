@@ -14,6 +14,7 @@ import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/api-responses";
 import { setAntdDateRange } from "@fixtures/antdRange";
@@ -174,6 +175,24 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getByText("收款（第2期，历史汇总）")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "编辑收款（第2期，历史汇总）操作人" })).toBeDisabled();
     expect(screen.queryByText("收款（987）")).not.toBeInTheDocument();
+  });
+
+  it("员工目录刷新期间暂停修改分期操作人", async () => {
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" }],
+    }]));
+    renderLight(<InstallmentsPanel />, { user: "admin" });
+    const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+    await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+    const selector = await screen.findByRole("combobox", { name: "编辑建单操作人" });
+    await waitFor(() => expect(selector).toBeEnabled());
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockReturnValueOnce(pending);
+    act(() => notifyReferenceDataChanged("employees"));
+    await waitFor(() => expect(selector).toBeDisabled());
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
+    await waitFor(() => expect(selector).toBeEnabled());
   });
 
   it("操作人保存期间禁止重复修改，完成刷新后再允许操作", async () => {

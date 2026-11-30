@@ -63,6 +63,7 @@ function ContractTable({
     employees,
     employeeError,
     employeesSettled,
+    employeesLoading,
     reloadEmployees,
     isOperatorUpdating,
     updateOperationOperators,
@@ -181,9 +182,9 @@ function ContractTable({
                             aria-label={`编辑${operationLabel(operation)}操作人`}
                             title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
                             value={ids}
-                            disabled={!can("order.update") || !employeesSettled || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                            disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
                             options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                            onChange={(next) => void updateOperationOperators(row.id, operation.operation_key, next as number[])}
+                            onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
                           />
                         ),
                       },

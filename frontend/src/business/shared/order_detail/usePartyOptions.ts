@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
+import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
+import type { CounterpartyOption, CustomerOption } from "../../../shared/api/customers.api";
+import { normalizeError } from "../../../shared/api/client";
+import { mergeCustomerSearch } from "./party-selection";
+
+/** 参与方候选项的加载、搜索及旧请求失效。 */
+export function usePartyOptions(
+  editing: boolean, orderId: number | null | undefined, counterpartyRole: string | null,
+  selectedCustomersRef: MutableRefObject<Record<string, number[]>>,
+  selectedCounterpartyRef: MutableRefObject<number[]>,
+) {
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const customerSearchToken = useRef(0);
+  const customerSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [counterparties, setCounterparties] = useState<CounterpartyOption[]>([]);
+  const counterpartySearchToken = useRef(0);
+  const counterpartySearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [customersReady, setCustomersReady] = useState(false);
+  const [counterpartiesReady, setCounterpartiesReady] = useState(false);
+  const [customersError, setCustomersError] = useState<{ message: string; code?: string } | null>(null);
+  const [counterpartiesError, setCounterpartiesError] = useState<{ message: string; code?: string } | null>(null);
+  const [customerRetry, setCustomerRetry] = useState(0);
+  const [counterpartyRetry, setCounterpartyRetry] = useState(0);
+
+  useEffect(() => {
+    if (!editing) return;
+    let cancelled = false;
+    setCustomersReady(false);
+    setCustomersError(null);
+    const request = ++customerSearchToken.current;
+    void customersApi.options().then((rows) => {
+      if (!cancelled && request === customerSearchToken.current) { setCustomers(rows); setCustomersReady(true); }
+    }).catch((error) => { if (!cancelled && request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
+    return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
+  }, [editing, customerRetry, orderId]);
+
+  const searchCustomers = (keyword: string) => {
+    const request = ++customerSearchToken.current;
+    if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
+    customerSearchTimer.current = setTimeout(() => {
+      void customersApi.options(keyword).then((rows) => {
+        if (request !== customerSearchToken.current) return;
+        const selected = new Set(Object.values(selectedCustomersRef.current).flat());
+        setCustomers((current) => mergeCustomerSearch(current, rows, selected));
+        setCustomersError(null);
+      }).catch((error) => { if (request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
+    }, 300);
+  };
+
+  useEffect(() => {
+    if (!editing || !counterpartyRole) return;
+    const request = ++counterpartySearchToken.current;
+    setCounterpartiesReady(false);
+    setCounterpartiesError(null);
+    setCounterparties([]);
+    void counterpartiesApi.options(counterpartyRole).then((rows) => {
+      if (request === counterpartySearchToken.current) { setCounterparties(rows); setCounterpartiesReady(true); }
+    }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
+    return () => { counterpartySearchToken.current += 1; if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
+  }, [editing, counterpartyRole, counterpartyRetry, orderId]);
+
+  const searchCounterparties = (keyword: string) => {
+    const request = ++counterpartySearchToken.current;
+    if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current);
+    if (!counterpartyRole) return;
+    counterpartySearchTimer.current = setTimeout(() => {
+      void counterpartiesApi.options(counterpartyRole, keyword).then((rows) => {
+        if (request !== counterpartySearchToken.current) return;
+        const selected = new Set(selectedCounterpartyRef.current);
+        const received = new Set(rows.map((item) => item.id));
+        setCounterparties((current) => [...current.filter((item) => selected.has(item.id) && !received.has(item.id)), ...rows]);
+        setCounterpartiesError(null);
+      }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
+    }, 300);
+  };
+
+  return { customers, setCustomers, customersReady, customersError,
+    retryCustomers: () => setCustomerRetry((value) => value + 1), searchCustomers,
+    counterparties, setCounterparties, counterpartiesReady, counterpartiesError,
+    retryCounterparties: () => setCounterpartyRetry((value) => value + 1), searchCounterparties };
+}

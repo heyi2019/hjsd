@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
-import type { CounterpartyOption, CustomerOption } from "../../../shared/api/customers.api";
 import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
-import { buildCustomerOptions, getPartySelectionDelta, mergeCustomerSearch, resolvePartySelection } from "./party-selection";
+import { usePartyOptions } from "./usePartyOptions";
+import { buildCustomerOptions, getPartySelectionDelta, resolvePartySelection } from "./party-selection";
 import {
   OrderSectionHeading,
   type OrderDetailMeta,
@@ -42,20 +42,8 @@ export function OrderDetailPartySection({
       : [{ role: "SELLER", label: "卖家" }, { role: "BUYER", label: "买家" },
         ...(order?.customers?.some((item) => item.role === "INSTALLMENT_CUSTOMER") ? [{ role: "INSTALLMENT_CUSTOMER", label: "分期客户" }] : [])];
   const counterpartyRole = order?.order_type === "DG" ? "PLATFORM" : order?.order_type === "TH" ? "PEER" : null;
-  const [customers, setCustomers] = useState<CustomerOption[]>([]);
-  const customerSearchToken = useRef(0);
-  const customerSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [counterparties, setCounterparties] = useState<CounterpartyOption[]>([]);
-  const counterpartySearchToken = useRef(0);
-  const counterpartySearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [customersReady, setCustomersReady] = useState(false);
-  const [counterpartiesReady, setCounterpartiesReady] = useState(false);
-  const [customersError, setCustomersError] = useState<{ message: string; code?: string } | null>(null);
-  const [counterpartiesError, setCounterpartiesError] = useState<{ message: string; code?: string } | null>(null);
   const [customerCreateError, setCustomerCreateError] = useState<{ message: string; code?: string } | null>(null);
   const [counterpartyCreateError, setCounterpartyCreateError] = useState<{ message: string; code?: string } | null>(null);
-  const [customerRetry, setCustomerRetry] = useState(0);
-  const [counterpartyRetry, setCounterpartyRetry] = useState(0);
   const [selectedCustomers, setSelectedCustomers] = useState<Record<string, number[]>>({});
   const selectedCustomersRef = useRef(selectedCustomers);
   selectedCustomersRef.current = selectedCustomers;
@@ -64,6 +52,16 @@ export function OrderDetailPartySection({
   selectedCounterpartyRef.current = selectedCounterpartyIds;
   const [newCustomerNames, setNewCustomerNames] = useState<Record<string, string>>({});
   const [newCounterpartyName, setNewCounterpartyName] = useState("");
+  const { customers, setCustomers, customersReady, customersError, retryCustomers, searchCustomers,
+    counterparties, setCounterparties, counterpartiesReady, counterpartiesError, retryCounterparties,
+    searchCounterparties: searchCounterpartyOptions } = usePartyOptions(
+      editing, meta.orderId, counterpartyRole, selectedCustomersRef, selectedCounterpartyRef,
+    );
+  const searchCounterparties = (keyword: string) => {
+    setNewCounterpartyName(keyword);
+    searchCounterpartyOptions(keyword);
+  };
+  useEffect(() => { setNewCounterpartyName(""); }, [editing, counterpartyRole, meta.orderId]);
   const customerOptions = useMemo(() => buildCustomerOptions([
     ...(order?.customers ?? []),
     ...(partyDrafts ?? []).filter((item) => item.entity_type === "customer" && item.display_name).map((item) => ({ id: item.entity_id, display_name: item.display_name! })),
@@ -99,60 +97,6 @@ export function OrderDetailPartySection({
     selectedCounterpartyRef.current = counterpartyIds;
     setSelectedCounterpartyIds(counterpartyIds);
   }, [editing, order, partyDrafts]);
-
-  useEffect(() => {
-    if (!editing) return;
-    let cancelled = false;
-    setCustomersReady(false);
-    setCustomersError(null);
-    const request = ++customerSearchToken.current;
-    void customersApi.options().then((rows) => {
-      if (!cancelled && request === customerSearchToken.current) { setCustomers(rows); setCustomersReady(true); }
-    }).catch((error) => { if (!cancelled) setCustomersError(normalizeError(error)); });
-    return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
-  }, [editing, customerRetry, meta.orderId]);
-
-  const searchCustomers = (keyword: string) => {
-    const request = ++customerSearchToken.current;
-    if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
-    customerSearchTimer.current = setTimeout(() => {
-      void customersApi.options(keyword).then((rows) => {
-        if (request !== customerSearchToken.current) return;
-        const selected = new Set(Object.values(selectedCustomersRef.current).flat());
-        setCustomers((current) => mergeCustomerSearch(current, rows, selected));
-        setCustomersError(null);
-      }).catch((error) => { if (request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
-    }, 300);
-  };
-
-  useEffect(() => {
-    if (!editing || !counterpartyRole) return;
-    const request = ++counterpartySearchToken.current;
-    setCounterpartiesReady(false);
-    setCounterpartiesError(null);
-    setCounterparties([]);
-    setNewCounterpartyName("");
-    void counterpartiesApi.options(counterpartyRole).then((rows) => {
-      if (request === counterpartySearchToken.current) { setCounterparties(rows); setCounterpartiesReady(true); }
-    }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
-    return () => { counterpartySearchToken.current += 1; if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
-  }, [editing, counterpartyRole, counterpartyRetry, meta.orderId]);
-
-  const searchCounterparties = (keyword: string) => {
-    setNewCounterpartyName(keyword);
-    const request = ++counterpartySearchToken.current;
-    if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current);
-    if (!counterpartyRole) return;
-    counterpartySearchTimer.current = setTimeout(() => {
-      void counterpartiesApi.options(counterpartyRole, keyword).then((rows) => {
-        if (request !== counterpartySearchToken.current) return;
-        const selected = new Set(selectedCounterpartyRef.current);
-        const received = new Set(rows.map((item) => item.id));
-        setCounterparties((current) => [...current.filter((item) => selected.has(item.id) && !received.has(item.id)), ...rows]);
-        setCounterpartiesError(null);
-      }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
-    }, 300);
-  };
 
   const addCustomer = async (role: string) => {
     const name = (newCustomerNames[role] ?? "").trim();
@@ -245,8 +189,8 @@ export function OrderDetailPartySection({
         </Descriptions>
         {editing && meta.orderId != null ? (
           <Space direction="vertical" className="order-detail__party-editor">
-            <ErrorBanner error={customersError} onRetry={() => setCustomerRetry((value) => value + 1)} />
-            <ErrorBanner error={counterpartiesError} onRetry={() => setCounterpartyRetry((value) => value + 1)} />
+            <ErrorBanner error={customersError} onRetry={retryCustomers} />
+            <ErrorBanner error={counterpartiesError} onRetry={() => { setNewCounterpartyName(""); retryCounterparties(); }} />
             <ErrorBanner error={customerCreateError} />
             <ErrorBanner error={counterpartyCreateError} />
             {customerRoles.map(({ role, label }) => {

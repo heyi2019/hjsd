@@ -81,7 +81,7 @@ export function UserCenterPage() {
 
       <Card title="修改用户名" className="user-center__card">
         <ErrorBanner error={usernameError} />
-        <Form name="change-username" form={usernameForm} layout="vertical" className="user-center__form" onFinish={submitUsername}>
+        <Form name="change-username" form={usernameForm} layout="vertical" className="user-center__form" onFinish={submitUsername} disabled={savingUsername}>
           <Form.Item label="当前用户名">
             <span className="user-center__username">{username}</span>
           </Form.Item>
@@ -100,7 +100,7 @@ export function UserCenterPage() {
 
       <Card title="修改密码" className="user-center__card">
         <ErrorBanner error={error} />
-        <Form form={form} layout="vertical" className="user-center__form" onFinish={submit}>
+        <Form form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={submitting}>
           <Form.Item name="old_password" label="当前密码" rules={[{ required: true }]}>
             <Input.Password autoComplete="current-password" />
           </Form.Item>

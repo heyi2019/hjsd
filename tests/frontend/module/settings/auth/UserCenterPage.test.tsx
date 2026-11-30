@@ -38,6 +38,33 @@ afterEach(async () => {
 });
 
 describe("UserCenterPage：账号信息与修改密码", () => {
+  it("修改用户名提交期间锁定该表单", async () => {
+    vi.mocked(client.changeUsername).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<UserCenterPage />, { user: "admin" });
+    const input = screen.getByLabelText("更改用户名");
+    const form = within(input.closest("form")!);
+    fireEvent.change(input, { target: { value: "admin-new" } });
+    fireEvent.change(form.getByLabelText("当前密码"), { target: { value: "current-pass" } });
+    fireEvent.click(form.getByRole("button", { name: "修改用户名" }));
+    await waitFor(() => expect(client.changeUsername).toHaveBeenCalledTimes(1));
+    expect(input).toBeDisabled();
+    expect(form.getByLabelText("当前密码")).toBeDisabled();
+  });
+
+  it("修改密码提交期间锁定该表单", async () => {
+    vi.mocked(changePasswordApi).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<UserCenterPage />, { user: "admin" });
+    const input = screen.getByLabelText("新密码");
+    const form = within(input.closest("form")!);
+    fireEvent.change(form.getByLabelText("当前密码"), { target: { value: "old-pass-123" } });
+    fireEvent.change(input, { target: { value: "new-pass-12345" } });
+    fireEvent.change(form.getByLabelText("确认新密码"), { target: { value: "new-pass-12345" } });
+    fireEvent.click(form.getByRole("button", { name: "修改密码" }));
+    await waitFor(() => expect(changePasswordApi).toHaveBeenCalledTimes(1));
+    expect(input).toBeDisabled();
+    expect(form.getByLabelText("当前密码")).toBeDisabled();
+  });
+
   it("旧退出请求结束不会覆盖新登录会话", async () => {
     let finish!: () => void;
     vi.mocked(client.logout).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

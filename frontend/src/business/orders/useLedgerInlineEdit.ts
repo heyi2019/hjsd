@@ -7,6 +7,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { useOrderDetailEditor } from "../shared/order_detail/editing/use-order-detail-editor";
 import { useKeyedLatestRequest, useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
+import { assertExecutionAccount } from "../shared/order_detail/execution-account";
 
 export function mergeLedgerOrderWithDetail(order: Order, detail: Pick<AccountExecutionDetail, "account">): Order {
   const { account } = detail;
@@ -62,7 +63,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     const request = ordersApi.executionDetail(orderId, full ? { fresh: true } : { imagePreviews: true, ...(force ? { fresh: true } : {}) })
       .then(async (detail) => {
         if (!detailVersions.isCurrent(orderId, version)) return null;
-        if (detail.account.id !== accountId) throw new Error("账号详情与当前订单不一致，请刷新后重试");
+        assertExecutionAccount(detail, accountId, "订单");
         setLedgerOrderDetails((current) => ({ ...current, [orderId]: detail }));
         void orderDetailEditor.ensureEmployees();
         return detail;
@@ -147,7 +148,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
             const fullDetail = await ordersApi.executionDetail(order.id, { fresh: true });
             if (!editIntent.isCurrent(intent) || !isCurrentAction()) return;
             if (!detailVersions.isCurrent(order.id, version)) continue;
-            if (fullDetail.account.id !== accountId) throw new Error("账号详情与当前订单不一致，请刷新后重试");
+            assertExecutionAccount(fullDetail, accountId, "订单");
             detail = fullDetail;
             setLedgerOrderDetails((current) => ({ ...current, [order.id]: fullDetail }));
             break;

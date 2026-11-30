@@ -13,6 +13,7 @@ import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import type { OrderProfileTarget } from "../shared/operations/profile-modal";
 import { useProfitAllocation } from "../profit_allocation/useProfitAllocation";
 import { useOrderOffsale } from "./useOrderOffsale";
+import { assertExecutionAccount } from "../shared/order_detail/execution-account";
 
 /** 由主 controller 注入的跨域共享枢纽；子 hook 不自行持有这些状态。 */
 interface OrderActionModalsDeps {
@@ -75,7 +76,7 @@ export function useOrderActionModals({
       return null;
     }
     const detail = await ordersApi.executionDetail(sourceOrder.id);
-    if (detail.account.id !== sourceOrder.account_id) throw new Error("账号详情与当前订单不一致，请刷新后重试");
+    assertExecutionAccount(detail, sourceOrder.account_id, "订单");
     return detail.account;
   };
 

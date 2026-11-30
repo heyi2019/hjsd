@@ -5,15 +5,12 @@ import type { Account } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
 import type { InventoryOrderRow } from "./types";
 import { useKeyedLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
 export type ActionExecution = {
   detail: AccountExecutionDetail;
   isCurrent: () => boolean;
 };
-
-function assertAccountMatches(detail: AccountExecutionDetail, accountId: number) {
-  if (detail.account.id !== accountId) throw new Error("账号详情与当前库存不一致，请刷新后重试");
-}
 
 export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   setRows: Dispatch<SetStateAction<InventoryOrderRow[]>>;
@@ -76,7 +73,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     try {
       const detail = await ordersApi.executionDetail(orderId, { imagePreviews: true, ...(force ? { fresh: true } : {}) });
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(row.id, accountVersion)) return;
-      assertAccountMatches(detail, row.id);
+      assertExecutionAccount(detail, row.id, "库存");
       setExecutionDetails((current) => ({ ...current, [row.id]: detail }));
       setOrderExecutionDetails((current) => ({ ...current, [orderId]: detail }));
     } catch (err) {
@@ -100,7 +97,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     try {
       const detail = await ordersApi.executionDetail(orderId, { imagePreviews: true, ...(force ? { fresh: true } : {}) });
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(accountId, accountSnapshot.get(accountId) ?? 0)) return null;
-      assertAccountMatches(detail, accountId);
+      assertExecutionAccount(detail, accountId, "库存");
       orderAccountIds.current[orderId] = detail.account.id;
       setOrderExecutionDetails((current) => ({ ...current, [orderId]: detail }));
       setExecutionDetails((current) => ({ ...current, [detail.account.id]: detail }));
@@ -134,7 +131,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
         const detail = options?.fresh ? await ordersApi.executionDetail(orderId, { fresh: true }) : await ordersApi.executionDetail(orderId);
         if (!isActive()) return null;
         if (!isCurrent()) continue;
-        assertAccountMatches(detail, row.id);
+        assertExecutionAccount(detail, row.id, "库存");
         setExecutionDetails((current) => isCurrent() ? { ...current, [row.id]: detail } : current);
         setOrderExecutionDetails((current) => isCurrent() ? { ...current, [orderId]: detail } : current);
         return { detail, isCurrent };
@@ -172,7 +169,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     try {
       const detail = await ordersApi.executionDetail(orderId, { fresh: true });
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(row.id, accountVersion)) return null;
-      assertAccountMatches(detail, row.id);
+      assertExecutionAccount(detail, row.id, "库存");
       setExecutionDetails((current) => ({ ...current, [row.id]: detail }));
       setOrderExecutionDetails((current) => ({ ...current, [orderId]: detail }));
       return detail;

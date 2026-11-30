@@ -7,6 +7,7 @@ import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { consignmentListings, type ConsignmentListing } from "../shared/operations/consignment-logic";
 import { postSystemOffsale, type SystemOffsaleInput } from "../shared/operations/system-offsale";
+import { assertExecutionAccount } from "../shared/order_detail/execution-account";
 
 export function useOrderOffsale(
   load: () => Promise<void> | void,
@@ -24,7 +25,7 @@ export function useOrderOffsale(
       }
       const detail = await ordersApi.executionDetail(sourceOrder.id);
       if (!actionRequest.isCurrent(request)) return;
-      if (detail.account.id !== sourceOrder.account_id) throw new Error("账号详情与当前订单不一致，请刷新后重试");
+      assertExecutionAccount(detail, sourceOrder.account_id, "订单");
       const records = consignmentListings(detail.orders);
       if (!records.length && detail.account.inventory_type !== "CONSIGNMENT") {
         appMessage.warning("当前账号没有仍在平台上的寄售记录");

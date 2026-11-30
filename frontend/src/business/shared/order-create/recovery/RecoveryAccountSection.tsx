@@ -1,4 +1,4 @@
-import { Form, Input, Upload } from "antd";
+import { ConfigProvider, Form, Input, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -104,6 +104,7 @@ export function RecoveryAccountSection(props: {
     ...props.fieldNames,
   };
   const form = Form.useFormInstance();
+  const { componentDisabled } = ConfigProvider.useConfig();
   const accountTitle = sectionLabel("ACCOUNT_PRODUCT", "游戏账号信息");
   const selectedGameType = Form.useWatch(fieldNames.gameType, form);
   const selectedSecondary = Form.useWatch(fieldNames.hasSecondary, form);
@@ -130,7 +131,7 @@ export function RecoveryAccountSection(props: {
           filterOption={filterLibraryOption}
           defaultActiveFirstOption
           options={(props.gameTypes ?? []).map((item) => ({ value: item.value, label: item.name }))}
-          disabled={!props.gameTypes?.length}
+          disabled={componentDisabled || !props.gameTypes?.length}
           placeholder={props.gameTypes?.length ? "请选择或搜索游戏类型" : "请先配置游戏类型"}
           notFoundContent="没有匹配的库内选项"
         />
@@ -151,7 +152,7 @@ export function RecoveryAccountSection(props: {
           filterOption={filterLibraryOption}
           defaultActiveFirstOption
           options={channelRegions}
-          disabled={!channelRegions.length}
+          disabled={componentDisabled || !channelRegions.length}
           placeholder={channelRegions.length ? "请选择或搜索渠道／区服" : "请先配置渠道／区服"}
           notFoundContent="没有匹配的库内选项"
         />

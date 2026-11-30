@@ -637,6 +637,10 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     const form = container.querySelector("form")!;
     fireEvent.submit(form);
     await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("游戏账号")).toBeDisabled();
+    expect(screen.getByLabelText("游戏类型")).toBeDisabled();
+    expect(screen.getByLabelText("渠道／区服")).toBeDisabled();
+    expect(screen.getByLabelText(orderType === "TH" ? "供货方昵称" : "客户昵称")).toBeDisabled();
     fireEvent.submit(form);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(ordersApi.create).toHaveBeenCalledTimes(1);

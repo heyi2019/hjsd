@@ -230,6 +230,7 @@ export function CreateBusinessModal(props: {
         scope={orderType}
         form={form}
         id={formId}
+        disabled={submitting}
         scrollToFirstError
         onFinish={submit}
         onFinishFailed={() => {

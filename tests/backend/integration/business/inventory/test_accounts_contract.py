@@ -1022,6 +1022,7 @@ class TestAccountsApi:
         )
 
         assert response.status_code == 200, response.text
+        assert "extra_fields" not in response.json()["orders"][0]
         rebate_event = next(event for event in response.json()["orders"][0]["events"] if event["event_type"] == "REBATE")
         assert response.json()["orders"][0]["rebates"] == [{
             "id": rebate.id,

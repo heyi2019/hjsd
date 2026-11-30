@@ -79,7 +79,6 @@ export interface AccountExecutionOrder {
   status: string;
   note?: string | null;
   extra_values?: Record<string, unknown>;
-  extra_fields?: Array<{ key: string; label: string; section: string; value: unknown }>;
   cashflows?: AccountExecutionCashflow[];
   customers?: AccountExecutionCustomer[];
   counterparties?: AccountExecutionCounterparty[];

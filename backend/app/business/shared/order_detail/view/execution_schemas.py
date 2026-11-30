@@ -94,7 +94,8 @@ class AccountExecutionOrderOut(BaseModel):
     note: str | None = None
     option_label_snapshot: dict[str, str | dict[str, str]] | None = None
     extra_values: dict[str, object] = Field(default_factory=dict)
-    extra_fields: list[dict[str, object]] = Field(default_factory=list)
+    # 仅供详情展示组装，响应使用 extra_values 和 detail_view.extras。
+    extra_fields: list[dict[str, object]] = Field(default_factory=list, exclude=True)
     cashflows: list[ExecutionCashflowOut] = Field(default_factory=list)
     customers: list[ExecutionCustomerOut] = Field(default_factory=list)
     counterparties: list[ExecutionCounterpartyOut] = Field(default_factory=list)

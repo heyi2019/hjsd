@@ -260,6 +260,8 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
                                 cashflows_by_order={}, customers_by_order={}, counterparties_by_order={},
                                 rebates_by_order={}, events_by_order={})
     assert build_detail_extras(views)[0].value == "甲、乙"
+    assert views[0].model_dump()["extra_values"]["old_features"] == ["old_features_01", "old_features_02"]
+    assert "extra_fields" not in views[0].model_dump()
 
 
 def test_order_detail_does_not_display_empty_multi_select(seeded_db):

@@ -35,7 +35,9 @@ from app.business.orders.export_router import export_router as order_exports_rou
 from app.business.orders.importing.router import router as order_imports_router
 from app.business.shared.form_config.form_fields_router import router as order_form_fields_router
 from app.customers.router import router as parties_router
-from app.settings.auth.router import router as auth_router, admin_router as users_router, teams_router
+from app.settings.auth.router import router as auth_router
+from app.settings.users.router import router as users_router
+from app.settings.users.teams_router import router as teams_router
 from app.settings.attachments.router import router as attachments_router
 from app.settings.options.dictionary_router import router as dictionary_router
 from app.settings.options.router import router as options_router

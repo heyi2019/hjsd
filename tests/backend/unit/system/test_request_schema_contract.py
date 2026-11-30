@@ -7,9 +7,8 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from app.business.inventory.schemas import AccountProfileUpdate
-from app.settings.auth.router import (
-    LoginRequest,
-    PasswordChange,
+from app.settings.auth.schemas import LoginRequest, PasswordChange
+from app.settings.users.schemas import (
     PasswordResetRequest,
     TeamCreate,
     TeamUpdate,

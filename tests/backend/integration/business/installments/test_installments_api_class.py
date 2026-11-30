@@ -608,7 +608,11 @@ class TestInstallmentsApi:
         assert detail.status_code == 200, detail.text
         assert detail.json()["orders"][0]["extra_values"]["sell_intermediary_platform_other"] == "分期平台"
         edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
-            "events": [], "orders": [{"order_id": order.id, "form_extra": {
+            "events": [], "orders": [{"order_id": order.id, "expected": {"form_extra": {
+                key: detail.json()["orders"][0]["extra_values"].get(key) for key in (
+                    "sell_intermediary_platform_other", "bound_phone_owner", "sell_bound_phone", "sell_bound_phone_owner",
+                )
+            }}, "form_extra": {
                 "sell_intermediary_platform_other": "新平台", "bound_phone_owner": "新买号绑定人",
                 "sell_bound_phone": "13900000004", "sell_bound_phone_owner": "新卖号绑定人",
             }}],
@@ -624,7 +628,11 @@ class TestInstallmentsApi:
         assert installment_order["bound_phone"] == "13900000004"
         assert installment_order["bound_phone_owner"] == "新卖号绑定人"
         cleared = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
-            "events": [], "orders": [{"order_id": order.id, "form_extra": {
+            "events": [], "orders": [{"order_id": order.id, "expected": {"form_extra": {
+                key: detail.json()["orders"][0]["extra_values"].get(key) for key in (
+                    "sell_intermediary_platform", "sell_intermediary_platform_other", "sell_bound_phone", "sell_bound_phone_owner",
+                )
+            }}, "form_extra": {
                 "sell_intermediary_platform": "盼之", "sell_intermediary_platform_other": None,
                 "sell_bound_phone": None, "sell_bound_phone_owner": None,
             }}],

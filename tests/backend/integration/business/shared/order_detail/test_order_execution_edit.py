@@ -39,6 +39,19 @@ def test_profile_edit_requires_original_values(seeded_client, seeded_db, headers
     assert seeded_db.get(Account, account.id).account_description is None
 
 
+def test_order_edit_requires_original_values(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="order-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order.note = "原备注"
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": order.id, "note": "新备注"}],
+    })
+    assert response.status_code == 422, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Order, order.id).note == "原备注"
+
+
 def test_stale_quick_profile_does_not_create_operation(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="stale-quick-profile", business_mode="SELF", inventory_type="RECOVERY", account_description="其他人修改", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -1134,7 +1147,8 @@ def test_order_detail_edit_can_clear_order_note_and_business_operators(seeded_cl
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": []}, "note": None}]},
+        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": []}, "note": None,
+              "expected": {"form_extra": {"business_responsible_ids": (order.form_extra or {}).get("business_responsible_ids")}, "note": "旧备注"}}]},
     )
 
     assert response.status_code == 200, response.text
@@ -1154,7 +1168,7 @@ def test_order_detail_edit_updates_inventory_operator_ids(seeded_client, seeded_
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [1, 2]}}]},
+        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [1, 2]}, "expected": {"form_extra": {"business_responsible_ids": [1]}}}]},
     )
 
     assert response.status_code == 200, response.text
@@ -1196,7 +1210,7 @@ def test_inventory_execution_operator_tracks_business_responsibles(
     edited = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [1, 2]}}]},
+        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [1, 2]}, "expected": {"form_extra": {"business_responsible_ids": [1]}}}]},
     )
     assert edited.status_code == 200, edited.text
     assert inbound()["operator"] == "种子用户1、种子用户2"
@@ -1215,7 +1229,7 @@ def test_order_detail_edit_rejects_unknown_inventory_operator(seeded_client, see
     response = seeded_client.patch(
         f"/api/orders/{order.id}/execution-edit",
         headers=headers,
-        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [999999]}}]},
+        json={"events": [], "orders": [{"order_id": order.id, "form_extra": {"business_responsible_ids": [999999]}, "expected": {"form_extra": {"business_responsible_ids": [1]}}}]},
     )
 
     assert response.status_code == 422, response.text

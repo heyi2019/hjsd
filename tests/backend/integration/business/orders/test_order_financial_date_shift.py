@@ -262,8 +262,9 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     seeded_db.commit()
 
     events = [{"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": "2026-10-15T12:00:00"}] if override_event else []
+    order_view = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()["orders"][0]
     response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
-        "events": events, "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00"}],
+        "events": events, "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00", "expected": {"occurred_at": order_view["occurred_at"]}}],
     })
     assert response.status_code == 200, response.text
     seeded_db.expire_all()

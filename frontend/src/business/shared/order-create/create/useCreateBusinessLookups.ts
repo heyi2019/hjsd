@@ -30,7 +30,8 @@ export function useCreateBusinessLookups(open: boolean) {
     try {
       const poolList = await (fresh ? poolsApi.list({ fresh: true }) : poolsApi.list());
       if (request === poolSequence.current) {
-        setPools((Array.isArray(poolList) ? poolList : []).filter((pool) => pool.status === "ACTIVE"));
+        if (!Array.isArray(poolList)) throw new Error("资金账户列表数据不完整，请重新加载");
+        setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
       }
     } catch (error) {
       if (request === poolSequence.current) throw error;
@@ -42,7 +43,10 @@ export function useCreateBusinessLookups(open: boolean) {
     try {
       const params = { include_inactive: false };
       const gameTypeList = await (fresh ? gameTypesApi.list(params, { fresh: true }) : gameTypesApi.list(params));
-      if (request === gameTypeSequence.current) setGameTypes(Array.isArray(gameTypeList) ? gameTypeList : []);
+      if (request === gameTypeSequence.current) {
+        if (!Array.isArray(gameTypeList)) throw new Error("游戏类型列表数据不完整，请重新加载");
+        setGameTypes(gameTypeList);
+      }
     } catch (error) {
       if (request === gameTypeSequence.current) throw error;
     }

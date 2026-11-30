@@ -84,6 +84,17 @@ beforeEach(() => {
 });
 
 describe("基础资料变更后的选项", () => {
+  it.each(["资金账户", "游戏类型"])("%s列表响应异常时提示错误，重试后恢复", async (resource) => {
+    const list = resource === "资金账户" ? poolsApi.list : gameTypesApi.list;
+    vi.mocked(list).mockResolvedValueOnce(undefined as never);
+    const { result } = renderHook(() => useCreateBusinessLookups(false));
+    await waitFor(() => expect(result.current.canRetryLookups).toBe(true));
+    expect(result.current.loadError).not.toBeNull();
+    await act(async () => { await result.current.retryLookups(); });
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.canRetryLookups).toBe(false);
+  });
+
   it("打开建单时更新其他设备修改的资金账户和游戏类型", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "旧账户", code: "OLD", pool_type: "OPERATING", status: "ACTIVE" }]);

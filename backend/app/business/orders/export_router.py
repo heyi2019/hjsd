@@ -283,7 +283,7 @@ def export_orders_xlsx(
             "REBATE_TYPE",
         ),
     )
-    # 操作明细：事件类型是「动作」，不再有金额归属（本金/利润/总额）这类系统口径列
+    # 操作明细保留回流所需字段，并按字段翻译可读文案。
     write_sheet(
         workbook,
         title="操作明细",
@@ -291,6 +291,7 @@ def export_orders_xlsx(
         columns=[column for column in ORDER_EVENT_EXPORT_COLUMNS if mode != "readable" or column[0] != "import_form_extra"],
         value_labels={
             "event_type": option_labels.get("ORDER_EVENT_TYPE", {}),
+            "operation_type": value_labels["operation_type"],
             "delivery_direction": value_labels["delivery_direction"],
             "sale_mode": value_labels["sale_mode"],
             "portion": value_labels["portion"],

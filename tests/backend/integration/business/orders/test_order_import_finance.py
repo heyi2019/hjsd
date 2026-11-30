@@ -491,9 +491,9 @@ def test_operational_events_import_with_stable_unlisting_reference(seeded_client
     main.append(["DG0970", "2026-10-17", "代挂"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "事件顺序", "动作", "运营动作", "动作时间", "运营详情(JSON)", "关联上架事件号", "备注", "原因"])
-    events.append(["DG0970", "DG0970-EV-OPERATE-01", "1", "运营", "CONSIGNMENT", "2026-10-17",
+    events.append(["DG0970", "DG0970-EV-OPERATE-01", "1", "运营", "寄售", "2026-10-17",
                    '{"consignment_platforms":["千寻"],"listed_at":"2026-10-17T10:00:00"}', "", "上架"])
-    events.append(["DG0970", "DG0970-EV-OPERATE-02", "2", "运营", "UNLIST", "2026-10-18",
+    events.append(["DG0970", "DG0970-EV-OPERATE-02", "2", "运营", "下架", "2026-10-18",
                    '{"consignment_platforms":["千寻"],"platform_unlist_scope":"PLATFORM"}', "DG0970-EV-OPERATE-01", "下架", "平台停售"])
     output = BytesIO()
     book.save(output)
@@ -518,7 +518,7 @@ def test_operational_events_import_with_stable_unlisting_reference(seeded_client
         assert exported.status_code == 200, exported.text
         sheet = list(load_workbook(BytesIO(exported.content), data_only=True)["操作明细"].values)
         actual = {row["运营动作"]: row["平台"] for row in (dict(zip(sheet[0], values)) for values in sheet[1:])}
-        assert actual == {"CONSIGNMENT": "千寻历史名称", "UNLIST": "千寻历史名称"}
+        assert actual == {"寄售": "千寻历史名称", "下架": "千寻历史名称"}
 
 
 def test_export_system_unlisting_uses_its_own_scope():

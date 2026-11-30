@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.domain.base import Base
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.business.installments.create import create_installment
 from app.business.installments.delivery import deliver
@@ -143,6 +144,61 @@ def test_delivery_waits_for_concurrent_final_payment(v1_engine):
             future.result(timeout=10)
         with factory() as session:
             assert session.get(Installment, contract_id).status == "DELIVERED"
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()
+
+
+def test_concurrent_deliveries_create_one_event(v1_engine):
+    database = f"heijin_installment_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            session.add(User(username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
+            session.flush()
+            order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+            contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
+            contract_id, order_id = contract.id, order.id
+            pay(session, contract_id, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
+            session.commit()
+        waiting = Event()
+
+        def second_delivery():
+            with factory() as session:
+                connection = session.connection()
+                def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "for update" in statement.lower() and "installments" in statement.lower():
+                        waiting.set()
+                event.listen(connection, "before_cursor_execute", observe)
+                try:
+                    deliver(session, contract_id, delivered_on=date(2026, 11, 2), note="重复交付", actor="pytest")
+                    session.commit()
+                    return "accepted"
+                except AppError:
+                    session.rollback()
+                    return "rejected"
+
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            deliver(first, contract_id, delivered_on=date(2026, 11, 2), note="交付凭证", actor="pytest")
+            future = executor.submit(second_delivery)
+            try:
+                assert waiting.wait(10)
+                assert not future.done()
+            finally:
+                first.commit()
+            assert future.result(timeout=10) == "rejected"
+        with factory() as session:
+            assert session.get(Installment, contract_id).status == "DELIVERED"
+            events = session.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "DELIVER")).all()
+            assert len(events) == 1
     finally:
         engine.dispose()
         with admin.connect() as connection:

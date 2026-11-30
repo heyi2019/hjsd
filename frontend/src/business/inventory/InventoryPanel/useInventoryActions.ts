@@ -25,7 +25,7 @@ export function useInventoryActions(params: {
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   // cache 域注入
   loadExecution: (row: Account, force?: boolean) => Promise<void>;
-  loadOrderExecution: (orderId: number, force?: boolean) => Promise<AccountExecutionDetail | null>;
+  loadOrderExecution: (orderId: number, force?: boolean, accountId?: number) => Promise<AccountExecutionDetail | null>;
   loadActionExecution: (row: Account, isActive: () => boolean, options?: { fresh?: boolean }) => Promise<ActionExecution | null>;
   loadEditorExecution: (row: Account, orderId: number) => Promise<AccountExecutionDetail | null>;
   dropExecutionCache: (accountId: number) => void;
@@ -210,7 +210,7 @@ export function useInventoryActions(params: {
     // 手风琴：一次只展开一行。展开详情严格按订单 ID 请求；账号仅用于资料编辑和动作适配。
     if (!expanded && inlineEditId === row.account.id) cancelInlineEdit();
     expandTo(expanded ? [inventoryRowKey(row.id, row.account.id)] : []);
-    if (expanded) await loadOrderExecution(row.id);
+    if (expanded) await loadOrderExecution(row.id, false, row.account.id);
   }
   function openPartyCard(party: OrderPartyLink) {
     const param = party.entityType === "customer" ? `customer_id=${party.id}` : `counterparty_id=${party.id}`;

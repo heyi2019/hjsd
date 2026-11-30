@@ -433,6 +433,25 @@ describe("InventoryPanel：写入与长路径", () => {
     await act(async () => resolveOld({ account: { ...accounts[0], account_description: "过时详情" }, orders: [] } as never));
     expect(screen.getByText("无缓存")).toBeInTheDocument();
   });
+  it("库存移除后挂起的订单详情不阻止重新读取", async () => {
+    let finishOld!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
+    vi.mocked(ordersApi.executionDetail)
+      .mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }))
+      .mockResolvedValueOnce({ account: { ...accounts[0], account_description: "新详情" }, orders: [] } as never);
+    function Probe() {
+      const cache = useExecutionCache({ setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn() });
+      return <><button onClick={() => void cache.loadOrderExecution(21, false, 1)}>读取</button>
+        <button onClick={() => cache.removeFromInventory(1)}>移除</button>
+        <span>{cache.orderExecutionDetails[21]?.account.account_description ?? "无详情"}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "读取" }));
+    await ui.click(screen.getByRole("button", { name: "移除" }));
+    await ui.click(screen.getByRole("button", { name: "读取" }));
+    await screen.findByText("新详情");
+    await act(async () => finishOld({ account: { ...accounts[0], account_description: "旧详情" }, orders: [] } as never));
+    expect(screen.getByText("新详情")).toBeInTheDocument();
+  });
   it("详情编辑的字段配置未加载时禁止直接保存", async () => {
     vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce(new Error("配置读取失败"));
     vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });

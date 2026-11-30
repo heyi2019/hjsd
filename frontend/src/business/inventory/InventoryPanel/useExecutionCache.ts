@@ -84,7 +84,8 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       }
     }
   }
-  async function loadOrderExecution(orderId: number, force = false): Promise<AccountExecutionDetail | null> {
+  async function loadOrderExecution(orderId: number, force = false, accountId?: number): Promise<AccountExecutionDetail | null> {
+    if (accountId !== undefined) orderAccountIds.current[orderId] = accountId;
     if (!force && (orderExecutionDetails[orderId] || orderExecutionLoading[orderId])) return orderExecutionDetails[orderId] ?? null;
     const version = startOrderRequest(orderId);
     const accountSnapshot = accountVersions.snapshot();

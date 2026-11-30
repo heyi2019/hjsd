@@ -248,19 +248,7 @@ def create_order(
         )
 
     # 内联建库存账号：建单成功即生成库存编号，不再等 BUY 事件。
-    if bind_inventory and definition.code in IN_STOCK_ORDER_TYPES and account_id is None and game_account:
-        account_id = _create_inline_inventory_account(
-            session, order_type=definition.code, game_account=game_account, actor=actor,
-            game_type=game_type, game_password=game_password, channel_region=channel_region,
-            bound_phone=bound_phone, has_secondary=has_secondary, account_note=account_note,
-            account_description=snap.get("account_description"),
-            wallet_realname=wallet_realname, camp_account=camp_account,
-            secondary_images=secondary_images,
-            wallet_realname_images=wallet_realname_images,
-            extra_values=(account_snapshot or {}).get("extra_values"),
-        ).id
-
-    if bind_inventory and definition.code == CONSIGNMENT_ORDER_TYPE and account_id is None and game_account:
+    if bind_inventory and definition.code in (IN_STOCK_ORDER_TYPES | {CONSIGNMENT_ORDER_TYPE}) and account_id is None and game_account:
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
             game_type=game_type, game_password=game_password, channel_region=channel_region,

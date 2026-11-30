@@ -6,7 +6,7 @@ from collections import defaultdict
 import json
 from typing import Any
 
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
@@ -19,6 +19,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders import schemas
 from app.business.orders.output_labels import _selected_operator_label
+from app.business.orders.router_outputs.detail_preload import load_detail_batch
 from app.business.orders.router_outputs._shared import (
     _apply_common_output,
     _event_output,
@@ -222,52 +223,5 @@ def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> l
             for start in range(0, len(orders), 500)
             for detail in _order_details_output(db, orders[start:start + 500], user)
         ]
-    ids = [order.id for order in orders]
-    data = {name: defaultdict(list) for name in ("events", "cashflows", "rebates", "installments", "schedules", "attachments", "audits")}
-    data["rebate_times"] = {}
-    from app.business.profit_allocation.rules import rules_for_orders
-    data["profit_rules"] = rules_for_orders(db, orders)
-    events = db.scalars(select(OrderEvent).where(OrderEvent.order_id.in_(ids)).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
-    for event in events:
-        data["events"][event.order_id].append(event)
-    data["operator_names"] = {}
-    for start in range(0, len(events), 500):
-        data["operator_names"].update(_operator_names(db, events[start:start + 500]))
-    if user.has(PERM_FINANCE_READ):
-        flows = db.scalars(select(Cashflow).where(Cashflow.order_id.in_(ids)).order_by(Cashflow.occurred_on, Cashflow.id)).all()
-        for flow in flows:
-            data["cashflows"][flow.order_id].append(flow)
-        for start in range(0, len(flows), 500):
-            data["operator_names"].update(_operator_names(db, flows[start:start + 500]))
-        rebates = db.scalars(select(RebateRecord).where(RebateRecord.source_order_id.in_(ids)).order_by(RebateRecord.id)).all()
-        for rebate in rebates:
-            data["rebates"][rebate.source_order_id].append(rebate)
-        for start in range(0, len(rebates), 500):
-            data["rebate_times"].update(rebate_timestamps(db, list(rebates[start:start + 500])))
-    pool_ids = {flow.pool_id for flows in data["cashflows"].values() for flow in flows}
-    data["pool_codes"] = dict(db.execute(select(Pool.id, Pool.code).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
-    installments = db.scalars(select(Installment).where(Installment.order_id.in_(ids)).order_by(Installment.id.desc())).all()
-    for installment in installments:
-        data["installments"][installment.order_id].append(installment)
-    latest_ids = [items[0].id for items in data["installments"].values()]
-    if latest_ids:
-        for schedule in db.scalars(select(InstallmentSchedule).where(InstallmentSchedule.installment_id.in_(latest_ids)).order_by(InstallmentSchedule.period_no)).all():
-            data["schedules"][schedule.installment_id].append(schedule)
-    refs = {("order", order.order_no) for order in orders}
-    refs.update(("order_event", event.event_no) for event in events)
-    refs.update(("installment", item.inst_no) for item in installments)
-    if user.has(PERM_FINANCE_READ):
-        refs.update(("cashflow", item.flow_no) for flows in data["cashflows"].values() for item in flows)
-    if refs:
-        ref_list = list(refs)
-        for start in range(0, len(ref_list), 5000):
-            statement = select(Attachment).where(
-                Attachment.deleted_at.is_(None),
-                tuple_(Attachment.entity_type, Attachment.entity_id).in_(ref_list[start:start + 5000]),
-            )
-            for attachment in db.scalars(statement).all():
-                data["attachments"][(attachment.entity_type, attachment.entity_id)].append(attachment)
-    if user.has(PERM_AUDIT_READ):
-        for audit in db.scalars(select(AuditLog).where(AuditLog.entity_type == "order", AuditLog.entity_id.in_([order.order_no for order in orders])).order_by(AuditLog.id)).all():
-            data["audits"][audit.entity_id].append(audit)
+    data = load_detail_batch(db, orders, user)
     return [_order_detail_output(db, order, user, preloaded=data) for order in orders]

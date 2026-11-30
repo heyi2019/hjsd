@@ -1249,6 +1249,16 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByText("售出回收账号")).toBeNull();
   });
 
+  it("售出详情返回其他账号时不打开售出弹窗", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 999, inventory_type: "RECOVERY" }, orders: [],
+    } as never);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "售出");
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("账号详情与当前订单不一致，请刷新后重试"));
+    expect(screen.queryByText("售出回收账号")).toBeNull();
+  });
+
   it("较早的编辑请求不能在后来打开资金收支后展开旧订单", async () => {
     let finish!: (detail: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
     const slowDetail = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { finish = resolve; });

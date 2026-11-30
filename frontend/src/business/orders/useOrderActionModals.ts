@@ -75,6 +75,7 @@ export function useOrderActionModals({
       return null;
     }
     const detail = await ordersApi.executionDetail(sourceOrder.id);
+    if (detail.account.id !== sourceOrder.account_id) throw new Error("账号详情与当前订单不一致，请刷新后重试");
     return detail.account;
   };
 

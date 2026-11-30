@@ -112,7 +112,9 @@ def create_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        after={"customer_id": customer.id, "request_type": request_type,
+        after={"customer_id": customer.id, "request_type": request_type, "target": lead.target,
+               "budget": str(lead.budget) if lead.budget is not None else None,
+               "owner_id": lead.owner_id, "note": lead.note, "status": lead.status,
                **({"extra_values": saved_extras} if saved_extras else {})},
     )
     upsert_operation_operators(

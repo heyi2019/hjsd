@@ -459,7 +459,7 @@ def _groups_for_source_path(path: str) -> set[str]:
     if path.startswith("backend/app/finance/") or "finance" in path or "rebate" in path:
         selected.add("finance")
     # 订单日期、事件与详情资金编辑会改同一批资金凭证；资金写入也影响订单和经营报表。
-    if (path == "backend/app/business/orders/mutations.py"
+    if (path in ("backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py")
         or path.startswith("backend/app/business/orders/events")
         or path.startswith("backend/app/business/orders/importing/")
         or path.startswith("backend/app/business/shared/order_detail/editing/")):

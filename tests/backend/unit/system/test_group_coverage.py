@@ -470,6 +470,7 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
 
 @pytest.mark.parametrize("path", [
     "backend/app/business/orders/mutations.py",
+    "backend/app/business/orders/date_shift.py",
     "backend/app/business/orders/events.py",
     "backend/app/business/orders/importing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/cashflows.py",

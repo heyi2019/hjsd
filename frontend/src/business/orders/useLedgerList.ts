@@ -69,10 +69,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
 
-  const queryFilters = useMemo(() => ({
+  const summaryFilters = useMemo(() => ({
     mine: mineOrders,
     ...(orderTypeFilter !== "all" ? { order_type: orderTypeFilter } : {}),
-    ...(orderStatusFilter !== "all" ? { status: orderStatusFilter } : {}),
     ...(businessModeFilter !== "all" ? { business_mode: businessModeFilter } : {}),
     ...(gameTypeFilter !== "all" ? { game_type: gameTypeFilter } : {}),
     ...(inventoryStatusFilter !== "all" ? { account_status: inventoryStatusFilter } : {}),
@@ -83,7 +82,11 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       trade_date_from: dateRange[0].format("YYYY-MM-DD"),
       trade_date_to: dateRange[1].format("YYYY-MM-DD"),
     } : {}),
-  }), [mineOrders, orderTypeFilter, orderStatusFilter, businessModeFilter, gameTypeFilter, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+  }), [mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+  const queryFilters = useMemo(() => ({
+    ...summaryFilters,
+    ...(orderStatusFilter !== "all" ? { status: orderStatusFilter } : {}),
+  }), [summaryFilters, orderStatusFilter]);
 
   const { ledgerExporting, exportLedger, exportLedgerXlsx } = useLedgerExport(queryFilters, ledgerSortDesc);
 
@@ -187,7 +190,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   }, [active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
 
   const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary } = useLedgerSummary(
-    queryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
+    summaryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
   );
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],

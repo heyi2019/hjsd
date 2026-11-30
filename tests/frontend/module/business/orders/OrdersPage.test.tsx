@@ -183,6 +183,21 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getByText(/HS-ITEM-1,/)).toBeVisible();
   });
 
+  it("切换订单状态时保留统计并只刷新列表", async () => {
+    function Probe() {
+      const ledger = useLedgerList({ active: true, initialMine: false });
+      return <><button onClick={() => ledger.setOrderStatusFilter("COMPLETED")}>已完成</button>
+        <span>{`统计:${ledger.ledgerSummary?.total_count ?? "等待"}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await screen.findByText("统计:2");
+    vi.mocked(ordersApi.ledgerSummary).mockImplementation(() => new Promise(() => {}));
+    await ui.click(screen.getByRole("button", { name: "已完成" }));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status: "COMPLETED" })));
+    expect(screen.getByText("统计:2")).toBeVisible();
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+  });
+
   it("订单写入完成后刷新当前筛选和统计，不恢复写入前的视图", async () => {
     let finishWrite: (() => Promise<void>) | undefined;
     function Probe() {

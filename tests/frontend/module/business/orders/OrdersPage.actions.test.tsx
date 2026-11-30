@@ -1134,6 +1134,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     const form = within(modal).getByLabelText("金额").closest("form")!;
     await act(async () => { fireEvent.submit(form); });
     await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
+    expect(within(modal).getByLabelText("金额")).toBeDisabled();
+    expect(within(modal).getByLabelText("收支备注")).toBeDisabled();
+    expect(within(modal).getByRole("combobox", { name: "资金账户" })).toBeDisabled();
     await act(async () => { fireEvent.submit(form); });
     expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1);
     // pending 时 antd Button 的可访问名会被 loading 图标污染（如「loading 保存」），

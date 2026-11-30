@@ -112,6 +112,7 @@ export function CashflowModal({
         wrapperCol={{ flex: "auto" }}
         scope={scope}
         form={form}
+        disabled={submitting}
         onFinish={submit}
       >
         <FieldConfigScope scope={scope} active={open}>

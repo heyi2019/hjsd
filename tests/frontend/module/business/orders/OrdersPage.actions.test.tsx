@@ -8,6 +8,7 @@ import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
 import { CashflowModal } from "@/finance/cashflow/cashflow-modal";
+import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -1089,6 +1090,11 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByLabelText("金额")).toHaveValue("500");
     expect(within(modal).getByLabelText("收支备注")).toHaveValue("客户取消");
     expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("投资款荷包");
+  });
+
+  it.each([undefined, "INVALID"])("资金收支方向为 %s 时拒绝写入", async (direction) => {
+    await expect(createOrderCashflow(1, { direction: direction as "IN" | "OUT" | undefined, amount: "100", pool_id: 7, note: "测试" })).rejects.toThrow("请选择有效的资金流向");
+    expect(orderCashflowsApi.create).not.toHaveBeenCalled();
   });
 
   it("同一订单对象刷新时保留资金收支草稿", async () => {

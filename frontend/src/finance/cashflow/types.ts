@@ -11,7 +11,7 @@ export type CashflowTarget = {
 
 export type CashflowFormValues = {
   occurred_on?: Dayjs | string;
-  direction?: string;
+  direction?: "IN" | "OUT";
   amount: string;
   pool_id?: number;
   note: string;

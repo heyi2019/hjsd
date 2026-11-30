@@ -13,18 +13,12 @@ _NOT_PROVIDED = object()
 # --------------------------------------------------------------------- 内部工具
 def _snapshot(obj: Any, fields: Sequence[str]) -> dict[str, Any]:
     return {name: getattr(obj, name, None) for name in fields}
-def _normalize_code(
-    value: object,
-    *,
-    field_name: str = "code",
-    pattern: re.Pattern[str] = ORDER_TYPE_CODE_PATTERN,
-    hint: str = "2-10 位大写字母或数字",
-) -> str:
+def _normalize_code(value: object) -> str:
     code = value.strip().upper() if isinstance(value, str) else ""
-    if not pattern.match(code):
+    if not ORDER_TYPE_CODE_PATTERN.match(code):
         raise Validation(
-            f"{field_name} 必须为 {hint}",
-            details={"field": field_name, "value": value},
+            "code 必须为 2-10 位大写字母或数字",
+            details={"field": "code", "value": value},
         )
     return code
 def _required_name(value: str, *, field: str) -> str:

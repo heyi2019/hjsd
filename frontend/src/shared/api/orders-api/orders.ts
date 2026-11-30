@@ -135,7 +135,6 @@ export const ordersApi = {
     owner_id?: number;
     note?: string;
     form_extra?: Record<string, unknown>;
-    form_extra_scope?: string;
     customer_roles?: { customer_id: number; role: string }[];
     counterparty_roles?: { counterparty_id: number; role: string }[];
     /** 建单客户草稿：后端在订单事务内按昵称和联系方式复用或新建。 */
@@ -175,19 +174,6 @@ export const ordersApi = {
       flow_category?: string;
       note?: string;
     }[];
-    installment?: {
-      contract_type: string;
-      adjust_final_period?: boolean;
-      principal: string;
-      down_payment: string;
-      service_fee: string;
-      periods: number;
-      per_period_service_fee: string;
-      per_period: string;
-      first_due_on: string;
-      note?: string;
-      schedule?: { period_no: number; due_on: string }[];
-    };
   }) => api.post<Order>("/orders", payload).then((r) => r.data),
   postEvent: (
     orderId: number,

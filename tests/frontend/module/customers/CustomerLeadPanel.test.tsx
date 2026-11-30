@@ -60,6 +60,26 @@ beforeEach(() => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it.each([
+    ["新增", "新增需求", "创建需求"],
+    ["关闭", "关闭", "确认关闭"],
+    ["转单", "转单", "确认转单"],
+  ])("客户需求%s时员工目录失败可重试", async (_action, openLabel, submitLabel) => {
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await screen.findByText("LD-1");
+    await ui.click(screen.getByRole("button", { name: openLabel }));
+    const modal = await screen.findByRole("dialog");
+    expect(await within(modal).findByText(/员工目录加载失败/)).toBeInTheDocument();
+    expect(within(modal).getByRole("button", { name: submitLabel })).toBeDisabled();
+    await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+    expect(within(modal).getByRole("button", { name: submitLabel })).toBeDisabled();
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); await pending; });
+    await waitFor(() => expect(within(modal).getByRole("button", { name: submitLabel })).toBeEnabled());
+  });
+
   it("客户、合作方与需求保存完成后刷新当前筛选条件", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });

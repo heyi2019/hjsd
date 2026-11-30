@@ -60,7 +60,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "PAID": "已收齐",
         "WAIVED": "已减免",
     },
-    # InstallmentContractType（前端 labels.ts VALUE_ADDED_SERVICE_LABEL：统一「分期出售」）
+    # InstallmentContractType 统一显示为「分期出售」。
     "contract_type": {
         "STOCK_SALE": "分期出售",
         "PICKUP_SALE": "分期出售",

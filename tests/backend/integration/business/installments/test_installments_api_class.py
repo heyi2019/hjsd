@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from _installment_service_data import _account, _order, _buy, _contract
+
 from uuid import uuid4
 
 from datetime import date
@@ -25,11 +27,8 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.domain.foundation import Pool
 from app.domain.parties import Customer, OrderCustomerRole
 from app.core.database import get_db
-from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.orders.create import create_order
-from app.business.orders.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 
 TODAY = date(2026, 10, 12)
@@ -47,55 +46,9 @@ def test_sale_installment_plan_preview(seeded_client, headers):
     assert Decimal(result["per_period"]) == Decimal("303.34")
     assert Decimal(result["last_period"]) == Decimal("303.32")
 
-def _account(seeded_db, game_account: str):
-    from app.business.inventory.profile import create_account
 
-    return create_account(
-        seeded_db,
-        game_account=game_account,
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
 
-def _order(seeded_db, *, order_type="TH", account_id=None, owner_id=None, trade_date=TODAY):
-    return create_order(
-        seeded_db, order_type=order_type, trade_date=trade_date, actor="pytest",
-        account_id=account_id, owner_id=owner_id,
-    )
 
-def _buy(seeded_db, order_id: int, amount="800"):
-    post_event(
-        seeded_db, order_id, event_type="BUY", amount=Decimal(amount),
-        occurred_on=TODAY, actor="pytest",
-    )
-
-def _contract(
-    seeded_db,
-    order_id: int,
-    *,
-    contract_type=InstallmentContractType.PICKUP_SALE.value,
-    principal=None,
-    down_payment="100",
-    periods=2,
-    per_period="300",
-    first_due_on=TODAY,
-    **kwargs,
-) -> Installment:
-    if principal is None:
-        principal = str(Decimal(down_payment) + Decimal(per_period) * periods)
-    return inst_create.create_installment(
-        seeded_db,
-        order_id=order_id,
-        contract_type=contract_type,
-        principal=Decimal(principal),
-        down_payment=Decimal(down_payment),
-        periods=periods,
-        per_period=Decimal(per_period),
-        first_due_on=first_due_on,
-        actor="pytest",
-        **kwargs,
-    )
 
 
 class TestInstallmentsApi:

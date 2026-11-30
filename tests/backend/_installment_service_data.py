@@ -31,13 +31,14 @@ def _account(
         actor="pytest",
     )
 
-def _order(seeded_db, *, order_type="TH", account_id=None, trade_date=TODAY):
+def _order(seeded_db, *, order_type="TH", account_id=None, owner_id=None, trade_date=TODAY):
     return create_order(
         seeded_db,
         order_type=order_type,
         trade_date=trade_date,
         actor="pytest",
         account_id=account_id,
+        owner_id=owner_id,
     )
 
 def _buy(seeded_db, order_id: int, amount="800"):

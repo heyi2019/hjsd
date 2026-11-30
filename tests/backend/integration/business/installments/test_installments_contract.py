@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from _installment_service_data import _account, _order, _buy, _contract
+
 from datetime import date
 from decimal import Decimal
 import pytest
@@ -21,7 +23,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.business.installments import _shared as inst__shared
 from app.shared.installment_amounts import total_receivable
-from app.business.installments import create as inst_create
 from app.business.installments import queries as inst_queries
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
@@ -133,55 +134,9 @@ def test_installment_order_context_reads_only_display_fields(seeded_db):
     assert all("stocks.game_password" not in sql and "stocks.account_images" not in sql for sql in statements)
     assert all("customers.phone" not in sql and "counterparties.phone" not in sql for sql in statements)
 
-def _account(seeded_db, game_account: str):
-    from app.business.inventory.profile import create_account
 
-    return create_account(
-        seeded_db,
-        game_account=game_account,
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
 
-def _order(seeded_db, *, order_type="TH", account_id=None, owner_id=None, trade_date=TODAY):
-    return create_order(
-        seeded_db, order_type=order_type, trade_date=trade_date, actor="pytest",
-        account_id=account_id, owner_id=owner_id,
-    )
 
-def _buy(seeded_db, order_id: int, amount="800"):
-    post_event(
-        seeded_db, order_id, event_type="BUY", amount=Decimal(amount),
-        occurred_on=TODAY, actor="pytest",
-    )
-
-def _contract(
-    seeded_db,
-    order_id: int,
-    *,
-    contract_type=InstallmentContractType.PICKUP_SALE.value,
-    principal=None,
-    down_payment="100",
-    periods=2,
-    per_period="300",
-    first_due_on=TODAY,
-    **kwargs,
-) -> Installment:
-    if principal is None:
-        principal = str(Decimal(down_payment) + Decimal(per_period) * periods)
-    return inst_create.create_installment(
-        seeded_db,
-        order_id=order_id,
-        contract_type=contract_type,
-        principal=Decimal(principal),
-        down_payment=Decimal(down_payment),
-        periods=periods,
-        per_period=Decimal(per_period),
-        first_due_on=first_due_on,
-        actor="pytest",
-        **kwargs,
-    )
 
 
 @pytest.mark.parametrize(

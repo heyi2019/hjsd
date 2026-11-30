@@ -7,8 +7,10 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { optionSet } from "@fixtures/api-responses";
+import { optionSet, optionSetList } from "@fixtures/api-responses";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -62,6 +64,8 @@ beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   localStorage.clear();
   vi.clearAllMocks();
+  clearOptionSetsCache();
+  seedOptionSets();
   vi.spyOn(message, "success").mockImplementation(() => ({}) as never);
   vi.spyOn(message, "error").mockImplementation(() => ({}) as never);
   vi.mocked(orderFormFieldsApi).list.mockResolvedValue([]);
@@ -577,6 +581,20 @@ describe("OrderFormFieldsPanel", () => {
     expect(await screen.findByText("游戏类型主数据 · 王者荣耀等 1 项")).toBeInTheDocument();
   });
 
+  it("字段字典摘要使用共享词典加载", async () => {
+    clearOptionSetsCache();
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ field_key: "intermediary_platform", label: "经手平台" }),
+    ]);
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code: "INTERMEDIARY_PLATFORM", options: [{ value: "one", label: "共享平台" }] }),
+    ]));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    expect(await screen.findByText("经手平台主数据 · 共享平台等 1 项")).toBeInTheDocument();
+    expect(optionSetsApi.get).not.toHaveBeenCalled();
+    expect(optionSetsApi.list).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["intermediary_platform", "INTERMEDIARY_PLATFORM", "经手平台主数据"],
     ["intermediary_type", "INTERMEDIARY_TYPE", "中介类型主数据"],
@@ -585,15 +603,13 @@ describe("OrderFormFieldsPanel", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       makeField({ field_key: field, label, field_type: "SELECT" }),
     ]);
-    let failed = true;
-    vi.mocked(optionSetsApi.get).mockImplementation(async (requested) => {
-      if (requested === code && failed) throw new Error("网络错误");
-      return optionSet({ options: requested === code ? [{ value: "one", label: "选项一" }] : [] });
-    });
+    vi.mocked(optionSetsApi.list).mockRejectedValue(new Error("网络错误"));
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     const retry = await screen.findByRole("button", { name: `重试${label}` });
     expect(screen.queryByText(`${label} · 暂无等 0 项`)).not.toBeInTheDocument();
-    failed = false;
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code, options: [{ value: "one", label: "选项一" }] }),
+    ]));
     await ui.click(retry);
     expect(await screen.findByText(`${label} · 选项一等 1 项`)).toBeInTheDocument();
   });
@@ -604,15 +620,18 @@ describe("OrderFormFieldsPanel", () => {
       makeField({ id: 2, field_key: "intermediary_platform", label: "经手平台" }),
     ]);
     vi.mocked(gameTypesApi.list).mockResolvedValue([]);
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code: "INTERMEDIARY_PLATFORM", options: [] }),
+    ]));
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     expect(await screen.findByText("游戏类型主数据 · 暂无等 0 项")).toBeInTheDocument();
     expect(await screen.findByText("经手平台主数据 · 暂无等 0 项")).toBeInTheDocument();
     vi.mocked(gameTypesApi.list).mockResolvedValue([
       { id: 1, value: "game_01", name: "新游戏", sort_order: 1, is_active: true, is_default: false },
     ]);
-    vi.mocked(optionSetsApi.get).mockImplementation(async (code) => optionSet({
-      options: code === "INTERMEDIARY_PLATFORM" ? [{ value: "one", label: "新平台" }] : [],
-    }));
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code: "INTERMEDIARY_PLATFORM", options: [{ value: "one", label: "新平台" }] }),
+    ]));
     act(() => { notifyReferenceDataChanged("gameTypes"); notifyReferenceDataChanged("optionSets"); });
     expect(await screen.findByText("游戏类型主数据 · 新游戏等 1 项")).toBeInTheDocument();
     expect(await screen.findByText("经手平台主数据 · 新平台等 1 项")).toBeInTheDocument();

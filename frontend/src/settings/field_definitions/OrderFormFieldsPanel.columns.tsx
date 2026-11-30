@@ -14,7 +14,7 @@ import {
 } from "./OrderFormFieldsPanel.fragments";
 
 type LabelOption = { value: string; label: string };
-type ReferenceNames = { data: string[] | null; loading: boolean; error: unknown; reload: () => Promise<void> };
+type ReferenceNames = { data: string[] | null; loading: boolean; error: unknown; reload: () => void | Promise<void> };
 
 function referenceNames(label: string, resource: ReferenceNames) {
   if (resource.error) return <span>{label} · 加载失败 <Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button></span>;

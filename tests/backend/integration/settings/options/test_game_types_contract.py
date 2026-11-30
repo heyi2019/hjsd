@@ -19,6 +19,38 @@ from app.settings.field_definitions.game_types import (
 from app.settings.field_definitions.game_types import _get_game_type_or_404
 
 
+def test_game_type_delete_participates_in_caller_transaction(seeded_db):
+    from types import SimpleNamespace
+    from sqlalchemy import event, select
+    from app.domain.foundation import AuditLog, GameTypeOption
+    from app.domain.options import OptionSet
+    from app.shared.game_references import GAME_REFERENCE_ARCHIVE
+    from app.settings.field_definitions.routers.game_types_router import delete_game_type
+
+    item = create_game_type(seeded_db, name="事务删除测试", actor="pytest")
+    item_id = item.id
+    seeded_db.commit()
+    archive = seeded_db.scalar(select(OptionSet).where(OptionSet.code == GAME_REFERENCE_ARCHIVE))
+    original_options = [dict(entry) for entry in archive.options] if archive else None
+    commits = []
+    def after_commit(_session):
+        commits.append(True)
+    event.listen(seeded_db, "after_commit", after_commit)
+    try:
+        delete_game_type(item_id, seeded_db, SimpleNamespace(username="admin"))
+        assert commits == []
+        seeded_db.rollback()
+        assert seeded_db.get(GameTypeOption, item_id) is not None
+        archive = seeded_db.scalar(select(OptionSet).where(OptionSet.code == GAME_REFERENCE_ARCHIVE))
+        assert ([dict(entry) for entry in archive.options] if archive else None) == original_options
+        assert seeded_db.scalar(select(AuditLog).where(
+            AuditLog.entity_type == "GameTypeOption", AuditLog.entity_id == str(item_id),
+            AuditLog.action == "GAME_TYPE_DELETE",
+        )) is None
+    finally:
+        event.remove(seeded_db, "after_commit", after_commit)
+
+
 class TestGameTypeService:
     def test_list_excludes_inactive_when_requested(self, seeded_db):
         created = create_game_type(seeded_db, name="临时停用类型", actor="pytest")

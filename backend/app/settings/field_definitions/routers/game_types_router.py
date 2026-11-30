@@ -91,5 +91,5 @@ def delete_game_type(
     user: CurrentUser = manage_game_types,
 ) -> Response:
     foundation_delete_game_type(db, game_type_id, actor=_actor(user))
-    db.commit()
+    db.flush()
     return Response(status_code=204)

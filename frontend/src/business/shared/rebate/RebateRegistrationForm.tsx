@@ -1,0 +1,69 @@
+import { Radio } from "antd";
+import type { FormInstance } from "antd";
+import type { EmployeeOption } from "../../../shared/api/types/org";
+import { moneyRules } from "../../../shared/lib/validators";
+import { BusinessRegistrationForm, MoneyInput } from "../../../shared/ui";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../../shared/forms/configurable-field/context";
+import type { useOrderFormConfig } from "../../../shared/forms/configurable-field/context";
+import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+
+type RebateValues = { rebate_type?: "BUY" | "SELL"; amount?: string; collected_on?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> };
+
+export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, employees, labels, onSubmit }: {
+  config: ReturnType<typeof useOrderFormConfig>["config"];
+  configReady: boolean;
+  configError: ReturnType<typeof useOrderFormConfig>["error"];
+  retryConfig: () => void;
+  form: FormInstance;
+  formId: string;
+  rebateOptions: { value: string; label: string; disabled: boolean }[];
+  availableKinds: ("BUY" | "SELL")[];
+  employees: EmployeeOption[];
+  labels: Record<string, string>;
+  onSubmit: (values: RebateValues) => void | Promise<void>;
+}) {
+  return (
+  <FieldConfigContext.Provider value={config}>
+    <BusinessRegistrationForm
+      layout="horizontal"
+      labelAlign="left"
+      labelCol={{ flex: "108px" }}
+      wrapperCol={{ flex: "auto" }}
+      scope="INVREBATE"
+      name={`rebate-create-${formId}`}
+      form={form}
+      className="inventory-rebate-form ui-form-spaced"
+      onFinish={onSubmit}
+    >
+      <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
+      <CfgItem
+        name="rebate_type"
+        label="返点类型"
+        rules={[{ required: true, message: "请选择一种返点类型" }]}
+      >
+        <Radio.Group
+          options={rebateOptions}
+          onChange={(event) => {
+            const kind = event.target.value as "BUY" | "SELL";
+            form.setFieldsValue({ rebate_type: kind });
+          }}
+        />
+      </CfgItem>
+      {!availableKinds.length ? <p className="muted">当前账号没有可关联的业务订单</p> : null}
+      <div className="rebate-core-fields">
+        <CfgItem
+          name="amount"
+          label="返点金额"
+          rules={[{ required: true, message: "请输入返点金额" }, ...moneyRules("返点金额")]}
+        >
+          <MoneyInput placeholder="请输入返点金额" />
+        </CfgItem>
+        <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+      </div>
+      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" /></SectionLabelsContext.Provider>
+    </BusinessRegistrationForm>
+  </FieldConfigContext.Provider>
+  );
+}

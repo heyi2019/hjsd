@@ -1,6 +1,6 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { configurableLabel } from "../../../shared/lib/optionSets";
-import { Form, Radio, Spin } from "antd";
+import { Form, Spin } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -12,17 +12,14 @@ import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { moneyRules } from "../../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, PermissionButton } from "../../../shared/ui";
-import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { BusinessActionModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
+import { useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
+import { RebateRegistrationForm } from "./RebateRegistrationForm";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 
 type RebateKind = "BUY" | "SELL";
@@ -271,46 +268,11 @@ export function InventoryRebateModal(props: {
       <ErrorBanner error={error} />
       <InventoryAccountSummary account={props.account} />
       {loading ? <Spin size="small" /> : (
-        <FieldConfigContext.Provider value={config}>
-          <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-            scope="INVREBATE"
-            name={`rebate-create-${formId}`}
-            form={form}
-            className="inventory-rebate-form ui-form-spaced"
-            onFinish={submit}
-          >
-            <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
-            <CfgItem
-              name="rebate_type"
-              label="返点类型"
-              rules={[{ required: true, message: "请选择一种返点类型" }]}
-            >
-              <Radio.Group
-                options={rebateOptions}
-                onChange={(event) => {
-                  const kind = event.target.value as RebateKind;
-                  form.setFieldsValue({ rebate_type: kind });
-                }}
-              />
-            </CfgItem>
-            {!availableKinds.length ? <p className="muted">当前账号没有可关联的业务订单</p> : null}
-            <div className="rebate-core-fields">
-              <CfgItem
-                name="amount"
-                label="返点金额"
-                rules={[{ required: true, message: "请输入返点金额" }, ...moneyRules("返点金额")]}
-              >
-                <MoneyInput placeholder="请输入返点金额" />
-              </CfgItem>
-              <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-            </div>
-            <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" /></SectionLabelsContext.Provider>
-          </BusinessRegistrationForm>
-        </FieldConfigContext.Provider>
+        <RebateRegistrationForm
+          config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
+          form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds}
+          employees={employees} labels={labels} onSubmit={submit}
+        />
       )}
       {!loading ? (
         <RebateDetails

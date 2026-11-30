@@ -65,8 +65,9 @@ def list_counterparties_page(
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
 ) -> PageOut[CounterpartyOut]:
+    filters = {"type": type, "status": status, "created_by": created_by, "keyword": keyword, **created_filter}
     items = parties_list_counterparties(
-        db, type=type, status=status, created_by=created_by, keyword=keyword, limit=limit, offset=offset, sort_desc=sort_desc, **created_filter
+        db, **filters, limit=limit, offset=offset, sort_desc=sort_desc
     )
     return PageOut(
         items=[
@@ -75,7 +76,7 @@ def list_counterparties_page(
             )
             for item in items
         ],
-        total=parties_count_counterparties(db, type=type, status=status, created_by=created_by, keyword=keyword, **created_filter),
+        total=parties_count_counterparties(db, **filters),
         limit=limit,
         offset=offset,
     )

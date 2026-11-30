@@ -62,18 +62,16 @@ def list_leads_page(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> PageOut[LeadOut]:
+    filters = {"customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
     items = parties_list_leads(
         db,
-        customer_id=customer_id,
-        status=status,
-        keyword=keyword,
+        **filters,
         user=user,
         limit=limit,
         offset=offset,
         sort_desc=sort_desc,
-        **created_filter,
     )
-    summary = parties_summarize_leads(db, user=user, customer_id=customer_id, status=status, keyword=keyword, **created_filter)
+    summary = parties_summarize_leads(db, user=user, **filters)
     return PageOut(
         items=_lead_outputs(db, items),
         total=summary["total_count"],

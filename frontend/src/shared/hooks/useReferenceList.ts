@@ -14,7 +14,8 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
     requested.current = true;
     const request = ++sequence.current;
     try {
-      const next = (await load()) ?? [];
+      const next = await load();
+      if (!Array.isArray(next)) throw new Error("基础资料数据不完整，请重新加载");
       if (mounted.current && request === sequence.current) {
         setItems(next);
         setError(null);

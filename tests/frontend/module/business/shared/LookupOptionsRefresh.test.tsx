@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { useCreateBusinessLookups } from "@/business/shared/order-create/create/useCreateBusinessLookups";
+import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
 import { api } from "@/shared/api/client";
@@ -202,6 +203,15 @@ describe("基础资料变更后的选项", () => {
       }));
     });
     expect(await screen.findByText("新团队")).toBeInTheDocument();
+  });
+
+  it("员工名单响应缺失时显示加载错误，重试可接受空名单", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValueOnce(undefined as never).mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useEmployeeOptions());
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    await act(async () => { await result.current.reloadFresh(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.employees).toEqual([]);
   });
 
   it("字典响应缺少列表时不缓存为空字典，后续可重新加载", async () => {

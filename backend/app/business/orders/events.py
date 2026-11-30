@@ -156,17 +156,10 @@ def post_event(
     direction, category = EVENT_FLOW_MAP.get(event_type, (None, None))
     # 初始买入(BUY)对应的号价/成本允许为 0：提号表单将该字段设为选填时前端以 0 兜底，
     # 此处需放行 0；其余资金事件金额必须为正数，以保持账务完整。
-    if not has_cashflow:
-        money = non_negative_amount(amount, field="amount")
-    elif event_type == EventType.BUY.value:
+    if not has_cashflow or event_type == EventType.BUY.value:
         money = non_negative_amount(amount, field="amount")
     else:
         money = positive_amount(amount, field="amount")
-    if installment_sale and pool_id is not None:
-        raise Validation(
-            "分期售出只登记 SELL 业务事实，资金账户与金额应在分期收款时填写",
-            details={"field": "pool_id"},
-        )
     (
         cancel_fully_consumed,
         accounting_attribute,

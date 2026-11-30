@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from functools import partial
 import pytest
+from sqlalchemy import event
 
 from app.core.errors import NotFound, Validation
 from app.domain.trade_models.form_config import OrderFormField
@@ -50,6 +51,26 @@ def _set(seeded_db, customer_id: int, pairs: list[tuple[str, object]], **kwargs)
     return set_extra_values(
         seeded_db, entity_type="customer", entity_id=customer_id, values=pairs, **kwargs
     )
+
+
+def test_required_extra_write_reads_field_definitions_once(seeded_db):
+    customer = _customer(seeded_db)
+    _add_field(seeded_db, "required_note", required=True)
+    statements = []
+    connection = seeded_db.connection()
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("select") and "order_form_fields" in statement.lower():
+            statements.append(statement)
+
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        result = _set(seeded_db, customer.id, [("required_note", "有效值")], require_all=True)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert result == {"required_note": "有效值"}
+    assert get_extra_values(seeded_db, entity_type="customer", entity_id=customer.id)["required_note"] == "有效值"
+    assert len(statements) == 1
 
 
 def test_required_multiselect_cannot_be_empty_on_customer_creation(seeded_db):

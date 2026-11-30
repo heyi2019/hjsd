@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -68,13 +68,15 @@ def _validate_required_extras(
     session: Session, entity_type: str, values: Mapping[str, Any], *, partial: bool = False,
     scope: str | None = None, context: Mapping[str, Any] | None = None,
     changed_fields: Iterable[str] = (),
+    definitions: Sequence[OrderFormField] | None = None,
 ) -> None:
     """必填扩展字段缺失即拒绝（BAS-04-04）。
 
     partial=True（更新路径）：只校验**本次提交**涉及到的必填字段非空，
     不要求把历史上已填过的必填字段再交一遍。
     """
-    definitions = _extra_definitions(session, entity_type, scope=scope)
+    if definitions is None:
+        definitions = _extra_definitions(session, entity_type, scope=scope)
     current_values = {**(context or {}), **values}
     changed = set(changed_fields) | set(values)
     missing = [
@@ -100,15 +102,18 @@ def _validate_extra_values(
     entity_id: int | None,
     values: Iterable[tuple[str, Any]],
     scope: str | None = None,
+    definitions: Sequence[OrderFormField] | None = None,
 ) -> dict[str, Any]:
     """按启用定义校验扩展值，返回归一化后的键值对。"""
-    definitions = {
+    if definitions is None:
+        definitions = _extra_definitions(session, entity_type, scope=scope)
+    definitions_by_key = {
         definition.field_key: definition
-        for definition in _extra_definitions(session, entity_type, scope=scope)
+        for definition in definitions
     }
     validated: dict[str, Any] = {}
     for field_key, value in values:
-        definition = definitions.get(field_key)
+        definition = definitions_by_key.get(field_key)
         if definition is None:
             raise Validation(
                 f"字段 {field_key} 未启用或不存在",
@@ -147,10 +152,11 @@ def set_extra_values(
     values_map = {field_key: value for field_key, value in values}
     if len(values_map) != len(values):
         raise Validation("扩展字段不能重复提交", details={"field": "extra_values"})
+    definitions = _extra_definitions(session, entity_type, scope=scope)
     if require_all:
-        _validate_required_extras(session, entity_type, values_map, partial=False, scope=scope, context=context)
+        _validate_required_extras(session, entity_type, values_map, partial=False, scope=scope, context=context, definitions=definitions)
     saved = _validate_extra_values(
-        session, entity_type=entity_type, entity_id=entity_id, values=values, scope=scope
+        session, entity_type=entity_type, entity_id=entity_id, values=values, scope=scope, definitions=definitions
     )
     merged = dict(entity.form_extra or {})
     for field_key, value in saved.items():

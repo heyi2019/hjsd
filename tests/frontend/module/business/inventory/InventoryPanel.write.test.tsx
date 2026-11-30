@@ -1225,7 +1225,9 @@ describe("InventoryPanel：写入与长路径", () => {
   });
 
   it("返点登记进行中不能重复提交", async () => {
-    vi.mocked(rebatesApi.create).mockReturnValue(new Promise(() => {}));
+    let finish!: (value: never) => void;
+    const pending = new Promise<never>((resolve) => { finish = resolve; });
+    vi.mocked(rebatesApi.create).mockReturnValue(pending);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "返点" }));
@@ -1236,6 +1238,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await act(async () => { fireEvent.submit(form); });
     expect(rebatesApi.create).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "确认登记" })).toHaveClass("ant-btn-loading");
+    await act(async () => { finish({} as never); await pending; });
   });
 
   it("返点按买入与售出订单区分类型并登记", async () => {

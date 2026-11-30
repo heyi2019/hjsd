@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import { useRef, useState, type Key } from "react";
 import userEvent from "@testing-library/user-event";
@@ -19,6 +19,7 @@ import type { InventoryOrderRow } from "@/business/inventory/InventoryPanel/type
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { BusinessRegistrationForm } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
+import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 
 import type { Account } from "@/shared/api/types/accounts";
 import { customersApi } from "@/shared/api/customers.api";
@@ -622,9 +623,51 @@ describe("OrderDetailDeliverySection", () => {
 
 // —— 原 InventoryPanel.sale.test.tsx ——
 // 售出、写入和详情编辑共享同一页面依赖与初始化，合并后避免重复启动重型库存页面。
+it("同目标同操作跨组件防重，不同操作互不阻塞并在失败后释放", async () => {
+  let reject!: (error: Error) => void;
+  const pending = new Promise<void>((_resolve, fail) => { reject = fail; });
+  const first = renderHook(() => useKeyedAsyncAction("test-sale", "order-1"));
+  const second = renderHook(() => useKeyedAsyncAction("test-sale", "order-1"));
+  const other = renderHook(() => useKeyedAsyncAction("test-rebate", "order-1"));
+  let result!: Promise<void | undefined>;
+  act(() => { result = first.result.current.run(() => pending); });
+  expect(first.result.current.pending).toBe(true);
+  expect(second.result.current.pending).toBe(true);
+  expect(other.result.current.pending).toBe(false);
+  const duplicate = vi.fn(async () => undefined);
+  await act(async () => { await second.result.current.run(duplicate); });
+  expect(duplicate).not.toHaveBeenCalled();
+  const independent = vi.fn(async () => undefined);
+  await act(async () => { await other.result.current.run(independent); });
+  expect(independent).toHaveBeenCalledTimes(1);
+  first.unmount();
+  const reopened = renderHook(() => useKeyedAsyncAction("test-sale", "order-1"));
+  expect(reopened.result.current.pending).toBe(true);
+  await act(async () => { reject(new Error("写入失败")); await result.catch(() => undefined); });
+  expect(second.result.current.pending).toBe(false);
+  expect(reopened.result.current.pending).toBe(false);
+});
+
 describe("库存售出流程", () => {
 beforeEach(() => {
   seedOrderFormFields();
+});
+
+it("售出进行中关闭并重新打开同一账号仍防止重复提交", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof ordersApi.stockSale>>) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof ordersApi.stockSale>>>((resolve) => { finish = resolve; });
+  vi.mocked(ordersApi.stockSale).mockReturnValueOnce(pending);
+  const first = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledTimes(1));
+  first.unmount();
+  renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  expect(await screen.findByRole("button", { name: /确认售出/ })).toHaveClass("ant-btn-loading");
+  await act(async () => { finish({} as never); await pending; });
+  await waitFor(() => expect(screen.getByRole("button", { name: /确认售出/ })).not.toHaveClass("ant-btn-loading"));
 });
 
 it("上一单售出完成后，不清空或关闭新订单的表单", async () => {
@@ -693,7 +736,9 @@ it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售�
   await saleUi.click(employeeOptions[employeeOptions.length - 1]);
   const listCallsBeforeSubmit = vi.mocked(employeesApi.list).mock.calls.length;
   vi.mocked(employeesApi.list).mockReturnValue(new Promise(() => {}));
-  vi.mocked(ordersApi.stockSale).mockReturnValue(new Promise(() => {}));
+  let finishSale!: (value: never) => void;
+  const pendingSale = new Promise<never>((resolve) => { finishSale = resolve; });
+  vi.mocked(ordersApi.stockSale).mockReturnValue(pendingSale);
   const form = screen.getByLabelText(amountLabel).closest("form")!;
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /确认售出/ })); });
   await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledTimes(1));
@@ -701,6 +746,7 @@ it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售�
   expect(employeesApi.list).toHaveBeenCalledTimes(listCallsBeforeSubmit);
   expect(screen.getByRole("button", { name: /确认售出/ })).toHaveClass("ant-btn-loading");
   expect(ordersApi.stockSale).toHaveBeenCalledTimes(1);
+  await act(async () => { finishSale({} as never); await pendingSale; });
 });
 
 it("不填写客户时仍可售出", async () => {

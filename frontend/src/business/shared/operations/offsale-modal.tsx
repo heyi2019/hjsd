@@ -38,7 +38,7 @@ export function OrderPlatformOffsaleModal(props: {
   onChanged: () => void | Promise<void>;
 }) {
   const [form] = Form.useForm();
-  const write = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const write = useKeyedAsyncAction("offsale", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const session = useRequestSession(props.account);

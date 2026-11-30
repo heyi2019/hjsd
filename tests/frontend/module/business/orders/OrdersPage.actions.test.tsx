@@ -1060,7 +1060,9 @@ describe("OrdersPage：操作与筛选分支", () => {
   });
 
   it("资金收支登记期间显示进度并防止重复写入", async () => {
-    vi.mocked(orderCashflowsApi.create).mockReturnValue(new Promise(() => {}));
+    let finish!: (value: never) => void;
+    const pending = new Promise<never>((resolve) => { finish = resolve; });
+    vi.mocked(orderCashflowsApi.create).mockReturnValue(pending);
     await openLedger();
     await openRowMenu("HS-2026-0001", "资金收支");
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
@@ -1075,6 +1077,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     // pending 时 antd Button 的可访问名会被 loading 图标污染（如「loading 保存」），
     // 故用正则匹配动作词，与规范 §9 的「非 loading 态优先精确匹配」互补。
     expect(within(modal).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
+    await act(async () => { finish({} as never); await pending; });
   });
 
   it("资金收支同一草稿重试复用幂等键，完成后新草稿使用新键", async () => {

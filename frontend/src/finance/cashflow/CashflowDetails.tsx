@@ -35,7 +35,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   const [form] = Form.useForm();
   const formId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const request = useLatestRequest();
-  const write = useKeyedAsyncAction(String(orderId));
+  const write = useKeyedAsyncAction("cashflow-details", String(orderId));
   const [revision, setRevision] = useState(0);
   const refresh = useRef({ key: refreshKey, pending: false });
   useEffect(() => {

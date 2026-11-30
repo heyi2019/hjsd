@@ -1,23 +1,32 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
-/** 同一业务目标防重，切换目标时互不阻塞；切回仍保持原目标的进行中状态。 */
-export function useKeyedAsyncAction(key: string) {
-  const busy = useRef(new Set<string>());
-  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
+const busy = new Set<string>();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+/** 同一操作和目标防重，卸载后仍跟踪请求；不同目标或操作互不阻塞。 */
+export function useKeyedAsyncAction(namespace: string, key: string) {
+  const identity = JSON.stringify([namespace, key]);
+  const getSnapshot = useCallback(() => busy.has(identity), [identity]);
+  const pending = useSyncExternalStore(subscribe, getSnapshot, () => false);
   const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T | undefined> => {
-    if (busy.current.has(key)) return undefined;
-    busy.current.add(key);
-    setPendingKeys((current) => new Set(current).add(key));
+    if (busy.has(identity)) return undefined;
+    busy.add(identity);
+    notify();
     try {
       return await action();
     } finally {
-      busy.current.delete(key);
-      setPendingKeys((current) => {
-        const next = new Set(current);
-        next.delete(key);
-        return next;
-      });
+      busy.delete(identity);
+      notify();
     }
-  }, [key]);
-  return { pending: pendingKeys.has(key), run };
+  }, [identity]);
+  return { pending, run };
 }

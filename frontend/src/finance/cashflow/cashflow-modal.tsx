@@ -28,7 +28,7 @@ export function CashflowModal({
 }: CashflowModalProps) {
   const scope = "REFUND";
   const [form] = Form.useForm<CashflowFormValues>();
-  const write = useKeyedAsyncAction(String(target?.orderId ?? "closed"));
+  const write = useKeyedAsyncAction("cashflow-create", String(target?.orderId ?? "closed"));
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   // 弹窗会复用表单；关闭或切换目标后，旧请求不能改动新的表单。

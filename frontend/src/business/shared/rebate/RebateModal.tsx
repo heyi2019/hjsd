@@ -46,9 +46,9 @@ export function InventoryRebateModal(props: {
 }) {
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const createWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
-  const editWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
-  const deleteWrite = useKeyedAsyncAction(`${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const createWrite = useKeyedAsyncAction("rebate-create", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const editWrite = useKeyedAsyncAction("rebate-edit", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
+  const deleteWrite = useKeyedAsyncAction("rebate-delete", `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`);
   const submitting = createWrite.pending;
   const editSubmitting = editWrite.pending;
   const [editError, setEditError] = useState<{ message: string; code?: string } | null>(null);

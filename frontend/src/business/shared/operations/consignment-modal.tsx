@@ -33,7 +33,7 @@ export function OrderConsignmentModal(props: {
 }) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const actionKey = `${props.account?.id ?? "closed"}:${props.orderId ?? props.account?.source_order_id ?? "none"}`;
-  const write = useKeyedAsyncAction(actionKey);
+  const write = useKeyedAsyncAction("consignment", actionKey);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);

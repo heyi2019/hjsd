@@ -480,8 +480,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     { label: "代挂出库", option: /本系统（上架于/, button: "确认出库", request: ordersApi.inventoryOffsale },
   ])("$label 提交期间防止重复操作", async ({ option, button, request }) => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(consignmentDetail);
-    if (button === "确认下架") vi.mocked(ordersApi.postEvent).mockReturnValue(new Promise(() => {}));
-    else vi.mocked(ordersApi.inventoryOffsale).mockReturnValue(new Promise(() => {}));
+    let finish!: (value: never) => void;
+    const pending = new Promise<never>((resolve) => { finish = resolve; });
+    if (button === "确认下架") vi.mocked(ordersApi.postEvent).mockReturnValue(pending);
+    else vi.mocked(ordersApi.inventoryOffsale).mockReturnValue(pending);
     await openPanel([consignmentRow]);
     await clickOperation(rowOf(1), "下架");
     const modal = await screen.findByRole("dialog");
@@ -496,6 +498,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(request).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: button })).toHaveClass("ant-btn-loading");
+    await act(async () => { finish({} as never); await pending; });
   });
 
   it("平台下架提交填写的原因", async () => {

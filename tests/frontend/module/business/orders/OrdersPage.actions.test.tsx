@@ -1093,6 +1093,17 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("投资款荷包");
   });
 
+  it("资金收支切换订单后恢复当前操作人", async () => {
+    const users = [{ id: 1, username: "admin", display_name: "管理员", is_active: true }];
+    const props = { pools: [], users, showOperator: true, onClose: () => undefined, onCreated: () => undefined };
+    const view = renderLight(<CashflowModal {...props} target={{ orderId: 1, orderNo: "HS0001" }} />, { user: "admin" });
+    let modal = await modalOf(/资金收支 · HS0001/);
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    view.rerender(<CashflowModal {...props} target={{ orderId: 2, orderNo: "HS0002" }} />);
+    modal = await modalOf(/资金收支 · HS0002/);
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
+
   it.each([undefined, "INVALID"])("资金收支方向为 %s 时拒绝写入", async (direction) => {
     await expect(createOrderCashflow(1, { direction: direction as "IN" | "OUT" | undefined, amount: "100", pool_id: 7, note: "测试" }, "draft-key", "2026-11-30")).rejects.toThrow("请选择有效的资金流向");
     expect(orderCashflowsApi.create).not.toHaveBeenCalled();

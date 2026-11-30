@@ -58,7 +58,7 @@ export function CashflowModal({
     const currentEmployeeId = users.find((employee) => employee.is_active && employee.username === username)?.id
       ?? (devUsername ? users.find((employee) => employee.is_active && employee.username === devUsername)?.id : undefined);
     if (isEmpty && currentEmployeeId !== undefined) form.setFieldValue("operator_user_ids", [currentEmployeeId]);
-  }, [form, open, username, users]);
+  }, [form, open, target?.orderId, username, users]);
 
   const submit = async (values: CashflowFormValues) => {
     if (!target) return;

@@ -202,7 +202,7 @@ describe("ConfirmDialog", () => {
     );
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "删除" }));
     // normalizeError 对非 axios 错误取 String(error)（见 src/shared/api/client.ts），故上屏文案为
-    // 「Error: 网络异常」；此处只校验全局 toast 触发且携带原错误文本，不过度绑定格式细节。
+    // 此处只校验全局 toast 触发且携带原错误文本，不过度绑定格式细节。
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("网络异常")));
     // 失败后仍打开，供用户重试
     expect(screen.getByText("删除确认")).toBeInTheDocument();

@@ -125,9 +125,8 @@ describe("normalizeError：只认 v1 统一错误结构", () => {
 
   it("非 axios 错误也能安全转文案（不抛错即为达标）", () => {
     expect(normalizeError("boom")).toEqual({ message: "boom" });
-    // 现状：实现走 String(error)，Error 会带 "Error: " 前缀。
-    // 这里锁定现状而非理想值；若要改成纯 message，需同步改 client.ts 与本断言。
-    expect(normalizeError(new Error("炸了")).message).toBe("Error: 炸了");
+    expect(normalizeError(new Error("炸了")).message).toBe("炸了");
+    expect(errorMessage(new Error("炸了"))).toBe("炸了");
   });
 });
 

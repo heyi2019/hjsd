@@ -22,7 +22,7 @@ describe("useSettingsResource", () => {
 
     const { result } = renderHook(() => useSettingsResource(load));
 
-    await waitFor(() => expect(result.current.error?.message).toBe("Error: settings unavailable"));
+    await waitFor(() => expect(result.current.error?.message).toBe("settings unavailable"));
     expect(result.current.data).toBeNull();
 
     await act(async () => { await result.current.reload(); });

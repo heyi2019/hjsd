@@ -170,7 +170,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     await ui.click(button);
     expect(button).toHaveClass("ant-btn-loading");
     await act(async () => { rejectExport(new Error("导出暂时不可用")); });
-    expect(errorSpy).toHaveBeenCalledWith("Error: 导出暂时不可用");
+    expect(errorSpy).toHaveBeenCalledWith("导出暂时不可用");
     expect(button).not.toHaveClass("ant-btn-loading");
     expect(button).toBeEnabled();
 

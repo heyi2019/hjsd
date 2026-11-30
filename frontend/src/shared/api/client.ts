@@ -367,7 +367,7 @@ export function normalizeError(error: unknown): NormalizedError {
     }
     return { message: error.message };
   }
-  return { message: String(error) };
+  return { message: error instanceof Error ? error.message : String(error) };
 }
 
 /** 统一错误文案：后端只返回 v1 统一结构 { code, message, details }。
@@ -379,5 +379,5 @@ export function errorMessage(error: unknown): string {
     if (code) console.debug(`[API] ${code}: ${message}`);
     return message;
   }
-  return String(error);
+  return normalizeError(error).message;
 }

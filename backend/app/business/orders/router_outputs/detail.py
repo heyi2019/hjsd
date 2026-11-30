@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from collections import defaultdict
 import json
-from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -14,7 +13,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.business.orders import schemas
 from app.business.orders.output_labels import _selected_operator_label
-from app.business.orders.router_outputs.detail_preload import load_detail_batch
+from app.business.orders.router_outputs.detail_preload import DetailBatch, load_detail_batch
 from app.business.orders.router_outputs._shared import (
     _apply_common_output,
     _event_output,
@@ -23,15 +22,15 @@ from app.business.orders.router_outputs._shared import (
 
 
 def _assemble_order_detail(
-    order: Order, user: CurrentUser, data: dict[str, Any]
+    order: Order, user: CurrentUser, data: DetailBatch
 ) -> schemas.OrderDetailOut:
     """订单详情统一返回主字段和执行事件，避免前端再拼接隐式查询。"""
     output = schemas.OrderDetailOut.model_validate(order)
     _apply_common_output(output, order)
-    rule = data["profit_rules"].get(order.id)
+    rule = data.profit_rules.get(order.id)
     output.profit_rule = rule.rule_type if rule else None
-    events = data["events"].get(order.id, [])
-    operator_names = data["operator_names"]
+    events = data.events.get(order.id, [])
+    operator_names = data.operator_names
     cancellable = cancellable_by_event(list(events))
     event_numbers = {event.id: event.event_no for event in events}
     output.events = [
@@ -47,8 +46,8 @@ def _assemble_order_detail(
         }) for event in events
     ]
     if user.has(PERM_FINANCE_READ):
-        cashflows = data["cashflows"].get(order.id, [])
-        pool_codes = data["pool_codes"]
+        cashflows = data.cashflows.get(order.id, [])
+        pool_codes = data.pool_codes
         rebate_event_times = {event.event_no: event.posted_at or event.created_at
                               for event in events if event.event_type == "REBATE"}
 
@@ -83,8 +82,8 @@ def _assemble_order_detail(
             )
             for item in cashflows if user.can_see_pool(item.pool_id)
         ]
-        rebates = data["rebates"].get(order.id, [])
-        rebate_times = data["rebate_times"]
+        rebates = data.rebates.get(order.id, [])
+        rebate_times = data.rebate_times
         flows_by_event: dict[str, list[Cashflow]] = defaultdict(list)
         for flow in cashflows:
             if flow.source_type == "ORDER_EVENT" and flow.source_id:
@@ -123,11 +122,11 @@ def _assemble_order_detail(
             )
             for item in rebates if unrestricted or item.rebate_no in visible_rebate_numbers
         ]
-    installments = data["installments"].get(order.id, [])
+    installments = data.installments.get(order.id, [])
     installment = installments[0] if installments else None
     if installment is not None:
         output.installment = schemas.OrderInstallmentOut.model_validate(installment)
-        schedules = data["schedules"].get(installment.id, [])
+        schedules = data.schedules.get(installment.id, [])
         output.installment_schedule = [
             schemas.OrderScheduleOut.model_validate(item) for item in schedules
         ]
@@ -141,7 +140,7 @@ def _assemble_order_detail(
         )
     if attachment_refs:
         attachments = sorted(
-            (item for ref in attachment_refs for item in data["attachments"].get(ref, [])),
+            (item for ref in attachment_refs for item in data.attachments.get(ref, [])),
             key=lambda item: (item.created_at, item.id),
         )
         output.attachments = [
@@ -149,7 +148,7 @@ def _assemble_order_detail(
             for item in attachments
         ]
     if user.has(PERM_AUDIT_READ):
-        audit_rows = data["audits"].get(order.order_no, [])
+        audit_rows = data.audits.get(order.order_no, [])
         output.audit = [
             schemas.OrderAuditOut.model_validate(
                 {
@@ -168,7 +167,7 @@ def _assemble_order_detail(
     return output
 
 
-def _order_details_output(db: Session, orders: Sequence, user: CurrentUser) -> list[schemas.OrderDetailOut]:
+def _order_details_output(db: Session, orders: Sequence[Order], user: CurrentUser) -> list[schemas.OrderDetailOut]:
     if not orders:
         return []
     if len(orders) > 500:

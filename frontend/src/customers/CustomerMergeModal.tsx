@@ -80,11 +80,14 @@ export function CustomerMergeModal({
       <BusinessActionModal size="compact"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
-        onCancel={cancel}
+        closable={!write.pending}
+        maskClosable={!write.pending}
+        onCancel={() => { if (!write.isPending()) cancel(); }}
         footer={null}
       >
         <InlineError error={write.error ?? candidateError} />
         <BusinessRegistrationForm
+          disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
@@ -103,7 +106,7 @@ export function CustomerMergeModal({
           <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <CompactActions>
+          <CompactActions cancelDisabled={write.pending}>
             <PermissionButton permission="customer.merge" type="primary" danger htmlType="submit" loading={write.pending}>
               确认合并
             </PermissionButton>

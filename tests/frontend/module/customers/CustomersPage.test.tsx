@@ -1019,6 +1019,27 @@ describe("CustomersPage：行内动作", () => {
       await waitFor(() => expect(vi.mocked(customersApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED"));
     });
 
+    it("合并提交期间保留当前弹窗和草稿", async () => {
+      let finish!: () => void;
+      vi.mocked(customersApi.merge).mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(undefined as never); }));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      await ui.click(modal.querySelector(".ant-select-selector") as Element);
+      await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
+      await ui.type(within(modal).getByLabelText("合并原因"), "重复建档");
+      await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
+      try {
+        await waitFor(() => expect(customersApi.merge).toHaveBeenCalled());
+        expect(within(modal).getByLabelText("合并原因")).toBeDisabled();
+        expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
+        expect(modal.querySelector(".ant-modal-close")).toBeNull();
+      } finally {
+        await act(async () => { finish(); });
+      }
+    });
+
     it("合并客户：选择目标与原因后提交调用 merge", async () => {
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");

@@ -30,7 +30,13 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
         result = await initial;
       } else if (reuseInitial && initialRequestRef.current && samePeriod(selectedPeriod, currentPeriod)) {
         const initial = initialRequestRef.current;
-        result = await initial;
+        try {
+          result = await initial;
+        } catch {
+          if (!mountedRef.current || request !== requestRef.current) return;
+          if (initialRequestRef.current === initial) initialRequestRef.current = null;
+          result = await workbenchApi.summary(selectedPeriod);
+        }
         if (!mountedRef.current || request !== requestRef.current) return;
         if (initialRequestRef.current === initial) initialRequestRef.current = null;
         if (!samePeriod(result.period, selectedPeriod)) result = await workbenchApi.summary(selectedPeriod);
@@ -43,6 +49,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       setError(null);
     } catch (err) {
       if (!mountedRef.current || request !== requestRef.current) return;
+      if (!periodReady) initialRequestRef.current = null;
       setSummary(null);
       setError(normalizeError(err));
     } finally {

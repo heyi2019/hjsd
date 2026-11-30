@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
@@ -16,6 +16,7 @@ import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
+import { useWorkbenchSummary } from "@/workbench/overview/useWorkbenchSummary";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
@@ -48,6 +49,38 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
+  it("周期就绪时复用的首次请求失败，会重新加载当前周期", async () => {
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    let rejectInitial!: (error: Error) => void;
+    vi.mocked(workbenchApi.summary)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectInitial = reject; }))
+      .mockResolvedValueOnce(workbenchSummary({ period, orders: { total_count: 7 } }));
+    const { result, rerender } = renderHook(
+      ({ ready }) => useWorkbenchSummary(true, period, ready, period),
+      { initialProps: { ready: false } },
+    );
+    await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(1));
+    rerender({ ready: true });
+    await act(async () => rejectInitial(new Error("initial request failed")));
+    await waitFor(() => expect(result.current.summary?.orders?.total_count).toBe(7));
+    expect(workbenchApi.summary).toHaveBeenLastCalledWith(period);
+  });
+
+  it("首次请求在周期就绪前失败后，周期就绪会发起新请求", async () => {
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    vi.mocked(workbenchApi.summary)
+      .mockRejectedValueOnce(new Error("initial request failed"))
+      .mockResolvedValueOnce(workbenchSummary({ period, orders: { total_count: 7 } }));
+    const { result, rerender } = renderHook(
+      ({ ready }) => useWorkbenchSummary(true, period, ready, period),
+      { initialProps: { ready: false } },
+    );
+    await waitFor(() => expect(result.current.error?.message).toBe("initial request failed"));
+    rerender({ ready: true });
+    await waitFor(() => expect(result.current.summary?.orders?.total_count).toBe(7));
+    expect(workbenchApi.summary).toHaveBeenLastCalledWith(period);
+  });
+
   it("快捷入口建单成功后关闭弹窗并刷新业务总览", async () => {
     seedOptionSets();
     seedOrderFormFields();
@@ -112,8 +145,9 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     vi.mocked(workbenchApi.summary).mockRejectedValue(new Error("workbench down"));
     renderLight(<WorkbenchPage />, { user: "admin" });
     expect(await screen.findAllByText(/workbench down/)).toBeTruthy();
+    const requestsBeforeRetry = vi.mocked(workbenchApi.summary).mock.calls.length;
     await ui.click(screen.getAllByRole("button", { name: /重新加载/ })[0]);
-    await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(requestsBeforeRetry + 1));
   });
 
   it("我的当期卡片展示当前登录用户的订单数与分润收益", async () => {

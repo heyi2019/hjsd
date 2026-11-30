@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from decimal import Decimal
+import pytest
 from app.core.report_csv import report_csv
 
 
@@ -83,9 +84,9 @@ def test_report_csv_does_not_refill_keys_shared_by_item_and_total():
     assert header == ["row_type", "订单号"]
 
 
-def test_report_csv_without_columns_uses_report_keys():
-    report = {"items": [{"order_no": "HS-1"}]}
-    assert _header(report_csv(report)) == ["row_type", "order_no"]
+def test_report_csv_requires_explicit_columns():
+    with pytest.raises(TypeError):
+        report_csv({"items": [{"order_no": "HS-1", "internal_id": 7}]})
 
 
 def test_report_csv_translates_enum_values_and_keeps_row_type():

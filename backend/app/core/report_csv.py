@@ -10,7 +10,6 @@ lists.export 与 stocks 台账导出只依赖 core，环断。
 - `columns` = 该报表对应列表作用域的**全部登记列** [(字段键, 中文表头, 是否可见)]：
   只导可见列、顺序同配置；「已登记但被隐藏」的列一律剔除；
   明细行里**未登记**的键一律不导；唯一例外是合计行独有的键，追加在末尾；
-  传 None 时退回「数据里出现什么键就导什么列」的旧行为。
 - `force_registered_keys`：True 时可见登记列无论行里是否出现过都进表头
   （主列表导出空数据也要完整表头）。
 - `value_labels` = {列 key: {代码值: 中文}}：只翻译「字符串且命中字典」的单元格；
@@ -66,7 +65,7 @@ def restore_spreadsheet_csv_text(value: str) -> str:
 def report_csv(
     report: dict[str, Any],
     *,
-    columns: list[tuple[str, str, bool]] | None = None,
+    columns: list[tuple[str, str, bool]],
     value_labels: dict[str, dict[str, str]] | None = None,
     force_registered_keys: bool = False,
     row_type_label: str = ROW_TYPE_KEY,
@@ -86,8 +85,6 @@ def report_csv(
         for key in row:
             if key not in keys:
                 keys.append(key)
-    if len(keys) == 1:
-        keys.extend(["items", "total"])
     item_keys: set[str] = {
         key for item in items if isinstance(item, dict) for key in item
     }
@@ -97,29 +94,25 @@ def report_csv(
         key for key in (total.keys() if total is not None else ()) if key not in item_keys
     ]
 
-    if columns is None:
-        fieldnames = list(keys)
-        header = list(keys)
-    else:
-        labels = {key: label for key, label, _visible in columns}
-        registered = {key for key, _label, _visible in columns}
-        fieldnames = [ROW_TYPE_KEY]
-        for key, _label, visible in columns:
-            if (
-                visible
-                and key != ROW_TYPE_KEY
-                and (force_registered_keys or key in keys)
-                and key not in fieldnames
-            ):
-                fieldnames.append(key)
-        # 只补合计行独有的字段：明细里的 order_id / extra_values 等内部字段不导
-        for key in total_only_keys:
-            if key not in fieldnames and key not in registered:
-                fieldnames.append(key)
-        header = [
-            row_type_label if key == ROW_TYPE_KEY else labels.get(key, key)
-            for key in fieldnames
-        ]
+    labels = {key: label for key, label, _visible in columns}
+    registered = {key for key, _label, _visible in columns}
+    fieldnames = [ROW_TYPE_KEY]
+    for key, _label, visible in columns:
+        if (
+            visible
+            and key != ROW_TYPE_KEY
+            and (force_registered_keys or key in keys)
+            and key not in fieldnames
+        ):
+            fieldnames.append(key)
+    # 只补合计行独有的字段：明细里的 order_id / extra_values 等内部字段不导
+    for key in total_only_keys:
+        if key not in fieldnames and key not in registered:
+            fieldnames.append(key)
+    header = [
+        row_type_label if key == ROW_TYPE_KEY else labels.get(key, key)
+        for key in fieldnames
+    ]
 
     if not include_row_type and ROW_TYPE_KEY in fieldnames:
         position = fieldnames.index(ROW_TYPE_KEY)

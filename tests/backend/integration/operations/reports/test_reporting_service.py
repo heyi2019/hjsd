@@ -104,19 +104,18 @@ def test_report_for_export_unsupported_raises(seeded_db):
         report_for_export(seeded_db, "bogus")  # 87
 
 
-# ----------------------------------------------------------- report_csv 空列扩展
-def test_report_csv_empty_items_extends_columns():
-    csv_text = report_csv({"items": [], "total": None})
+# ----------------------------------------------------------- report_csv 空数据
+def test_report_csv_empty_items_uses_registered_columns():
+    csv_text = report_csv({"items": [], "total": None}, columns=[("name", "名称", True)], force_registered_keys=True)
     assert csv_text.startswith("\ufeff")
-    # 空报表只有 row_type 一列 → 扩展到 items/total（service.py:123）
-    assert "items" in csv_text and "total" in csv_text
+    assert csv_text.lstrip("\ufeff").strip() == "row_type,名称"
 
 
 def test_report_csv_normalizes_none_and_compound_values():
     csv_text = report_csv({
         "items": [{"name": "a", "note": None, "meta": {"k": 1}, "tags": [1, 2]}],
         "total": {"name": "合计"},
-    })
+    }, columns=[(key, key, True) for key in ("name", "note", "meta", "tags")])
     rows = list(csv.reader(io.StringIO(csv_text)))
     header = rows[0]
     item_row = next(row for row in rows if row[0] == "ITEM")

@@ -571,6 +571,29 @@ it("复购确认时字段配置重载不会静默关闭确认框", async () => {
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
 });
 
+it("复购确认前配置新增必填项时返回草稿补填", async () => {
+  vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" });
+  await openTypedModal("TH");
+  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await screen.findByText("检测到重复游戏账号");
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
+    ...allFormFields().filter((field) => field.order_type_code === scope),
+    ...(scope === "TH" ? [{ id: 9199, order_type_code: "TH", field_key: "new_required", label: "新增凭据", field_type: "TEXT", required: true, is_active: true, sort_order: 999, locked: false, is_custom: true, section: "EXTRA" }] : []),
+  ] as never);
+  act(() => notifyReferenceDataChanged("formFields"));
+  await screen.findByLabelText("新增凭据");
+  await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
+  expect(await screen.findByText("请补齐必填项后再创建订单")).toBeInTheDocument();
+  expect(ordersApi.create).toHaveBeenCalledTimes(1);
+});
+
 it("复购确认后提交失败，再换游戏类型时不能沿用旧确认", async () => {
   vi.mocked(ordersApi.create)
     .mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" })

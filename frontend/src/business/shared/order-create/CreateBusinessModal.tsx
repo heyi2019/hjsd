@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 业务创建弹窗：所有入口都明确指定业务类型，账号信息只在订单快照或库存关联中出现。 */
 import { Form } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
+import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus, type FieldConfigMap } from "../../../shared/forms/configurable-field/context";
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } from "../../../shared/forms/configurable-field/custom-fields";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
@@ -65,7 +65,7 @@ export function CreateBusinessModal(props: {
   const session = useRequestSession(props.open ? orderType : null);
   const [form] = Form.useForm();
   const submitErrorVisible = useRef(false);
-  const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; payload: Parameters<typeof ordersApi.create>[0]; gameAccount: string } | null>(null);
+  const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; payload: Parameters<typeof ordersApi.create>[0]; config: FieldConfigMap; gameAccount: string } | null>(null);
   const [abandonConfirmOpen, setAbandonConfirmOpen] = useState(false);
   const initialValuesRef = useRef<Record<string, unknown>>({});
   const initializedFormRef = useRef(false);
@@ -176,7 +176,7 @@ export function CreateBusinessModal(props: {
         if (normalized.code === "REPURCHASE_CONFIRM_REQUIRED") {
           submitErrorVisible.current = true;
           form.setFields([{ name: "game_account", errors: [normalized.message] }]);
-          if (payload) setRepurchasePrompt({ values, payload, gameAccount: String(values.game_account ?? "").trim() });
+          if (payload) setRepurchasePrompt({ values, payload, config, gameAccount: String(values.game_account ?? "").trim() });
           return;
         }
         submitErrorVisible.current = true;
@@ -285,7 +285,21 @@ export function CreateBusinessModal(props: {
       onConfirm={async () => {
         const prompt = repurchasePrompt;
         if (!prompt || !configReady) return;
+        const token = session.current();
         form.setFields([{ name: "game_account", errors: [] }]);
+        if (config !== prompt.config) {
+          try {
+            await form.validateFields();
+          } catch {
+            if (session.isCurrent(token)) {
+              setRepurchasePrompt(null);
+              submitErrorVisible.current = true;
+              setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
+            }
+            return;
+          }
+        }
+        if (!session.isCurrent(token)) return;
         setLoadError(null);
         setRepurchasePrompt(null);
         await submit(prompt.values, { ...prompt.payload, confirm_repurchase: true });

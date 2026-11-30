@@ -201,7 +201,7 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
 
 
 def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch):
-    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
+    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")
@@ -219,7 +219,7 @@ def test_inventory_csv_limits_detail_memory_to_each_batch(seeded_db, monkeypatch
 
 
 def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
-    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
+    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", cost_amount=Decimal("-12.50"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="=1+1", account_images=[], note="@SUM(A1)")
@@ -235,7 +235,7 @@ def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
 
 
 def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
-    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
+    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")
@@ -266,7 +266,7 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
 
 @pytest.mark.parametrize("format_name", ["csv", "xlsx"])
 def test_inventory_export_counts_detail_as_failed_when_savepoint_release_fails(monkeypatch, format_name):
-    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="",
+    account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", cost_amount=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
                               has_secondary=None, account_description="", account_images=[], note="")

@@ -13,6 +13,7 @@ from app.domain.enums import AuditAction
 from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
+from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS
 
 SALE_PAYMENT_METHOD_OPTIONS = [
     {"value": "FULL", "label": "全款"},
@@ -265,7 +266,6 @@ def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
 def accounting_attribute_options() -> list[dict[str, str]]:
     """核算属性展示与导出复用前端统一文案对应表；取值由领域枚举约束。"""
     from app.domain.enums import AccountingAttribute
-    from app.settings.lists.export_labels import CASHFLOW_VALUE_LABELS
 
     labels = CASHFLOW_VALUE_LABELS["accounting_attribute"]
     return [{"value": code, "label": label} for code, label in labels.items() if code in AccountingAttribute.values()]
@@ -281,7 +281,6 @@ def _normalized_option_set(values: dict) -> dict:
     if values.get("code") != "ORDER_EVENT_TYPE":
         if values.get("code") != "AUDIT_ACTION":
             return values
-        from app.settings.lists.export_labels import NESTED_VALUE_LABELS
         labels = NESTED_VALUE_LABELS["action"]
         existing = {item.get("value"): item for item in (values.get("options") or [])}
         options = []

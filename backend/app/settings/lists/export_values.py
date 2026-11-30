@@ -4,12 +4,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.settings.lists.export_labels import (
-    COLUMN_VALUE_LABELS,
-    DETAIL_KEY_LABELS,
-    DETAIL_PRUNED_KEYS,
-    NESTED_VALUE_LABELS,
-)
+from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
+from app.settings.lists.export_labels import COLUMN_VALUE_LABELS, DETAIL_KEY_LABELS, DETAIL_PRUNED_KEYS
 
 
 def readable_details(value: Any, path: str = "") -> list[tuple[str, Any]]:

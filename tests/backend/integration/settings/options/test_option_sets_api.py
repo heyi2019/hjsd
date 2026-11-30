@@ -612,7 +612,7 @@ def test_allocation_types_are_fixed_even_though_old_seed_marks_them_editable(see
 
 def test_accounting_dictionary_uses_current_15_values_without_rewriting_legacy_on_read(seeded_client, seeded_db, headers):
     from app.domain.enums import AccountingAttribute
-    from app.settings.lists.export_labels import CASHFLOW_VALUE_LABELS
+    from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS
     seed_catalog(seeded_db, actor="pytest")
     row = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE"))
     legacy = [{"value": "ADDITIONAL_INCOME", "label": "旧附加收入"}]

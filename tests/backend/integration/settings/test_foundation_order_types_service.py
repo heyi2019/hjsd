@@ -14,7 +14,7 @@ from app.settings.field_definitions.order_types import create_order_type
 def test_audit_action_labels_match_frontend():
     import re
     from pathlib import Path
-    from app.settings.lists.export_labels import NESTED_VALUE_LABELS
+    from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
 
     root = Path(__file__).resolve().parents[4]
     source = (root / "frontend/src/shared/lib/labels.ts").read_text(encoding="utf-8")
@@ -65,7 +65,7 @@ class TestOrderTypes:
         ]
 
     def test_audit_action_dictionary_matches_runtime_enum(self, db):
-        from app.settings.lists.export_labels import NESTED_VALUE_LABELS
+        from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
         seed_catalog(db, actor="pytest")
         db.commit()
 

@@ -7,6 +7,7 @@ import { renderLight } from "@fixtures/render";
 import { useCreateBusinessLookups } from "@/business/shared/order-create/create/useCreateBusinessLookups";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
@@ -308,6 +309,9 @@ describe("基础资料变更后的选项", () => {
     await waitFor(() => expect(result.current.items).toEqual(["旧资料"]));
     const oldReload = result.current.reload;
     rerender({ list: second });
+    expect(result.current.items).toEqual([]);
+    expect(result.current.settled).toBe(false);
+    expect(result.current.loading).toBe(true);
     await act(async () => { await oldReload(); });
     expect(first).toHaveBeenCalledTimes(1);
     await act(async () => { finish(["新资料"]); await pending; });
@@ -331,6 +335,31 @@ describe("基础资料变更后的选项", () => {
     await act(async () => { finish(["旧资料"]); await pending; });
     await expect(oldResult).resolves.toEqual([]);
     expect(result.current.items).toEqual(["新资料"]);
+  });
+
+  it("切换为未读取的资料源后，变更通知不会提前加载它", async () => {
+    const first = vi.fn().mockResolvedValue(["旧资料"]);
+    const second = vi.fn().mockResolvedValue(["新资料"]);
+    const { result, rerender } = renderHook(({ list }) => useReferenceList<string>("employees", list, false), { initialProps: { list: first } });
+    await act(async () => { await result.current.reload(); });
+    rerender({ list: second });
+    expect(result.current.items).toEqual([]);
+    expect(result.current.settled).toBe(false);
+    act(() => notifyReferenceDataChanged("employees"));
+    expect(second).not.toHaveBeenCalled();
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.items).toEqual(["新资料"]);
+  });
+
+  it("切回之前的资料源时不恢复切换前的旧列表", async () => {
+    const first = vi.fn().mockResolvedValue(["旧资料"]);
+    const second = vi.fn().mockResolvedValue(["其他资料"]);
+    const { result, rerender } = renderHook(({ list }) => useReferenceList<string>("employees", list, false), { initialProps: { list: first } });
+    await act(async () => { await result.current.reload(); });
+    rerender({ list: second });
+    rerender({ list: first });
+    expect(result.current.items).toEqual([]);
+    expect(result.current.settled).toBe(false);
   });
 
   it("选项字典更新后，已打开页面使用新选项，旧请求不能覆盖新选项", async () => {

@@ -46,12 +46,6 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         }
         if account_ids else {}
     )
-    # 账号和订单一对一，当前列表中的订单就是账号来源，无须再按 account_id 回查订单表。
-    source_orders_by_account = {
-        order.account_id: order
-        for order in orders
-        if order.account_id is not None
-    }
     inventory_responsible_ids = {
         item
         for source_order in orders
@@ -119,7 +113,6 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             else next(iter(sale_events), None)
         )
         party = parties.get(order.id)
-        installment = installments.get(order.id)
         # 导入时保留精确售卖时刻；普通仅有业务日期的事件仍按当天零点显示。
         sale_at = (
             historical_sale_timestamp(sale_event) or datetime.combine(sale_event.occurred_on, datetime.min.time())
@@ -129,6 +122,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         sale_operator = (_selected_operator_label(sale_event, operator_names) or None) if sale_event else None
         inventory_entry_at = account.inventory_entry_at if account else None
         classification = classification_for_order_type(order.order_type) or {}
+        business_operator = _form_responsible_label(order.form_extra, inventory_operator_names, None)
         payloads.append({
             "id": order.id,
             "order_no": order.order_no,
@@ -166,15 +160,8 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "party_created_by": party[3] if party else None,
             "party_created_at": party[4] if party else None,
             "inventory_entry_at": inventory_entry_at,
-            "business_operator": _form_responsible_label(order.form_extra, inventory_operator_names, None),
-            "inventory_operator": (
-                _form_responsible_label(
-                    source_orders_by_account.get(account.id).form_extra if account and source_orders_by_account.get(account.id) else None,
-                    inventory_operator_names,
-                    None,
-                )
-                if account else None
-            ),
+            "business_operator": business_operator,
+            "inventory_operator": business_operator if account else None,
             "sale_at": sale_at,
             "sale_operator": sale_operator,
             "in_hand_time": _elapsed_label(inventory_entry_at, sale_at),

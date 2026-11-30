@@ -222,6 +222,14 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     assert row["sale_at"] == datetime(2026, 10, 4, 0, 0, 0)
     assert row["sale_operator"] is None
 
+    from app.domain.users import User
+    employee = seeded_db.scalar(select(User).where(User.is_active.is_(True)).order_by(User.id))
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [employee.id]}
+    seeded_db.flush()
+    row = order_list_payload(seeded_db, [order])[0]
+    assert row["business_operator"] == (employee.display_name or employee.username)
+    assert row["inventory_operator"] == row["business_operator"]
+
 def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_engine, headers, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker

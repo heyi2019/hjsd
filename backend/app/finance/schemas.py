@@ -205,7 +205,6 @@ class CashflowReverse(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     # 表单字段配置体系（STUDIOREV 作用域）：落冲销流水 form_extra。
     form_extra: dict[str, Any] | None = None
-    form_extra_scope: str = "STUDIOREV"
 
 
 class ReconciliationCreate(RequestModel):

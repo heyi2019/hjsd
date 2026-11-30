@@ -15,7 +15,7 @@ FEATURE,C01,C,客户/线索档案,backend/app/customers,客户、合作方与需
 FEATURE,C02,C,客户联系方式原值展示,backend/app/customers,客户与合作方联系方式按权限返回,中,,,,,,,,,,
 FEATURE,C03,C,订单客户角色(按单判定),backend/app/business/orders/_shared.py; backend/app/domain/parties.py,订单参与方角色按单判定,中,,,,,,,,,,
 FEATURE,D01,D,资金池余额计算,backend/app/finance/balances.py; backend/app/domain/foundation.py,资金账户余额按实际收入和支出汇总,高,,,,,,,,,,
-FEATURE,D02,D,资金流水登记与属性,backend/app/finance/routers/cashflows_router.py; backend/app/finance/cashflow/writes,资金流水登记、账户与核算属性,高,BIZ-FUND-FLOW-001,,,,,,,,,
+FEATURE,D02,D,资金流水登记与属性,backend/app/finance/routers/cashflows_write_router.py; backend/app/finance/cashflow/writes,资金流水登记、账户与核算属性,高,BIZ-FUND-FLOW-001,,,,,,,,,
 FEATURE,D03,D,退款/冲销/对账,backend/app/finance/cashflow/writes/reverse.py; backend/app/finance/reconciliation/service.py,流水冲销与对账快照,高,,,,,,,,,,
 FEATURE,D04,D,返点明细与结算,backend/app/finance/rebates.py,返点与来源订单、事件和资金流水关联,中,BIZ-FUND-REB-001,,,,,,,,,
 FEATURE,D05,D,资金报表/汇总,backend/app/finance/balances.py; backend/app/finance/deposits/reads.py,资金余额、押金及汇总,中,,,,,,,,,,

@@ -210,6 +210,22 @@ def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, see
     saved = seeded_client.put(f"/api/cashflows/{flow_id}", headers=headers, json={**payload, "form_extra": {"studio_note": "凭据3"}})
     assert saved.status_code == 200, saved.text
     assert saved.json()["form_extra"] == {"studio_note": "凭据3"}
+    reverse = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers, json={
+        "reversed_on": TODAY.isoformat(), "reason": "登记错误", "form_extra_scope": "STUDIOREV",
+    })
+    assert reverse.status_code == 422, reverse.text
+    assert "form_extra_scope" in reverse.text
+    create_order_form_field(seeded_db, order_type_code="STUDIOREV", field_key="evidence",
+                            label="冲销凭据", required=True, actor="pytest")
+    seeded_db.commit()
+    reverse_payload = {"reversed_on": TODAY.isoformat(), "reason": "登记错误"}
+    missing_reverse = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers, json=reverse_payload)
+    assert missing_reverse.status_code == 422, missing_reverse.text
+    assert "冲销凭据" in missing_reverse.text
+    reversed_flow = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers,
+                                      json={**reverse_payload, "form_extra": {"evidence": "凭据4"}})
+    assert reversed_flow.status_code == 200, reversed_flow.text
+    assert reversed_flow.json()["form_extra"] == {"evidence": "凭据4"}
 
 
 def test_studio_dictionary_codes_survive_create_edit_and_filter(seeded_client, seeded_db, headers):

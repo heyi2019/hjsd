@@ -416,7 +416,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.type(within(modal).getByLabelText("冲销原因"), "登记错误");
     await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
     await waitFor(() => expect(cashflowsApi.reverse).toHaveBeenCalledWith(51, expect.objectContaining({
-      reason: "登记错误", reversed_on: expect.any(String), form_extra_scope: "STUDIOREV",
+      reason: "登记错误", reversed_on: expect.any(String),
     })));
   });
 

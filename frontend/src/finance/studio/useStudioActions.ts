@@ -73,7 +73,6 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
         reason: String(values.reason ?? "").trim(),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
         form_extra: formExtraOrUndefined(values.form_extra),
-        form_extra_scope: "STUDIOREV",
       });
       appMessage.success("工作室收支已冲销");
       setReverseTarget(null);

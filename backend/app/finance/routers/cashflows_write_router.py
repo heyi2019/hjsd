@@ -158,7 +158,6 @@ def reverse_cashflow(
         actor=_actor(user),
         reason=payload.reason,
         form_extra=payload.form_extra,
-        form_extra_scope=payload.form_extra_scope,
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )

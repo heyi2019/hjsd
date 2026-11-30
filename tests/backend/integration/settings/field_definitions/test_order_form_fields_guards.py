@@ -17,6 +17,7 @@ from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
 import app.business.shared.form_config.form_field_admin_ops.list as field_list
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 import app.business.shared.form_config.section_labels as sections
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, SectionLabelsSaveIn
 
@@ -63,13 +64,13 @@ def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
 def test_delete_rejected_when_dependent(seeded_db):
     dep, _cond = _seed_conditional_pair(seeded_db)
     with pytest.raises(Validation) as exc:
-        field_writes.delete_order_form_field(seeded_db, dep.id, actor="admin")
+        field_lifecycle.delete_order_form_field(seeded_db, dep.id, actor="admin")
     assert "无法删除" in str(exc.value)
     assert exc.value.details["field_key"] == "dep_src"
 
 def test_delete_allowed_when_not_dependent(seeded_db):
     _dep, cond = _seed_conditional_pair(seeded_db)
-    field_writes.delete_order_form_field(seeded_db, cond.id, actor="admin")
+    field_lifecycle.delete_order_form_field(seeded_db, cond.id, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, cond.id) is None
 
@@ -81,7 +82,7 @@ def test_dependent_check_is_scoped_by_order_type(seeded_db):
         seeded_db, order_type_code="TH", field_key="dep_src", label="来源Y", actor="admin"
     )
     seeded_db.commit()
-    updated = field_writes.set_order_form_field_active(seeded_db, other.id, False, actor="admin")
+    updated = field_lifecycle.set_order_form_field_active(seeded_db, other.id, False, actor="admin")
     seeded_db.commit()
     assert updated.is_active is False
 
@@ -222,10 +223,10 @@ def test_set_active_rejects_locked_field(seeded_db):
     seeded_db.add(locked)
     seeded_db.commit()
     with pytest.raises(Validation):
-        field_writes.set_order_form_field_active(seeded_db, locked.id, False, actor="admin")
+        field_lifecycle.set_order_form_field_active(seeded_db, locked.id, False, actor="admin")
     seeded_db.rollback()
     # 启用锁定字段不拦截
-    field_writes.set_order_form_field_active(seeded_db, locked.id, True, actor="admin")
+    field_lifecycle.set_order_form_field_active(seeded_db, locked.id, True, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, locked.id).is_active is True
 
@@ -384,7 +385,7 @@ def test_required_when_rejects_inactive_dependency(seeded_db):
         options=[{"value": "其他", "label": "其他"}],
     )
     seeded_db.commit()
-    field_writes.set_order_form_field_active(seeded_db,
+    field_lifecycle.set_order_form_field_active(seeded_db,
         seeded_db.scalar(
             select(OrderFormField).where(
                 OrderFormField.order_type_code == "HS",
@@ -433,8 +434,8 @@ def test_retired_form_config_cannot_be_read_or_changed(seeded_db, scope):
     actions = [
         lambda: field_writes.create_order_form_field(seeded_db, order_type_code=scope, field_key="new_field", label="新字段", actor="admin"),
         lambda: field_writes.update_order_form_field(seeded_db, row.id, label="新名称", actor="admin"),
-        lambda: field_writes.set_order_form_field_active(seeded_db, row.id, False, actor="admin"),
-        lambda: field_writes.delete_order_form_field(seeded_db, row.id, actor="admin"),
+        lambda: field_lifecycle.set_order_form_field_active(seeded_db, row.id, False, actor="admin"),
+        lambda: field_lifecycle.delete_order_form_field(seeded_db, row.id, actor="admin"),
         lambda: sections.save_section_labels(seeded_db, order_type_code=scope, labels={"EXTRA": "旧板块"}, actor="admin"),
         lambda: sections.rename_form_section(seeded_db, order_type_code=scope, from_key="EXTRA", to_key="OTHER", label="旧板块", actor="admin"),
     ]

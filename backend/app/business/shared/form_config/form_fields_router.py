@@ -201,10 +201,10 @@ def set_order_form_field_active(
     _user: CurrentUser = manage_form_fields,
 ) -> schemas.OrderFormFieldOut:
     """启用/停用建单表单字段（核心字段亦允许，由前端提示风险）。"""
-    import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+    import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 
     return schemas.OrderFormFieldOut.model_validate(
-        field_writes.set_order_form_field_active(db, field_id, active, actor=_user.username)
+        field_lifecycle.set_order_form_field_active(db, field_id, active, actor=_user.username)
     )
 
 
@@ -219,9 +219,9 @@ def delete_order_form_field(
     _user: CurrentUser = manage_form_fields,
 ) -> None:
     """删除建单表单字段：核心字段(locked)禁止删除。"""
-    import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+    import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 
-    field_writes.delete_order_form_field(db, field_id, actor=_user.username)
+    field_lifecycle.delete_order_form_field(db, field_id, actor=_user.username)
 
 
 __all__ = ["router"]

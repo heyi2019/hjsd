@@ -16,6 +16,7 @@ from app.core.errors import Conflict, NotFound, Validation
 from app.domain.trade_models.form_config import OrderFormField
 import app.business.shared.form_config.form_field_admin_ops.list as field_list
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 from app.business.shared.form_config.schemas import OrderFormFieldCreate
 
 
@@ -271,12 +272,12 @@ def test_set_active_toggle(seeded_db):
     seeded_db.commit()
     assert created.is_active is True
 
-    field_writes.set_order_form_field_active(seeded_db, created.id, False, actor="admin")
+    field_lifecycle.set_order_form_field_active(seeded_db, created.id, False, actor="admin")
     seeded_db.commit()
     row = seeded_db.get(OrderFormField, created.id)
     assert row.is_active is False
 
-    field_writes.set_order_form_field_active(seeded_db, created.id, True, actor="admin")
+    field_lifecycle.set_order_form_field_active(seeded_db, created.id, True, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, created.id).is_active is True
 
@@ -295,14 +296,14 @@ def test_locked_field_cannot_be_deleted(seeded_db):
     seeded_db.commit()
 
     with pytest.raises(Validation):
-        field_writes.delete_order_form_field(seeded_db, locked.id, actor="admin")
+        field_lifecycle.delete_order_form_field(seeded_db, locked.id, actor="admin")
 
 def test_delete_custom_field_ok(seeded_db):
     created = field_writes.create_order_form_field(
         seeded_db, order_type_code="HS", field_key="del", label="Del", actor="admin"
     )
     seeded_db.commit()
-    field_writes.delete_order_form_field(seeded_db, created.id, actor="admin")
+    field_lifecycle.delete_order_form_field(seeded_db, created.id, actor="admin")
     seeded_db.commit()
     assert seeded_db.get(OrderFormField, created.id) is None
 

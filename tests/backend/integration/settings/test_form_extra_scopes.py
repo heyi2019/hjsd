@@ -171,7 +171,8 @@ def test_operation_scope_seeds_match_registry(seeded_db):
     assert operation_codes | {"ALLOCATION", "INVEDIT"} <= registry_codes
     for code in ("SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
         assert code in seeded_codes
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field, set_order_form_field_active, update_order_form_field
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field, update_order_form_field
+    from app.business.shared.form_config.form_field_admin_ops.lifecycle import set_order_form_field_active
     reason = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSPOOL", OrderFormField.field_key == "name"))
     assert reason.required and reason.locked
     with pytest.raises(Validation, match="不可停用"):

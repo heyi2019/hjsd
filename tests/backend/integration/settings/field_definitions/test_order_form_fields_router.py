@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
+import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, OrderFormFieldUpdate
 
 
@@ -479,7 +480,7 @@ def test_router_required_when_roundtrip(seeded_client, headers):
 def test_deactivate_rejected_when_dependent(seeded_db):
     dep, _cond = _seed_conditional_pair(seeded_db)
     with pytest.raises(Validation) as exc:
-        field_writes.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+        field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
     assert "其他来源X" in str(exc.value)
     assert exc.value.details["dependents"] == ["其他来源X"]
     seeded_db.rollback()
@@ -490,7 +491,7 @@ def test_deactivate_rejected_when_dependent(seeded_db):
 def test_deactivate_allowed_when_not_dependent(seeded_db):
     _dep, cond = _seed_conditional_pair(seeded_db)
     # 条件字段自身不被任何字段依赖 → 允许停用
-    updated = field_writes.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
+    updated = field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
     seeded_db.commit()
     assert updated.is_active is False
 
@@ -499,7 +500,7 @@ def test_deactivate_is_idempotent_when_already_inactive(seeded_db):
     dep, _cond = _seed_conditional_pair(seeded_db)
     dep.is_active = False  # 模拟历史已停用（如依赖是后来才加的）
     seeded_db.commit()
-    updated = field_writes.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+    updated = field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
     assert updated.is_active is False
 def test_custom_field_options_generate_codes_and_preserve_them_on_rename(seeded_client, headers):
     created = seeded_client.post("/api/order-form-fields", headers=headers, json={

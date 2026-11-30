@@ -150,7 +150,7 @@ export function useOrderCancellation(params: {
       try {
         if (installment) {
           const result = await installmentsApi.cancel(installment.id, { ...values, form_extra: formExtra }, "ORDER");
-          success(cancelRefundSuccess(result.refund_amount));
+          success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {
           if (!order) return;

@@ -150,12 +150,13 @@ describe("statusColor：颜色只做辅助", () => {
 
 describe("cancellationCopy：分期取消文案唯一源", () => {
   it("分期取消：提示退款和账号回流", () => {
-    expect(cancelRefundSuccess("50.00")).toBe("退款已登记：¥50.00，账号已回到库存");
-    expect(cancelRefundIntro()).toBe("按已收款原资金账户退款，取消后账号回到库存。");
+    expect(cancelRefundSuccess("50.00", "WAITING")).toBe("退款已登记：¥50.00，账号已回到库存");
+    expect(cancelRefundSuccess("50.00", null)).toBe("退款已登记：¥50.00");
+    expect(cancelRefundIntro()).toBe("按已收款原资金账户退款；有关联账号时，取消后账号回到库存。");
   });
 
   it("金额走统一格式化，空值显示 -", () => {
-    expect(cancelRefundSuccess("1234.5")).toBe("退款已登记：¥1,234.50，账号已回到库存");
+    expect(cancelRefundSuccess("1234.5", "WAITING")).toBe("退款已登记：¥1,234.50，账号已回到库存");
     expect(cancelRefundSuccess(null)).toContain("¥-");
   });
 });

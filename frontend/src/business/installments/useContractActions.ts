@@ -131,7 +131,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         });
-        appMessage.success(cancelRefundSuccess(result.refund_amount));
+        appMessage.success(cancelRefundSuccess(result.refund_amount, result.account_status));
         if (isCurrent()) {
           setCancelTarget(null);
           cancelForm.resetFields();

@@ -292,6 +292,8 @@ def export_orders_xlsx(
         value_labels={
             "event_type": option_labels.get("ORDER_EVENT_TYPE", {}),
             "delivery_direction": value_labels["delivery_direction"],
+            "sale_mode": value_labels["sale_mode"],
+            "portion": value_labels["portion"],
         },
     )
     # 资金明细：类别使用资金原因编码（SALE/INSTALLMENT_PAYMENT 等），不复用订单事件编码；

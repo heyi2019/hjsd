@@ -37,7 +37,8 @@ def merge_static_value_labels(
     merged: dict[str, dict[str, str]] = {
         key: dict(mapping) for key, mapping in COLUMN_VALUE_LABELS.items()
     }
-    merged["delivery_direction"] = dict(NESTED_VALUE_LABELS["delivery_direction"])
+    for key in ("delivery_direction", "sale_mode", "portion"):
+        merged[key] = dict(NESTED_VALUE_LABELS[key])
     if scope_code in {"LEDGER", "RPT_ORDER_PROFIT"}:
         merged["status"] = {"ACTIVE": "进行中", "INSTALLMENT": "分期中", "COMPLETED": "已完成", "CANCELLED": "已取消"}
     elif scope_code == "CUSTOMER":

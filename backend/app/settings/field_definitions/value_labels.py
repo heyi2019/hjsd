@@ -24,7 +24,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "UNLIST": "下架",
     },
     # 金额归属（policyConfigSchema PRINCIPAL/PROFIT）
-    "portion": {"PRINCIPAL": "本金", "PROFIT": "利润"},
+    "portion": {"PRINCIPAL": "本金", "PROFIT": "利润", "GROSS": "总额"},
     # Direction
     "direction": {"IN": "收入", "OUT": "支出"},
     # 资金类别（前端 labels.ts CASHFLOW_CATEGORY_LABEL；BUY/SELL 复用「买入/售出」）

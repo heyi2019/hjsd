@@ -667,6 +667,9 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     operation_rows = list(source["操作明细"].values)
     delivery_rows = [dict(zip(operation_rows[0], row)) for row in operation_rows[1:]]
     assert next(row for row in delivery_rows if row["交付方向"])["交付方向"] == "卖号"
+    sale = next(row for row in delivery_rows if row["结算方式"])
+    assert sale["结算方式"] == "全款"
+    assert sale["金额归属"] == "总额"
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])

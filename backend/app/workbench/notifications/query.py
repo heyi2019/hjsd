@@ -48,7 +48,7 @@ def visibility_filter(session: Session, user: CurrentUser):
     )
 
 
-def _notification_query(recipient_user_id: int, *, category: str | None = None, notification_type: str | None = None, entity_type: str | None = None):
+def _notification_query(recipient_user_id: int, *, category: str):
     stmt = select(Notification).where(Notification.recipient_user_id == recipient_user_id)
     if category == "sale":
         stmt = stmt.where(Notification.notification_type.in_([PROFIT_PENDING, PROFIT_ALLOCATED]))
@@ -56,10 +56,6 @@ def _notification_query(recipient_user_id: int, *, category: str | None = None, 
         stmt = stmt.where(Notification.notification_type == INVENTORY_AGING)
     elif category == "contract":
         stmt = stmt.where(Notification.notification_type == INSTALLMENT_OVERDUE)
-    if notification_type:
-        stmt = stmt.where(Notification.notification_type == notification_type)
-    if entity_type:
-        stmt = stmt.where(Notification.entity_type == entity_type)
     return stmt
 
 

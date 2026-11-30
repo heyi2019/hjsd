@@ -20,6 +20,7 @@ import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -542,6 +543,32 @@ it("复购确认期间字典刷新仍沿用首次提交的交付内容", async (
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
   expect(vi.mocked(ordersApi.create).mock.calls[1][0]).toEqual({ ...vi.mocked(ordersApi.create).mock.calls[0][0], confirm_repurchase: true });
   await act(async () => { finishOptions({ items: [] }); await pendingOptions; });
+});
+
+it("复购确认时字段配置重载不会静默关闭确认框", async () => {
+  vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" }).mockResolvedValueOnce({ id: 1 } as never);
+  await openTypedModal("TH");
+  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await screen.findByText("检测到重复游戏账号");
+  let finish!: (value: Awaited<ReturnType<typeof orderFormFieldsApi.list>>) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof orderFormFieldsApi.list>>>((resolve) => { finish = resolve; });
+  vi.mocked(orderFormFieldsApi.list).mockReturnValue(pending);
+  act(() => notifyReferenceDataChanged("formFields"));
+  await screen.findByText("字段配置正在加载，请稍后确认。");
+  await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
+  expect(screen.getByText("检测到重复游戏账号")).toBeInTheDocument();
+  expect(ordersApi.create).toHaveBeenCalledTimes(1);
+  await act(async () => { finish(allFormFields().filter((field) => field.order_type_code === "TH")); await pending; });
+  await waitFor(() => expect(screen.queryByText("字段配置正在加载，请稍后确认。")).not.toBeInTheDocument());
+  await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
 });
 
 it("复购确认后提交失败，再换游戏类型时不能沿用旧确认", async () => {

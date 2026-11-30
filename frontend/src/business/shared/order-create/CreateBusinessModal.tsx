@@ -279,12 +279,12 @@ export function CreateBusinessModal(props: {
     <ConfirmDialog
       open={Boolean(repurchasePrompt)}
       title="检测到重复游戏账号"
-      description={`历史账号「${repurchasePrompt?.gameAccount ?? ""}」已售出，可作为复购回流重新入库。请确认是否继续建单。`}
+      description={<><div>{`历史账号「${repurchasePrompt?.gameAccount ?? ""}」已售出，可作为复购回流重新入库。请确认是否继续建单。`}</div>{!configReady ? <div>{configError ? "字段配置加载失败，请返回后重试。" : "字段配置正在加载，请稍后确认。"}</div> : null}</>}
       okText="是，继续建单"
       cancelText="否，返回修改"
       onConfirm={async () => {
         const prompt = repurchasePrompt;
-        if (!prompt) return;
+        if (!prompt || !configReady) return;
         form.setFields([{ name: "game_account", errors: [] }]);
         setLoadError(null);
         setRepurchasePrompt(null);

@@ -1,7 +1,6 @@
 import { BusinessActionModal } from "../../../shared/ui";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { normalizeError } from "../../../shared/api/client";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { OrderConsignmentModal } from "../../shared/operations/consignment-modal";
@@ -195,7 +194,6 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
           });
           refreshExecution(updated, target.orderId ?? updated.source_order_id);
         }}
-        onError={(error) => list.setError(normalizeError(error))}
         operationSource="库存中心"
       />
     </>

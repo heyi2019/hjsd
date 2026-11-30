@@ -44,11 +44,10 @@ const account = {
 
 let onClose: () => void;
 let onSaved: (account: Account) => void;
-let onError: (error: unknown) => void;
 
 function renderModal(target: OrderProfileTarget) {
   return renderLight(
-    <OrderProfileModal target={target} onClose={onClose} onSaved={onSaved} onError={onError} />,
+    <OrderProfileModal target={target} onClose={onClose} onSaved={onSaved} />,
     { user: "admin" },
   );
 }
@@ -68,12 +67,28 @@ beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   onClose = vi.fn();
   onSaved = vi.fn();
-  onError = vi.fn();
   vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
   vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
 });
 
 describe("OrderProfileModal：描述与图片读取", () => {
+  it("员工目录失败或重试中暂停保存，重试成功后恢复", async () => {
+    let finish!: (employees: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderModal({ account, mode: "description" });
+    const dialog = await screen.findByRole("dialog", { name: "描述" });
+    expect(await within(dialog).findByText(/员工目录不可用/)).toBeInTheDocument();
+    const save = within(dialog).getByRole("button", { name: "保存" });
+    expect(save).toBeDisabled();
+    await ui.click(within(dialog).getByRole("button", { name: "重新加载" }));
+    expect(save).toBeDisabled();
+    await act(async () => { finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]); });
+    await waitFor(() => expect(save).toBeEnabled());
+    await ui.click(save);
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1));
+  });
+
   it("校验期间切换账号，不提交旧账号的运营资料", async () => {
     const originalUseForm = Form.useForm;
     let finish!: (value: { operator_user_ids: number[] }) => void;
@@ -87,7 +102,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
     await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     const second = { ...account, id: 8, source_order_id: 72, game_account: "acc-002" };
-    rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} onError={onError} />);
+    rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} />);
     await act(async () => { finish({ operator_user_ids: [1] }); await validation; });
     expect(ordersApi.updateExecution).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
@@ -104,7 +119,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
     await act(async () => { await Promise.resolve(); });
     expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1);
     const second = { ...account, id: 8, source_order_id: 72, source_order_no: "HS0072", game_account: "acc-002", account_description: "第二单" };
-    rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} onError={onError} />);
+    rerender(<OrderProfileModal target={{ account: second, mode: "description" }} onClose={onClose} onSaved={onSaved} />);
     await waitFor(() => expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("第二单"));
     expect(screen.getByRole("button", { name: /保存/ })).not.toHaveClass("ant-btn-loading");
     fireEvent.change(screen.getByPlaceholderText("补充账号等级、资源、限制等信息"), { target: { value: "第二单草稿" } });
@@ -176,7 +191,6 @@ describe("OrderProfileModal：描述与图片读取", () => {
     await ui.click(screen.getByRole("button", { name: /保存/ }));
     expect(await within(screen.getByRole("dialog", { name: "描述" })).findByText("save boom")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("补充账号等级、资源、限制等信息")).toHaveValue("初始描述");
-    expect(onError).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });

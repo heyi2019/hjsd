@@ -1,6 +1,4 @@
 import type { ComponentProps } from "react";
-import { appMessage } from "../../shared/ui/appFeedback";
-import { normalizeError } from "../../shared/api/client";
 import { CashflowModal } from "../../finance/cashflow/cashflow-modal";
 import { InventoryRebateModal } from "../shared/rebate/RebateModal";
 import { OrderProfileModal } from "../shared/operations/profile-modal";
@@ -61,7 +59,6 @@ export function OrderModals({ controller, onNavigate }: { controller: OrderModal
           }
           void controller.load();
         }}
-        onError={(error) => appMessage.error(normalizeError(error).message)}
         operationSource="订单台账"
       />
       <OrderPlatformOffsaleModal

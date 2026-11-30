@@ -2,16 +2,15 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
-import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { EmployeeOption } from "../../../shared/api/types/org";
-import { BusinessActionModal, BusinessRegistrationForm, InlineError } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
-import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import "./profile-modal.css";
 
@@ -46,13 +45,11 @@ export function OrderProfileModal({
   target,
   onClose,
   onSaved,
-  onError,
   operationSource = "业务中心",
 }: {
   target: OrderProfileTarget | null;
   onClose: () => void;
   onSaved: (account: Account, target: OrderProfileTarget) => void;
-  onError: (error: unknown) => void;
   operationSource?: string;
 }) {
   const [description, setDescription] = useState("");
@@ -60,9 +57,11 @@ export function OrderProfileModal({
   const write = useKeyedAsyncAction("profile", `${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`);
   const saving = write.pending;
   const session = useRequestSession(target);
-  const employeesRequest = useLatestRequest();
   const [validationError, setValidationError] = useState<{ message: string } | null>(null);
-  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const { activeEmployees: employees, error: employeeError, settled, loading: employeesLoading, reloadFresh } = useEmployeeOptions(Boolean(target));
+  const employeesReady = settled && !employeesLoading && !employeeError;
+  const employeesReadyRef = useRef(employeesReady);
+  employeesReadyRef.current = employeesReady;
   const [form] = Form.useForm();
 
   useEffect(() => {
@@ -77,12 +76,7 @@ export function OrderProfileModal({
     })));
     setValidationError(null);
     form.resetFields();
-    const request = employeesRequest.start();
-    void Promise.resolve(employeesApi.list())
-      .then((items) => { if (employeesRequest.isCurrent(request)) setEmployees((items ?? []).filter((item) => item.is_active)); })
-      .catch((error) => { if (employeesRequest.isCurrent(request)) onError(error); });
-    return employeesRequest.invalidate;
-  }, [employeesRequest, form, target]);
+  }, [form, target]);
 
   async function imageValues(): Promise<string[]> {
     return (await Promise.all(images.slice(0, 9).map(async (file) => {
@@ -93,15 +87,15 @@ export function OrderProfileModal({
 
   async function save() {
     const submittedTarget = target;
-    if (!submittedTarget) return;
+    if (!submittedTarget || !employeesReadyRef.current) return;
     const submittedSession = session.current();
     await write.run(async () => {
       setValidationError(null);
       try {
         const values = await form.validateFields();
-        if (!session.isCurrent(submittedSession)) return;
+        if (!session.isCurrent(submittedSession) || !employeesReadyRef.current) return;
         const imagePayload = submittedTarget.mode === "images" ? await imageValues() : null;
-        if (!session.isCurrent(submittedSession)) return;
+        if (!session.isCurrent(submittedSession) || !employeesReadyRef.current) return;
         if (submittedTarget.mode === "images" && !imagePayload?.length) {
           if (session.isCurrent(submittedSession)) setValidationError({ message: "请至少添加一张图片" });
           return;
@@ -154,10 +148,12 @@ export function OrderProfileModal({
       okText="保存"
       cancelText="取消"
       confirmLoading={saving}
+      okButtonProps={{ disabled: !employeesReady }}
       onCancel={close}
       onOk={() => void save()}
     >
       <InlineError error={validationError} />
+      {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
       <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form}>
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationForm>

@@ -17,7 +17,7 @@ from app.business.shared.operations.consignment import platform_unlist_consignme
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-from app.business.orders.routers.order_events_router import inventory_offsale
+from app.business.orders.routers.inventory_offsale_router import inventory_offsale
 from app.core.errors import PermissionDenied, Validation
 from app.core.database import get_db
 from app.core.security import DEV_USERS
@@ -93,7 +93,7 @@ def test_inventory_offsale_concurrent_retries_commit_once(committed_offsale_clie
 
 
 def test_inventory_offsale_failure_rolls_back_idempotency_and_allows_retry(committed_offsale_client, headers, monkeypatch):
-    from app.business.orders.routers import order_events_router
+    from app.business.orders.routers import inventory_offsale_router
 
     client, engine = committed_offsale_client
     with Session(engine) as session:
@@ -102,17 +102,17 @@ def test_inventory_offsale_failure_rolls_back_idempotency_and_allows_retry(commi
         session.commit()
     payload = {"reason": "取消交易", "amount": "0", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
     request_headers = {**headers, "Idempotency-Key": "rollback-offsale"}
-    original = order_events_router.complete_idempotency
+    original = inventory_offsale_router.complete_idempotency
     def fail(_record, _response):
         raise RuntimeError("出库完成前失败")
-    monkeypatch.setattr(order_events_router, "complete_idempotency", fail)
+    monkeypatch.setattr(inventory_offsale_router, "complete_idempotency", fail)
     with pytest.raises(RuntimeError, match="出库完成前失败"):
         client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=request_headers)
     with Session(engine) as session:
         assert session.get(Order, order_id).status == "ACTIVE"
         assert session.get(Account, account_id).status == "WAITING"
         assert not session.scalars(select(IdempotencyRecord).where(IdempotencyRecord.key == "rollback-offsale")).all()
-    monkeypatch.setattr(order_events_router, "complete_idempotency", original)
+    monkeypatch.setattr(inventory_offsale_router, "complete_idempotency", original)
     response = client.post(f"/api/orders/{order_id}/inventory-offsale", json=payload, headers=request_headers)
     assert response.status_code == 200, response.text
 

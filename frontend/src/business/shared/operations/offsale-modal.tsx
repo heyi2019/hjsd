@@ -116,7 +116,7 @@ export function OrderPlatformOffsaleModal(props: {
           form_extra_scope: "INVOID",
           form_extra: {
             ...formExtraOrUndefined(values.form_extra),
-            ...(selected.eventId == null ? {} : { consignment_event_id: selected.eventId }),
+            consignment_event_id: selected.eventId,
             consignment_platforms: [selected.platform],
             platform_unlisted_at: unlistedAt.format("YYYY-MM-DDTHH:mm"),
             platform_unlist_scope: "PLATFORM",

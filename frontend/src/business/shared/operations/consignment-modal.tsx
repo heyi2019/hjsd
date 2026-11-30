@@ -59,7 +59,7 @@ export function OrderConsignmentModal(props: {
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
     const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({
-      key: item.eventId ?? item.orderId,
+      key: item.eventId,
       platform: item.platform,
       platformLabel: item.platformLabel,
       price: item.price,

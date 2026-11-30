@@ -7,7 +7,7 @@ export type ConsignmentListing = {
   id: string;
   orderId: number;
   orderNo: string;
-  eventId?: number;
+  eventId: number;
   platform: string;
   platformLabel?: string;
   price: number | string | null;

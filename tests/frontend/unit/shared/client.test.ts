@@ -22,9 +22,14 @@ it("订单详情拒绝缺失上架状态的响应，并接受空上架列表", a
   try {
     get.mockResolvedValueOnce({ data: { orders: [{ order_id: 1 }] } } as never);
     await expect(ordersApi.executionDetail(1)).rejects.toThrow("上架状态不可用，请重新加载");
+    get.mockResolvedValueOnce({ data: { orders: [{ order_id: 1, active_consignments: [{ platform: "千寻" }] }] } } as never);
+    await expect(ordersApi.executionDetail(1)).rejects.toThrow("上架状态不可用，请重新加载");
     const valid = { orders: [{ order_id: 1, active_consignments: [] }] };
     get.mockResolvedValueOnce({ data: valid } as never);
     await expect(ordersApi.executionDetail(1)).resolves.toEqual(valid);
+    const listed = { orders: [{ order_id: 1, active_consignments: [{ event_id: 801, platform: "千寻" }] }] };
+    get.mockResolvedValueOnce({ data: listed } as never);
+    await expect(ordersApi.executionDetail(1)).resolves.toEqual(listed);
   } finally {
     get.mockRestore();
   }

@@ -76,6 +76,25 @@ describe("OptionDictionarySection", () => {
     expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled();
   });
 
+  it("其他页面修改字典后退出旧编辑并保留输入", async () => {
+    vi.mocked(optionSetsApi.get)
+      .mockResolvedValueOnce({ options: [{ value: "old", label: "旧项" }] } as never)
+      .mockResolvedValue({ options: [{ value: "new", label: "新项" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
+    await screen.findByText("旧项");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const input = screen.getByPlaceholderText("请输入测试字典");
+    fireEvent.change(input, { target: { value: "尚未保存" } });
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "optionSets", id: "other-tab" }) }));
+    });
+    expect(await screen.findByText("新项")).toBeInTheDocument();
+    expect(input).toHaveValue("尚未保存");
+    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled();
+  });
+
   it("字典写入和刷新期间禁止再次提交及其他修改", async () => {
     let finishUpdate!: () => void;
     let finishReload!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;

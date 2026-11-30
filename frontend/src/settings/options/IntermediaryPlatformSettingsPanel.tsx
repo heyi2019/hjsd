@@ -35,8 +35,12 @@ export function OptionDictionarySection({ code, title, description, linkedField 
     return set.options ?? [];
   }, [code, linkedFieldId, linkedScope]);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
-  useReferenceRefresh("optionSets", reload, true);
-  useReferenceRefresh("formFields", reload, true);
+  const refreshFromOtherPage = useCallback(async () => {
+    setEditingValue(null);
+    await reload();
+  }, [reload]);
+  useReferenceRefresh("optionSets", refreshFromOtherPage, true);
+  useReferenceRefresh("formFields", refreshFromOtherPage, true);
   const rows = loadedRows ?? [];
   const error = mutationError ?? loadError;
   const canEdit = !loading && !saving && !error && loadedRows !== null;

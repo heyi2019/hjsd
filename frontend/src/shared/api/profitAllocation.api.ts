@@ -8,6 +8,6 @@ export const profitAllocationApi = {
   updateRule: (id: number, payload: ProfitRuleInput) => api.put<ProfitRule>(`/profit-allocation/rules/${id}`, payload).then((r) => r.data),
   allocations: (orderId: number) =>
     api.get<ProfitAllocationList>(`/orders/${orderId}/profit-allocations`, { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  set: (orderId: number, items: { employee_ids?: number[]; user_id?: number | null; role: string; allocation_type?: "BUY" | "SELL" | "OPERATION" | "COMPANY" | "" | null; allocation_rate?: string | null; allocation_amount?: string | null }[], formExtra: Record<string, unknown> | undefined, amountsChanged: boolean, expectedOrderProfit: string, ratesChanged: boolean, remainderRecipient?: RemainderRecipient) =>
+  set: (orderId: number, items: { employee_ids?: number[]; role: string; allocation_type?: "BUY" | "SELL" | "OPERATION" | "COMPANY" | ""; allocation_rate?: string | null; allocation_amount?: string | null }[], formExtra: Record<string, unknown> | undefined, amountsChanged: boolean, expectedOrderProfit: string, ratesChanged: boolean, remainderRecipient?: RemainderRecipient) =>
     api.put<ProfitAllocationList>(`/orders/${orderId}/profit-allocations`, { items, form_extra: formExtra, amounts_changed: amountsChanged, rates_changed: ratesChanged, expected_order_profit: expectedOrderProfit, ...(remainderRecipient ? { remainder_recipient: remainderRecipient } : {}) }).then((r) => r.data),
 };

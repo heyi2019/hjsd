@@ -7,17 +7,9 @@ import { normalizeError } from "../../../shared/api/client";
 import { downloadBlob } from "../../../shared/api/download";
 import { today } from "../../../shared/lib/format";
 import { useOptionSet } from "../../../shared/lib/optionSets";
-import { inventoryTypeOfOrder, mergeInventoryAccount, type InventoryOrderRow } from "./types";
+import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
-
-function toInventoryOrderRow(account: InventoryOrderRow["account"], order: InventoryOrderRow): InventoryOrderRow {
-  return mergeInventoryAccount({
-    ...order,
-    account,
-    inventory_type: inventoryTypeOfOrder(order, account),
-  }, account);
-}
 
 export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number }) {
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
@@ -78,7 +70,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (!loadSequence.isCurrent(requestId)) return;
       const list = data.items
         .filter(({ account }) => !locallyRemovedIdsRef.current.has(account.id))
-        .map(({ account, order }) => toInventoryOrderRow(account, order as InventoryOrderRow));
+        .map(({ account, order }) => mergeInventoryAccount(order, account));
       const freshIds = new Set(data.items.map(({ account }) => account.id));
       removalOriginsRef.current.forEach((origin, id) => {
         if (origin === queryKey && !freshIds.has(id)) {

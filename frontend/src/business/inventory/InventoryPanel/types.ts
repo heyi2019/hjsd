@@ -11,7 +11,7 @@ export function inventoryTypeOfOrder(order: Pick<Order, "business_type">, accoun
   return account?.inventory_type ?? order.business_type ?? null;
 }
 
-export function mergeInventoryAccount(row: InventoryOrderRow, account: Account): InventoryOrderRow {
+export function mergeInventoryAccount(row: Order, account: Account): InventoryOrderRow {
   return {
     ...row,
     account,

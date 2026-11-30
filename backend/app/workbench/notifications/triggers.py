@@ -20,7 +20,7 @@ from app.shared.user_identity import user_id_for_actor
 from app.shared.reminder_config import read_reminder_config
 from app.shared.profit_allocation import order_allocation_block_reason
 
-from .service import PROFIT_ALLOCATED, PROFIT_PENDING, create_notification, ensure_notification
+from . import service as notification_service
 
 
 def _valid_user_ids(session: Session, candidates: set[int]) -> set[int]:
@@ -52,17 +52,17 @@ def notify_seller_to_allocate(
     created = 0
     for uid in sorted(_valid_user_ids(session, candidates)):
         if new_sale:
-            create_notification(
-                session, recipient_user_id=uid, notification_type=PROFIT_PENDING,
+            notification_service.create_notification(
+                session, recipient_user_id=uid, notification_type=notification_service.PROFIT_PENDING,
                 title="订单分润待配置", message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
                 entity_type="order", entity_id=order.order_no, actor=actor,
             )
             created += 1
             continue
-        _row, is_new = ensure_notification(
+        _row, is_new = notification_service.ensure_notification(
             session,
             recipient_user_id=uid,
-            notification_type=PROFIT_PENDING,
+            notification_type=notification_service.PROFIT_PENDING,
             title="订单分润待配置",
             message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
             entity_type="order",
@@ -91,15 +91,15 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
     }
     for recipient_id in sorted(recipient_ids):
         if new_revision:
-            create_notification(session, recipient_user_id=recipient_id, notification_type=PROFIT_ALLOCATED,
+            notification_service.create_notification(session, recipient_user_id=recipient_id, notification_type=notification_service.PROFIT_ALLOCATED,
                 title="订单分润已配置", message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。",
                 entity_type="order", entity_id=order.order_no, actor=actor)
             created += 1
             continue
-        _row, is_new = ensure_notification(
+        _row, is_new = notification_service.ensure_notification(
             session,
             recipient_user_id=recipient_id,
-            notification_type=PROFIT_ALLOCATED,
+            notification_type=notification_service.PROFIT_ALLOCATED,
             title="订单分润已配置",
             message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。",
             entity_type="order",
@@ -111,8 +111,6 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
 
 
 __all__ = [
-    "PROFIT_ALLOCATED",
-    "PROFIT_PENDING",
     "notify_profit_recipients",
     "notify_seller_to_allocate",
 ]

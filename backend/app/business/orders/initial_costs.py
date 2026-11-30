@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
-from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
+from app.domain.enums import CashflowSourceType, Direction
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.settings.field_definitions.pools import require_default_pool
@@ -23,9 +23,7 @@ def post_initial_costs(
         # 初始成本流水由 finance 域经 collaboration 注册点提供挂账器，
         # orders 不反向导入 finance，遵守后端分层契约。
         # 回收和提号分别使用各自的成本属性。
-        initial_cost_attribute = COST_ATTRIBUTES_BY_ORDER_TYPE.get(
-            order.order_type, AccountingAttribute.OTHER_EXPENSE.value,
-        )
+        initial_cost_attribute = COST_ATTRIBUTES_BY_ORDER_TYPE[order.order_type]
         create_cashflow(
             session,
             pool_id=pool_id,

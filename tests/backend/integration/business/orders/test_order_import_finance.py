@@ -34,7 +34,8 @@ def test_csv_detail_rejects_conflicting_source_and_normalized_value():
     ("cashflows", "资金明细", "时间", ["来源类型"], ["MANUAL"]),
     ("rebates", "返点明细", "收到日期", [], []),
 ])
-def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, headers, section, sheet, date_column, extra_columns, extra_values):
+@pytest.mark.parametrize("date_value", ["", "2026-10-17 14:30:00"])
+def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, headers, section, sheet, date_column, extra_columns, extra_values, date_value):
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -42,7 +43,7 @@ def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, heade
     main.append(["DG0987", "代挂"])
     detail = book.create_sheet(sheet)
     detail.append(["订单号", date_column, *extra_columns])
-    detail.append(["DG0987", "2026-10-17 14:30:00", *extra_values])
+    detail.append(["DG0987", date_value, *extra_values])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,

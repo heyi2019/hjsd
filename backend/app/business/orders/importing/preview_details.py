@@ -99,11 +99,10 @@ def validate_financial_details(
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{old_column}不是此表的字段，请使用{current_column}"})
             date_column = {"events": "动作时间", "cashflows": "时间", "rebates": "收到日期"}[name]
             raw_date = item.get(date_column, "").strip()
-            if raw_date:
-                try:
-                    parse_date_only(raw_date)
-                except ValueError:
-                    detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{date_column}只接受日期，请勿填写时间"})
+            try:
+                parse_date_only(raw_date)
+            except ValueError:
+                detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{date_column}须填写有效日期，不能包含时间"})
             if name == "events" and item.get("动作", "").strip().upper() not in _EVENT:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:

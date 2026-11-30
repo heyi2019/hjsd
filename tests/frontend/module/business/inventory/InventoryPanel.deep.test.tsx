@@ -448,6 +448,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       trade_date: "2026-11-02",
       extra_values: {},
       events: [],
+      active_consignments: [],
     }] as unknown as AccountExecutionDetail["orders"]);
 
     expect(records).toEqual([]);

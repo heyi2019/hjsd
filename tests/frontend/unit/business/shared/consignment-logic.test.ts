@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AccountExecutionOrder } from "@/shared/api/types/account-execution";
-import { availableConsignmentPlatforms, consignmentListings, isActiveConsignmentListing } from "@/business/shared/operations/consignment-logic";
+import { availableConsignmentPlatforms, consignmentListings } from "@/business/shared/operations/consignment-logic";
 
 const order = (overrides: Partial<AccountExecutionOrder> = {}): AccountExecutionOrder => ({
   order_id: 1, order_no: "DG0001", order_type: "DG", trade_date: "2026-11-02",
-  status: "ACTIVE", events: [], operator: "pytest", ...overrides,
+  status: "ACTIVE", events: [], active_consignments: [], operator: "pytest", ...overrides,
 });
 
 describe("寄售上架状态", () => {
@@ -17,11 +17,14 @@ describe("寄售上架状态", () => {
     });
     expect(consignmentListings([source])).toEqual([{ id: "1:8:当前平台", orderId: 1, orderNo: "DG0001",
       eventId: 8, platform: "当前平台", price: "120.00", listedAt: "2026-11-02 10:05" }]);
-    expect(isActiveConsignmentListing(source)).toBe(true);
   });
 
-  it("未收到上架状态时不凭事件猜测，多个事件保留各自标识", () => {
-    expect(isActiveConsignmentListing(order())).toBe(false);
+  it("缺少上架状态时报告错误，不能当成空列表", () => {
+    const incomplete = { ...order(), active_consignments: undefined } as unknown as AccountExecutionOrder;
+    expect(() => consignmentListings([incomplete])).toThrow("上架状态不可用，请重新加载");
+  });
+
+  it("多个事件保留各自标识", () => {
     const source = order({ active_consignments: [
       { event_id: 7, platform: "千寻", price: null, listed_at: "2026-11-02T10:05:00" },
       { event_id: 8, platform: "千寻", price: null, listed_at: "2026-11-02T10:10:00" },

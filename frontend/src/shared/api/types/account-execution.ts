@@ -91,7 +91,7 @@ export interface AccountExecutionOrder {
   /** 最近售出事件由后端按业务登记顺序确定。 */
   latest_sale_event_id?: number | null;
   /** 已保存的上架状态由服务端统一计算。 */
-  active_consignments?: Array<{ event_id: number; platform: string; platform_label?: string | null; price: string | number | null; listed_at: string }>;
+  active_consignments: Array<{ event_id: number; platform: string; platform_label?: string | null; price: string | number | null; listed_at: string }>;
   operator: string;
   operator_user_ids?: number[] | null;
 }

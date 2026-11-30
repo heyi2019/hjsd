@@ -19,7 +19,7 @@ import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLa
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { activeConsignmentListings, availableConsignmentPlatforms } from "./consignment-logic";
+import { availableConsignmentPlatforms, consignmentListings } from "./consignment-logic";
 import "./consignment-modal.css";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 
@@ -57,11 +57,8 @@ export function OrderConsignmentModal(props: {
     const detail = await ordersApi.executionDetail(orderId);
     if (!requestGeneration.isCurrent(generation)) return;
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
-    if (sourceOrder && detail.account.status !== "VOID" && !Array.isArray(sourceOrder.active_consignments)) {
-      throw new Error("上架状态不可用，请重新加载");
-    }
     setSourceOrderId(sourceOrder?.order_id ?? null);
-    const current = detail.account.status === "VOID" || !sourceOrder ? [] : activeConsignmentListings(sourceOrder).map((item) => ({
+    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({
       key: item.eventId ?? item.orderId,
       platform: item.platform,
       platformLabel: item.platformLabel,

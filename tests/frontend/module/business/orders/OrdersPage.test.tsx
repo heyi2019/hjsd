@@ -938,7 +938,7 @@ describe("OrdersPage：四类订单台账", () => {
 
   it("代挂从本系统出库后已展开的订单台账详情显示出库记录", async () => {
     const account = { id: 9, source_order_id: 3, source_order_no: "DG-2026-0003", inventory_type: "CONSIGNMENT", status: "WAITING", created_at: "2026-10-03T10:00:00" };
-    const order = { order_id: 3, order_no: "DG-2026-0003", order_type: "DG", trade_date: "2026-10-03", status: "ACTIVE" };
+    const order = { order_id: 3, order_no: "DG-2026-0003", order_type: "DG", trade_date: "2026-10-03", status: "ACTIVE", active_consignments: [] };
     const before = { account, orders: [{ ...order, events: [] }] };
     const after = { account: { ...account, status: "VOID" }, orders: [{ ...order, status: "CANCELLED", events: [{
       id: 31, event_type: "OPERATE", operation_type: "UNLIST", reason: "代挂结束", form_extra: { platform_unlist_scope: "SYSTEM" },

@@ -34,6 +34,7 @@ export function activeConsignmentListings(order: AccountExecutionOrder): Consign
 }
 
 export function consignmentListings(orders: AccountExecutionOrder[]): ConsignmentListing[] {
+  if (orders.some((order) => !Array.isArray(order.active_consignments))) throw new Error("上架状态不可用，请重新加载");
   return orders.flatMap(activeConsignmentListings);
 }
 

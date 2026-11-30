@@ -19,7 +19,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.events import post_event
-from app.business.shared.cancellation_model import opposite_cancellation_direction as _opposite_direction
 from app.finance.balances import pool_balance
 
 D = date(2026, 10, 4)
@@ -60,10 +59,10 @@ class TestCancelOffsetDirection:
             reason="买家部分退款",
         )
 
-        # 分支三：offset 指向不存在的事件 → NotFound。FK 全局强制使经 post_event
-        # 不可达（INSERT order_events 即失败，校验在 flush 之后），直调私有函数覆盖
+        # 不存在的原事件在写入前拒绝。
         with pytest.raises(NotFound):
-            _opposite_direction(999999, seeded_db)
+            post_event(seeded_db, order_b.id, event_type="CANCEL", amount="1.00",
+                       occurred_on=D, actor="pytest", offset_event_id=999999, reason="原事件不存在")
 
         flows = {
             row.id: row

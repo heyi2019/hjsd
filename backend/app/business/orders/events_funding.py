@@ -15,7 +15,7 @@ from app.settings.field_definitions.pools import require_default_pool
 
 from ..shared.cancellation_model import (
     get_cancellation_offset as _get_offset_event,
-    opposite_cancellation_direction as _opposite_direction,
+    cancellation_direction_for_offset_type,
 )
 from .events_rules import _assert_pool_active
 
@@ -91,8 +91,8 @@ def _resolve_event_funding_context(
             raise NotFound("资金账户不存在", details={"pool_id": resolved_pool_id})
         _assert_pool_active(session, resolved_pool_id)
     cancel_direction = Direction.IN.value
-    if event_type == EventType.CANCEL.value:
-        cancel_direction = _opposite_direction(offset_event_id, session, order_id=order.id)
+    if offset is not None:
+        cancel_direction = cancellation_direction_for_offset_type(offset.event_type)
     return (
         offset,
         cancel_fully_consumed,

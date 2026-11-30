@@ -98,19 +98,6 @@ def get_cancellation_offset(
     return offset
 
 
-def opposite_cancellation_direction(
-    offset_event_id: int | None,
-    session: Session,
-    *,
-    order_id: int | None = None,
-) -> str:
-    """按原事件取得取消流水的反向资金方向。"""
-    if offset_event_id is None:
-        return Direction.IN.value
-    offset = get_cancellation_offset(session, offset_event_id, order_id=order_id)
-    return cancellation_direction_for_offset_type(offset.event_type)
-
-
 def apply_cancellation_account_effect(
     account: Account,
     amount: Decimal,
@@ -240,5 +227,4 @@ __all__ = [
     "cancel_order",
     "cancellation_direction_for_offset_type",
     "get_cancellation_offset",
-    "opposite_cancellation_direction",
 ]

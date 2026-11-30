@@ -22,10 +22,9 @@ from app.domain.trade_models.order import OrderEvent
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.orders import schemas
 from app.business.orders.event_registration import register_order_event
+from app.business.orders.stock_sale import execute_stock_sale
 from app.shared.order_access import get_order as orders_get_order
 from app.business.orders.create_roles.roles import add_customer_role
-from app.business.orders.events import post_event as orders_post_event
-from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 
 from app.core.actor import actor_name as _actor
 from ..router_outputs._shared import (
@@ -69,23 +68,7 @@ def stock_sale(
     if replay is not None:
         _assert_event_replay_pool_access(db, replay, user)
         return schemas.EventPostResult.model_validate(replay)
-    apply_sale_details(db, order_id, customer_input=payload.customer_input,
-                       delivery_form_extra=payload.delivery_form_extra, user=user)
-    field_context = sale_form_context(payload.customer_input, payload.delivery_form_extra)
-    field_context.update({
-        "sale_amount": payload.sale_amount,
-        "bound_phone": payload.bound_phone if payload.bound_phone is not None else field_context["bound_phone"],
-        "bound_phone_owner": payload.bound_phone_owner if payload.bound_phone_owner is not None else field_context["bound_phone_owner"],
-    })
-    event, flow = orders_post_event(
-        db, order_id, event_type="SELL", sale_mode="FULL", amount=payload.amount,
-        occurred_on=payload.occurred_on, actor=_actor(user), pool_id=payload.pool_id,
-        portion="PROFIT", operator_user_ids=payload.operator_user_ids, note=payload.note,
-        bound_phone=field_context["bound_phone"], bound_phone_owner=field_context["bound_phone_owner"],
-        form_extra={**(payload.form_extra or {}), **({"sale_amount": str(payload.sale_amount)} if payload.sale_amount is not None else {})},
-        form_extra_context=field_context,
-        user=user,
-    )
+    event, flow = execute_stock_sale(db, order_id, payload, user)
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == event.order_id)).all())
     result = schemas.EventPostResult(event=_event_output(event, _operator_names(db, [event]), cancellable_by_event(events)),
                                       cashflow_no=flow.flow_no if flow else None)

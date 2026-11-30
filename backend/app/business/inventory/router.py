@@ -26,6 +26,7 @@ from app.business.inventory.inventory import (
     list_accounts as query_inventory_accounts,
 )
 from app.business.inventory.export import build_inventory_ledger_csv, build_inventory_visible_csv, build_inventory_workbook
+from app.business.inventory.query_params import inventory_ledger_filters
 from app.shared.audit import record_audit
 
 from .schemas import (
@@ -89,15 +90,7 @@ def export_accounts_csv(
 
 @router.get("/stocks/inventory/ledger", response_model=InventoryLedgerOut)
 def inventory_ledger(
-    business_mode: str | None = Query(default=None),
-    inventory_type: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    keyword: str | None = Query(default=None, max_length=128),
-    date_from: date | None = Query(default=None),
-    date_to: date | None = Query(default=None),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    age_gt_days: int | None = Query(default=None, gt=0),
-    sort_desc: bool = Query(default=True),
+    filters: dict = Depends(inventory_ledger_filters),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     include_images: bool = Query(default=True),
@@ -106,11 +99,7 @@ def inventory_ledger(
 ) -> InventoryLedgerOut:
     """库存台账服务端筛选与分页；响应只包含当前页明细和后端汇总。"""
     result = query_inventory_ledger(
-        db, business_mode=business_mode, inventory_type=inventory_type,
-        game_type=game_type, keyword=keyword, date_from=date_from,
-        date_to=date_to, inventory_operator_ids=inventory_operator_ids,
-        age_gt_days=age_gt_days,
-        sort_desc=sort_desc, limit=limit, offset=offset, user=user, include_images=include_images,
+        db, **filters, limit=limit, offset=offset, user=user, include_images=include_images,
     )
     pairs = result["items"]
     accounts = [account for account, _order in pairs]
@@ -129,36 +118,14 @@ def inventory_ledger(
 @router.get("/stocks/inventory/ledger/export.xlsx")
 def export_inventory_ledger_csv(
     request: Request,
-    business_mode: str | None = Query(default=None),
-    inventory_type: str | None = Query(default=None),
-    game_type: str | None = Query(default=None),
-    keyword: str | None = Query(default=None, max_length=128),
-    date_from: date | None = Query(default=None),
-    date_to: date | None = Query(default=None),
-    inventory_operator_ids: list[int] | None = Query(default=None),
-    age_gt_days: int | None = Query(default=None, gt=0),
-    sort_desc: bool = Query(default=True),
+    filters: dict = Depends(inventory_ledger_filters),
     mode: Literal["full", "visible"] = Query(default="full"),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
     _exporter: CurrentUser = export_access,
 ) -> Response:
     """按库存中心当前筛选口径导出；明细读取与 CSV 拼装不再由浏览器承担。"""
-    result = query_inventory_ledger(
-        db,
-        business_mode=business_mode,
-        inventory_type=inventory_type,
-        game_type=game_type,
-        keyword=keyword,
-        date_from=date_from,
-        date_to=date_to,
-        inventory_operator_ids=inventory_operator_ids,
-        age_gt_days=age_gt_days,
-        sort_desc=sort_desc,
-        limit=None,
-        offset=0,
-        user=user,
-    )
+    result = query_inventory_ledger(db, **filters, limit=None, offset=0, user=user)
     pairs = result["items"]
     accounts = _account_outputs(db, [account for account, _order in pairs], user,
                                 loaded_orders=[order for _account, order in pairs], include_images=mode == "full")

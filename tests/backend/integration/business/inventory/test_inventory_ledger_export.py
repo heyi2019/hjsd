@@ -661,3 +661,25 @@ def test_inventory_ledger_export_has_no_total_limit(seeded_client, headers, monk
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
     assert response.status_code == 200, response.text
     assert seen == [None]
+
+
+def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, headers, monkeypatch):
+    from app.business.inventory.inventory import inventory_ledger
+
+    seen = []
+    def spy(db, **kwargs):
+        seen.append(kwargs.copy())
+        return inventory_ledger(db, **kwargs)
+    monkeypatch.setattr("app.business.inventory.router.query_inventory_ledger", spy)
+    params = {
+        "business_mode": "SELF", "inventory_type": "RECOVERY", "game_type": "game_01",
+        "keyword": "example", "date_from": "2026-01-01", "date_to": "2026-12-31",
+        "inventory_operator_ids": [1, 2], "age_gt_days": 30, "sort_desc": False,
+    }
+    for path in ("/api/stocks/inventory/ledger", "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx"):
+        response = seeded_client.get(path, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+    assert [item["limit"] for item in seen] == [10, None, None]
+    comparable = [{key: value for key, value in item.items() if key not in {"limit", "offset", "user", "include_images"}} for item in seen]
+    assert comparable[0] == comparable[1] == comparable[2]
+    assert comparable[0]["inventory_operator_ids"] == [1, 2]

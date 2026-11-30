@@ -13,7 +13,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
   const poolResources = usePoolResources();
   const depositResources = useDepositResources();
   const reconciliationResources = useReconciliationResources();
-  const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const cashflowEnabled = cashflowsActive && periodState.ready;
   const cashflowEnabledRef = useRef(cashflowEnabled);
@@ -41,6 +41,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
   return {
     pools: poolResources.pools,
     employees,
+    allEmployees,
     employeesReady,
     employeeError,
     reloadEmployees,

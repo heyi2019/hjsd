@@ -42,6 +42,25 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金账户卡片", () => {
+  it("押金和对账历史显示已停用操作人的姓名", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "管理员", is_active: true },
+      { id: 9, username: "former", display_name: "历史员工", is_active: false },
+    ]);
+    const operation = { operation_key: "UPDATE", operator_user_ids: [9], occurred_at: "2026-10-01T12:00:00" };
+    vi.mocked(depositRows).mockResolvedValue([{ ...deposits[0], operation_operators: [operation] }] as never);
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 1, pool_id: 1, reconciled_on: "2026-10-01", account_label: "历史对账账户",
+      system_balance: "0.00", statement_balance: "0.00", difference: "0.00", status: "OPEN",
+      operation_operators: [operation],
+    }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    expect(await screen.findByText(/最后编辑：历史员工/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("UPDATE: 历史员工")).toBeInTheDocument();
+  });
   it("重新加载失败后总览不再展示旧账户", async () => {
     const view = renderLight(<FinancePage active />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });

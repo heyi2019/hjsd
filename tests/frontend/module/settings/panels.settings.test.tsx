@@ -80,6 +80,26 @@ describe("设置面板：资金账户", () => {
 });
 
 describe("PoolsPanel：失败态与空态", () => {
+  it("账户版本冲突时保留输入并可放弃后加载最新资料", async () => {
+    vi.mocked(poolsApi.update).mockRejectedValueOnce({
+      isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "资金账户已被其他人修改" } },
+    });
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
+    const name = within(dialog).getByDisplayValue("托管池");
+    await ui.clear(name);
+    await ui.type(name, "我的修改");
+    await ui.click(within(dialog).getByRole("button", { name: "保存" }));
+    expect(await within(dialog).findByText("资金账户已被其他人修改")).toBeInTheDocument();
+    expect(name).toHaveValue("我的修改");
+    vi.mocked(poolsApi.list).mockResolvedValue([{ ...pools[0], name: "最新账户" }]);
+    await ui.click(within(dialog).getByRole("button", { name: "放弃修改并重新加载" }));
+    expect(await screen.findByText("最新账户")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    expect(await screen.findByDisplayValue("最新账户")).toBeInTheDocument();
+  });
+
   it("保存期间不能关闭资金账户编辑弹窗", async () => {
     let finish!: (value: typeof pools[0]) => void;
     vi.mocked(poolsApi.update).mockReturnValue(new Promise((resolve) => { finish = resolve; }));

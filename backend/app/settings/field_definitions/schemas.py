@@ -23,9 +23,17 @@ class PoolCreate(RequestModel):
     note: str | None = None
 
 
+class PoolExpected(RequestModel):
+    name: str
+    pool_type: str
+    note: str | None
+    is_default: bool
+
+
 class PoolUpdate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    expected: PoolExpected
     name: str | None = Field(default=None, min_length=1, max_length=128)
     note: str | None = None
     # pool_type 是可扩展注册值，不锁死在首批枚举。

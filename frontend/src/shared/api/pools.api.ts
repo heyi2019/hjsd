@@ -10,7 +10,7 @@ function poolChanged<T>(value: T): T {
 
 export const poolsApi = {
   overview: () => api.get<FinanceOverview>("/finance/overview", { refreshCache: true } as CacheAwareRequestConfig).then((response) => response.data),
-  update: (id: number, data: Partial<Pool>) => api.patch<Pool>(`/pools/${id}`, data).then(r => poolChanged(r.data)),
+  update: (id: number, data: Partial<Pool> & { expected: { name: string; pool_type: string; note: string | null; is_default: boolean } }) => api.patch<Pool>(`/pools/${id}`, data).then(r => poolChanged(r.data)),
   setStatus: (id: number, status: string) => api.patch<Pool>(`/pools/${id}/status`, {status}).then(r => poolChanged(r.data)),
   list: (options?: { fresh?: boolean }) => {
     const config: CacheAwareRequestConfig = { refreshCache: true };

@@ -92,7 +92,7 @@ class TestPoolGuards:
 
     def test_pool_notfound(self, seeded_db):
         with pytest.raises(NotFound):
-            update_pool(seeded_db, 999999, actor="pytest", name="不存在")
+            update_pool(seeded_db, 999999, expected={}, actor="pytest", name="不存在")
         with pytest.raises(NotFound):
             set_pool_status(seeded_db, 999999, PoolStatus.ACTIVE.value, actor="pytest")
 
@@ -109,7 +109,7 @@ class TestPoolGuards:
     def test_update_pool_applies_all_optional_fields(self, seeded_db):
         pool = _pool(seeded_db, "TMPUPD")
         updated = update_pool(
-            seeded_db, pool.id, actor="pytest", note="改备注",
+            seeded_db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", note="改备注",
             pool_type="PROFIT",
         )
         assert updated.note == "改备注"
@@ -122,6 +122,7 @@ class TestPoolGuards:
             update_pool(
                 seeded_db,
                 pool.id,
+                expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")},
                 actor="operator",
                 name="不应保存的新名称",
                 pool_type="",

@@ -881,6 +881,8 @@ def test_concurrent_default_pool_switches_keep_one_default(v1_engine, concurrenc
 
         def switch_second():
             with factory() as session:
+                cached_second = session.get(Pool, second_id)
+                assert cached_second.is_default is False
                 def before(_conn, _cursor, statement, _parameters, _context, _many):
                     if "pg_advisory_xact_lock" in statement.lower():
                         reached.set()
@@ -893,11 +895,11 @@ def test_concurrent_default_pool_switches_keep_one_default(v1_engine, concurrenc
 
                 event.listen(session.connection(), "before_cursor_execute", before)
                 event.listen(session.connection(), "after_cursor_execute", after)
-                update_pool(session, third_id, is_default=True, actor="pytest")
+                update_pool(session, third_id, expected={key: getattr(session.get(Pool, third_id), key) for key in ("name", "pool_type", "note", "is_default")}, is_default=True, actor="pytest")
                 session.commit()
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            update_pool(first, second_id, is_default=True, actor="pytest")
+            update_pool(first, second_id, expected={key: getattr(first.get(Pool, second_id), key) for key in ("name", "pool_type", "note", "is_default")}, is_default=True, actor="pytest")
             future = executor.submit(switch_second)
             try:
                 assert reached.wait(10), "第二次默认账户设置未到达并发点"

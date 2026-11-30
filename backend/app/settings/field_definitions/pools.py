@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
-from app.core.errors import ErrorCode, NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
@@ -55,7 +55,8 @@ def _switch_default_pool(session: Session, pool: Pool) -> None:
     """把 pool 设为唯一默认资金账户；其余池的 is_default 一并清掉。"""
     # 所有默认账户切换共享同一事务锁；等待后再查询，避免并发请求各自看到旧默认值。
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
-    for other in session.scalars(select(Pool).where(Pool.is_default.is_(True))):
+    session.flush()
+    for other in session.scalars(select(Pool).where(Pool.is_default.is_(True)).execution_options(populate_existing=True)):
         if other.id != pool.id:
             other.is_default = False
     # 唯一索引逐语句检查，须先清除旧标记，再写入新的默认账户。
@@ -103,13 +104,20 @@ def update_pool(
     pool_id: int,
     *,
     actor: str,
+    expected: dict,
     name: str | None = None,
     note: str | None = None,
     pool_type: str | None = None,
     is_default: bool | None = None,
 ) -> Pool:
     """V18：`code` 永久不可修改，只有显示名/备注/用途可更新。"""
-    pool = _get_pool_or_404(session, pool_id)
+    session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
+    session.flush()
+    pool = session.get(Pool, pool_id, populate_existing=True)
+    if pool is None:
+        raise NotFound("资金账户不存在", details={"pool_id": pool_id})
+    if expected != _snapshot(pool, ("name", "pool_type", "note", "is_default")):
+        raise Conflict("资金账户已被其他人修改，请重新加载后再编辑", code=ErrorCode.VERSION_CONFLICT)
     next_name = _required_name(name, field="name") if name is not None else pool.name
     next_pool_type = (
         _required_pool_type(pool_type) if pool_type is not None else pool.pool_type

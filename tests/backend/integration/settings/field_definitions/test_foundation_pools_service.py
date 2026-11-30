@@ -63,7 +63,7 @@ class TestPools:
     def test_pool_code_is_immutable(self, db):
         pool = create_pool(db, name="临时池", actor="pytest")
         db.commit()
-        updated = update_pool(db, pool.id, actor="pytest", name="临时池改名")
+        updated = update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", name="临时池改名")
         assert updated.code == "pool_01"
         assert updated.name == "临时池改名"
 
@@ -99,7 +99,7 @@ class TestPools:
     def test_pool_update_writes_audit(self, db):
         pool = create_pool(db, name="审计池", actor="pytest")
         db.commit()
-        update_pool(db, pool.id, actor="pytest", note="改备注")
+        update_pool(db, pool.id, expected={key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", note="改备注")
         db.commit()
         rows = (
             db.query(AuditLog)
@@ -141,9 +141,9 @@ class TestDefaultPoolAndLookup:
         assert invest.is_default is True
         assert profit.is_default is False
 
-        update_pool(seeded_db, profit.id, actor="pytest", is_default=True)
+        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", is_default=True)
         assert profit.is_default is True
         assert seeded_db.scalar(select(Pool).where(Pool.code == "pool_01")).is_default is False
 
-        update_pool(seeded_db, profit.id, actor="pytest", is_default=False)
+        update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", is_default=False)
         assert profit.is_default is False

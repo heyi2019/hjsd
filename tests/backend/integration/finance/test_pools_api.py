@@ -17,12 +17,29 @@ from app.domain.foundation import Pool
 POOLS = "/api/pools"
 
 
+def test_stale_edit_does_not_restore_previous_default_pool(client, headers):
+    first = client.post(POOLS, json={"name": "原默认", "is_default": True}, headers=headers).json()
+    second = client.post(POOLS, json={"name": "新默认"}, headers=headers).json()
+    fields = ("name", "pool_type", "note", "is_default")
+    first_expected = {key: first[key] for key in fields}
+    second_expected = {key: second[key] for key in fields}
+    assert client.patch(f"{POOLS}/{first['id']}", json={"name": "没有快照"}, headers=headers).status_code == 422
+    switched = client.patch(f"{POOLS}/{second['id']}", json={"expected": second_expected, "is_default": True}, headers=headers)
+    assert switched.status_code == 200, switched.text
+    stale = client.patch(f"{POOLS}/{first['id']}", json={"expected": first_expected, "name": "旧表单改名", "is_default": True}, headers=headers)
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    current = {item["id"]: item for item in client.get(POOLS, headers=headers).json()}
+    assert current[first["id"]]["name"] == "原默认"
+    assert current[second["id"]]["is_default"] is True
+
+
 def test_pool_codes_are_automatic_and_never_reused(client, headers):
     first = client.post(POOLS, json={"name": "甲账户"}, headers=headers)
     second = client.post(POOLS, json={"name": "乙账户"}, headers=headers)
     assert first.status_code == second.status_code == 201
     assert [first.json()["code"], second.json()["code"]] == ["pool_01", "pool_02"]
-    assert client.patch(f"{POOLS}/{second.json()['id']}", json={"name": "乙账户改名"}, headers=headers).json()["code"] == "pool_02"
+    assert client.patch(f"{POOLS}/{second.json()['id']}", json={"name": "乙账户改名", "expected": {key: second.json()[key] for key in ("name", "pool_type", "note", "is_default")}}, headers=headers).json()["code"] == "pool_02"
     assert client.delete(f"{POOLS}/{first.json()['id']}", headers=headers).status_code == 204
     third = client.post(POOLS, json={"name": "丙账户"}, headers=headers)
     assert third.status_code == 201
@@ -140,7 +157,7 @@ def test_pool_code_cannot_be_supplied_by_client(client, headers):
 def test_update_and_disable_pool(client, seeded_db, headers):
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     patched = client.patch(
-        f"{POOLS}/{pool.id}", json={"name": "投资款荷包（本金）"}, headers=headers
+        f"{POOLS}/{pool.id}", json={"name": "投资款荷包（本金）", "expected": {key: getattr(pool, key) for key in ("name", "pool_type", "note", "is_default")}}, headers=headers
     )
     assert patched.status_code == 200
     assert patched.json()["code"] == "pool_01", "code 不随改名变化（V18）"

@@ -247,6 +247,36 @@ def test_business_dictionary_first_concurrent_save_rejects_stale_revision(v1_eng
             connection.execute(delete(OptionSet).where(OptionSet.code == "BUSINESS_DICTIONARY_TEXT"))
 
 
+def test_business_dictionary_rejects_stale_cached_row(v1_engine):
+    from sqlalchemy import delete
+    from sqlalchemy.orm import Session
+    from app.core.errors import Conflict
+    from app.domain.foundation import AuditLog
+    from app.settings.options.business_dictionary import get_business_dictionary, update_business_dictionary
+
+    code = "BUSINESS_DICTIONARY_TEXT"
+    try:
+        with Session(v1_engine) as session:
+            session.add(OptionSet(code=code, label="业务字典说明", group="SYSTEM", editable=False, options=[]))
+            session.commit()
+        with Session(v1_engine, autoflush=False) as stale:
+            cached = stale.scalar(select(OptionSet).where(OptionSet.code == code))
+            revision = get_business_dictionary(stale)["revision"]
+            with Session(v1_engine) as other:
+                update_business_dictionary(other, overrides={"mode.self": "新内容"}, expected_revision=revision, actor="other")
+                other.commit()
+            assert cached.options == []
+            with pytest.raises(Conflict):
+                update_business_dictionary(stale, overrides={"mode.self": "旧内容"}, expected_revision=revision, actor="stale")
+            stale.rollback()
+        with Session(v1_engine) as session:
+            assert get_business_dictionary(session)["overrides"] == {"mode.self": "新内容"}
+    finally:
+        with v1_engine.begin() as connection:
+            connection.execute(delete(AuditLog).where(AuditLog.entity_id == code))
+            connection.execute(delete(OptionSet).where(OptionSet.code == code))
+
+
 def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 

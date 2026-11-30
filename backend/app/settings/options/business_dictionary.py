@@ -28,10 +28,12 @@ def get_business_dictionary(session: Session) -> dict:
 
 
 def update_business_dictionary(session: Session, *, overrides: Mapping[str, str], expected_revision: str, actor: str) -> dict:
+    session.flush()
     session.execute(pg_insert(OptionSet).values(code=BUSINESS_DICTIONARY_TEXT, label="业务字典说明", group="SYSTEM",
                                               editable=False, options=[], created_by=actor, updated_by=actor)
                     .on_conflict_do_nothing(index_elements=["code"]))
-    row = session.scalar(select(OptionSet).where(OptionSet.code == BUSINESS_DICTIONARY_TEXT).with_for_update())
+    row = session.scalar(select(OptionSet).where(OptionSet.code == BUSINESS_DICTIONARY_TEXT)
+                         .with_for_update().execution_options(populate_existing=True))
     if row is None:
         raise Validation("业务字典配置初始化失败")
     before = _content(row)

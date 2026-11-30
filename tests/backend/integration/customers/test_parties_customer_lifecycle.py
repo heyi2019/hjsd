@@ -23,6 +23,7 @@ from app.domain.enums import (
     CustomerStatus,
     ScheduleStatus)
 from app.domain.foundation import AuditLog
+from app.domain.users import User
 from app.domain.parties import (
     OrderCustomerRole)
 from app.domain.trade_models.installment import InstallmentSchedule
@@ -390,6 +391,16 @@ class TestListAndGetCustomers:
         assert scoped.json()["overview"]["order_count"] == 1
         assert scoped.json()["overview"]["cumulative_profit"] == "350.00"
         assert [row["order_no"] for row in scoped.json()["orders"]] == [order.order_no]
+        no_orders = get_counterparty_detail(seeded_db, counterparty["id"], _scoped_user())
+        assert no_orders["orders"] == []
+        assert no_orders["overview"]["cumulative_profit"] == 0
+        member = seeded_db.get(User, 6)
+        member.team_ids = [77]
+        seeded_db.flush()
+        team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=frozenset({77}))
+        team_detail = get_counterparty_detail(seeded_db, counterparty["id"], team_user)
+        assert [row["order_no"] for row in team_detail["orders"]] == [order.order_no]
+        assert team_detail["overview"]["cumulative_profit"] == Decimal("350.00")
 
     def test_customer_detail_applies_order_owner_scope(self, seeded_db):
         customer = _customer(seeded_db, "范围客户", owner_id=9)

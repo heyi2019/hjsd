@@ -160,7 +160,6 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
                 cashflows=event_cashflows.get(event.event_no, []),
                 operator="、".join(selected_operator_names) or "-",
                 operator_user_ids=event.operator_user_ids,
-                operator_names=selected_operator_names,
             )
         )
     return DetailEventContext(

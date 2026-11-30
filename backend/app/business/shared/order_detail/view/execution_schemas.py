@@ -47,7 +47,6 @@ class ExecutionEventOut(BaseModel):
     cashflows: list[ExecutionCashflowOut] = Field(default_factory=list)
     operator: str
     operator_user_ids: list[int] | None = None
-    operator_names: list[str] = Field(default_factory=list)
 
 
 class ExecutionCounterpartyOut(BaseModel):

@@ -144,7 +144,7 @@ export function OrderDetailOperationSection({
       return editableEvents.map((event, index) => ({
         key: `${operationKey}-${event.id}`, operationKey, action, content: resolveOperationEventContent(operationKey, content, event),
         occurredAt: event.occurred_at ?? occurredAt,
-        operator: event.operator_names?.join("、") || event.operator || operator,
+        operator: event.operator || operator,
         event, events: [event], ariaLabelSuffix: index ? ` ${index + 1}` : "",
       }));
     };

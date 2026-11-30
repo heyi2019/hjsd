@@ -12,7 +12,6 @@ from app.business.shared.listing_state import operation_platform_text
 
 from .extras import build_detail_extras
 from .finance_rows import build_finance_rows
-from .formatting import format_event_operator
 from .lifecycle import build_lifecycle
 from .operations import build_operation_rows
 from .schemas import (
@@ -94,7 +93,7 @@ def _execution_rows(orders: list[AccountExecutionOrderOut]) -> list[DetailExecut
                 action=_event_action(event, order.order_type),
                 occurred_at=event.occurred_at,
                 amount=event.amount,
-                operator=(order.operator or "-") if event.event_type == "BUY" and order.order_type in INVENTORY_ORDER_TYPES else format_event_operator(event),
+                operator=(order.operator or "-") if event.event_type == "BUY" and order.order_type in INVENTORY_ORDER_TYPES else event.operator,
                 operator_user_ids=order.operator_user_ids if event.event_type == "BUY" and order.order_type in INVENTORY_ORDER_TYPES else event.operator_user_ids,
                 note=event.note or "-",
                 platform=_event_platform(order, event, has_system_unlisted),

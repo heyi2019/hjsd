@@ -40,7 +40,6 @@ export interface AccountExecutionEvent {
   cashflows?: AccountExecutionCashflow[];
   operator: string;
   operator_user_ids?: number[] | null;
-  operator_names?: string[];
 }
 
 export interface AccountExecutionCounterparty {
@@ -58,13 +57,11 @@ export interface AccountExecutionCustomer {
 export interface AccountExecutionRebate {
   id: number;
   rebate_no: string;
-  rebate_type: "BUY" | "SELL" | "UNSPECIFIED" | string;
+  rebate_type: "BUY" | "SELL";
   channel?: string | null;
-  rate: string;
   amount: string;
-  status: string;
   collected_on: string;
-  collected_at?: string | null;
+  collected_at: string;
 }
 
 export interface AccountExecutionOrder {

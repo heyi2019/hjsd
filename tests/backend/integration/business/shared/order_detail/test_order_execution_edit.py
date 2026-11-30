@@ -671,7 +671,8 @@ def test_edit_execution_operator_preserves_time_and_records_actual_editor(seeded
     assert detail.status_code == 200
     shown = detail.json()["orders"][0]["events"][0]
     assert shown["operator_user_ids"] == [1, 2]
-    assert shown["operator_names"] == ["种子用户1", "种子用户2"]
+    assert shown["operator"] == "种子用户1、种子用户2"
+    assert "operator_names" not in shown
 
 
 def test_edit_event_operator_updates_linked_cashflow_operators(seeded_client, seeded_db, headers):

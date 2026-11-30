@@ -7,7 +7,6 @@ from app.business.shared.listing_state import operation_platform_text
 from app.core.money import to_money
 
 from .events import latest_operation
-from .formatting import format_event_operator
 from .schemas import DetailOperationRowOut
 
 if TYPE_CHECKING:
@@ -31,10 +30,10 @@ def build_operation_rows(
         listed_content = f"{listed_content} / 寄售价 ¥{to_money(price):,.2f}" if listed_content else f"寄售价 ¥{to_money(price):,.2f}"
     unlisted_content = operation_platform_text(unlist.operation_type, unlist.form_extra) if unlist else ""
     return [
-        DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=format_event_operator(consignment) if consignment else "-", event_id=consignment.id if consignment else None),
-        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=format_event_operator(unlist) if unlist else "-", event_id=unlist.id if unlist else None),
-        DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=description.occurred_at if description else None, operator=format_event_operator(description) if description else "-", event_id=description.id if description else None),
-        DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=image.occurred_at if image else None, operator=format_event_operator(image) if image else "-", event_id=image.id if image else None),
+        DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=consignment.operator if consignment else "-", event_id=consignment.id if consignment else None),
+        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=unlist.operator if unlist else "-", event_id=unlist.id if unlist else None),
+        DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=description.occurred_at if description else None, operator=description.operator if description else "-", event_id=description.id if description else None),
+        DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=image.occurred_at if image else None, operator=image.operator if image else "-", event_id=image.id if image else None),
     ]
 
 

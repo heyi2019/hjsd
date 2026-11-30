@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .formatting import format_event_operator
 from .schemas import DetailFinanceRowOut
 
 if TYPE_CHECKING:
@@ -50,7 +49,7 @@ def build_finance_rows(
                     key=f"flow-{flow.flow_no}", flow_no=flow.flow_no, type=_finance_type(event.event_type, flow.direction, flow.category, order_type=order.order_type),
                     direction="支出" if flow.direction == "OUT" else "收入", amount=flow.amount,
                     occurred_at=flow.occurred_at, pool_id=flow.pool_id, pool_name=flow.pool_name or "未分配资金账户", note=flow.note or "",
-                    operator=flow.operator or format_event_operator(event), operator_user_ids=flow.operator_user_ids, event_id=event.id,
+                    operator=flow.operator, operator_user_ids=flow.operator_user_ids, event_id=event.id,
                 ))
         for flow in order.cashflows:
             if flow.flow_no in deposit_loss_flow_nos:
@@ -58,7 +57,7 @@ def build_finance_rows(
             rows.append(DetailFinanceRowOut(
                 key=f"flow-{flow.flow_no}", flow_no=flow.flow_no, type=_finance_type("", flow.direction, flow.category, order_type=order.order_type),
                 direction="支出" if flow.direction == "OUT" else "收入", amount=flow.amount,
-                occurred_at=flow.occurred_at, pool_id=flow.pool_id, pool_name=flow.pool_name or "未分配资金账户", note=flow.note or "", operator=flow.operator or "-",
+                occurred_at=flow.occurred_at, pool_id=flow.pool_id, pool_name=flow.pool_name or "未分配资金账户", note=flow.note or "", operator=flow.operator,
                 operator_user_ids=flow.operator_user_ids,
             ))
         for rebate in order.rebates:

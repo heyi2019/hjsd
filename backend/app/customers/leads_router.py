@@ -16,9 +16,8 @@ from app.core.security import (
 )
 from app.settings.auth.session import require_permissions
 from app.customers.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
+from app.customers.leads_lifecycle import close_lead as parties_close_lead, convert_lead as parties_convert_lead
 from app.customers.leads_writes import (
-    close_lead as parties_close_lead,
-    convert_lead as parties_convert_lead,
     create_lead as parties_create_lead,
     update_lead as parties_update_lead,
 )

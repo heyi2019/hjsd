@@ -472,6 +472,9 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     "backend/app/business/orders/mutations.py",
     "backend/app/business/orders/date_shift.py",
     "backend/app/business/orders/events.py",
+    "backend/app/business/orders/events_validation.py",
+    "backend/app/business/orders/events_funding.py",
+    "backend/app/business/orders/events_form.py",
     "backend/app/business/orders/importing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/cashflows.py",
 ])

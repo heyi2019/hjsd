@@ -68,8 +68,6 @@ export interface InstallmentCancelResult {
   order_status: string;
   account_status?: string | null;
   refund_amount: string;
-  reversed_amount: string;
-  cancel_event_ids: number[];
 }
 
 export interface InstallmentScheduleInput {

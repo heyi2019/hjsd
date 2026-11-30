@@ -274,8 +274,6 @@ class InstallmentCancelResult(BaseModel):
     order_status: str
     account_status: str | None = None
     refund_amount: Decimal
-    reversed_amount: Decimal
-    cancel_event_ids: list[int] = Field(default_factory=list)
 
 
 class MarkOverdueOut(BaseModel):

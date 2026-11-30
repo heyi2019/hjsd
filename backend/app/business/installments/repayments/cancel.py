@@ -63,9 +63,7 @@ def cancel_installment(
         context={"cancelled_on": cancelled_on, "reason": reason, "operator_user_ids": operator_user_ids},
     )
 
-    event_ids: list[int] = []
     refund_amount = Decimal("0")
-    reversed_amount = Decimal("0")
     direct_cashflows = session.scalars(
         select(Cashflow)
         .where(
@@ -100,8 +98,6 @@ def cancel_installment(
             )
             amount = to_money(flow.amount)
             refund_amount += amount
-            reversed_amount += amount
-            direct_cashflows = [flow for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos]
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"
     order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
     installment.status = transition(
@@ -126,8 +122,6 @@ def cancel_installment(
             "order_status": order.status,
             "account_status": account_status,
             "refund_amount": str(refund_amount),
-            "reversed_amount": str(reversed_amount),
-            "cancel_event_ids": event_ids,
         },
         reason=text_reason,
     )
@@ -144,6 +138,4 @@ def cancel_installment(
         "order_status": order.status,
         "account_status": account_status,
         "refund_amount": refund_amount,
-        "reversed_amount": reversed_amount,
-        "cancel_event_ids": event_ids,
     }

@@ -208,8 +208,6 @@ const installmentCancelResult: InstallmentCancelResult = {
   installment,
   order_status: "CANCELLED",
   refund_amount: "3000.00",
-  reversed_amount: "3000.00",
-  cancel_event_ids: [1],
 };
 
 // 按人头自由分配的存量数据：不带 allocation_type 时弹窗走「按人」视图。

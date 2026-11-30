@@ -81,8 +81,6 @@ def _cancel_installment(
         order_status=result["order_status"],
         account_status=result["account_status"],
         refund_amount=result["refund_amount"],
-        reversed_amount=result["reversed_amount"],
-        cancel_event_ids=result["cancel_event_ids"],
     )
 
 

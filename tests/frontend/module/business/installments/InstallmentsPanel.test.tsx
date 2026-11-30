@@ -636,8 +636,6 @@ describe("InstallmentsPanel：动作与减免", () => {
         order_status: "CANCELLED",
         account_status: "WAITING",
         refund_amount: "50.00",
-        reversed_amount: "0.00",
-        cancel_event_ids: [3],
       });
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");

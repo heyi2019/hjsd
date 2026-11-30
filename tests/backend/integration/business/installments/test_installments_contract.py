@@ -428,7 +428,8 @@ def test_cancel_endpoint_cancels_installment(seeded_client, seeded_db, headers):
     # HS + 已绑账号 + INSTALLMENT 走 CANCEL_SELL：订单回退 ACTIVE 可继续登记事件，
     # 而非终态 CANCELLED（与同文件 inst_cancel 用例的状态断言一致）。
     assert payload["order_status"] == "ACTIVE"
-    assert payload["cancel_event_ids"] == []
+    assert "cancel_event_ids" not in payload
+    assert "reversed_amount" not in payload
     seeded_db.refresh(contract)
     assert contract.status == InstallmentStatus.CANCELLED.value
 

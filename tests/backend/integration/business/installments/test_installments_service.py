@@ -342,7 +342,8 @@ def test_cancel_reverses_direct_installment_cashflows(seeded_db):
         seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
     )
     assert result["refund_amount"] == Decimal("100.00")
-    assert result["cancel_event_ids"] == []
+    assert "cancel_event_ids" not in result
+    assert "reversed_amount" not in result
     assert seeded_db.scalar(
         select(Cashflow.id).where(
             Cashflow.order_id == order.id,

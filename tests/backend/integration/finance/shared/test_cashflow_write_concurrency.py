@@ -64,6 +64,65 @@ def concurrency_schema_template(v1_engine):
             admin.dispose()
 
 
+def test_person_allocation_waits_for_pending_order_cashflow(v1_engine, concurrency_schema_template):
+    from decimal import Decimal
+    from app.business.orders.events import post_event
+    from app.business.profit_allocation.write import set_allocations
+    from app.business.profit_allocation.view import get_allocations_view
+
+    database = f"heijin_allocation_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        day = date(2026, 10, 17)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            user = User(username="pytest", display_name="测试", password_hash="unused")
+            session.add(user)
+            session.flush()
+            account = create_account(session, game_account="allocation-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
+            post_event(session, order.id, event_type="BUY", amount="1000", occurred_on=day, actor="pytest", pool_id=pool.id)
+            post_event(session, order.id, event_type="SELL", amount="1500", occurred_on=day, actor="pytest", pool_id=pool.id)
+            order_id, pool_id, user_id = order.id, pool.id, user.id
+            session.commit()
+
+        reached = Event()
+        def allocate():
+            with factory() as session:
+                def before(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "from orders" in statement.lower() and "for update" in statement.lower():
+                        reached.set()
+                event.listen(session.connection(), "before_cursor_execute", before)
+                set_allocations(session, order_id, items=[{"user_id": user_id, "role": "OWNER", "allocation_rate": "10"}], actor="pytest")
+                session.commit()
+
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            create_cashflow(first, pool_id=pool_id, occurred_on=day, direction="OUT", category="OTHER",
+                            amount="100", order_id=order_id, actor="pytest")
+            future = executor.submit(allocate)
+            try:
+                assert reached.wait(10), "分润保存没有尝试锁定订单"
+                with pytest.raises(FutureTimeout):
+                    future.result(timeout=0.3)
+            finally:
+                first.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            view = get_allocations_view(session, order_id)
+            assert view["order_profit"] == Decimal("400.00")
+            assert sum(Decimal(row["allocation_amount"]) for row in view["items"]) == Decimal("400.00")
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()
+
+
 def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine, concurrency_schema_template):
     from decimal import Decimal
     from sqlalchemy import text

@@ -14,7 +14,6 @@ from app.core.security import (
 )
 from app.settings.auth.session import require_permissions
 from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyOptionOut, CounterpartyOut, CounterpartyUpdate
-from app.customers._common import to_counterparty_out
 from app.customers.counterparties import (
     create_counterparty as parties_create_counterparty,
     get_counterparty as parties_get_counterparty,
@@ -54,12 +53,7 @@ def list_counterparties_page(
         db, **filters, limit=limit, offset=offset, sort_desc=sort_desc
     )
     return PageOut(
-        items=[
-            CounterpartyOut.model_validate(
-                to_counterparty_out(item)
-            )
-            for item in items
-        ],
+        items=[_counterparty_output(item) for item in items],
         total=parties_count_counterparties(db, **filters),
         limit=limit,
         offset=offset,

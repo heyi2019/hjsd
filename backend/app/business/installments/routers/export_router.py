@@ -9,11 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
+from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, OrderType
 from app.domain.trade_models.order import Order
 from app.business.installments import queries as inst_queries
-from app.settings.auth.session import require_permissions
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json, extra_field_value_labels, inject_custom_columns, readable_details, readable_value
@@ -23,10 +22,10 @@ from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.shared.audit import record_audit
 from app.shared.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
+from ._access import read_access
 from ._router_shared import _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
 
 router = APIRouter(tags=["HS-01 分期合约"])
-read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 
 
 @router.get("/installments/export.csv")

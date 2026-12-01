@@ -15,7 +15,6 @@ from app.core.schemas import PageOut
 from app.core.errors import NotFound, PermissionDenied
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
-    PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
@@ -35,9 +34,9 @@ from app.core.actor import actor_name as _actor
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
-read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 manage = require_permissions(PERM_ORDER_CREATE)
 
+from ._access import read_access
 from ._router_shared import _installment_output, _installment_outputs
 
 @router.get("/installments", response_model=PageOut[InstallmentOut])

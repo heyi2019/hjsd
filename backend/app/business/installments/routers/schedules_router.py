@@ -10,8 +10,6 @@ from app.shared.audit import record_audit
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import (
-    PERM_FINANCE_READ,
-    PERM_ORDER_CREATE,
     PERM_ORDER_UPDATE,
     CurrentUser,
 )
@@ -35,9 +33,9 @@ from app.shared.operation_operators import (
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
-read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 
+from ._access import read_access
 from ._router_shared import _installment_output, _schedule_output
 
 @router.put(

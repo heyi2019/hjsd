@@ -80,11 +80,12 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
         select(User.id).where(User.id.in_(requested_operator_ids), User.is_active.is_(True))
     ).all()) if requested_operator_ids else set()
     for item in items:
-        flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == item.flow_no).with_for_update().execution_options(populate_existing=True))
+        flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == item.flow_no, Cashflow.order_id == target_order.id)
+                         .with_for_update().execution_options(populate_existing=True))
         if flow is None or not user.can_see_pool(flow.pool_id):
             raise NotFound("资金明细不存在")
         # 编排入口已锁定目标订单与账号，复用该事务中的订单，不逐条重新查询。
-        if flow.order_id != target_order.id or target_order.account_id != account_id:
+        if target_order.account_id != account_id:
             raise NotFound("资金明细不存在")
         if flow.category == "REBATE" and flow.source_type == CashflowSourceType.ORDER_EVENT.value:
             linked = db.scalar(select(OrderEvent.id).join(RebateRecord, and_(

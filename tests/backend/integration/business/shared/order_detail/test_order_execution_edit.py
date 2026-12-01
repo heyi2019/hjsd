@@ -264,6 +264,35 @@ def test_cross_order_edit_rejected_without_locking_other_order(seeded_client, se
     assert all(other_id not in values.values() for values in locks)
 
 
+@pytest.mark.parametrize("kind", ["events", "cashflows"])
+def test_cross_order_detail_edit_does_not_lock_foreign_record(seeded_client, seeded_db, headers, kind):
+    target_account = create_account(seeded_db, game_account=f"detail-lock-target-{kind}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    other_account = create_account(seeded_db, game_account=f"detail-lock-other-{kind}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=target_account.id)
+    other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=other_account.id)
+    event, flow = post_event(seeded_db, other.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
+    order_id = order.id
+    item = ({"id": event.id, "expected_amount": "100", "amount": "100"} if kind == "events" else
+            {"flow_no": flow.flow_no, "expected": {}})
+    seeded_db.commit()
+    locked_rows = []
+    table = "order_events" if kind == "events" else "cashflow"
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        sql = " ".join(statement.lower().split())
+        if f"from {table} " in sql and "for update" in sql:
+            locked_rows.append(cursor.rowcount)
+
+    connection = seeded_db.connection()
+    sqlalchemy_event.listen(connection, "after_cursor_execute", capture)
+    try:
+        response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], kind: [item]})
+    finally:
+        sqlalchemy_event.remove(connection, "after_cursor_execute", capture)
+    assert response.status_code == 404
+    assert locked_rows == [0]
+
+
 def test_execution_edit_enforces_required_account_custom_fields(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="required-account-field", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

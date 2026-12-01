@@ -95,8 +95,9 @@ def validate_event_edits(
     ).all()) if requested_operator_ids else set()
     order = get_order(db, order_id, user) if payload.events else None
     for item in payload.events:
-        event = db.scalar(select(OrderEvent).where(OrderEvent.id == item.id).with_for_update().execution_options(populate_existing=True))
-        if event is None or event.order_id != order_id or order is None or order.account_id != account.id or not event.is_posted:
+        event = db.scalar(select(OrderEvent).where(OrderEvent.id == item.id, OrderEvent.order_id == order_id)
+                          .with_for_update().execution_options(populate_existing=True))
+        if event is None or order is None or order.account_id != account.id or not event.is_posted:
             raise NotFound("执行记录不存在")
         if item.expected is not None:
             from ..view.events import _event_occurrence

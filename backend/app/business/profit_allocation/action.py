@@ -65,47 +65,43 @@ def set_action_allocations(
                 f"分配角色必须为 {AllocationRole.values()}",
                 details={"field": "role", "value": item.get("role")},
             )
-        allocation_type = item.get("allocation_type")
-        if allocation_type is not None:
-            allocation_type = str(allocation_type).upper()
-            if allocation_type not in ACTION_TYPES:
-                raise Validation("分配项必须为 BUY、SELL、OPERATION 或 COMPANY；COMPANY 表示公司归属", details={"field": "allocation_type"})
-            # 公司归属只能有一行；买号/售出/运营允许多人各占一行，但同一人不可重复。
-            if allocation_type == "COMPANY" and allocation_type in allocation_types:
-                raise Validation("公司归属只能有一行", details={"allocation_type": allocation_type})
-            allocation_types.add(allocation_type)
-            person_key = (allocation_type, None if item.get("user_id") is None else int(item["user_id"]))
-            if person_key in action_person_keys:
-                raise Validation(
-                    "同一动作下同一人员不可重复分润",
-                    details={"allocation_type": allocation_type, "user_id": person_key[1]},
-                )
-            action_person_keys.add(person_key)
-            if allocation_type == "COMPANY" and item.get("user_id") is not None:
-                raise Validation("公司收益不绑定人员", details={"field": "user_id"})
-            if allocation_type == "OPERATION" and item.get("user_id") is None and (rate != 0 or amount != 0):
-                raise Validation("人员收益必须绑定人员", details={"field": "user_id"})
-            if allocation_type in {"BUY", "SELL"} and allocation_type not in action_actor_ids and item.get("user_id") is not None:
-                raise Validation(f"{allocation_type} 收益人必须绑定对应动作执行人", details={"field": "user_id"})
-            if allocation_type in {"BUY", "SELL"} and allocation_type in action_actor_ids:
-                candidates = action_actor_ids[allocation_type]
-                if item.get("user_id") is None:
-                    # 只有唯一执行人时自动绑定；多人协作时为每人各录一行，不替用户猜。
-                    if len(candidates) == 1:
-                        item["user_id"] = candidates[0]
-                    else:
-                        raise Validation(
-                            f"{allocation_type} 有 {len(candidates)} 位执行人，请为每人分别填写分润行",
-                            details={"field": "user_id", "allowed_user_ids": candidates},
-                        )
-                elif int(item["user_id"]) not in candidates:
+        allocation_type = str(item["allocation_type"]).upper()
+        # 公司归属只能有一行；买号/售出/运营允许多人各占一行，但同一人不可重复。
+        if allocation_type == "COMPANY" and allocation_type in allocation_types:
+            raise Validation("公司归属只能有一行", details={"allocation_type": allocation_type})
+        allocation_types.add(allocation_type)
+        person_key = (allocation_type, None if item.get("user_id") is None else int(item["user_id"]))
+        if person_key in action_person_keys:
+            raise Validation(
+                "同一动作下同一人员不可重复分润",
+                details={"allocation_type": allocation_type, "user_id": person_key[1]},
+            )
+        action_person_keys.add(person_key)
+        if allocation_type == "COMPANY" and item.get("user_id") is not None:
+            raise Validation("公司收益不绑定人员", details={"field": "user_id"})
+        if allocation_type == "OPERATION" and item.get("user_id") is None and (rate != 0 or amount != 0):
+            raise Validation("人员收益必须绑定人员", details={"field": "user_id"})
+        if allocation_type in {"BUY", "SELL"} and allocation_type not in action_actor_ids and item.get("user_id") is not None:
+            raise Validation(f"{allocation_type} 收益人必须绑定对应动作执行人", details={"field": "user_id"})
+        if allocation_type in {"BUY", "SELL"} and allocation_type in action_actor_ids:
+            candidates = action_actor_ids[allocation_type]
+            if item.get("user_id") is None:
+                # 只有唯一执行人时自动绑定；多人协作时为每人各录一行，不替用户猜。
+                if len(candidates) == 1:
+                    item["user_id"] = candidates[0]
+                else:
                     raise Validation(
-                        f"{allocation_type} 收益人必须绑定对应动作执行人，且必须是该动作的执行人",
-                        details={
-                            "field": "user_id",
-                            "allowed_user_ids": candidates,
-                        },
+                        f"{allocation_type} 有 {len(candidates)} 位执行人，请为每人分别填写分润行",
+                        details={"field": "user_id", "allowed_user_ids": candidates},
                     )
+            elif int(item["user_id"]) not in candidates:
+                raise Validation(
+                    f"{allocation_type} 收益人必须绑定对应动作执行人，且必须是该动作的执行人",
+                    details={
+                        "field": "user_id",
+                        "allowed_user_ids": candidates,
+                    },
+                )
         if item.get("user_id") is not None:
             user_ids.add(int(item["user_id"]))
         total += rate

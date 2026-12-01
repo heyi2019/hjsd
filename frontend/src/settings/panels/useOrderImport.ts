@@ -58,7 +58,7 @@ export function useOrderImport() {
     setHistoryError("");
     try {
       await orderImportApi.revert(id);
-      setResult(null);
+      invalidate();
       await refreshHistory();
     } catch (cause) {
       setHistoryError(importError(cause).message);

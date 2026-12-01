@@ -159,7 +159,6 @@ def set_allocations(
             )
             result = set_action_allocations(
                 session, order, items=normalized_items, actor=actor, company_rate_override=company_override if rule_one else configured_rate,
-                allow_unselected_zero=True,
             )
         else:
             if remainder_recipient is not None:

@@ -28,7 +28,6 @@ def set_action_allocations(
     items: list[dict[str, Any]],
     actor: str = "system",
     company_rate_override: Decimal | None = None,
-    allow_unselected_zero: bool = False,
 ) -> list[dict[str, Any]]:
     """整单重设利润分配。**有效比例合计必须为 100%**（BAS-06-03）。"""
     if not items:
@@ -84,7 +83,7 @@ def set_action_allocations(
             action_person_keys.add(person_key)
             if allocation_type == "COMPANY" and item.get("user_id") is not None:
                 raise Validation("公司收益不绑定人员", details={"field": "user_id"})
-            if allocation_type == "OPERATION" and item.get("user_id") is None and not (allow_unselected_zero and rate == 0 and amount == 0):
+            if allocation_type == "OPERATION" and item.get("user_id") is None and (rate != 0 or amount != 0):
                 raise Validation("人员收益必须绑定人员", details={"field": "user_id"})
             if allocation_type in {"BUY", "SELL"} and allocation_type not in action_actor_ids and item.get("user_id") is not None:
                 raise Validation(f"{allocation_type} 收益人必须绑定对应动作执行人", details={"field": "user_id"})

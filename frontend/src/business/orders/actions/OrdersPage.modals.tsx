@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
-import { CashflowModal } from "../../finance/cashflow/cashflow-modal";
-import { InventoryRebateModal } from "../shared/rebate/RebateModal";
-import { OrderProfileModal } from "../shared/operations/profile-modal";
-import { OrderPlatformOffsaleModal } from "../shared/operations/offsale-modal";
-import { type OrdersPageModalsController } from "./useOrdersPageController";
+import { CashflowModal } from "../../../finance/cashflow/cashflow-modal";
+import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
+import { OrderProfileModal } from "../../shared/operations/profile-modal";
+import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";
+import { type OrdersPageModalsController } from "../useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
-import { AllocationModal } from "../profit_allocation/OrderAllocationModal";
+import { AllocationModal } from "../../profit_allocation/OrderAllocationModal";
 import { CreateBusinessModalWrapper, OrderAccountActionModals } from "./OrderActionModals";
 
 type OrderModalsController =

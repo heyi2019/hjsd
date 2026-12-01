@@ -1,19 +1,19 @@
 import { useState } from "react";
-import { normalizeError } from "../../shared/api/client";
-import type { CashflowTarget } from "../../finance/cashflow/types";
-import { ordersApi } from "../../shared/api/orders-api/orders";
-import { employeesApi } from "../../shared/api/org.api";
-import { poolsApi } from "../../shared/api/pools.api";
-import type { Account } from "../../shared/api/types/accounts";
-import type { Pool } from "../../shared/api/types/finance";
-import type { EmployeeOption } from "../../shared/api/types/org";
-import type { Order } from "../../shared/api/types/orders";
-import { appMessage } from "../../shared/ui/appFeedback";
-import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
-import type { OrderProfileTarget } from "../shared/operations/profile-modal";
-import { useProfitAllocation } from "../profit_allocation/useProfitAllocation";
+import { normalizeError } from "../../../shared/api/client";
+import type { CashflowTarget } from "../../../finance/cashflow/types";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
+import { employeesApi } from "../../../shared/api/org.api";
+import { poolsApi } from "../../../shared/api/pools.api";
+import type { Account } from "../../../shared/api/types/accounts";
+import type { Pool } from "../../../shared/api/types/finance";
+import type { EmployeeOption } from "../../../shared/api/types/org";
+import type { Order } from "../../../shared/api/types/orders";
+import { appMessage } from "../../../shared/ui/appFeedback";
+import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
+import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
+import { useProfitAllocation } from "../../profit_allocation/useProfitAllocation";
 import { useOrderOffsale } from "./useOrderOffsale";
-import { assertExecutionAccount } from "../shared/order_detail/execution-account";
+import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
 /** 由主 controller 注入的跨域共享枢纽；子 hook 不自行持有这些状态。 */
 interface OrderActionModalsDeps {

@@ -1,14 +1,14 @@
 import { Input, Typography } from "antd";
-import { CfgItem } from "../../shared/forms/configurable-field/items";
-import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
-import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../shared/ui";
-import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
-import { executionActionLabel, money } from "../../shared/lib/format";
-import { cancelRefundIntro } from "../../shared/lib/cancellationCopy";
-import { requiredMoneyRules } from "../../shared/lib/validators";
-import { InventoryCancellationDialog } from "../shared/cancellation/InventoryCancellationDialog";
-import { type OrdersPageModalsController } from "./useOrdersPageController";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { executionActionLabel, money } from "../../../shared/lib/format";
+import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
+import { requiredMoneyRules } from "../../../shared/lib/validators";
+import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
+import { type OrdersPageModalsController } from "../useOrdersPageController";
 
 type SharedCancellationDialogController = Pick<OrdersPageModalsController,
   "cancelForm"

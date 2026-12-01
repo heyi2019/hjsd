@@ -1,7 +1,6 @@
 """installments.router：分期合约、收款、交付与逾期标记（HS-01-06）。"""
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -37,34 +36,25 @@ router = APIRouter(tags=["HS-01 分期合约"])
 manage = require_permissions(PERM_ORDER_CREATE)
 
 from ._access import read_access
+from ._filters import installment_filters
 from ._router_shared import _installment_output, _installment_outputs
 
 @router.get("/installments", response_model=PageOut[InstallmentOut])
 def list_installments_page(
-    status: str | None = Query(default=None),
-    order_id: int | None = Query(default=None),
-    contract_type: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
+    filters: dict = Depends(installment_filters),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     sort_desc: bool = Query(default=True),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
-    filters = dict(status=status, order_id=order_id, contract_type=contract_type,
-                   trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=_user)
-    items = inst_queries.list_installments(db, **filters, limit=limit, offset=offset, sort_desc=sort_desc)
+    items = inst_queries.list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
     return PageOut(items=_installment_outputs(db, items, include_details=True),
-                   total=inst_queries.count_installments(db, **filters), limit=limit, offset=offset)
+                   total=inst_queries.count_installments(db, **filters, user=_user), limit=limit, offset=offset)
 
 @router.get("/installments/totals", response_model=InstallmentTotalsOut)
 def installment_totals(
-    status: str | None = Query(default=None),
-    order_id: int | None = Query(default=None),
-    contract_type: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
+    filters: dict = Depends(installment_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> InstallmentTotalsOut:
@@ -72,11 +62,7 @@ def installment_totals(
     return InstallmentTotalsOut.model_validate(
         inst_queries.installment_totals(
             db,
-            status=status,
-            order_id=order_id,
-            contract_type=contract_type,
-            trade_date_from=trade_date_from,
-            trade_date_to=trade_date_to,
+            **filters,
             user=_user,
         )
     )

@@ -23,6 +23,7 @@ from app.shared.audit import record_audit
 from app.shared.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
+from ._filters import installment_filters
 from ._router_shared import _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -32,11 +33,7 @@ router = APIRouter(tags=["HS-01 分期合约"])
 @router.get("/installments/export.xlsx")
 def export_installments_csv(
     request: Request,
-    status: str | None = Query(default=None),
-    order_id: int | None = Query(default=None),
-    contract_type: str | None = Query(default=None),
-    trade_date_from: date | None = Query(default=None),
-    trade_date_to: date | None = Query(default=None),
+    filters: dict = Depends(installment_filters),
     sort_desc: bool = Query(default=False),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
@@ -44,11 +41,7 @@ def export_installments_csv(
     """分期与回款按可见列导出 CSV：同 /installments 口径，天然全量。"""
     items = inst_queries.list_installments(
         db,
-        status=status,
-        order_id=order_id,
-        contract_type=contract_type,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
+        **filters,
         sort_desc=sort_desc,
         user=_user,
     )

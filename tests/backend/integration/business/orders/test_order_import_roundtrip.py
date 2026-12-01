@@ -9,6 +9,34 @@ from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
 
+def test_large_cashflow_survives_order_export_and_roundtrip(seeded_client, seeded_db, headers):
+    from datetime import date
+    from app.business.orders.create import create_order
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN",
+        "category": "OTHER", "amount": "9999999999999999.98", "note": "大额精度核对",
+    })
+    assert response.status_code == 201, response.text
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    table = parse_order_import("订单.xlsx", exported.content)["cashflows"]
+    row = dict(zip(table.headers, table.rows[0].values))
+    assert row["金额"] == "9999999999999999.98"
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+                                 data={"existing": "update", "sections": "cashflows"},
+                                 files={"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["detail_errors"] == []
+    assert not preview.json()["rows"][0]["errors"]
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                  data={"existing": "update", "sections": "cashflows"},
+                                  files={"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["cashflows_matched"] == 1
+
 def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, headers):
     import csv
     import json

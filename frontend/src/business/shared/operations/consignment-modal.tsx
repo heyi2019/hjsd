@@ -43,7 +43,8 @@ export function OrderConsignmentModal(props: {
   const requestGeneration = useLatestRequest();
   const employeesRequest = useLatestRequest();
   const session = useRequestSession(actionKey);
-  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
+  const employees = employeeData?.key === actionKey ? employeeData.items : [];
   const [sourceOrderId, setSourceOrderId] = useState<number | null>(props.orderId ?? props.account?.source_order_id ?? null);
   const [form] = Form.useForm();
   const open = Boolean(props.account);
@@ -97,13 +98,14 @@ export function OrderConsignmentModal(props: {
     setListingReady(false);
     setSourceOrderId(props.orderId ?? props.account?.source_order_id ?? null);
     const employeeToken = employeesRequest.start();
+    const sessionToken = session.current();
     void employeesApi.list().then((items) => {
-      if (employeesRequest.isCurrent(employeeToken)) setEmployees(items.filter((item) => item.is_active));
-    }).catch((cause) => { if (employeesRequest.isCurrent(employeeToken)) setError(normalizeError(cause)); });
+      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeeData({ key: actionKey, items: items.filter((item) => item.is_active) });
+    }).catch((cause) => { if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setError(normalizeError(cause)); });
     const orderId = props.orderId ?? props.account?.source_order_id;
     if (orderId != null) void reloadListed(orderId);
     return () => { requestGeneration.invalidate(); employeesRequest.invalidate(); };
-  }, [actionKey, employeesRequest, form, open, requestGeneration]);
+  }, [actionKey, employeesRequest, form, open, requestGeneration, session]);
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

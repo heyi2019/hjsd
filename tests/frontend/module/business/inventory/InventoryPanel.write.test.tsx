@@ -84,6 +84,23 @@ describe("InventoryPanel：写入与长路径", () => {
     view.rerender(renderAction(22));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
   });
+  it.each(["上架", "下架"])("%s 切换订单时不把旧员工设为新表单默认操作人", async (action) => {
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    vi.mocked(employeesApi.list).mockReset()
+      .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "旧员工", is_active: true }] as never)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
+      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    }) as never);
+    const renderAction = (orderId: number) => action === "上架"
+      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={orderId} onClose={() => undefined} onCreated={() => undefined} />
+      : <OrderPlatformOffsaleModal account={{ ...accounts[0], source_order_id: orderId } as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
+    const view = renderLight(renderAction(21), { user: "admin" });
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("旧员工"));
+    view.rerender(renderAction(22));
+    await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("现员工"));
+  });
   it.each([null, "DISTRIBUTION"])("账号经营模式为 %s 时按订单展示业务模式", async (businessMode) => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: { ...accounts[0], business_mode: businessMode },

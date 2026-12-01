@@ -46,7 +46,8 @@ export function OrderPlatformOffsaleModal(props: {
   const session = useRequestSession(accountKey);
   const employeesRequest = useLatestRequest();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
+  const employees = employeeData?.key === accountKey ? employeeData.items : [];
   const open = Boolean(props.account);
   const canSystemOffsale = props.account?.inventory_type === "CONSIGNMENT";
   const systemRecord: SystemConsignment | null = canSystemOffsale && props.account
@@ -74,11 +75,12 @@ export function OrderPlatformOffsaleModal(props: {
     setSelectedMode(props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
     form.setFieldsValue({ unlisted_at: dayjs().second(0).millisecond(0) });
     const request = employeesRequest.start();
+    const token = session.current();
     void employeesApi.list().then((items) => {
-      if (employeesRequest.isCurrent(request)) setEmployees(items.filter((item) => item.is_active));
-    }).catch((cause) => { if (employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
+      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeeData({ key: accountKey, items: items.filter((item) => item.is_active) });
+    }).catch((cause) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
     return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, form, open]);
+  }, [accountKey, canSystemOffsale, employeesRequest, form, open, session]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

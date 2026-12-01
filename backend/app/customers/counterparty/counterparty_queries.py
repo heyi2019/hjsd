@@ -12,7 +12,7 @@ from app.core.like_pattern import like_contains
 from app.domain.enums import CounterpartyStatus
 from app.domain.parties import Counterparty
 from app.shared.user_identity import actor_names
-from ._common import apply_created_range
+from .._common import apply_created_range
 
 
 def _keyword_filter(stmt: Select[Any], keyword: str | None) -> Select[Any]:

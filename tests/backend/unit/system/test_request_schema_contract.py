@@ -31,7 +31,7 @@ from app.business.installments.operation_schema import DefaultIn, DeliverIn, Ear
 from app.business.orders.event_schema import EventCreate
 from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
 from app.customers.customer_schemas import CustomerCreate, CustomerStatusUpdate, CustomerUpdate, MergeRequest
-from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyUpdate
+from app.customers.counterparty.counterparty_schemas import CounterpartyCreate, CounterpartyUpdate
 
 
 @pytest.mark.parametrize(("field", "item", "count"), [

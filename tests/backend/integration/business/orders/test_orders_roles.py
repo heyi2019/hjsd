@@ -16,7 +16,7 @@ from app.business.orders.create import create_order
 from app.business.orders.create_roles.roles import add_counterparty_role, add_customer_role
 from app.business.orders.events import post_event
 from app.customers.customer_ops.writes import create_customer, set_customer_status
-from app.customers.counterparties import create_counterparty
+from app.customers.counterparty.counterparties import create_counterparty
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)
@@ -142,7 +142,7 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
             audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order_no)).all()
             assert len(audits) == 1 and audits[0].actor == "first"
         if kind == "counterparty":
-            from app.customers.counterparties import set_counterparty_status
+            from app.customers.counterparty.counterparties import set_counterparty_status
             checking = Event()
 
             def add_during_disable():
@@ -184,12 +184,12 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
                 enabling.commit()
                 future.result(timeout=10)
             with factory() as session:
-                from app.customers.counterparties import get_counterparty
+                from app.customers.counterparty.counterparties import get_counterparty
                 assert get_counterparty(session, party_id).status == "DISABLED"
                 status_audits = session.scalars(select(AuditLog).where(AuditLog.entity_type == "counterparty", AuditLog.entity_id == party_no).order_by(AuditLog.id)).all()
                 assert status_audits[-1].before_json == {"status": "ACTIVE"}
                 assert status_audits[-1].after_json == {"status": "DISABLED"}
-            from app.customers.counterparties import update_counterparty
+            from app.customers.counterparty.counterparties import update_counterparty
             editing = Event()
 
             def restore_name():

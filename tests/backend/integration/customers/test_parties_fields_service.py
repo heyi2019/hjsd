@@ -14,7 +14,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.shared import form_values as fields_module
 from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
 from app.customers.customer_ops.writes import create_customer, update_customer
-from app.customers.counterparties import create_counterparty, update_counterparty
+from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.shared.form_values import set_extra_values
 
 validate_strict = partial(validate_field_value, strict=True)

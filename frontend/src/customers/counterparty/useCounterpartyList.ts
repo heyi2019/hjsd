@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeError } from "../shared/api/client";
-import { counterpartiesApi } from "../shared/api/customers.api";
-import type { Counterparty } from "../shared/api/types/customers";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { normalizeError } from "../../shared/api/client";
+import { counterpartiesApi } from "../../shared/api/customers.api";
+import type { Counterparty } from "../../shared/api/types/customers";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 
 export function useCounterpartyList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();

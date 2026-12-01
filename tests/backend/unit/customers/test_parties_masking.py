@@ -9,7 +9,7 @@ from app.customers._common import to_counterparty_out, to_customer_out
 
 def test_customer_models_belong_to_each_business_area():
     for module, name in (("customer_schemas", "CustomerOut"),
-                         ("counterparty_schemas", "CounterpartyOut"),
+                         ("counterparty.counterparty_schemas", "CounterpartyOut"),
                          ("leads.lead_schemas", "LeadOut")):
         model = getattr(importlib.import_module(f"app.customers.{module}"), name)
         assert model.__module__ == f"app.customers.{module}"

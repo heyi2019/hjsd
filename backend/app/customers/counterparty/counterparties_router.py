@@ -13,22 +13,22 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyOptionOut, CounterpartyOut, CounterpartyUpdate
-from app.customers.counterparties import (
+from app.customers.counterparty.counterparty_schemas import CounterpartyCreate, CounterpartyOptionOut, CounterpartyOut, CounterpartyUpdate
+from app.customers.counterparty.counterparties import (
     create_counterparty as parties_create_counterparty,
     get_counterparty as parties_get_counterparty,
     set_counterparty_status,
     update_counterparty as parties_update_counterparty,
 )
-from app.customers.counterparty_queries import (
+from app.customers.counterparty.counterparty_queries import (
     count_counterparties as parties_count_counterparties,
     list_counterparty_options as parties_list_counterparty_options,
     list_counterparties as parties_list_counterparties,
 )
-from app.customers.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
-from .router_output import _counterparty_output
+from app.customers.counterparty.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
+from ..router_output import _counterparty_output
 from app.shared.user_identity import actor_display_names
-from ._filters import created_date_filter
+from .._filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 

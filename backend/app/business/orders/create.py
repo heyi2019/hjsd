@@ -16,7 +16,7 @@ from app.core.security import CurrentUser
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no
-from app.customers.counterparties import assert_counterparty_usable
+from app.customers.counterparty.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
 from app.business.inventory.profile import get_account
 from sqlalchemy import select

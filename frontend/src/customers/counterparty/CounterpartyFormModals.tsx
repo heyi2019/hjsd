@@ -1,15 +1,15 @@
 import { Form, Input } from "antd";
 import { useEffect } from "react";
-import { counterpartiesApi } from "../shared/api/customers.api";
-import type { Counterparty } from "../shared/api/types/customers";
-import { CfgItem } from "../shared/forms/configurable-field/items";
-import { CustomFieldSection } from "../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../shared/forms/configurable-field/context";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { useOptionSet } from "../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../shared/ui";
-import { appMessage } from "../shared/ui/appFeedback";
-import { collectExtras } from "./CustomersPage.fragments";
+import { counterpartiesApi } from "../../shared/api/customers.api";
+import type { Counterparty } from "../../shared/api/types/customers";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useOptionSet } from "../../shared/lib/optionSets";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
+import { collectExtras } from "../CustomersPage.fragments";
 
 export function CounterpartyFormModals({
   open, editTarget, fieldConfigResource, counterpartyTypeOptions, listError,

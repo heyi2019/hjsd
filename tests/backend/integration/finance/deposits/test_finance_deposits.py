@@ -26,7 +26,7 @@ from app.finance.reconciliation.create import create_reconciliation
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.finance.balances import pool_balance
-from app.customers.counterparties import create_counterparty, set_counterparty_status
+from app.customers.counterparty.counterparties import create_counterparty, set_counterparty_status
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 TODAY = date(2026, 10, 4)

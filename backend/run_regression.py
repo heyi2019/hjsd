@@ -349,7 +349,7 @@ GROUPS = {
         "tests/backend/integration/customers/test_parties.py",
         "tests/backend/integration/customers/test_parties_contract.py",
         "tests/backend/integration/customers/test_parties_customer_lifecycle.py",
-        "tests/backend/integration/customers/test_parties_counterparty_api.py",
+        "tests/backend/integration/customers/counterparty/test_parties_counterparty_api.py",
         "tests/backend/integration/customers/test_parties_fields_service.py",
         "tests/backend/integration/customers/leads/test_leads_contract.py",
         "tests/backend/integration/customers/test_parties_policy_guard.py",

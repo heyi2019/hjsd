@@ -24,13 +24,13 @@ from app.domain.parties import (
     OrderCounterpartyRole)
 from app.business.installments import create as inst_create
 from app.business.orders.create import create_order
-from app.customers.counterparties import (
+from app.customers.counterparty.counterparties import (
     create_counterparty,
     get_counterparty,
     set_counterparty_status,
     update_counterparty,
 )
-from app.customers.counterparty_queries import list_counterparties
+from app.customers.counterparty.counterparty_queries import list_counterparties
 from app.customers.customer_ops.writes import create_customer
 
 CUSTOMERS = "/api/customers"

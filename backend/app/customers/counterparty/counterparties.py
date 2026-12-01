@@ -23,7 +23,7 @@ from app.domain.enums import (
 )
 from app.domain.parties import Counterparty
 
-from ._common import _UNSET, _normalize_extra_values
+from .._common import _UNSET, _normalize_extra_values
 from app.shared.form_values import _validate_required_extras, set_extra_values
 
 # --------------------------------------------------------------------- 合作方

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_CUSTOMER_UPDATE, PERM_COUNTERPARTY_MANAGE
 from app.core.errors import PermissionDenied, Validation
 from app.domain.parties import Counterparty, Customer
-from app.customers.counterparties import create_counterparty, update_counterparty
+from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.customers.customer_ops.writes import create_customer, update_customer
 
 from app.business.orders.participant_schema import CounterpartyDraftInput, CustomerDraftInput

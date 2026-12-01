@@ -36,7 +36,7 @@ from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.finance.balances import pool_balance
-from app.customers.counterparties import create_counterparty
+from app.customers.counterparty.counterparties import create_counterparty
 from app.customers.customer_ops.writes import create_customer
 
 TODAY = date(2026, 10, 4)

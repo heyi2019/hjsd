@@ -19,7 +19,7 @@ from app.domain.parties import Counterparty, Customer
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.customers.customer_ops.writes import create_customer
-from app.customers.counterparties import create_counterparty
+from app.customers.counterparty.counterparties import create_counterparty
 
 D = date(2026, 10, 4)
 

@@ -32,7 +32,7 @@ from app.business.installments import create as inst_create
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.inventory.account_create import create_account
-from app.customers.counterparties import (
+from app.customers.counterparty.counterparties import (
     create_counterparty,
     update_counterparty)
 from app.customers.customer_detail import get_customer_activity_summary, get_customer_detail
@@ -369,7 +369,7 @@ class TestListAndGetCustomers:
         )
 
         from sqlalchemy import event
-        from app.customers.counterparty_detail import get_counterparty_detail
+        from app.customers.counterparty.counterparty_detail import get_counterparty_detail
         order_queries = []
 
         def record_query(_conn, _cursor, statement, _params, _context, _many):

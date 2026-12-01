@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
 import { CustomerPanel } from "./CustomerPanel";
-import { CounterpartyPanel } from "./CounterpartyPanel";
+import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";

@@ -113,7 +113,7 @@ def test_installment_export_reuses_detail_queries_and_preserves_schedule_content
 
 def test_installment_order_context_reads_only_display_fields(seeded_db):
     from sqlalchemy import event
-    from app.customers.counterparties import create_counterparty
+    from app.customers.counterparty.counterparties import create_counterparty
     from app.customers.customer_ops.writes import create_customer
 
     account = _account(seeded_db, "installment-context-account")

@@ -28,7 +28,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
-from app.customers.counterparties import assert_counterparty_usable
+from app.customers.counterparty.counterparties import assert_counterparty_usable
 
 from .flows import new_deposit_flow
 from ._shared import (

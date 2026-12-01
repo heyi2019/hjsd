@@ -25,7 +25,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code, set_order_type_active
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 D = date(2026, 10, 4)
 

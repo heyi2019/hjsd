@@ -13,7 +13,7 @@ from app.business.orders.stock_sale_schema import StockSaleIn
 from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.shared.operations.consignment import register_consignment
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.routers.inventory_offsale_router import inventory_offsale
 from app.core.errors import AppError
 from app.core.security import DEV_USERS

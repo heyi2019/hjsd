@@ -4,7 +4,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.business.collaboration import create_cashflow
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, CONSIGNMENT_ORDER_TYPE, Direction
 from app.domain.trade_models.order import Order

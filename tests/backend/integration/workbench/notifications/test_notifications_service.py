@@ -22,7 +22,7 @@ from app.domain.users import User
 from app.workbench.notifications import query as notification_query
 from app.workbench.notifications import service as notification_service
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 pytestmark = pytest.mark.db
 

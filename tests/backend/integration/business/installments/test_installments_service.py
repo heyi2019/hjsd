@@ -18,7 +18,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
     """分期售出先登记 SELL 属性，收入在后续分期资金明细中登记。"""

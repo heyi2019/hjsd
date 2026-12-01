@@ -11,7 +11,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.operator_display import employee_names_by_id
 from app.business.orders.output_schema import OrderOut
-from app.business.orders.event_schema import EventOut
+from app.business.orders.event_processing.event_schema import EventOut
 from app.business.orders.output_labels import _selected_operator_label
 from app.settings.field_definitions.classification import classification_for_order_type
 

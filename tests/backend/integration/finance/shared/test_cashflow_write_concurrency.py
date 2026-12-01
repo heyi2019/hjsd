@@ -66,7 +66,7 @@ def concurrency_schema_template(v1_engine):
 
 def test_person_allocation_waits_for_pending_order_cashflow(v1_engine, concurrency_schema_template):
     from decimal import Decimal
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.business.profit_allocation.write import set_allocations
     from app.business.profit_allocation.view import get_allocations_view
 
@@ -126,7 +126,7 @@ def test_person_allocation_waits_for_pending_order_cashflow(v1_engine, concurren
 def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine, concurrency_schema_template):
     from decimal import Decimal
     from sqlalchemy import text
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.business.profit_allocation.rules import assign_sale_rule, list_rules, save_rule
     from app.domain.trade_models.order import Order
 
@@ -268,7 +268,7 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
 @pytest.mark.parametrize("first_action", ["edit", "reconcile"])
 @pytest.mark.parametrize("edit_kind", ["order", "rebate"])
 def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_template, first_action, edit_kind):
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.business.shared.order_detail.editing.editor import edit_execution_detail
     from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
@@ -1090,7 +1090,7 @@ def test_pool_delete_waits_for_cashflow_then_rejects(v1_engine, concurrency_sche
 @pytest.mark.parametrize("kind", ["manual", "order_event"])
 @pytest.mark.parametrize("first_action", ["disable", "write"])
 def test_pool_disable_serializes_with_new_cashflows(v1_engine, concurrency_schema_template, kind, first_action):
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.settings.field_definitions.pools import set_pool_status
 
     database = f"heijin_pool_disable_test_{uuid4().hex}"
@@ -1654,7 +1654,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
     import time
     from decimal import Decimal
     from sqlalchemy import text
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.core.security import DEV_USERS
     from app.operations.finance_overview import finance_overview_summary
 

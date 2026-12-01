@@ -824,7 +824,7 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.order import Order, OrderEvent
     original = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": f"cancel-{order_type}-{resell}"})

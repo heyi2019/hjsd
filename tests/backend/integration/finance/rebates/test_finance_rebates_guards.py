@@ -18,7 +18,7 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.rebate.rebate_access import list_rebates
 from app.finance.rebate.rebate_create import create_rebate
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.finance.balances import pool_balance
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 

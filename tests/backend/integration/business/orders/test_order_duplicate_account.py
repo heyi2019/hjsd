@@ -15,7 +15,7 @@ from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 D = date(2026, 11, 1)
 

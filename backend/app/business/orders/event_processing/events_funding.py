@@ -13,7 +13,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 
-from ..shared.cancellation_model import cancellation_direction_for_offset_type
+from ...shared.cancellation_model import cancellation_direction_for_offset_type
 from .events_rules import _assert_pool_active
 
 

@@ -7,7 +7,7 @@ from app.domain.trade_models.installment import Installment
 from app.business.installments import create as inst_create
 from app.business.installments.create_schema import StockSaleIn
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.orders.events import post_event as orders_post_event
+from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 
 

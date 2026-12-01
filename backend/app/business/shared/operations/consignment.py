@@ -21,7 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 
 from app.shared.order_access import get_order
-from ...orders.events import post_event as _post_event
+from ...orders.event_processing.events import post_event as _post_event
 from ..listing_state import active_listings
 
 

@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.operations.consignment import register_consignment
-from app.business.orders import events
+from app.business.orders.event_processing import events
 from app.business.orders.create import create_order
 from app.business.shared.listing_state import active_listings
 

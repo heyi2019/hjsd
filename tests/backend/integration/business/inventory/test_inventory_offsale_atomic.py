@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.business.orders.routers.inventory_offsale_router import inventory_offsale
 from app.core.errors import PermissionDenied, Validation

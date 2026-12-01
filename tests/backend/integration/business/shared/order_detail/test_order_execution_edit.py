@@ -18,7 +18,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconcil
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.core.database import get_db
 from app.customers.profiles.customer_ops.writes import create_customer

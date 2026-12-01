@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.domain.trade_models.order import OrderEvent
 
 def test_detail_normalizes_mixed_operation_timestamps_before_sorting(seeded_client, seeded_db, headers):

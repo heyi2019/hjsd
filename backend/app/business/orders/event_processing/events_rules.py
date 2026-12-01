@@ -10,7 +10,7 @@ from app.core.input_validation import required_text
 from app.core.money import to_money
 from app.domain.foundation import Pool
 from app.settings.field_definitions.pools import assert_pool_usable
-from ..shared.cancellation_model import (
+from ...shared.cancellation_model import (
     apply_cancellation_account_effect,
     get_cancellation_offset,
 )

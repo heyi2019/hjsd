@@ -7,7 +7,7 @@ from app.domain.trade_models.account import Account
 from app.business.installments import create as inst_create
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.customers.profiles.customer_ops.writes import create_customer
 
 TODAY = date(2026, 10, 4)

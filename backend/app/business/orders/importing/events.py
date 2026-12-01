@@ -8,7 +8,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.shared.operations.consignment import post_consignment_operation
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money

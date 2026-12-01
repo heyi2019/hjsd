@@ -26,7 +26,7 @@ from app.domain.trade_models.installment import Installment, InstallmentDisposit
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.shared.order_amounts import (
     event_totals,
     order_amounts,

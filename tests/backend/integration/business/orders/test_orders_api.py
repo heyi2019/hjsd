@@ -20,7 +20,7 @@ from app.business.installments import create as inst_create
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.rebate.rebates import update_rebate
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.detail import _order_details_output
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule

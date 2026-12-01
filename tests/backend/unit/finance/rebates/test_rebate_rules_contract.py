@@ -7,7 +7,7 @@ from decimal import Decimal
 from app.finance.rebate.rebate_create import create_rebate
 from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 
 D = date(2026, 10, 17)

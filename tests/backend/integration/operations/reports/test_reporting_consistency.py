@@ -6,7 +6,7 @@ from uuid import uuid4
 from datetime import date
 from decimal import Decimal
 
-from app.business.orders import events
+from app.business.orders.event_processing import events
 from app.business.orders.create import create_order
 from app.business.inventory.account_create import create_account
 from app.business.profit_allocation.write import set_allocations

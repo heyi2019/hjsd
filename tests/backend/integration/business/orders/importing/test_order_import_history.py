@@ -15,7 +15,7 @@ def test_reverted_import_event_number_is_not_reused(seeded_client, seeded_db, he
     from io import BytesIO
     from openpyxl import Workbook
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()

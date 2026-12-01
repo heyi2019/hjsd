@@ -210,7 +210,7 @@ def test_profit_rule_only_appears_in_full_order_exports(seeded_client, seeded_db
     from datetime import date
     from io import StringIO
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "分润规则导出", "game_type": "手游"})
@@ -235,7 +235,7 @@ def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_c
     from datetime import date
     from io import StringIO
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "规则回流", "game_type": "手游"})
@@ -638,7 +638,7 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.shared.order_amounts import order_cashflow_profit
@@ -682,7 +682,7 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.order import Order, OrderEvent
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",

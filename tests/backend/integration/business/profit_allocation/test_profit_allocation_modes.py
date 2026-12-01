@@ -24,7 +24,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 from app.business.profit_allocation.view import get_allocations_view
 from app.business.profit_allocation.terms import convert_action_allocation

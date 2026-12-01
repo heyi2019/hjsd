@@ -16,7 +16,7 @@ from app.finance.rebate import rebate_access, rebates
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.cashflow.writes.create import create_cashflow
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent

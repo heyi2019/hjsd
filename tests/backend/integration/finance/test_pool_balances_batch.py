@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import event, select
 
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import pool_balances

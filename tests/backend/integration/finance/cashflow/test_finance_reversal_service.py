@@ -19,7 +19,7 @@ from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.business.orders import events
+from app.business.orders.event_processing import events
 from app.business.orders.create import create_order
 
 TODAY = date(2026, 10, 17)

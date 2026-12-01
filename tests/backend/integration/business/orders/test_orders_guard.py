@@ -16,11 +16,11 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import delivery as inst_delivery
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.orders import events
+from app.business.orders.event_processing import events
 from app.business.orders.mutations import _audit_value
 from app.business.shared.cancellation_model import get_cancellation_offset as _get_offset_event
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.mutations import update_order
 from app.business.orders.queries import list_orders
 from app.customers.counterparty.counterparties import create_counterparty

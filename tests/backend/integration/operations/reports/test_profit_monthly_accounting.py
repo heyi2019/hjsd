@@ -26,7 +26,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 D = date(2026, 10, 17)

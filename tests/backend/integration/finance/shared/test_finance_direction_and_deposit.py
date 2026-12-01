@@ -102,7 +102,7 @@ def test_deposit_linked_to_order_in_r2_direct_cost_same_source_as_profit(seeded_
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
     )
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
     post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1"), occurred_on=TODAY, actor="pytest")
     invest = _pool(seeded_db, "pool_01")
@@ -173,7 +173,7 @@ def test_order_linked_normal_expense_still_in_r2_direct_cost(seeded_db):
     order = create_order(
         seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
     )
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
     post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1"), occurred_on=TODAY, actor="pytest")
     invest = _pool(seeded_db, "pool_01")

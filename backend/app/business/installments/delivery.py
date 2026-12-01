@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.core.errors import ErrorCode, Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition

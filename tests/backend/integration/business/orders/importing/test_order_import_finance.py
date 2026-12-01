@@ -623,7 +623,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
+    from app.business.orders.event_processing.events import post_event
     from app.domain.foundation import Pool
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent

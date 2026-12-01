@@ -8,7 +8,7 @@ from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
 from app.business.orders.create import create_order
 from app.business.orders.create_schema import OrderCreate
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.initial_costs import post_initial_costs
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
 

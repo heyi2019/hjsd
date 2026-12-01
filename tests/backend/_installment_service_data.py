@@ -7,7 +7,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.business.installments import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 
 
 TODAY = date(2026, 10, 12)

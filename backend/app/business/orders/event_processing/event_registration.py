@@ -11,8 +11,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
-from app.business.orders.event_schema import EventCreate
-from app.business.orders.events import post_event as orders_post_event
+from app.business.orders.event_processing.event_schema import EventCreate
+from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.operations.consignment import post_consignment_operation
 
 

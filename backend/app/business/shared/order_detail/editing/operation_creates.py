@@ -1,7 +1,7 @@
 """订单详情编辑中补录运营事件。"""
 from sqlalchemy.orm import Session
 
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.shared.listing_state import active_listings
 from app.core.errors import Validation
 from app.core.security import CurrentUser

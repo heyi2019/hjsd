@@ -28,7 +28,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.business.orders.create_schema import OrderCreate
 from app.business.orders.create import create_order
-from app.business.orders.events import post_event
+from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.list_payload import order_list_payload
 
 D = date(2026, 10, 4)
@@ -99,7 +99,7 @@ def test_order_event_rejects_invalid_pool_without_creating_cashflow(seeded_clien
 
 def test_order_funding_requests_reject_database_overflow_before_service():
     from app.business.orders.create_schema import InitialBuyCreate, InitialCostCreate
-    from app.business.orders.event_schema import EventCreate
+    from app.business.orders.event_processing.event_schema import EventCreate
 
     for model, payload in (
         (InitialBuyCreate, {"amount": "1", "occurred_on": D, "pool_id": 2147483648}),

@@ -10,7 +10,7 @@ from app.domain.trade_models.order import Order
 from app.shared.form_field_rules import validate_form_extra
 from app.shared.option_snapshots import option_label_maps
 
-from .sale_snapshot import apply_sale_snapshot
+from ..sale_snapshot import apply_sale_snapshot
 
 
 def _build_event_form_context(

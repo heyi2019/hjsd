@@ -11,10 +11,8 @@ from app.business.orders.create_roles.guards import lock_inventory_account
 from app.business.orders.mutations import update_order
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.domain.foundation import DocumentSequence
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 from app.shared.game_references import game_reference_labels
 
@@ -27,31 +25,14 @@ from .events import import_events
 from .operator_reference import resolve_operators
 from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
-from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, reserve_stock_numbers, stock_number
+from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, stock_number
+from .number_reservations import reserve_order_numbers, reserve_stock_numbers
 from .history import record_import
 from .history_snapshot import capture_before
 from app.shared.form_field_rules import validate_business_responsible
 from .details import read_details
 from .rebates import import_rebates
 from .reference_codes import resolve_new_account_references
-
-
-def _reserve_numbers(session: Session, numbers: list[str]) -> None:
-    """按类型稳定顺序锁序列；显式导入号码不让后续普通建单再次发出。"""
-    grouped: dict[str, list[int]] = {}
-    for number in numbers:
-        grouped.setdefault(number[:2], []).append(int(number[2:]))
-    for code in sorted(grouped):
-        definition = get_order_type_by_code(session, code)
-        if definition is None:
-            raise Validation("业务类型不存在", details={"order_type": code})
-        sequence = session.scalar(select(DocumentSequence).where(
-            DocumentSequence.sequence_key == definition.sequence_key
-        ).with_for_update().execution_options(populate_existing=True))
-        if sequence is None or sequence.prefix != code:
-            raise Validation("订单编号序列配置无效", details={"order_type": code})
-        sequence.current_value = max(sequence.current_value, max(grouped[code]))
-    session.flush()
 
 
 def execute_order_import(
@@ -85,7 +66,7 @@ def _execute_order_import(
             lock_inventory_account(session, identifier)
         reserve_stock_numbers(session, [number for _row, record in inventory_rows if (number := stock_number(record))])
     # 先锁全部涉及的序列，再重新检查重号与权限，避免预检后被并发建单抢占。
-    _reserve_numbers(session, [row["order_no"] for row in preview["rows"] if row["action"] == "create"])
+    reserve_order_numbers(session, [row["order_no"] for row in preview["rows"] if row["action"] == "create"])
     preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
         raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": preview})

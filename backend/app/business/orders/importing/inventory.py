@@ -4,13 +4,11 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
-from app.domain.enums import AccountStatus, AuditAction, SequenceKey
-from app.domain.foundation import DocumentSequence
+from app.domain.enums import AccountStatus, AuditAction
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import classification_for_order_type
@@ -42,18 +40,6 @@ def inventory_entry_time(record: dict[str, str]) -> datetime | None:
     if value.tzinfo is not None:
         raise Validation("入库时间不支持时区")
     return value
-
-
-def reserve_stock_numbers(session: Session, numbers: list[str]) -> None:
-    """锁住库存序列并前移至显式导入号码之后，空号码由原编号器分配。"""
-    sequence = session.scalar(select(DocumentSequence).where(
-        DocumentSequence.sequence_key == SequenceKey.STOCK_NO.value,
-    ).with_for_update().execution_options(populate_existing=True))
-    if sequence is None or sequence.prefix != "KU_" or sequence.padding != 5:
-        raise Validation("库存编号序列配置无效")
-    if numbers:
-        sequence.current_value = max(sequence.current_value, *(int(number[3:]) for number in numbers))
-    session.flush()
 
 
 def verify_existing_order(

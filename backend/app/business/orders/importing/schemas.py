@@ -37,7 +37,7 @@ class ImportResultOut(BaseModel):
     created: int
     updated: int
     skipped: int
-    inventories_created: int = 0
+    inventories_created: int
     events_created: int
     events_matched: int
     cashflows_created: int

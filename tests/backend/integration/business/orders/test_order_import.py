@@ -8,6 +8,21 @@ from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
 
+
+def test_import_result_requires_inventory_count():
+    from pydantic import ValidationError
+    from app.business.orders.importing.schemas import ImportResultOut
+
+    result = {
+        "batch_id": 1, "created": 0, "updated": 0, "skipped": 0,
+        "events_created": 0, "events_matched": 0, "cashflows_created": 0,
+        "cashflows_matched": 0, "cashflows_renumbered": [],
+        "rebates_created": 0, "rebates_updated": 0, "rows": [],
+    }
+    with pytest.raises(ValidationError, match="inventories_created"):
+        ImportResultOut.model_validate(result)
+
+
 def test_import_derives_order_date_from_inventory_entry_without_shifting_financial_dates(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import select

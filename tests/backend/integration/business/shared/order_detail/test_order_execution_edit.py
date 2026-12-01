@@ -1502,3 +1502,28 @@ def test_reversed_rebate_event_rejects_note_edit(seeded_client, seeded_db, heade
         json={"events": [{"id": action.id, "expected_amount": "100", "amount": "100", "note": "修改备注", "expected": event_original(seeded_db, action.id, "note")}]})
     assert response.status_code == 422, response.text
     assert "已冲销的返点不能编辑" in response.text
+
+
+def test_rebate_event_validation_checks_reversal_once(seeded_db):
+    from app.business.shared.order_detail.editing.events import validate_event_edits
+    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.core.security import CurrentUser
+    from app.finance.rebate_create import create_rebate
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="rebate-reversal-query", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+    action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    payload = ExecutionEditRequest(events=[{"id": action.id, "expected_amount": "100", "amount": "125"}])
+    queries = []
+    def capture(_conn, _cursor, statement, params, _context, _many):
+        if isinstance(params, dict) and "REVERSAL" in params.values() and "cashflow.source_id" in statement:
+            queries.append(statement)
+    connection = seeded_db.connection()
+    sqlalchemy_event.listen(connection, "before_cursor_execute", capture)
+    try:
+        validate_event_edits(seeded_db, account, order.id, payload, CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), {})
+    finally:
+        sqlalchemy_event.remove(connection, "before_cursor_execute", capture)
+    assert len(queries) == 1

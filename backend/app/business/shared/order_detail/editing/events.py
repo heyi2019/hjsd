@@ -205,7 +205,8 @@ def validate_event_edits(
         # 事件和资金流水仍按请求顺序逐条加锁；冲销、分期和返点检查合并为一次往返。
         event_reversed, flow_reversed, has_installment, has_rebate = db.execute(select(
             exists().where(OrderEvent.offset_event_id == event.id),
-            exists().where(Cashflow.source_type == CashflowSourceType.REVERSAL.value, Cashflow.source_id == flow.flow_no),
+            (exists().where(Cashflow.source_type == CashflowSourceType.REVERSAL.value, Cashflow.source_id == flow.flow_no)
+             if event.event_type != "REBATE" else False),
             exists().where(Installment.order_id == order.id),
             exists().where(RebateRecord.source_order_id == order.id),
         )).one()

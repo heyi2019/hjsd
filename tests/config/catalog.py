@@ -329,6 +329,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "OrderImportPanel.test.tsx":           "F01",
     "SettingsPage.deep.test.tsx":          "F01",
     "SettingsPage.test.tsx":               "F01",
+    "SequencesPanel.test.tsx":             "F01",
     "panels.config.test.tsx":              "F01",
     "OptionsPanel.test.tsx":               "F01",
     "panels.routes.test.tsx":              "F01",

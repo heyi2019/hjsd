@@ -1,11 +1,9 @@
-/** 配置类只读面板——编号序列与业务提醒。 */
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+/** 业务提醒与分润规则配置面板。 */
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { sequencesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { SequencesPanel } from "@/settings/field_definitions/SequencesPanel";
 import { BusinessReminderSettingsPanel } from "@/settings/panels/BusinessReminderSettingsPanel";
 import { CompanyProfitSettingsPanel } from "@/settings/panels/CompanyProfitSettingsPanel";
 import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
@@ -25,105 +23,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
-
-describe("SequencesPanel", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(sequencesApi.list).mockResolvedValue([
-      { sequence_key: "STOCK_NO", prefix: "KU_", padding: 5, current_value: 20, next_number: "KU_00021" },
-      { sequence_key: "ORDER_HS", prefix: "HS", padding: 4, current_value: 128, next_number: "HS0129" },
-      { sequence_key: "CASHFLOW_OUT", prefix: "ZC", padding: 5, current_value: 7, next_number: "ZC00008" },
-    ]);
-  });
-
-  it("库存编号显示独立序列值及预计下一编号（只读）", async () => {
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    const stockRow = await screen.findByRole("row", { name: /库存编号/ });
-    expect(within(stockRow).getByText(/KU_.*5.*位/)).toBeInTheDocument();
-    expect(within(stockRow).getByText("20")).toBeInTheDocument();
-    expect(within(stockRow).getByText("KU_00021")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "预计下一编号" })).toBeInTheDocument();
-    expect(screen.getByText("HS0129")).toBeInTheDocument();
-    expect(screen.getByText("ZC00008")).toBeInTheDocument();
-    expect(screen.queryByText(/不参与序列发放/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /新建|编辑|重置|保存/ })).toBeNull();
-  });
-
-  it("通知编号接近上限时显示剩余数量和影响", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([
-      { sequence_key: "NOTIFICATION", prefix: "NTF", padding: 4, current_value: 9900, next_number: "NTF9901", remaining: 99, near_exhaustion: true },
-    ]);
-    renderLight(<SequencesPanel />, { user: "admin" });
-    expect(await screen.findByText(/通知编号还剩 99 个/)).toBeInTheDocument();
-    expect(screen.getByText(/用尽后需要生成通知的操作会失败/)).toBeInTheDocument();
-  });
-
-  it("分期合约和返点按订单派生，不展示虚构的独立序列", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([]);
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    expect(await screen.findByText(/HS0001-FQ-02/)).toBeInTheDocument();
-    expect(screen.getByText(/HS0001-RB01/)).toBeInTheDocument();
-    expect(screen.queryByText("FQ0001")).toBeNull();
-  });
-
-  it("业务主数据序列展示真实名称和编码格式，无法识别的配置不猜测编号", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([
-      {
-        sequence_key: "OPTION_3d0b7293e220dff669157b17b6932008", prefix: "D", padding: 2,
-        current_value: 3, next_number: "D04", display_label: "包赔类型", display_prefix: "compensation_type_",
-      },
-      {
-        sequence_key: "OPTION_00000000000000000000000000000000", prefix: "D", padding: 2,
-        current_value: 1, next_number: "D02", display_label: null, display_prefix: null,
-      },
-    ]);
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    const knownRow = await screen.findByRole("row", { name: /包赔类型/ });
-    expect(within(knownRow).getByText("业务主数据")).toBeInTheDocument();
-    expect(within(knownRow).getByText("compensation_type_ + 至少 2 位")).toBeInTheDocument();
-    expect(within(knownRow).getByText("compensation_type_04")).toBeInTheDocument();
-    expect(within(knownRow).queryByText("D04")).toBeNull();
-
-    const unknownRow = screen.getByRole("row", { name: /OPTION_00000000000000000000000000000000/ });
-    expect(within(unknownRow).getByText("业务主数据")).toBeInTheDocument();
-    expect(within(unknownRow).getAllByText("无法识别")).toHaveLength(2);
-    expect(within(unknownRow).queryByText("D02")).toBeNull();
-  });
-
-  it("保留后端返回的未识别序列", async () => {
-    vi.mocked(sequencesApi.list).mockResolvedValue([
-      { sequence_key: "ORDER_HS", prefix: "HS", padding: 4, current_value: 128, next_number: "HS0129" },
-      { sequence_key: "ORDER_QA5B", prefix: "QA5B", padding: 4, current_value: 0, next_number: "QA5B0001" },
-    ]);
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    const unknownRow = await screen.findByRole("row", { name: /QA5B0001/ });
-    expect(within(unknownRow).getByText("其他／待核对")).toBeInTheDocument();
-    expect(screen.getAllByText("HS0129")).toHaveLength(1);
-  });
-
-  it("加载失败时展示错误横幅（不静默）", async () => {
-    vi.mocked(sequencesApi.list).mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { data: { code: "INTERNAL", message: "编号序列加载失败" } },
-      message: "Request failed",
-    });
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    expect(await screen.findByText("编号序列加载失败")).toBeInTheDocument();
-  });
-
-  it("P1/FE-219：编号序列数据失败时不伪装成真实空列表", async () => {
-    vi.mocked(sequencesApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "sequences down" });
-    renderLight(<SequencesPanel />, { user: "admin" });
-
-    expect(await screen.findByText("编号序列数据不可用，请点击重新加载")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /重新加载/ })).toBeInTheDocument();
-  });
-});
 
 describe("BusinessReminderSettingsPanel", () => {
   beforeEach(() => {

@@ -54,6 +54,11 @@ def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
         raise RateLimited("请求过于频繁，请稍后重试")
 
 
+def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
+    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
+    return [to_customer_out(item, activity_summary=activity.get(item.id)) for item in customers]
+
+
 @router.get("/customers", response_model=PageOut[CustomerOut])
 def list_customers(
     filters: dict = Depends(customer_filters),
@@ -67,17 +72,8 @@ def list_customers(
     customers = parties_list_customers(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
-    activity = get_customer_activity_summary(
-        db, [item.id for item in customers], user=user
-    )
     return PageOut(
-        items=[
-            to_customer_out(
-                item,
-                activity_summary=activity.get(item.id),
-            )
-            for item in customers
-        ],
+        items=_customer_rows(db, customers, user),
         total=count_customers(db, **filters, user=user),
         limit=limit,
         offset=offset,
@@ -121,14 +117,7 @@ def export_customers_csv(
     customers = parties_list_customers(
         db, **filters, user=user, limit=None, offset=0, sort_desc=sort_desc
     )
-    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
-    rows = [
-        to_customer_out(
-            item,
-            activity_summary=activity.get(item.id),
-        )
-        for item in customers
-    ]
+    rows = _customer_rows(db, customers, user)
     csv_text, meta = build_list_csv(db, "CUSTOMER", rows, readable_values=True)
     record_audit(
         db,

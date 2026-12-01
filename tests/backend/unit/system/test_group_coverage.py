@@ -477,6 +477,7 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     "backend/app/business/orders/events_form.py",
     "backend/app/business/orders/importing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/cashflows.py",
+    "backend/app/business/shared/order_detail/editing/event_writes.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):
     assert {"orders", "finance"}.issubset(rr.groups_for_changes([path]))

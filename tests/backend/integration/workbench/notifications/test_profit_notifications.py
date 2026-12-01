@@ -16,7 +16,6 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
-from app.workbench.notifications import triggers
 from app.workbench.notifications import service as notification_service
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
@@ -126,8 +125,8 @@ def test_sell_completed_notifies_seller_to_allocate(seeded_db):
     assert len([row for row in _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING) if row.read_at is None]) == 1
     assert len([row for row in _notifs(seeded_db, other_id, notification_service.PROFIT_PENDING) if row.read_at is None]) == 1
 
-def test_sell_pending_notification_is_idempotent(seeded_db):
-    """同一售出人同一订单重复触发也只提醒一次。"""
+def test_each_sale_notifies_seller_after_previous_notice_is_read(seeded_db):
+    """取消售出后再次售出，保留原已读通知并生成新的提醒。"""
     seller_id = _uid(seeded_db, "seeduser1")
     order = _order(seeded_db, "s2")
     _buy(seeded_db, order)
@@ -139,11 +138,9 @@ def test_sell_pending_notification_is_idempotent(seeded_db):
             OrderEvent.event_type == "SELL",
         )
     )
-    triggers.notify_seller_to_allocate(seeded_db, order, sell_event, actor="pytest")
     assert len(_notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)) == 1
     notification = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0]
     notification_service.mark_read_batch(seeded_db, [notification.id], recipient_user_id=seller_id, actor="pytest")
-    triggers.notify_seller_to_allocate(seeded_db, order, sell_event, actor="pytest")
     assert notification.read_at is not None
 
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,

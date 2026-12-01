@@ -31,7 +31,7 @@ def _valid_user_ids(session: Session, candidates: set[int]) -> set[int]:
 
 
 def notify_seller_to_allocate(
-    session: Session, order: Order, event: OrderEvent, *, actor: str, new_sale: bool = False
+    session: Session, order: Order, event: OrderEvent, *, actor: str
 ) -> int:
     """段①：售出闭环后提醒本次 SELL 执行人去配置分润，返回新建条数。
 
@@ -51,25 +51,12 @@ def notify_seller_to_allocate(
             candidates.add(int(actor_id))
     created = 0
     for uid in sorted(_valid_user_ids(session, candidates)):
-        if new_sale:
-            notification_service.create_notification(
-                session, recipient_user_id=uid, notification_type=notification_service.PROFIT_PENDING,
-                title="订单分润待配置", message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
-                entity_type="order", entity_id=order.order_no, actor=actor,
-            )
-            created += 1
-            continue
-        _row, is_new = notification_service.ensure_notification(
-            session,
-            recipient_user_id=uid,
-            notification_type=notification_service.PROFIT_PENDING,
-            title="订单分润待配置",
-            message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
-            entity_type="order",
-            entity_id=order.order_no,
-            actor=actor,
+        notification_service.create_notification(
+            session, recipient_user_id=uid, notification_type=notification_service.PROFIT_PENDING,
+            title="订单分润待配置", message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
+            entity_type="order", entity_id=order.order_no, actor=actor,
         )
-        created += int(is_new)
+        created += 1
     return created
 
 

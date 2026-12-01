@@ -311,7 +311,7 @@ def post_event(
     if event_type == EventType.SELL.value and not installment_sale and not historical_import:
         from app.workbench.notifications.triggers import notify_seller_to_allocate
 
-        notify_seller_to_allocate(session, order, event, actor=actor, new_sale=True)
+        notify_seller_to_allocate(session, order, event, actor=actor)
 
     record_audit(
         session,

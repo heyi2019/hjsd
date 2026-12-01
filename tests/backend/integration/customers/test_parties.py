@@ -417,9 +417,9 @@ def test_counterparty_list_returns_full_contact(seeded_client):
         },
         headers={"X-Dev-User": "admin"},
     )
-    resp = seeded_client.get(COUNTERPARTIES, headers={"X-Dev-User": "employee"})
+    resp = seeded_client.get(f"{COUNTERPARTIES}/page", headers={"X-Dev-User": "employee"})
     assert resp.status_code == 200, resp.text
-    row = resp.json()[0]
+    row = resp.json()["items"][0]
     assert "contact_masked" not in row
     assert row["phone"] == "13800009999"
     assert row["wechat"] == "wx_peer_001"

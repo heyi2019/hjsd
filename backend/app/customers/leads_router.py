@@ -35,21 +35,6 @@ create_customers = require_permissions(PERM_CUSTOMER_CREATE)
 update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 
 
-@router.get("/leads", response_model=list[LeadOut])
-def list_leads(
-    customer_id: int | None = Query(default=None, gt=0),
-    status: str | None = Query(default=None),
-    keyword: str | None = Query(default=None, max_length=128),
-    created_filter: dict = Depends(created_date_filter),
-    db: Session = Depends(get_db),
-    user: CurrentUser = read_customers,
-) -> list[LeadOut]:
-    items = parties_list_leads(
-        db, customer_id=customer_id, status=status, keyword=keyword, user=user, **created_filter
-    )
-    return _lead_outputs(db, items)
-
-
 @router.get("/leads/page", response_model=PageOut[LeadOut])
 def list_leads_page(
     customer_id: int | None = Query(default=None, gt=0),

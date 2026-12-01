@@ -421,13 +421,13 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert lead["customer_display_name"] == "需求客户"
 
     listed = seeded_client.get(
-        "/api/leads",
+        "/api/leads/page",
         params={"customer_id": customer.id, "status": "OPEN"},
         headers=headers,
     )
     assert listed.status_code == 200, listed.text
-    assert [item["lead_no"] for item in listed.json()] == [lead["lead_no"]]
-    assert listed.json()[0]["customer_display_name"] == "需求客户"
+    assert [item["lead_no"] for item in listed.json()["items"]] == [lead["lead_no"]]
+    assert listed.json()["items"][0]["customer_display_name"] == "需求客户"
 
     paged = seeded_client.get(
         "/api/leads/page",
@@ -440,7 +440,7 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert page["limit"] == 10
     assert page["offset"] == 0
     assert page["items"][0]["customer_display_name"] == "需求客户"
-    assert listed.json()[0]["customer_display_name"] == "需求客户"
+    assert listed.json()["items"][0]["customer_display_name"] == "需求客户"
 
     updated = seeded_client.patch(
         f"/api/leads/{lead['id']}",
@@ -485,10 +485,10 @@ def test_lead_keyword_search_escapes_like_wildcards(seeded_client, seeded_db, he
     )
 
     listed = seeded_client.get(
-        "/api/leads", params={"keyword": "王者_安卓"}, headers=headers
+        "/api/leads/page", params={"keyword": "王者_安卓"}, headers=headers
     )
     assert listed.status_code == 200, listed.text
-    assert [item["id"] for item in listed.json()] == [hit.json()["id"]]
+    assert [item["id"] for item in listed.json()["items"]] == [hit.json()["id"]]
 
 
 def test_lead_close_does_not_create_order_or_cashflow(seeded_client, seeded_db, headers):

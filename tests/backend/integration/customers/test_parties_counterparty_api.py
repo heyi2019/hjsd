@@ -289,10 +289,10 @@ class TestPartiesApi:
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
         )
         response = seeded_client.get(
-            COUNTERPARTIES, params={"type": "PEER"}, headers=headers
+            f"{COUNTERPARTIES}/page", params={"type": "PEER"}, headers=headers
         )
         assert response.status_code == 200, response.text
-        assert [item["counterparty_no"] for item in response.json()] == [
+        assert [item["counterparty_no"] for item in response.json()["items"]] == [
             peer.counterparty_no
         ]
 

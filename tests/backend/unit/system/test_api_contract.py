@@ -102,3 +102,11 @@ def test_finance_lists_only_expose_paged_get(app):
         assert "get" not in paths[path]
         assert "post" in paths[path]
         assert "get" in paths[f"{path}/page"]
+
+
+def test_customer_lists_only_expose_paged_get(app):
+    paths = app.openapi()["paths"]
+    for path in ("/api/leads", "/api/counterparties"):
+        assert "get" not in paths[path]
+        assert "post" in paths[path]
+        assert "get" in paths[f"{path}/page"]

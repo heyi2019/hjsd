@@ -34,24 +34,6 @@ read_counterparties = require_permissions(PERM_COUNTERPARTY_READ)
 manage_counterparties = require_permissions(PERM_COUNTERPARTY_MANAGE)
 
 
-@router.get("/counterparties", response_model=list[CounterpartyOut])
-def list_counterparties(
-    type: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    created_by: list[str] | None = Query(default=None),
-    created_filter: dict = Depends(created_date_filter),
-    db: Session = Depends(get_db),
-    user: CurrentUser = read_counterparties,
-) -> list[CounterpartyOut]:
-    items = parties_list_counterparties(db, type=type, status=status, created_by=created_by, **created_filter)
-    return [
-        CounterpartyOut.model_validate(
-            to_counterparty_out(item)
-        )
-        for item in items
-    ]
-
-
 @router.get("/counterparties/page", response_model=PageOut[CounterpartyOut])
 def list_counterparties_page(
     type: str | None = Query(default=None),

@@ -485,7 +485,7 @@ def test_order_financial_changes_select_order_and_funds_regressions(path):
 
 def test_funds_regressions_include_cross_domain_import_and_installment_flows():
     assert {
-        "tests/backend/integration/business/orders/test_order_import.py",
+        "tests/backend/integration/business/orders/importing/test_order_import.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
     }.issubset(rr.GROUPS["finance"])
 

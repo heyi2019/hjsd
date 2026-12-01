@@ -23,23 +23,23 @@ def resolve_action_actor_ids(
     """动作执行人候选：建单/卖出表单中的业务负责人是业务事实来源；
     没有表单负责人时，再回退到事件 operator_user_ids / created_by。"""
     action_actor_ids: dict[str, list[int]] = {}
-    for action_type in ("BUY", "SELL"):
-        configured_key = {
-            "BUY": "business_responsible_ids",
-            "SELL": "sell_delivery_responsible_ids",
-        }[action_type]
-        configured = [
-            int(uid)
+    configured_keys = {"BUY": "business_responsible_ids", "SELL": "sell_delivery_responsible_ids"}
+    configured_by_action = {
+        action_type: [
+            uid
             for uid in ((order.form_extra or {}).get(configured_key) or [])
             if isinstance(uid, int) and not isinstance(uid, bool) and uid > 0
         ]
+        for action_type, configured_key in configured_keys.items()
+    }
+    configured_ids = {uid for values in configured_by_action.values() for uid in values}
+    active_ids = set(session.scalars(
+        select(User.id).where(User.id.in_(configured_ids), User.is_active.is_(True))
+    ).all()) if configured_ids else set()
+    for action_type, configured_key in configured_keys.items():
+        configured = configured_by_action[action_type]
         if configured:
-            active_ids = set(
-                session.scalars(
-                    select(User.id).where(User.id.in_(configured), User.is_active.is_(True))
-                ).all()
-            )
-            if strict and active_ids != set(configured):
+            if strict and not set(configured).issubset(active_ids):
                 raise Validation(
                     f"{action_type} 动作操作人不存在或已停用，无法绑定收益人",
                     details={"field": configured_key, "user_ids": configured},

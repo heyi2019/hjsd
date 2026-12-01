@@ -163,6 +163,33 @@ def test_company_only_allocation_requires_full_company_rate():
     assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("40")) is True
 
 
+def test_configured_action_actors_are_loaded_in_one_user_query(seeded_db):
+    from sqlalchemy import event
+    from app.business.profit_allocation.candidates import resolve_action_actor_ids
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1], "sell_delivery_responsible_ids": [2]}
+    seeded_db.flush()
+    statements = []
+    connection = seeded_db.connection()
+    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if "from users" in statement.lower():
+            statements.append(statement)
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [1], "SELL": [2]}
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert len(statements) == 1
+    from app.domain.users import User
+    seeded_db.get(User, 1).is_active = False
+    seeded_db.flush()
+    with pytest.raises(Validation, match="BUY 动作操作人不存在或已停用"):
+        resolve_action_actor_ids(seeded_db, order)
+    assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [2]}
+
+
 def test_displayed_seller_candidate_matches_save_validation_when_operator_missing(seeded_db):
     from app.business.profit_allocation.candidates import allocation_candidates, resolve_action_actor_ids
     order_id = _order_with_profit(seeded_db)

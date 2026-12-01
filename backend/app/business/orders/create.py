@@ -1,8 +1,6 @@
 """business.orders.create：订单建档与参与方写入（ORD-01）。
 
 建单只落订单主档与参与关系，金额一律由后续事件派生，不在建档时写汇总。
-
-参与方校验与角色写入位于 `create_roles/`，本文件负责建单编排。
 """
 from __future__ import annotations
 
@@ -21,13 +19,13 @@ from app.settings.field_definitions.sequences import next_order_no
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
 from app.business.inventory.profile import get_account
-from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES, OrderType
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.domain.enums import AuditAction, OrderStatus
+from app.domain.enums import AuditAction, OrderStatus, OrderType
+from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 
 from app.business.orders._shared import _validate_participant_roles
 from app.business.orders.create_inventory import _create_inline_inventory_account, _validate_existing_account_context
@@ -35,10 +33,7 @@ from app.business.orders.create_inputs import prepare_order_inputs
 from app.business.orders.create_roles.guards import (
     _assert_no_duplicate_inventory_account,
 )
-from app.business.orders.create_roles.roles import (
-    _counterparty_role,
-    _customer_role,
-)
+
 
 def create_order(
     session: Session,
@@ -152,7 +147,6 @@ def create_order(
     game_account = snap.get("game_account")
     game_type = snap.get("game_type")
 
-    # 建单判重：只在新建库存账号时判，引用已有账号不判。
     if bind_inventory and account_id is None and game_account:
         _assert_no_duplicate_inventory_account(
             session,
@@ -160,9 +154,6 @@ def create_order(
             game_type=game_type,
             confirm_repurchase=confirm_repurchase,
         )
-
-    # 内联建库存账号：建单成功即生成库存编号，不再等 BUY 事件。
-    if bind_inventory and definition.code in (IN_STOCK_ORDER_TYPES | {CONSIGNMENT_ORDER_TYPE}) and account_id is None and game_account:
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
             game_type=game_type, game_password=snap.get("game_password"), channel_region=snap.get("channel_region"),
@@ -236,14 +227,12 @@ def create_order(
     role_records: list[dict[str, Any]] = []
     for customer_id, role, customer in customer_participants:
         role_records.append({"kind": "customer", "id": customer.customer_no, "role": role})
-        session.add(
-            _customer_role(order.id, customer_id, role)
-        )
+        session.add(OrderCustomerRole(order_id=order.id, customer_id=customer_id, role=role))
     for counterparty_id, role, counterparty in counterparty_participants:
         role_records.append(
             {"kind": "counterparty", "id": counterparty.counterparty_no, "role": role}
         )
-        session.add(_counterparty_role(order.id, counterparty_id, role))
+        session.add(OrderCounterpartyRole(order_id=order.id, counterparty_id=counterparty_id, role=role))
     session.flush()
     audit_after: dict[str, Any] = {
         "order_type": order.order_type, "status": order.status, "roles": role_records,

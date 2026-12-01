@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.business.inventory._common import validate_account_profile_scope
 from app.business.orders.account_snapshot_schema import ImportedOrderAccountSnapshot, OrderAccountSnapshot
 from app.core.errors import Validation
-from app.domain.enums import OrderType
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
@@ -49,8 +48,6 @@ def prepare_order_inputs(
             "账号快照与库存账号不能同时提交",
             details={"account_snapshot": True, "account_id": account_id},
         )
-    if account_snapshot is not None and order_type not in OrderType.values():
-        raise Validation(f"业务类型 {order_type} 不支持订单账号快照")
     if account_snapshot is not None:
         account_snapshot = _normalize_account_snapshot(
             account_snapshot, allow_missing_account=historical_import

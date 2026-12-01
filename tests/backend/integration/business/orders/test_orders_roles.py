@@ -244,6 +244,20 @@ def test_add_customer_role_rejects_role_outside_order_type_whitelist(seeded_db):
     with pytest.raises(Validation, match="不允许客户角色"):
         add_customer_role(seeded_db, th.id, cust.id, "SELLER", actor="pytest")
 
+
+def test_retired_order_type_cannot_gain_participants(seeded_db):
+    order = Order(order_no="TB0001", order_type="TB", trade_date=TODAY, created_by="pytest", updated_by="pytest")
+    seeded_db.add(order)
+    seeded_db.flush()
+    customer = create_customer(seeded_db, display_name="买家", actor="pytest")
+    peer = create_counterparty(seeded_db, display_name="同行", type="PEER", actor="pytest")
+
+    with pytest.raises(Validation, match="不允许客户角色"):
+        add_customer_role(seeded_db, order.id, customer.id, "BUYER", actor="pytest")
+    with pytest.raises(Validation, match="不允许合作方角色"):
+        add_counterparty_role(seeded_db, order.id, peer.id, "PEER", actor="pytest")
+
+
 def test_deliver_sell_rejects_void_account(seeded_db):
     """DELIVER 不得把 VOID 终态账号直接改回 SOLD（复活）。"""
     acc = _account(seeded_db, game_account="b4-void", status="WAITING")

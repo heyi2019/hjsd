@@ -1,4 +1,4 @@
-"""订单参与方角色构造与追加写入（客户 / 合作方）。"""
+"""为已有订单追加客户或合作方角色。"""
 from __future__ import annotations
 
 from sqlalchemy.dialects.postgresql import insert
@@ -9,21 +9,9 @@ from app.shared.order_access import get_order
 from app.shared.audit import record_audit
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
+from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.business.orders._shared import _validate_participant_roles
-
-def _customer_role(order_id: int, customer_id: int, role: str):
-    from app.domain.parties import OrderCustomerRole
-
-    return OrderCustomerRole(order_id=order_id, customer_id=customer_id, role=role)
-
-
-def _counterparty_role(order_id: int, counterparty_id: int, role: str):
-    from app.domain.parties import OrderCounterpartyRole
-
-    return OrderCounterpartyRole(
-        order_id=order_id, counterparty_id=counterparty_id, role=role
-    )
 
 
 def add_customer_role(
@@ -39,7 +27,6 @@ def add_customer_role(
     # 缺任一校验都会让「售后追挂买家」绕过停用/合并客户与角色白名单。
     _validate_participant_roles(order.order_type, [(customer_id, role)], [])
     assert_customer_usable(session, customer_id, user=user)
-    from app.domain.parties import OrderCustomerRole
     session.flush()
     inserted = session.scalar(
         insert(OrderCustomerRole).values(order_id=order_id, customer_id=customer_id, role=role)
@@ -60,7 +47,6 @@ def add_counterparty_role(
     order = get_order(session, order_id, user)
     _validate_participant_roles(order.order_type, [], [(counterparty_id, role)])
     assert_counterparty_usable(session, counterparty_id, expected_type=role)
-    from app.domain.parties import OrderCounterpartyRole
     session.flush()
 
     inserted = session.scalar(

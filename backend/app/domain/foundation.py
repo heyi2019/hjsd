@@ -78,7 +78,7 @@ class Pool(Base, AuditMixin):
 
 
 class OrderTypeDef(Base, AuditMixin):
-    """业务类型主数据：首批 HS/TH/DG，可自由新增（BAS-02-02）。"""
+    """回收、提号和代挂三种固定业务类型的可编辑配置。"""
 
     __tablename__ = "order_type_defs"
     __table_args__ = (

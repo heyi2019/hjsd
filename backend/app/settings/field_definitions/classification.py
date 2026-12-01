@@ -18,7 +18,7 @@ BUSINESS_CLASSIFICATION: dict[str, BusinessClassification] = {
 
 
 def classification_for_order_type(code: str) -> BusinessClassification | None:
-    """返回固定业务类型的分类；自定义业务未纳入 P0 分类口径。"""
+    """按订单类型读取业务分类，保留历史未知编码的空分类。"""
     return BUSINESS_CLASSIFICATION.get(code.upper())
 
 

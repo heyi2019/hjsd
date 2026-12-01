@@ -30,8 +30,7 @@ def _validate_participant_roles(
                 code=ErrorCode.PARTICIPANT_ROLE_INVALID,
                 details={"role": role},
             )
-        allowed_roles = _CUSTOMER_ROLES_BY_ORDER_TYPE.get(order_type)
-        if allowed_roles is not None and role not in allowed_roles:
+        if role not in _CUSTOMER_ROLES_BY_ORDER_TYPE.get(order_type, ()):
             raise Validation(
                 f"{order_type} 不允许客户角色 {role}",
                 code=ErrorCode.PARTICIPANT_ROLE_INVALID,
@@ -59,8 +58,7 @@ def _validate_participant_roles(
                 code=ErrorCode.PARTICIPANT_ROLE_INVALID,
                 details={"role": role},
             )
-        allowed_roles = _COUNTERPARTY_ROLES_BY_ORDER_TYPE.get(order_type)
-        if allowed_roles is not None and role not in allowed_roles:
+        if role not in _COUNTERPARTY_ROLES_BY_ORDER_TYPE.get(order_type, ()):
             raise Validation(
                 f"{order_type} 不允许合作方角色 {role}",
                 code=ErrorCode.PARTICIPANT_ROLE_INVALID,

@@ -15,16 +15,10 @@ def _validate_existing_account_context(
     account: Account,
 ) -> None:
     """新建订单必须与已引用库存账号的业务类型匹配。"""
-    expected = BUSINESS_CLASSIFICATION.get(order_type)
-    if expected is None:
-        return
+    expected = BUSINESS_CLASSIFICATION[order_type]
     expected_mode = expected["business_mode"]
     expected_inventory = expected["business_type"]
-    if (
-        account.business_mode != expected_mode
-    ) or (
-        account.inventory_type != expected_inventory
-    ):
+    if account.business_mode != expected_mode or account.inventory_type != expected_inventory:
         raise Validation(
             "库存账号业务类型与订单类型不匹配",
             details={

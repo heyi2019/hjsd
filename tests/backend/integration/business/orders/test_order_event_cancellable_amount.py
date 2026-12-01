@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.domain.foundation import Pool
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 
 TODAY = date(2026, 10, 4)

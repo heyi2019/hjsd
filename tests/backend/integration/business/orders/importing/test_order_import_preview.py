@@ -60,7 +60,7 @@ def test_readonly_detail_json_compares_values_and_types():
 def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
     import json
     from datetime import date
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing.detail_reference import detail_reference_values
     from app.core.security import CurrentUser
 
@@ -77,7 +77,7 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
 
 def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypatch):
     from datetime import date
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing import detail_reference
     from app.business.orders.exporting import references
     from app.core.security import CurrentUser
@@ -155,7 +155,7 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
 def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import func, select
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.trade_models.order import Order
 
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
@@ -564,7 +564,7 @@ def test_preview_queries_existing_order_numbers_once_for_all_scope(seeded_client
 def test_update_preview_only_loads_ledger_for_filled_readonly_fields(seeded_client, seeded_db, headers):
     from datetime import date
     from sqlalchemy import event
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()

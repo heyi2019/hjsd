@@ -114,7 +114,7 @@ def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
     from datetime import date
     from app.domain.options import OptionSet
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from scripts.test_example_seed import seed_example_catalog
 
@@ -163,7 +163,7 @@ def test_encoding_migration_rolls_back_if_game_cannot_be_matched(seeded_db):
 def test_encoding_migration_archives_unconfigured_channel_and_preserves_financial_ids(seeded_db):
     from datetime import date
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.foundation import Pool
     from app.domain.users import Team
     from app.finance.cashflow.writes.create import create_cashflow
@@ -204,7 +204,7 @@ def test_encoding_migration_archives_unconfigured_channel_and_preserves_financia
 
 def test_encoding_migration_preserves_consignment_listing_state(seeded_db):
     from datetime import date
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.shared.listing_state import active_listings
     from app.domain.options import OptionSet
     from app.domain.trade_models.order import OrderEvent

@@ -283,7 +283,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
     ),
     (
-        "backend/app/business/orders/create.py,frontend/src/finance/cashflow/CashflowTab.tsx",
+        "backend/app/business/orders/creation/create.py,frontend/src/finance/cashflow/CashflowTab.tsx",
         "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
@@ -451,7 +451,7 @@ def test_changed_backend_test_keeps_shared_guards_in_ci(monkeypatch, capsys):
 
 def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypatch, capsys):
     target = "tests/backend/integration/finance/shared/test_finance_api.py"
-    selected = _list_changed_tests(monkeypatch, capsys, ["backend/app/business/orders/create.py", target])
+    selected = _list_changed_tests(monkeypatch, capsys, ["backend/app/business/orders/creation/create.py", target])
     assert "tests/backend/integration/business/orders/test_orders.py" in selected
     assert target in selected
     assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" not in selected

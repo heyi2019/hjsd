@@ -916,7 +916,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     from sqlalchemy import select
     from sqlalchemy.orm import Session
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.foundation import GameTypeOption, Pool
     from app.domain.options import OptionSet
     from app.domain.trade_models.order import OrderEvent

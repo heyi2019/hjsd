@@ -3,7 +3,7 @@ from datetime import date
 from uuid import uuid4
 
 from app.business.inventory.account_create import create_account
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.core.security import CurrentUser
 
 D = date(2026, 10, 4)

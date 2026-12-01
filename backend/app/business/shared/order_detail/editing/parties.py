@@ -7,7 +7,7 @@ from app.core.security import CurrentUser
 from app.shared.audit import record_audit
 from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
-from app.business.orders.create_roles.roles import add_counterparty_role, add_customer_role
+from app.business.orders.creation.create_roles.roles import add_counterparty_role, add_customer_role
 
 from .schemas import ExecutionPartyEditItem
 

@@ -64,7 +64,7 @@ def test_delivery_export_translates_stable_dictionary_codes():
 
 
 def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client, headers, seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.settings.field_definitions.game_types import create_game_type, update_game_type
 
     game = create_game_type(seeded_db, name="历史游戏", actor="pytest", channel_regions=[{"label": "历史渠道"}])
@@ -89,7 +89,7 @@ def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client
 
 def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, headers, seeded_db):
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.settings.field_definitions.game_types import create_game_type, update_game_type
 
     game = create_game_type(seeded_db, name="原游戏名", actor="pytest", channel_regions=[{"label": "原渠道名"}])
@@ -109,7 +109,7 @@ def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, 
 
 
 def test_order_keeps_original_delivery_option_labels_after_rename(seeded_client, headers, seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.options import OptionSet
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from scripts.test_example_seed import seed_example_catalog
@@ -132,7 +132,7 @@ def test_order_keeps_original_delivery_option_labels_after_rename(seeded_client,
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded_client, headers, seeded_db, extension):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
 
@@ -179,7 +179,7 @@ def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded
 
 
 def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(seeded_client, headers, seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.mutations import update_order
     from app.business.orders.importing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
@@ -220,7 +220,7 @@ def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(s
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_custom_option_label_equal_to_another_code_is_not_translated_twice(seeded_client, headers, seeded_db, extension):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
 
@@ -245,7 +245,7 @@ def test_custom_option_label_equal_to_another_code_is_not_translated_twice(seede
 
 
 def test_deleted_custom_choice_remains_visible_and_can_round_trip_for_existing_order(seeded_client, headers, seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.lists import ListCustomColumn
 
     field = OrderFormField(order_type_code="DG", field_key="custom_discontinued", label="已停售选项",
@@ -275,7 +275,7 @@ def test_deleted_custom_choice_remains_visible_and_can_round_trip_for_existing_o
 
 
 def test_order_party_source_keeps_original_option_label(seeded_client, headers, seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.customers.profiles.customer_ops.writes import create_customer
     from app.domain.options import OptionSet
     from app.settings.field_definitions.catalog_seed import seed_catalog
@@ -964,7 +964,7 @@ def test_installments_export_all_query_params_explicitly_none(seeded_client, hea
 
 @pytest.mark.parametrize("business_date", ["2026-01-02", "2026-01-01 12:30:00", "2026-01-01T00:00:00"])
 def test_import_existing_order_rejects_changed_business_date(seeded_client, headers, seeded_db, business_date):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest")
     seeded_db.commit()

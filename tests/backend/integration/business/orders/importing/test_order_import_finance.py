@@ -36,7 +36,7 @@ def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client,
     from datetime import date
     from io import StringIO
     from sqlalchemy import select
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.domain.foundation import Pool
     from app.domain.trade_models.deposit_rebate import RebateRecord
 
@@ -622,7 +622,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     from datetime import date
     from decimal import Decimal
     from sqlalchemy import select
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
     from app.domain.foundation import Pool
     from app.domain.trade_models.cashflow import Cashflow
@@ -797,7 +797,7 @@ def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, see
 def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     from datetime import date
     from sqlalchemy import event, select
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing.parser import ImportRow, ImportTable
     from app.business.orders.importing import rebates
     from app.business.orders.importing.rebates import import_rebates
@@ -893,7 +893,7 @@ def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded
 def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_count, reversal_count, valid):
     from datetime import date
     from sqlalchemy import select
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.importing.parser import ImportRow, ImportTable
     from app.business.orders.importing.rebates import import_rebates
     from app.core.security import CurrentUser

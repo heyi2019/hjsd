@@ -30,7 +30,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.settings.field_definitions.seeds import seed_foundation
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.rebate.rebates import delete_rebate, update_rebate
@@ -1719,7 +1719,7 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
     from app.domain.trade_models.account import Account
 
     importer = import_module('app.business.orders.importing.execute')
-    order_create = import_module('app.business.orders.create')
+    order_create = import_module('app.business.orders.creation.create')
     database = f"heijin_import_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:

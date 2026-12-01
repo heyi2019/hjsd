@@ -25,7 +25,7 @@ from app.domain.attachments import Attachment
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 
 
 D = date(2026, 10, 17)

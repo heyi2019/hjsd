@@ -14,7 +14,7 @@ from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 from app.business.profit_allocation.view import get_allocations_view

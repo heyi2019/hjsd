@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments import delivery as inst_delivery
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 
 TODAY = date(2026, 10, 4)

@@ -17,7 +17,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 from app.workbench.notifications import service as notification_service
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 

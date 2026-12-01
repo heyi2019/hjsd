@@ -63,7 +63,7 @@ def _make_flow(seeded_db, *, direction,
     )
 
 def _make_order(seeded_db, order_type):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
 
     kwargs: dict = {"order_type": order_type, "trade_date": TODAY, "actor": "pytest"}
     if order_type == "DG":
@@ -89,7 +89,7 @@ def _cashflow_row(**overrides):
 
 def _order_with_buy_event(seeded_db):
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
     account = create_account(
@@ -325,7 +325,7 @@ def test_get_cashflow_rejects_user_not_visible(seeded_db):
         _get_cashflow(seeded_db, flow.id, user=_restricted_user())
 
 def test_get_cashflow_checks_order_visible(seeded_db):
-    from app.business.orders.create import create_order
+    from app.business.orders.creation.create import create_order
 
     order = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"

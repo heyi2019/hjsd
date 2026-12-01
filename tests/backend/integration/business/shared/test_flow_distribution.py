@@ -24,7 +24,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.orders.event_processing import events
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
 from app.settings.field_definitions.order_types import get_order_type_by_code, update_order_type
 

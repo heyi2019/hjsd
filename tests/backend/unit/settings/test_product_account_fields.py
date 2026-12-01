@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
 
-from app.business.orders.create_schema import OrderCreate
+from app.business.orders.creation.create_schema import OrderCreate
 from app.business.inventory.schemas import AccountProfileUpdate
 
 

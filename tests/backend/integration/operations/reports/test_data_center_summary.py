@@ -12,7 +12,7 @@ from app.domain.foundation import Pool
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
 from app.business.orders.event_processing import events
-from app.business.orders.create import create_order
+from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
 
 

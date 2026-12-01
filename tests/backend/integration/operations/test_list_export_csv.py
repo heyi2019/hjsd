@@ -579,6 +579,18 @@ def test_orders_export_includes_custom_column_with_translated_value(
     assert "BUYER" not in body.replace("trade_role", "")  # 原码不出现（除字段键外）
 
 
+def test_orders_full_xlsx_reports_oversized_cell_without_export_audit(seeded_client, headers, seeded_db, monkeypatch):
+    from app.settings.lists import xlsx
+
+    _seed_order(seeded_db, order_no="HS9805")
+    seeded_db.flush()
+    monkeypatch.setattr(xlsx, "EXCEL_CELL_LIMIT", 3)
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
+    assert response.status_code == 422
+    assert "Excel 单元格长度限制" in response.json()["message"]
+    assert not seeded_db.scalars(select(AuditLog).where(AuditLog.action == AuditAction.LIST_EXPORT.value)).all()
+
+
 def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
     """xlsx 导出：主订单 + 详情 + 操作/资金/返点三类明细，详情表头三级且一级为真合并。"""
     order = _seed_order(seeded_db, order_no="HS9805", form_extra={"delivery_note": "已交付"})

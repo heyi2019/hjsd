@@ -3,6 +3,8 @@ from app.settings.lists import xlsx
 from decimal import Decimal
 from io import BytesIO
 from openpyxl import load_workbook
+import pytest
+from app.core.errors import Validation
 
 
 def test_large_export_continues_on_new_sheets_with_headers(monkeypatch):
@@ -46,6 +48,13 @@ def test_xlsx_writes_formula_like_headers_and_values_as_literal_text():
         ("=分组", "s"), ("=表头", "s"), ("=SUM(1,1)", "s"),
     ]
     assert sheet["B3"].value == -12.5 and sheet["B3"].data_type == "n"
+
+
+@pytest.mark.parametrize("write_only", [False, True])
+def test_xlsx_rejects_oversized_values_instead_of_truncating(write_only):
+    workbook = xlsx.new_workbook(write_only=write_only)
+    with pytest.raises(Validation, match="Excel.*长度"):
+        xlsx.write_sheet(workbook, title="订单", rows=[{"note": "字" * 32768}], columns=[("note", "备注", True)])
 
 
 def test_streaming_export_preserves_grouped_headers_and_continuation(monkeypatch):

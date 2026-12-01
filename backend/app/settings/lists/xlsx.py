@@ -21,11 +21,11 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
+from app.core.errors import Validation
 
-# Excel 单元格字符上限 32767；留余量后截断，超限内容单格塞不进去（openpyxl 会抛错）。
+# Excel 单元格的文本上限；超限时拒绝导出，避免生成不完整的回流文件。
 EXCEL_SHEET_ROW_LIMIT = 1_048_576
-EXCEL_CELL_LIMIT = 32_000
-TRUNCATED_SUFFIX = "…（已截断）"
+EXCEL_CELL_LIMIT = 32_767
 
 _HEADER_FILL = PatternFill("solid", fgColor="1F4E79")
 _GROUP_FILL = PatternFill("solid", fgColor="2E75B6")
@@ -62,7 +62,7 @@ def _cell_value(value: Any, value_labels: dict[str, str] | None) -> Any:
     else:
         return value
     if len(text) > EXCEL_CELL_LIMIT:
-        return text[:EXCEL_CELL_LIMIT] + TRUNCATED_SUFFIX
+        raise Validation("导出内容超过 Excel 单元格长度限制，请使用 CSV 导出")
     return text
 
 
@@ -307,16 +307,20 @@ def _write_streaming_sheet(
         sheet.append(header)
     if not visible:
         return sheet
-    for row in rows:
-        cells = []
-        for key, _label in visible:
-            value = _cell_value(row.get(key), value_labels.get(key) if value_labels else None)
-            cell = WriteOnlyCell(sheet, value=value)
-            if isinstance(value, str) and cell.data_type == "f":
-                cell.data_type = "s"
-            cell.font, cell.alignment = _BODY_FONT, _BODY_ALIGN
-            cells.append(cell)
-        sheet.append(cells)
+    try:
+        for row in rows:
+            cells = []
+            for key, _label in visible:
+                value = _cell_value(row.get(key), value_labels.get(key) if value_labels else None)
+                cell = WriteOnlyCell(sheet, value=value)
+                if isinstance(value, str) and cell.data_type == "f":
+                    cell.data_type = "s"
+                cell.font, cell.alignment = _BODY_FONT, _BODY_ALIGN
+                cells.append(cell)
+            sheet.append(cells)
+    except Exception:
+        sheet.close()
+        raise
     return sheet
 
 

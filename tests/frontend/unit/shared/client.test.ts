@@ -73,6 +73,22 @@ it("资金写入缺少草稿键时不发送请求", () => {
   }
 });
 
+it("文件下载的 JSON 错误能显示服务端提示", async () => {
+  const oldAdapter = api.defaults.adapter;
+  api.defaults.adapter = async (config) => {
+    const data = new Blob([JSON.stringify({ code: "VALIDATION_ERROR", message: "导出内容超过 Excel 单元格长度限制，请使用 CSV 导出" })], { type: "application/json" });
+    throw new axios.AxiosError("Request failed with status code 422", "ERR_BAD_REQUEST", config, undefined,
+      { data, status: 422, statusText: "Unprocessable Entity", headers: {}, config });
+  };
+  try {
+    await api.get("/download-test", { responseType: "blob" }).then(() => { throw new Error("请求应当失败"); }, (error) => {
+      expect(normalizeError(error)).toEqual({ code: "VALIDATION_ERROR", message: "导出内容超过 Excel 单元格长度限制，请使用 CSV 导出" });
+    });
+  } finally {
+    api.defaults.adapter = oldAdapter;
+  }
+});
+
 /** 组装一个 axios.isAxiosError 认账的错误对象（不必真发请求）。 */
 function axiosError(opts: {
   responseData?: unknown;

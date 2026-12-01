@@ -123,7 +123,21 @@ api.interceptors.response.use(
     }
     return response;
   },
-  (error) => {
+  async (error) => {
+    const data = axios.isAxiosError(error) ? error.response?.data : null;
+    if (data instanceof Blob && data.type.toLowerCase().includes("json")) {
+      try {
+        const text = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsText(data);
+        });
+        error.response!.data = JSON.parse(text);
+      } catch {
+        // 非法错误响应保留原始异常，由统一错误处理兜底。
+      }
+    }
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const payload = error.response.data as { code?: string; message?: string } | undefined;
       const token = localStorage.getItem(ACCESS_TOKEN_KEY);

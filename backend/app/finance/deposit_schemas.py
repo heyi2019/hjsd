@@ -5,14 +5,14 @@ from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.core.money import to_money
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
 from app.finance.deposits._shared import deposit_available_actions
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
 class DepositCreate(RequestModel):
-    pool_id: int = Field(gt=0, strict=True)
+    pool_id: DatabaseId
     amount: Decimal
     paid_on: date
     ledger_type: str = CashflowLedgerType.BUSINESS.value

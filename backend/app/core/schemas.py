@@ -1,11 +1,13 @@
 """Shared request-model behavior for the v1 API."""
 from __future__ import annotations
 
-from typing import Generic, TypeVar
+from typing import Annotated, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
+MAX_DATABASE_ID = 2147483647
+DatabaseId = Annotated[int, Field(strict=True, gt=0, le=MAX_DATABASE_ID)]
 
 
 class RequestModel(BaseModel):
@@ -50,4 +52,4 @@ class EngineInfoOut(BaseModel):
     docs: str
 
 
-__all__ = ["EngineInfoOut", "HealthOut", "PageOut", "RequestModel"]
+__all__ = ["DatabaseId", "MAX_DATABASE_ID", "EngineInfoOut", "HealthOut", "PageOut", "RequestModel"]

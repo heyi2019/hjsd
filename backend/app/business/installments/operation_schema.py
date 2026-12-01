@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from pydantic import Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 
 class OperationOperatorsUpdateIn(RequestModel):
@@ -15,7 +15,7 @@ class PaymentIn(RequestModel):
     amount: Decimal
     paid_on: date
     period_no: int | None = None
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -23,7 +23,7 @@ class PaymentIn(RequestModel):
 
 class EarlySettlementIn(RequestModel):
     paid_on: date
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     note: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)

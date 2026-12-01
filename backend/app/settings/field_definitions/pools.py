@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
@@ -206,7 +207,7 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     )
 def assert_pool_usable(session: Session, pool_id: int) -> Pool:
     """新业务登记前的池校验：存在且启用。"""
-    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= 2147483647:
+    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID:
         raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
     # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
     session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))

@@ -4,12 +4,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
 class ReconciliationCreate(RequestModel):
-    pool_id: int = Field(gt=0, strict=True)
+    pool_id: DatabaseId
     reconciled_on: date
     account_label: str
     statement_balance: Decimal

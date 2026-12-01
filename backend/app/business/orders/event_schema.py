@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import DatabaseId
 
 
 class EventCreate(BaseModel):
@@ -18,7 +19,7 @@ class EventCreate(BaseModel):
     )
     amount: Decimal = Field(default=Decimal("0"))
     occurred_on: date
-    pool_id: int | None = Field(default=None, gt=0, strict=True, description="显式资金账户优先于默认资金账户")
+    pool_id: DatabaseId | None = Field(default=None, description="显式资金账户优先于默认资金账户")
     portion: str = "PRINCIPAL"
     delivery_direction: str | None = None
     offset_event_id: int | None = None

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
 
 
@@ -62,7 +62,7 @@ class CashflowTotalsOut(BaseModel):
 
 
 class CashflowCreate(RequestModel):
-    pool_id: int = Field(gt=0, strict=True)
+    pool_id: DatabaseId
     occurred_on: date
     direction: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -79,7 +79,7 @@ class CashflowCreate(RequestModel):
 class CashflowUpdate(RequestModel):
     """工作室手工收支直接编辑，不进入审批态。"""
 
-    pool_id: int = Field(gt=0, strict=True)
+    pool_id: DatabaseId
     occurred_on: date
     direction: str
     ledger_type: Literal["STUDIO"] = "STUDIO"
@@ -100,7 +100,7 @@ class CashflowReverse(RequestModel):
 
 
 class OrderCashflowDetailSnapshot(RequestModel):
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     direction: str | None = None
     amount: Decimal
     created_at: datetime

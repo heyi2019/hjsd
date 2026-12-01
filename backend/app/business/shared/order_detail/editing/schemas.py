@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 from app.business.inventory.schemas import AccountProfileUpdate
 
@@ -39,7 +39,7 @@ class ExecutionCashflowEditItem(RequestModel):
     flow_no: str = Field(min_length=1, max_length=32)
     expected: dict[str, object]
     amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     occurred_at: datetime | None = None
     note: str | None = None
     # 空数组表示清空已选操作人；未传字段才表示保持原值。

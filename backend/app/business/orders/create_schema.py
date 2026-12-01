@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import DatabaseId
 from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
 from app.business.orders.participant_schema import CounterpartyDraftInput, CounterpartyRoleInput, CustomerDraftInput, CustomerRoleInput
 
@@ -12,7 +13,7 @@ class InitialPaymentBase(BaseModel):
 
     amount: Decimal = Field(ge=0)
     occurred_on: date
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     note: str | None = None
 
 

@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import DatabaseId
 
 
 class InventoryOffsaleIn(BaseModel):
@@ -14,7 +15,7 @@ class InventoryOffsaleIn(BaseModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, object] | None = None
     amount: Decimal | None = Field(default=None, ge=0)
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     portion: str = "PRINCIPAL"
     offset_event_id: int | None = Field(default=None, gt=0)
 

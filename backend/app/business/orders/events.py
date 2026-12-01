@@ -14,6 +14,7 @@ from app.shared.business_numbering import event_no as next_event_no
 from app.core.errors import Validation
 from app.shared.numbering import allocate_flow_no
 from app.core.security import CurrentUser
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.time import now_second
 from app.core.state_machine import ORDER_TRANSITIONS, transition
 from app.domain.enums import (
@@ -82,7 +83,7 @@ def post_event(
     """
     from app.shared.order_access import get_order
 
-    if pool_id is not None and (isinstance(pool_id, bool) or not isinstance(pool_id, int) or pool_id <= 0):
+    if pool_id is not None and (isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID):
         raise Validation("pool_id 必须为正整数", details={"field": "pool_id"})
     if historical_cashflows_supplied and (not historical_import or event_type not in {"BUY", "SELL", "CANCEL"}):
         raise Validation("仅历史导入的资金事件可以使用独立流水明细")

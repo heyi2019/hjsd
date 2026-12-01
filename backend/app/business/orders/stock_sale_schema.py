@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.core.schemas import DatabaseId
 
 from app.business.orders.participant_schema import CustomerDraftInput
 
@@ -12,7 +13,7 @@ class StockSaleIn(BaseModel):
 
     amount: Decimal = Field(ge=0)
     occurred_on: date
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     note: str | None = None
     bound_phone: str | None = Field(default=None, max_length=64)

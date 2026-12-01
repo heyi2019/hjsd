@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.business.orders.participant_schema import CustomerDraftInput
 
 
@@ -58,6 +58,6 @@ class StockSaleIn(InstallmentCreate):
     contract_type: Literal["STOCK_SALE"] = "STOCK_SALE"
     form_extra: dict[str, Any] | None = None
     paid_on: date
-    pool_id: int | None = Field(default=None, gt=0, strict=True)
+    pool_id: DatabaseId | None = None
     customer_input: CustomerDraftInput | None = None
     delivery_form_extra: dict[str, object] | None = None

@@ -97,6 +97,19 @@ def test_order_event_rejects_invalid_pool_without_creating_cashflow(seeded_clien
         post_event(seeded_db, order.id, event_type="BUY", occurred_on=D, amount="100", pool_id=invalid_pool, actor="pytest")
 
 
+def test_order_funding_requests_reject_database_overflow_before_service():
+    from app.business.orders.create_schema import InitialBuyCreate, InitialCostCreate
+    from app.business.orders.event_schema import EventCreate
+
+    for model, payload in (
+        (InitialBuyCreate, {"amount": "1", "occurred_on": D, "pool_id": 2147483648}),
+        (InitialCostCreate, {"amount": "1", "occurred_on": D, "pool_id": 2147483648}),
+        (EventCreate, {"event_type": "BUY", "amount": "1", "occurred_on": D, "pool_id": 2147483648}),
+    ):
+        with pytest.raises(ValidationError, match="pool_id"):
+            model.model_validate(payload)
+
+
 def test_order_create_validates_active_custom_field_values(seeded_db):
     field = OrderFormField(
         order_type_code="HS",

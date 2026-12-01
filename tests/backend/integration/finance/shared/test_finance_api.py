@@ -65,7 +65,8 @@ def test_finance_writes_reject_boolean_pool_without_ledger_changes(seeded_client
     assert {model: seeded_db.scalar(select(func.count()).select_from(model)) for model in before} == before
 
 
-def test_related_funding_requests_reject_boolean_account_ids():
+@pytest.mark.parametrize("invalid_pool", [True, 2147483648])
+def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
     from pydantic import ValidationError
     from app.business.installments.create_schema import StockSaleIn as InstallmentSaleIn
     from app.business.installments.operation_schema import EarlySettlementIn, PaymentIn
@@ -87,6 +88,7 @@ def test_related_funding_requests_reject_boolean_account_ids():
         (TransferRepair, {"counterpart_pool_id": True, "reason": "测试"}, "counterpart_pool_id"),
     ]
     for model, payload, field in cases:
+        payload[field] = invalid_pool
         with pytest.raises(ValidationError) as exc:
             model.model_validate(payload)
         assert any(error["loc"] == (field,) for error in exc.value.errors()), model.__name__

@@ -97,6 +97,13 @@ def create_pool(
         after=_snapshot(pool, ("code", "name", "pool_type", "status", "is_default")),
     )
     return pool
+
+
+def _validate_pool_id(pool_id: int) -> None:
+    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID:
+        raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
+
+
 def update_pool(
     session: Session,
     pool_id: int,
@@ -109,6 +116,7 @@ def update_pool(
     is_default: bool | None = None,
 ) -> Pool:
     """V18：`code` 永久不可修改，只有显示名/备注/用途可更新。"""
+    _validate_pool_id(pool_id)
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
     session.flush()
     pool = session.get(Pool, pool_id, populate_existing=True)
@@ -144,9 +152,6 @@ def update_pool(
         after=_snapshot(pool, ("name", "note", "pool_type", "is_default")),
     )
     return pool
-def _validate_pool_id(pool_id: int) -> None:
-    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID:
-        raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
 
 
 def set_pool_status(session: Session, pool_id: int, status: str, *, actor: str) -> Pool:

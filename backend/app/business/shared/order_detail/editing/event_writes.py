@@ -1,0 +1,147 @@
+"""应用已校验的订单事件修改并记录审计。"""
+from decimal import Decimal
+
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy.orm import Session
+
+from app.shared.audit import record_audit
+from app.shared.option_snapshots import option_label_maps
+from .events import EventEdit
+
+
+def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> dict:
+    """平台未变时保留历史名称，改选平台时记录新名称。"""
+    result = dict(new_extra)
+    result.pop("consignment_platform_labels", None)
+    platforms = new_extra.get("consignment_platforms")
+    if not isinstance(platforms, list):
+        return result
+    previous = old_extra.get("consignment_platform_labels")
+    previous = previous if isinstance(previous, dict) else {}
+    old_platforms = old_extra.get("consignment_platforms")
+    old_platforms = old_platforms if isinstance(old_platforms, list) else []
+    snapshots = {value: previous[value] for value in platforms
+                 if isinstance(value, str) and value in old_platforms and previous.get(value)}
+    missing = [value for value in platforms if isinstance(value, str) and value not in snapshots]
+    if missing:
+        labels = option_label_maps(db, {"INTERMEDIARY_PLATFORM"})
+        snapshots.update({value: labels[("INTERMEDIARY_PLATFORM", value)] for value in missing
+                          if ("INTERMEDIARY_PLATFORM", value) in labels})
+    if snapshots:
+        result["consignment_platform_labels"] = snapshots
+    return result
+
+
+def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
+    for change in changes:
+        event, flow, item, rebate = change.event, change.flow, change.item, change.rebate
+        rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
+                          "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
+        occurred_at = event.posted_at or event.created_at
+        before = {
+            "amount": str(event.amount),
+            "note": event.note,
+            "occurred_at": occurred_at.isoformat() if occurred_at else None,
+            "operator_user_ids": event.operator_user_ids,
+            "form_extra": jsonable_encoder(event.form_extra),
+            "flow_amount": str(flow.amount) if flow else None,
+            "flow_note": flow.note if flow else None,
+            "flow_operator_user_ids": flow.operator_user_ids if flow else None,
+        }
+        amount_changed = item.amount != Decimal(str(event.amount))
+        event.amount = item.amount
+        if "note" in item.model_fields_set:
+            event.note = item.note
+        if item.occurred_at is not None:
+            occurred_at = item.occurred_at.replace(tzinfo=None)
+            event.occurred_on = occurred_at.date()
+            event.posted_at = occurred_at
+            operation_type = (event.form_extra or {}).get("operation_type")
+            if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
+                event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
+            elif event.event_type == "OPERATE" and operation_type == "UNLIST":
+                event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
+            elif event.event_type == "SELL" and "historical_sale_at" in (event.form_extra or {}):
+                event.form_extra = {**event.form_extra, "historical_sale_at": occurred_at.isoformat()}
+            if flow is not None:
+                flow.occurred_on = occurred_at.date()
+                flow.created_at = occurred_at
+            if rebate is not None and rebate.collected_on != occurred_at.date():
+                rebate.collected_on = occurred_at.date()
+                rebate.updated_by = actor
+        if item.form_extra is not None:
+            old_extra = event.form_extra or {}
+            old_platforms = old_extra.get("consignment_platforms") or []
+            new_platforms = item.form_extra.get("consignment_platforms") or []
+            if event.event_type == "OPERATE" and old_extra.get("operation_type") == "CONSIGNMENT" and old_platforms != new_platforms and len(old_platforms) == len(new_platforms) == 1:
+                for linked in change.linked_unlistings:
+                    linked_extra = linked.form_extra or {}
+                    platforms = linked_extra.get("consignment_platforms") or []
+                    old_platform = old_platforms[0].strip() if isinstance(old_platforms[0], str) else old_platforms[0]
+                    new_platform = new_platforms[0].strip() if isinstance(new_platforms[0], str) else new_platforms[0]
+                    if any((value.strip() if isinstance(value, str) else value) == old_platform for value in platforms):
+                        before_extra = jsonable_encoder(linked_extra)
+                        changed_extra = {**linked_extra, "consignment_platforms": [new_platform if (value.strip() if isinstance(value, str) else value) == old_platform else value for value in platforms]}
+                        linked.form_extra = _with_consignment_labels(db, linked_extra, changed_extra)
+                        linked.updated_by = actor
+                        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=linked.id,
+                            actor=actor, before={"form_extra": before_extra}, after={"form_extra": jsonable_encoder(linked.form_extra)})
+            # 前端提交的是该事件当前完整草稿；使用替换才能真正删除已清空的平台、价格等字段。
+            event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
+                                if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
+                                else item.form_extra)
+            # 同时修改平台与时间时，时间字段仍以时间控件为准，避免完整草稿里的旧值覆盖新时间。
+            if item.occurred_at is not None:
+                operation_type = (event.form_extra or {}).get("operation_type")
+                if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
+                    event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
+                elif event.event_type == "OPERATE" and operation_type == "UNLIST":
+                    event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
+        if item.operator_user_ids is not None:
+            event.operator_user_ids = item.operator_user_ids
+            if flow is not None:
+                flow.operator_user_ids = item.operator_user_ids
+                flow.updated_by = actor
+        if rebate is not None:
+            if amount_changed:
+                rebate.amount = item.amount
+            if "note" in item.model_fields_set:
+                rebate.note = item.note
+                flow.note = item.note or f"{rebate.rebate_type} 返点"
+                flow.updated_by = actor
+            if item.operator_user_ids is not None:
+                rebate.operator_user_ids = item.operator_user_ids
+            if item.form_extra is not None:
+                rebate.form_extra = {key: value for key, value in item.form_extra.items() if key != "rebate_type"} or None
+                flow.form_extra = rebate.form_extra
+                flow.updated_by = actor
+            rebate_after = {"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
+                            "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra}
+            if rebate_before != rebate_after:
+                rebate.updated_by = actor
+                record_audit(db, action="REBATE_UPDATE", entity_type="rebate_record", entity_id=rebate.rebate_no,
+                             actor=actor, before=rebate_before, after=rebate_after)
+        event.updated_by = actor
+        if flow is not None and amount_changed:
+            flow.amount = item.amount
+            flow.updated_by = actor
+        record_audit(
+            db,
+            action="ORDER_UPDATE",
+            entity_type="inventory_event_edit",
+            entity_id=event.id,
+            actor=actor,
+            before=before,
+            after={
+                "amount": str(item.amount),
+                "note": event.note,
+                "occurred_at": (event.posted_at or event.created_at).isoformat()
+                if event.posted_at or event.created_at
+                else None,
+                "operator_user_ids": event.operator_user_ids,
+                "form_extra": jsonable_encoder(event.form_extra),
+                "flow_amount": str(flow.amount) if flow else None,
+                "flow_note": flow.note if flow else None,
+                "flow_operator_user_ids": flow.operator_user_ids if flow else None,
+            },
+        )

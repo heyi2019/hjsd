@@ -29,12 +29,11 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.order_sale import order_sale_date_expression
-from app.shared.rebate_links import active_rebate_filter
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
+from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -72,14 +71,8 @@ def monthly_pnl_report(
 
     # 返点是收入其中项；单列按订单售出月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    if sale_dates:
-        rebate_stmt = (
-            select(RebateRecord.source_order_id, func.sum(RebateRecord.amount))
-            .where(RebateRecord.source_order_id.in_(sale_dates), active_rebate_filter())
-            .group_by(RebateRecord.source_order_id)
-        )
-        for order_id, amount in session.execute(rebate_stmt):
-            rebate_income[_month_key(sale_dates[order_id])] += to_money_or_zero(amount)
+    for order_id, amount in active_rebate_totals_by_order(session, sale_dates).items():
+        rebate_income[_month_key(sale_dates[order_id])] += amount
 
     # 押金损失是已占用押金的重分类，不是第二笔经营支出；无论费用分类如何，
     # 都不能作为独立运营费用重复计入。

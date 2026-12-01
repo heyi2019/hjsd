@@ -11,21 +11,18 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.order_extra_values import merged_order_extra_values
-from app.shared.rebate_links import active_rebate_filter
 from app.shared.order_sale import order_sale_date_expression
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.deposit_rebate import RebateRecord
 
-from app.core.money import to_money_or_zero
+from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -73,18 +70,7 @@ def order_profit_detail(
         orders = session.execute(orders_stmt.where(Order.id.in_(page_ids)).order_by(*order_columns)).all() if page_ids else []
     cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
-    rebate_by_order: dict[int, Decimal] = defaultdict(lambda: ZERO)
-    if order_ids:
-        rebate_rows = session.execute(
-            select(
-                RebateRecord.source_order_id,
-                func.coalesce(func.sum(RebateRecord.amount), 0),
-            )
-            .where(RebateRecord.source_order_id.in_(order_ids), active_rebate_filter())
-            .group_by(RebateRecord.source_order_id)
-        )
-        for source_order_id, amount in rebate_rows:
-            rebate_by_order[int(source_order_id)] = to_money_or_zero(amount)
+    rebate_by_order = active_rebate_totals_by_order(session, order_ids)
     no_totals = (ZERO, ZERO, ZERO)
     items = []
     for order in orders:

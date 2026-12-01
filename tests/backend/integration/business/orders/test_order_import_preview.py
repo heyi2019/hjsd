@@ -222,6 +222,7 @@ def test_preview_rejects_selected_detail_without_corresponding_data(seeded_clien
     )
     assert result.status_code == 200, result.text
     assert "返点" in result.json()["detail_errors"][0]["message"]
+    assert any("返点会同步登记关联业务事件与资金流水" in warning for warning in result.json()["rows"][0]["warnings"])
 
 
 def test_preview_reports_unsupported_detail_and_event_before_any_write(seeded_client, seeded_db, headers):
@@ -247,6 +248,9 @@ def test_preview_reports_unsupported_detail_and_event_before_any_write(seeded_cl
         data={"existing": "skip", "sections": ["details", "events"]},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
+    warnings = response.json()["rows"][0]["warnings"]
+    assert any("操作人按员工名称唯一匹配" in warning for warning in warnings)
+    assert any("账号图片、附件等无法从数量或链接恢复" in warning for warning in warnings)
     errors = response.json()["detail_errors"]
     assert any("账号图片" in error["message"] for error in errors)
     assert any("操作类型" in error["message"] for error in errors)

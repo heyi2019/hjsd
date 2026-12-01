@@ -24,7 +24,7 @@ from .inventory import imports_inventory, inventory_entry_time, stock_number, ve
 from .ledger_reference import reference_errors, reference_labels
 from .parser import ImportTable
 from .preview_data import load_preview_data
-from .preview_details import SECTION_LABELS, preview_details, validate_financial_details
+from .preview_details import SECTION_LABELS, detail_import_warnings, preview_details, validate_financial_details
 from .preview_inventory import validate_inventory_duplicates
 from .reference_codes import resolve_new_account_references
 from app.settings.field_definitions.pools import require_default_pool
@@ -227,19 +227,7 @@ def preview_order_import(
                                           data.profits.get(order.id, 0), resolved_game or None)
                 except Validation as exc:
                     errors.append(exc.message)
-            if "rebates" in sections:
-                warnings.append("导入返点会同步登记关联业务事件与资金流水，原登记人仅供参考")
-            if "cashflows" in sections:
-                warnings.append("已有流水仅在内容一致时识别；关联业务的流水需保留来源凭证")
-                if "events" in sections:
-                    warnings.append("请确认文件包含全部相关账户的流水；受权限限制的导出可能不完整")
-            if "events" in sections:
-                warnings.append("操作人按员工名称唯一匹配；买入、售出及取消会同步生成对应资金流水")
-            if "details" in sections:
-                if action == "update":
-                    warnings.append("已有订单的图片、附件、审计等只读详情仅核对并保留，不会通过导入更改")
-                else:
-                    warnings.append("账号图片、附件等无法从数量或链接恢复；须另行补充原文件")
+            warnings.extend(detail_import_warnings(sections, action))
             for column in _SUMMARY_COLUMNS:
                 if finance is None and record.get(column, "").strip():
                     warnings.append(f"{column}是汇总值，不能直接作为资金明细导入")

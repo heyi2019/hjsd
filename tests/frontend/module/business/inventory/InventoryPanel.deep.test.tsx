@@ -13,12 +13,10 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { resolveMock } from "@fixtures/mock-api";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { inventoryLedgerResponse } from "@fixtures/api-responses";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
-import type { Installment } from "@/shared/api/types/installments";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -34,7 +32,7 @@ vi.mock("@/shared/api/profitAllocation.api");
 vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
-vi.mock("@/shared/api/stocks.api");;
+vi.mock("@/shared/api/stocks.api");
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -50,12 +48,6 @@ const soldRow = {
   created_by: "admin", created_at: "2026-10-02T09:30:00",
 } as unknown as Account;
 
-const installmentRow = {
-  id: 3, source_order_no: "HS-2026-0003", game_account: "acc-3", platform: "安卓",
-  status: "SOLD", inventory_status: "OUT_OF_STOCK", inventory_type: "RECOVERY", cost_amount: "300.00", buy_date: "2026-10-03",
-  created_by: "admin", created_at: "2026-10-03T09:30:00",
-} as unknown as Account;
-
 const sellDetail = {
   account: soldRow,
   orders: [
@@ -65,16 +57,6 @@ const sellDetail = {
       events: [{ id: 901, event_type: "SELL", amount: "500.00", portion: "PRINCIPAL", occurred_on: "2026-10-05", is_posted: true }],
     },
   ],
-} as unknown as AccountExecutionDetail;
-
-const noSaleDetail = {
-  account: soldRow,
-  orders: [{ active_consignments: [], order_id: 55, status: "COMPLETED", events: [{ id: 900, event_type: "BUY", amount: "500.00", portion: "PRINCIPAL", occurred_on: "2026-10-04", is_posted: true }] }],
-} as unknown as AccountExecutionDetail;
-
-const installmentDetail = {
-  account: installmentRow,
-  orders: [{ active_consignments: [], order_id: 77, status: "ACTIVE", events: [] }],
 } as unknown as AccountExecutionDetail;
 
 const consignmentRow = {
@@ -101,8 +83,6 @@ const consignmentDetail = {
     }],
   }],
 } as unknown as AccountExecutionDetail;
-
-const contract = { id: 21, inst_no: "INS-21", order_id: 77, contract_type: "INSTALLMENT", status: "ACTIVE" } as unknown as Installment;
 
 async function openPanel(rows: Account[]) {
   vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse(rows.map((row) => ({

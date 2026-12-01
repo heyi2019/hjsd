@@ -86,3 +86,11 @@ def test_ledger_export_requires_explicit_mode(app):
     ):
         mode = next(param for param in schema["paths"][path]["get"]["parameters"] if param["name"] == "mode")
         assert mode["required"], path
+
+
+def test_inventory_export_modes_match_formats(app):
+    paths = app.openapi()["paths"]
+    for extension, expected in (("csv", {"full", "visible"}), ("xlsx", {"full"})):
+        params = paths[f"/api/stocks/inventory/ledger/export.{extension}"]["get"]["parameters"]
+        mode = next(param for param in params if param["name"] == "mode")
+        assert set(mode["schema"]["enum"]) == expected

@@ -5,11 +5,10 @@
 
 from datetime import date
 from typing import Literal
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import Validation
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -116,19 +115,31 @@ def inventory_ledger(
 
 
 @router.get("/stocks/inventory/ledger/export.csv")
-@router.get("/stocks/inventory/ledger/export.xlsx")
 def export_inventory_ledger_csv(
-    request: Request,
-    filters: dict = Depends(inventory_ledger_filters),
     mode: Literal["full", "visible"] = Query(...),
+    filters: dict = Depends(inventory_ledger_filters),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
     _exporter: CurrentUser = export_access,
 ) -> Response:
-    """按库存中心当前筛选口径导出；明细读取与 CSV 拼装不再由浏览器承担。"""
-    is_workbook = request.url.path.endswith(".xlsx")
-    if is_workbook and mode != "full":
-        raise Validation("库存 Excel 仅支持完整导出", details={"field": "mode"})
+    return _export_inventory_ledger(db, user, filters, mode=mode, is_workbook=False)
+
+
+@router.get("/stocks/inventory/ledger/export.xlsx")
+def export_inventory_ledger_xlsx(
+    mode: Literal["full"] = Query(...),
+    filters: dict = Depends(inventory_ledger_filters),
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_access,
+    _exporter: CurrentUser = export_access,
+) -> Response:
+    return _export_inventory_ledger(db, user, filters, mode=mode, is_workbook=True)
+
+
+def _export_inventory_ledger(
+    db: Session, user: CurrentUser, filters: dict, *, mode: Literal["full", "visible"], is_workbook: bool,
+) -> Response:
+    """按库存中心当前筛选口径导出并记录审计。"""
     result = query_inventory_ledger(db, **filters, limit=None, offset=0, user=user)
     pairs = result["items"]
     accounts = _account_outputs(db, [account for account, _order in pairs], user,

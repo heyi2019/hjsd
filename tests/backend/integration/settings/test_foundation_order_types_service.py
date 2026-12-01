@@ -83,20 +83,6 @@ class TestOrderTypes:
         assert exc.value.code == ErrorCode.DUPLICATE_CODE
 
 
-class TestOrderTypeValidationGuards:
-    """补齐 create_order_type 中仅经 service 直调才可触达的防御校验分支。"""
-
-    def test_create_rejects_non_string_sequence_prefix(self, db):
-        with pytest.raises(AppError):
-            create_order_type(
-                db,
-                code="HS",
-                name="非串前缀",
-                sequence_prefix=123,
-                actor="pytest",
-            )
-
-
 class TestLookupAndZeroPrincipal:
     """Task #5 补口：代码查找 NotFound、零本金开关更新与种子回填分支。"""
 
@@ -104,7 +90,7 @@ class TestLookupAndZeroPrincipal:
         from app.settings.field_definitions.order_types import require_order_type_by_code
 
         created = create_order_type(
-            db, code="HS", name="查找类型", sequence_prefix="HS", actor="pytest"
+            db, code="HS", name="查找类型", actor="pytest"
         )
         db.commit()
         assert require_order_type_by_code(db, "HS").id == created.id
@@ -192,3 +178,8 @@ class TestLookupAndZeroPrincipal:
         db.commit()
         db.refresh(field)
         assert field.options == [{"value": "ADMIN", "label": "管理员自定义"}]
+
+
+def test_initialization_does_not_accept_custom_order_prefix(db):
+    with pytest.raises(TypeError, match="sequence_prefix"):
+        create_order_type(db, code="HS", name="回收", sequence_prefix="CUSTOM", actor="pytest")

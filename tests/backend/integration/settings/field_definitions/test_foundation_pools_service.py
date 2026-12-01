@@ -207,3 +207,20 @@ class TestDefaultPoolAndLookup:
 
         update_pool(seeded_db, profit.id, expected={key: getattr(profit, key) for key in ("name", "pool_type", "note", "is_default")}, actor="pytest", is_default=False)
         assert profit.is_default is False
+
+
+def test_seed_preserves_existing_order_type_and_number_sequence(db):
+    from app.domain.foundation import DocumentSequence, OrderTypeDef
+
+    seed_foundation(db, actor="pytest")
+    definition = db.scalar(select(OrderTypeDef).where(OrderTypeDef.code == "HS"))
+    sequence = db.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == definition.sequence_key))
+    definition.name = "自定义回收名称"
+    definition.is_active = False
+    definition.sequence_prefix = "HSOLD"
+    sequence.prefix = "HSOLD"
+    sequence.current_value = 37
+    db.flush()
+    seed_foundation(db, actor="pytest")
+    assert (definition.name, definition.is_active, sequence.current_value) == ("自定义回收名称", False, 37)
+    assert (definition.sequence_prefix, sequence.prefix) == ("HSOLD", "HSOLD")

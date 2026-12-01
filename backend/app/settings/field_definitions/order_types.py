@@ -9,7 +9,7 @@ from app.core.errors import ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import AuditAction, OrderType
 from app.domain.foundation import OrderTypeDef
-from ._common import SEQUENCE_PREFIX_PATTERN, _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot
+from ._common import _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot
 # ------------------------------------------------------------------ 业务类型
 def list_order_types(session: Session, *, include_inactive: bool = True) -> list[OrderTypeDef]:
     stmt = select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id)
@@ -30,7 +30,6 @@ def create_order_type(
     name: str,
     actor: str,
     is_zero_principal: bool = False,
-    sequence_prefix: str | None = None,
     sort_order: int = 0,
     description: str | None = None,
 ) -> OrderTypeDef:
@@ -49,17 +48,7 @@ def create_order_type(
             code=ErrorCode.DUPLICATE_CODE,
             details={"code": normalized},
         )
-    if sequence_prefix is not None and not isinstance(sequence_prefix, str):
-        raise Validation(
-            "编号前缀必须为 1-16 位大写字母或数字，且以字母开头",
-            details={"field": "sequence_prefix", "value": sequence_prefix},
-        )
-    prefix = (sequence_prefix or normalized).strip().upper()
-    if not SEQUENCE_PREFIX_PATTERN.fullmatch(prefix):
-        raise Validation(
-            "编号前缀必须为 1-16 位大写字母或数字，且以字母开头",
-            details={"field": "sequence_prefix", "value": sequence_prefix},
-        )
+    prefix = normalized
     if session.scalar(
         select(OrderTypeDef.id).where(OrderTypeDef.sequence_prefix == prefix)
     ) is not None:

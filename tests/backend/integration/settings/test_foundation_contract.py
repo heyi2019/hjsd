@@ -153,22 +153,9 @@ class TestOrderTypeGuards:
                 seeded_db, order_type.id, "false", actor="pytest"
             )
 
-    def test_order_type_name_and_prefix_are_validated(self, seeded_db):
+    def test_order_type_name_is_validated(self, seeded_db):
         with pytest.raises(Validation):
-            create_order_type(
-                seeded_db,
-                code="HS",
-                name="   ",
-                    actor="pytest",
-            )
-        with pytest.raises(Validation):
-            create_order_type(
-                seeded_db,
-                code="HS",
-                name="同行代收",
-                    sequence_prefix="TB-",
-                actor="pytest",
-            )
+            create_order_type(seeded_db, code="HS", name="   ", actor="pytest")
 
     def test_negative_sort_order_rejected_on_create(self, seeded_db):
         with pytest.raises(Validation) as exc:
@@ -191,17 +178,13 @@ class TestOrderTypeGuards:
                 actor="pytest",
             )
 
-    def test_duplicate_sequence_prefix_rejected(self, db):
-        create_order_type(db, code="HS", name="回收", actor="pytest")
-        with pytest.raises(Validation) as exc:
-            create_order_type(
-                db,
-                code="TH",
-                name="同行代收",
-                    sequence_prefix="HS",
-                actor="pytest",
-            )
-        assert "编号前缀 HS 已存在" in str(exc.value)
+    def test_existing_prefix_conflict_rejected(self, db):
+        from app.domain.foundation import OrderTypeDef
+
+        db.add(OrderTypeDef(code="OLD", name="旧类型", sequence_key="ORDER_OLD", sequence_prefix="HS", created_by="pytest", updated_by="pytest"))
+        db.flush()
+        with pytest.raises(Validation, match="编号前缀 HS 已存在"):
+            create_order_type(db, code="HS", name="回收", actor="pytest")
 
     def test_negative_sort_order_rejected_on_update(self, seeded_db):
         definition = get_order_type_by_code(seeded_db, "DG")

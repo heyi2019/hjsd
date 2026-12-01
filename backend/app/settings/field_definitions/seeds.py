@@ -35,7 +35,7 @@ SEED_ORDER_TYPES: tuple[tuple[str, str, bool, int, str], ...] = (
     ("DG", "代挂", True, 30, "客户让我帮忙卖他的号，我收服务费（零本金，不垫付）"),
 )
 
-# (sequence_key, prefix, padding) —— 订单编号域随业务动态生成，此处只初始化非订单域
+# (sequence_key, prefix, padding) —— 订单序列随固定业务类型初始化，此处初始化其他序列
 SEED_SEQUENCES: tuple[tuple[str, str, int], ...] = (
     (SequenceKey.CUSTOMER.value, "CUS", 4),
     (SequenceKey.COUNTERPARTY.value, "CP", 4),
@@ -80,9 +80,9 @@ def seed_foundation(session: Session, *, actor: str = SEED_ACTOR,
         existing = get_order_type_by_code(session, code)
         if existing is not None:
             stats["order_types_skipped"] += 1
-            order_type = existing
+            ensure_sequence(session, existing.sequence_key, existing.sequence_prefix, 4)
         else:
-            order_type = create_order_type(
+            create_order_type(
                 session,
                 code=code,
                 name=name,
@@ -92,7 +92,6 @@ def seed_foundation(session: Session, *, actor: str = SEED_ACTOR,
                 description=description,
             )
             stats["order_types_created"] += 1
-        ensure_sequence(session, order_type.sequence_key, order_type.sequence_prefix, 4)
 
     for sequence_key, prefix, padding in SEED_SEQUENCES:
         _ensure_sequence_once(session, sequence_key, prefix, stats, padding=padding)

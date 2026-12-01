@@ -40,6 +40,15 @@ def test_report_csv_uses_chinese_headers_in_configured_order():
     assert lines[2] == "TOTAL,,,20.00"
 
 
+def test_report_csv_uses_actual_row_kind_when_data_contains_row_type():
+    text = report_csv(
+        {"items": [{"row_type": "TOTAL", "name": "甲"}], "total": {"row_type": "ITEM", "name": "合计"}},
+        columns=[("name", "名称", True)],
+    )
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    assert rows == [["row_type", "名称"], ["ITEM", "甲"], ["TOTAL", "合计"]]
+
+
 def test_report_csv_drops_hidden_registered_column_without_refilling_key():
     """隐藏列既不出现在表头，也不得以英文键「作为未登记字段」回填。"""
     report = {

@@ -45,10 +45,10 @@ def report_csv(
     if total is not None and not isinstance(total, dict):
         raise TypeError("report total must be a dictionary or None")
     rows: list[dict[str, Any]] = [
-        {ROW_TYPE_KEY: "ITEM", **item} for item in items
+        {**item, ROW_TYPE_KEY: "ITEM"} for item in items
     ]
     if total is not None:
-        rows.append({ROW_TYPE_KEY: "TOTAL", **total})
+        rows.append({**total, ROW_TYPE_KEY: "TOTAL"})
     item_keys: set[str] = {
         key for item in items for key in item
     }

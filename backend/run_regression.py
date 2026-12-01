@@ -202,7 +202,7 @@ GROUPS = {
         "tests/backend/unit/business/installments/test_operation_operators.py",
     ],
     "p0": [
-        "tests/backend/integration/settings/test_order_types_api.py",
+        "tests/backend/integration/settings/field_definitions/test_order_types_api.py",
         "tests/backend/integration/business/orders/test_orders_contract.py",
         "tests/backend/integration/workbench/overview/test_overview.py",
         "tests/backend/integration/business/orders/test_orders_create_validation.py",
@@ -229,9 +229,9 @@ GROUPS = {
     ],
     "foundation": [
         "tests/backend/integration/settings/test_foundation_contract.py",
-        "tests/backend/integration/settings/test_foundation_order_types_service.py",
+        "tests/backend/integration/settings/field_definitions/test_foundation_order_types_service.py",
         "tests/backend/integration/settings/field_definitions/test_foundation_pools_service.py",
-        "tests/backend/integration/settings/test_order_types_api.py",
+        "tests/backend/integration/settings/field_definitions/test_order_types_api.py",
         "tests/backend/integration/finance/test_pools_api.py",
         "tests/backend/integration/settings/test_form_extra_scopes.py",
         "tests/backend/integration/settings/field_definitions/test_order_form_fields.py",

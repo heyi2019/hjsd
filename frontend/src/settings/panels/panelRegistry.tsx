@@ -13,7 +13,7 @@ import type { ReactElement } from "react";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
 import { GameTypeSettingsPanel } from "./GameTypeSettingsPanel";
 import { IntermediaryPlatformSettingsPanel, OptionDictionarySection } from "../options/IntermediaryPlatformSettingsPanel";
-import { OrderTypesPanel } from "./OrderTypesPanel";
+import { OrderTypesPanel } from "../field_definitions/OrderTypesPanel";
 import { OrderFormFieldsPanel } from "../field_definitions/OrderFormFieldsPanel";
 import { ListColumnsPanel } from "../lists/ListColumnsPanel";
 import { PartySourceSettingsPanel } from "../options/PartySourceSettingsPanel";

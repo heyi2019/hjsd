@@ -13,10 +13,10 @@ from app.settings.field_definitions.order_types import create_order_type
 
 def test_audit_action_labels_match_frontend():
     import re
-    from pathlib import Path
+    from _repo import REPO_ROOT
     from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
 
-    root = Path(__file__).resolve().parents[4]
+    root = REPO_ROOT
     source = (root / "frontend/src/shared/lib/labels.ts").read_text(encoding="utf-8")
     section = source.split("export const AUDIT_ACTION_LABEL:", 1)[1].split("};", 1)[0]
     labels = dict(re.findall(r'^\s*(\w+):\s*"([^\"]*)"', section, re.MULTILINE))

@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OrderTypesPanel } from "@/settings/panels/OrderTypesPanel";
+import { OrderTypesPanel } from "@/settings/field_definitions/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { api } from "@/shared/api/client";
 

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 
-from .cashflow_codes import direction_for_cashflow_number
+from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number
 from .date_values import parse_date_only, parse_optional_local_time
 from .details import read_details
 from .event_codes import EVENT_CODES
@@ -135,5 +135,11 @@ def validate_financial_details(
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "cashflows" and direction_for_cashflow_number(item.get("方向", ""), item.get("流水号", "")) is None:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "流水号须与收入或支出方向对应"})
-            if name == "cashflows" and item.get("来源类型", "").strip().upper() not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
-                detail_errors.append({"sheet": sheet, "row": row_number, "message": "关联业务的资金流水须连同来源凭证处理"})
+            if name == "cashflows":
+                source_error = cashflow_source_error(
+                    item.get("来源类型", "").strip().upper(),
+                    item.get("来源编号", "").strip().upper(),
+                    item.get("登记入口", "").strip().upper() or None,
+                )
+                if source_error:
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": source_error})

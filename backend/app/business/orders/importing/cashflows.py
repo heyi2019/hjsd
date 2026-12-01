@@ -18,7 +18,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 
-from .cashflow_codes import direction_for_cashflow_number
+from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable
 from .detail_records import detail_records
@@ -61,11 +61,10 @@ def import_cashflows(
         source = row.get("来源类型", "").strip().upper()
         source_id = row.get("来源编号", "").strip().upper()
         entry_source = row.get("登记入口", "").strip().upper() or None
-        if entry_source not in {None, "ORDER_CASHFLOW"} or (entry_source and source != "MANUAL"):
-            raise Validation("资金流水登记入口无效", details=details)
+        source_error = cashflow_source_error(source, source_id, entry_source)
+        if source_error:
+            raise Validation(source_error, details=details)
         entry_sources[number] = entry_source
-        if (source == "MANUAL" and source_id) or (source in {"ORDER_EVENT", "REVERSAL"} and not source_id) or source not in {"MANUAL", "ORDER_EVENT", "REVERSAL"}:
-            raise Validation("关联业务的资金流水须连同来源凭证处理，不能作为手工流水导入", details=details)
         category = row.get("业务类别编码", "").strip().upper()
         if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,31}", category):
             raise Validation("请填写有效的业务类别编码", details=details)

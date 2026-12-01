@@ -76,7 +76,7 @@ const DIRECTION_OPTIONS = [
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
-  const { employees, activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
     registerForm, reverseForm, write, submitRegister, submitReverse, openRegister, openEdit, closeRegister, openReverse, closeReverse } = useStudioActions(pools, ctrl, loadRef);
@@ -115,7 +115,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined) => v ? (FUND_FLOW_SOURCE_LABEL[v] ?? v) : "—" },
     { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "操作人", dataIndex: "operator_user_ids", render: (ids: number[] | null | undefined, row) => (ids ?? []).map((id) => employees.find((employee) => employee.id === id)?.display_name ?? `用户 ${id}`).join("、") || row.operator || "-" },
+    { title: "操作人", key: "operator_user_ids", dataIndex: "operator", render: (name: string | null | undefined) => name || "-" },
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
     {
       title: "操作",

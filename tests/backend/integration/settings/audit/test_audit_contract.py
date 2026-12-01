@@ -43,6 +43,19 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_actor_display_name_preserves_account_filter(self, seeded_client, seeded_db, headers):
+        from app.domain.users import User
+        creator = seeded_db.get(User, 1)
+        creator.display_name = "小轩"
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor=creator.username, entity_id=990001)
+        response = seeded_client.get("/api/audit-logs", params={"actor": creator.username, "entity_id": 990001}, headers=headers)
+        assert response.status_code == 200, response.text
+        row = response.json()["items"][0]
+        assert row["actor"] == creator.username
+        assert row["actor_display_name"] == "小轩"
+        by_name = seeded_client.get("/api/audit-logs", params={"actor": "小轩", "entity_id": 990001}, headers=headers)
+        assert [item["id"] for item in by_name.json()["items"]] == [row["id"]]
+
     def test_request_id_is_propagated_to_audit_and_response_header(
         self, seeded_client, seeded_db, headers
     ):

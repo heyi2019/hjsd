@@ -78,6 +78,7 @@ class CustomerOut(BaseModel):
     status: str
     created_at: datetime
     created_by: str | None = None
+    creator_display_name: str | None = None
     tags: list[str] | None = None
     note: str | None = None
     merged_into_id: int | None = None

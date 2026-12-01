@@ -19,6 +19,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.scope import owner_scope_filter
+from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
 from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
@@ -91,7 +92,8 @@ def notification_inbox(
     user: CurrentUser = Depends(get_current_user),
 ) -> schemas.NotificationInboxOut:
     items, next_cursor = query.inbox_page(db, recipient_user_id=user.id, category=category, cursor=cursor, limit=limit, user=user)
-    return schemas.NotificationInboxOut(items=[schemas.NotificationOut.model_validate(item) for item in items], next_cursor=next_cursor)
+    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    return schemas.NotificationInboxOut(items=[schemas.NotificationOut.model_validate(item).model_copy(update={"creator_display_name": creators.get(item.created_by, item.created_by)}) for item in items], next_cursor=next_cursor)
 
 
 @router.post("/notifications/read", response_model=schemas.NotificationReadOut)

@@ -52,6 +52,7 @@ class ImportHistoryOut(BaseModel):
     id: int
     file_name: str
     actor: str
+    actor_display_name: str | None = None
     imported_at: datetime
     created: int
     updated: int

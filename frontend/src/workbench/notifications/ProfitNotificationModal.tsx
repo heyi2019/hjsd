@@ -35,7 +35,7 @@ export function ProfitNotificationModal({ selected, summary, onClose, onPartyNav
               <Descriptions.Item label="出库日期">{detail.outbound_date || "-"}</Descriptions.Item>
               {summary && <Descriptions.Item label="售出金额">{money(summary.sale_amount)}</Descriptions.Item>}
               {summary && <Descriptions.Item label="成本">{money(summary.cost_amount)}</Descriptions.Item>}
-              <Descriptions.Item label="分润配置人">{selected.created_by || "-"}</Descriptions.Item>
+              <Descriptions.Item label="分润配置人">{selected.creator_display_name || selected.created_by || "-"}</Descriptions.Item>
               <Descriptions.Item label="通知时间">{formatDateTimeMinute(selected.created_at)}</Descriptions.Item>
             </Descriptions>
             <Typography.Title level={5}>分润明细</Typography.Title>

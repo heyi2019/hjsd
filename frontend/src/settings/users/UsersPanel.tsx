@@ -148,7 +148,7 @@ export function UsersPanel() {
       <Form.Item name="pool_ids"><Select mode="multiple" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={Boolean(loadError) || creating}>新增用户</PermissionButton>
     </BusinessRegistrationForm>
-    <BusinessActionModal title={`编辑用户：${editing?.username ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
+    <BusinessActionModal title={`编辑用户：${editing?.display_name ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
       <ErrorBanner error={editAction.error} />
       <BusinessRegistrationForm
           layout="horizontal"
@@ -165,7 +165,7 @@ export function UsersPanel() {
         <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
       </BusinessRegistrationForm>
     </BusinessActionModal>
-    <BusinessActionModal size="compact" title={`重置密码：${resetting?.username ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden>
+    <BusinessActionModal size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden>
       <ErrorBanner error={resetAction.error} />
       <BusinessRegistrationForm
           layout="horizontal"

@@ -27,6 +27,7 @@ from app.customers.counterparty_queries import (
 )
 from app.customers.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
 from .router_output import _counterparty_output
+from app.shared.user_identity import actor_display_names
 from ._filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
@@ -52,8 +53,9 @@ def list_counterparties_page(
     items = parties_list_counterparties(
         db, **filters, limit=limit, offset=offset, sort_desc=sort_desc
     )
+    names = actor_display_names(db, [item.created_by for item in items if item.created_by])
     return PageOut(
-        items=[_counterparty_output(item) for item in items],
+        items=[_counterparty_output(db, item, names) for item in items],
         total=parties_count_counterparties(db, **filters),
         limit=limit,
         offset=offset,
@@ -82,7 +84,7 @@ def get_counterparty(
     item = parties_get_counterparty(db, counterparty_id)
     detail = parties_get_counterparty_detail(db, counterparty_id, user=user)
     return CounterpartyOut.model_validate({
-        **_counterparty_output(item).model_dump(),
+        **_counterparty_output(db, item).model_dump(),
         "overview": detail["overview"],
         "orders": detail["orders"],
     })
@@ -107,7 +109,7 @@ def create_counterparty(
         note=payload.note,
         extra_values=payload.extra_values,
     )
-    return _counterparty_output(item)
+    return _counterparty_output(db, item)
 
 
 @router.patch("/counterparties/{counterparty_id}", response_model=CounterpartyOut)
@@ -120,7 +122,7 @@ def update_counterparty(
     item = parties_update_counterparty(
         db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True)
     )
-    return _counterparty_output(item)
+    return _counterparty_output(db, item)
 
 
 @router.patch(
@@ -135,4 +137,4 @@ def update_counterparty_status(
     item = set_counterparty_status(
         db, counterparty_id, active, actor=_actor(user)
     )
-    return _counterparty_output(item)
+    return _counterparty_output(db, item)

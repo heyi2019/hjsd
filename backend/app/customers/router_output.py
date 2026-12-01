@@ -12,6 +12,7 @@ from app.customers._common import to_counterparty_out
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.shared.operation_operators import list_operation_operators_bulk
+from app.shared.user_identity import actor_display_names
 
 
 def _lead_output(
@@ -20,7 +21,10 @@ def _lead_output(
     *,
     customer_display_name: str | None = None,
     operation_operators: list[BusinessOperationOperator] | None = None,
+    creator_names: dict[str, str] | None = None,
 ) -> LeadOut:
+    if creator_names is None:
+        creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
     if customer_display_name is None:
         customer = db.get(Customer, item.customer_id)
         customer_display_name = customer.display_name if customer else ""
@@ -34,6 +38,7 @@ def _lead_output(
         operators = operation_operators
     output = LeadOut.model_validate({
         **item.__dict__,
+        "creator_display_name": creator_names.get(item.created_by),
         "customer_display_name": customer_display_name,
         "extra_values": dict(item.form_extra or {}),
         "operation_operators": [
@@ -45,6 +50,7 @@ def _lead_output(
 
 
 def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
+    creator_names = actor_display_names(db, [item.created_by for item in items if item.created_by])
     customer_ids = {item.customer_id for item in items}
     customer_names = dict(
         db.execute(
@@ -62,10 +68,13 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
             item,
             customer_display_name=customer_names.get(item.customer_id, ""),
             operation_operators=operators.get(item.lead_no, []),
+            creator_names=creator_names,
         )
         for item in items
     ]
 
 
-def _counterparty_output(item: Counterparty) -> CounterpartyOut:
-    return CounterpartyOut.model_validate(to_counterparty_out(item))
+def _counterparty_output(db: Session, item: Counterparty, creator_names: dict[str, str] | None = None) -> CounterpartyOut:
+    if creator_names is None:
+        creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
+    return CounterpartyOut.model_validate(to_counterparty_out(item, creator_names=creator_names))

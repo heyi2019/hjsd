@@ -29,6 +29,7 @@ from app.finance.deposits.writes import (
     update_deposit as finance_update_deposit,
 )
 from app.shared.operation_operators import list_operation_operators_bulk
+from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.cashflow.output import cashflow_model_out
@@ -49,7 +50,8 @@ def page_deposits(
     items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
-    rows = [_deposit_out(item, db, operation_operators=operators.get(str(item.id), []), action_history=histories.get(str(item.id), [])) for item in items]
+    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    rows = [_deposit_out(item, db, operation_operators=operators.get(str(item.id), []), action_history=histories.get(str(item.id), []), creator_names=creators) for item in items]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 

@@ -17,6 +17,7 @@ from app.business.installments import action_availability as actions
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )
+from app.shared.user_identity import actor_display_names
 
 
 INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
@@ -62,6 +63,7 @@ def _installment_outputs(
 ) -> list[InstallmentOut]:
     if not items:
         return []
+    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     order_ids = {item.order_id for item in items}
     orders = {
         order.id: order
@@ -95,7 +97,7 @@ def _installment_outputs(
     return [
         InstallmentOut.model_validate({
             **item.__dict__,
-            "operator": item.created_by,
+            "operator": creators.get(item.created_by, item.created_by),
             "order": order_context[item.order_id],
             "schedules": [
                 _schedule_output(row, item.status)

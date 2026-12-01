@@ -15,6 +15,7 @@ export interface Customer {
   status: string;
   created_at?: string | null;
   created_by?: string | null;
+  creator_display_name?: string | null;
   merged_into_id?: number | null;
   /** 表单扩展字段值：field_key → 值，由统一字段配置驱动（BAS-04） */
   extra_values?: Record<string, unknown> | null;
@@ -106,6 +107,7 @@ export interface Counterparty {
   note?: string | null;
   created_at?: string;
   created_by?: string | null;
+  creator_display_name?: string | null;
   extra_values?: Record<string, unknown>;
   extra_fields?: Array<{ key: string; label: string; section: string; value: unknown }>;
   overview?: CounterpartyOverview | null;
@@ -139,6 +141,7 @@ export interface Lead {
   target: string;
   status: string;
   created_by?: string | null;
+  creator_display_name?: string | null;
   operation_operators?: Array<{
     operation_key: string;
     operator_user_ids: number[];

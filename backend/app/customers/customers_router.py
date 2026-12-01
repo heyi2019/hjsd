@@ -29,6 +29,7 @@ from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers._common import to_customer_out
+from app.shared.user_identity import actor_display_names
 from app.customers._filters import customer_filters
 from app.customers.customer_detail import get_customer_activity_summary
 from app.customers.customer_merge import (
@@ -54,9 +55,15 @@ def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
         raise RateLimited("请求过于频繁，请稍后重试")
 
 
+def _customer_output(db: Session, customer) -> dict:
+    names = actor_display_names(db, [customer.created_by] if customer.created_by else [])
+    return to_customer_out(customer, creator_names=names)
+
+
 def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
-    return [to_customer_out(item, activity_summary=activity.get(item.id)) for item in customers]
+    names = actor_display_names(db, [item.created_by for item in customers if item.created_by])
+    return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
 
 
 @router.get("/customers", response_model=PageOut[CustomerOut])
@@ -169,7 +176,7 @@ def create_customer(
         user=user,
     )
     return CustomerWithCandidates(
-        customer=to_customer_out(customer),
+        customer=_customer_output(db, customer),
         duplicate_candidates=candidates,
     )
 
@@ -182,7 +189,7 @@ def get_customer(
 ) -> CustomerOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    return to_customer_out(customer)
+    return _customer_output(db, customer)
 
 
 @router.get("/customers/{customer_id}/detail", response_model=CustomerDetailOut)
@@ -194,7 +201,7 @@ def get_customer_detail(
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return CustomerDetailOut(
-        customer=to_customer_out(customer),
+        customer=_customer_output(db, customer),
         **parties_get_customer_detail(db, customer_id, user),
     )
 
@@ -213,7 +220,7 @@ def update_customer(
         user=user,
         **payload.model_dump(exclude_unset=True),
     )
-    return to_customer_out(customer)
+    return _customer_output(db, customer)
 
 
 @router.patch("/customers/{customer_id}/status", response_model=CustomerOut)
@@ -231,9 +238,7 @@ def update_customer_status(
         user=user,
         extra_values=payload.extra_values,
     )
-    return to_customer_out(
-        customer
-    )
+    return _customer_output(db, customer)
 
 
 @router.post("/customers/{customer_id}/merge", response_model=CustomerOut)
@@ -251,6 +256,4 @@ def merge_customer(
         actor=_actor(user),
         user=user,
     )
-    return to_customer_out(
-        target
-    )
+    return _customer_output(db, target)

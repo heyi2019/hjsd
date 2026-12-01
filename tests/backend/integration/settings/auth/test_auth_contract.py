@@ -19,7 +19,7 @@ from app.core.settings import Settings
 from app.domain.trade_models.account import Account
 from app.domain.users import RevokedToken, User
 from app.business.inventory.visibility import account_visibility_filter
-from app.shared.user_identity import actor_names, user_id_for_actor
+from app.shared.user_identity import actor_display_names, actor_names, user_id_for_actor
 
 def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",
                  role: str = "VIEWER") -> dict:
@@ -277,6 +277,9 @@ def test_change_username_preserves_account_identity_and_history(client: TestClie
 
     assert user_id_for_actor(seeded_db, "alice") == account["id"]
     assert set(actor_names(seeded_db, ["alice-new"])) == {"alice", "alice-new"}
+    assert actor_display_names(seeded_db, ["alice", "alice-new", "unknown"]) == {
+        "alice": "测试用户", "alice-new": "测试用户",
+    }
     stock = Account(game_account="legacy-inventory", created_by="alice")
     unowned = Account(game_account="other-inventory", created_by="taken")
     seeded_db.add_all([stock, unowned])

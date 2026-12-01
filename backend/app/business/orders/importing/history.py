@@ -1,5 +1,6 @@
 """订单导入批次审计记录与查询。"""
 from __future__ import annotations
+from app.shared.user_identity import actor_display_names
 
 from pathlib import Path
 from sqlalchemy import select
@@ -75,4 +76,5 @@ def list_imports(session: Session, user: CurrentUser) -> list[dict]:
         AuditLog.entity_type == _ENTITY, AuditLog.action == _REVERT,
         AuditLog.entity_id.in_([str(entry.id) for entry in entries]),
     )).all()) if entries else set()
-    return [_view(entry, str(entry.id) in reverted) for entry in entries]
+    names = actor_display_names(session, [entry.actor for entry in entries if entry.actor])
+    return [{**_view(entry, str(entry.id) in reverted), "actor_display_name": names.get(entry.actor)} for entry in entries]

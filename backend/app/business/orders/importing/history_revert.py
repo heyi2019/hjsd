@@ -17,6 +17,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.order_access import assert_orders_visible
+from app.shared.user_identity import actor_display_names
 from .history import _CREATE, _ENTITY, _REVERT, _view
 from .history_snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
@@ -127,4 +128,5 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
         record_audit(session, action=_REVERT, entity_type=_ENTITY, entity_id=entry.id, actor=user.username,
                      after={"file_name": data.get("file_name", ""), "orders": numbers})
         session.flush()
-        return _view(entry, True)
+        names = actor_display_names(session, [entry.actor] if entry.actor else [])
+        return {**_view(entry, True), "actor_display_name": names.get(entry.actor)}

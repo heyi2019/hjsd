@@ -64,6 +64,8 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
     history = seeded_client.get("/api/order-imports/history", headers=headers)
     assert history.status_code == 200, history.text
     batch = next(item for item in history.json() if item["id"] == batch_id)
+    from app.domain.users import User
+    assert batch["actor_display_name"] == seeded_db.scalar(select(User.display_name).where(User.username == batch["actor"]))
     assert (batch["file_name"], batch["created"], batch["status"]) == ("历史订单.csv", 1, "imported")
     audit_actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
     assert audit_actions.status_code == 200
@@ -71,6 +73,7 @@ def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, 
     reverted = seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=headers)
     assert reverted.status_code == 200, reverted.text
     assert reverted.json()["status"] == "reverted"
+    assert reverted.json()["actor_display_name"] == batch["actor_display_name"]
     for model in (Order, Account, OrderEvent, Cashflow):
         assert seeded_db.scalar(select(func.count()).select_from(model)) == 0
     assert seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=headers).status_code == 422

@@ -361,6 +361,26 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert action_audit.after_json["extra_values"] == {field_key: "操作凭据"}
 
 
+def test_customer_center_displays_creator_name_and_preserves_account(seeded_client, seeded_db, headers):
+    creator = seeded_db.get(User, 1)
+    creator.display_name = "小轩"
+    customer = create_customer(seeded_db, display_name="客户", actor=creator.username)
+    party = create_counterparty(seeded_db, display_name="合作方", type="PEER", actor=creator.username)
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="需求", actor=creator.username)
+    seeded_db.commit()
+    for path, target in (("/api/customers", customer), ("/api/counterparties/page", party), ("/api/leads/page", lead)):
+        response = seeded_client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        row = next(item for item in response.json()["items"] if item["id"] == target.id)
+        assert row["created_by"] == creator.username
+        assert row["creator_display_name"] == "小轩"
+    for path in (f"/api/customers/{customer.id}/detail", f"/api/counterparties/{party.id}"):
+        response = seeded_client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        row = response.json().get("customer", response.json())
+        assert row["creator_display_name"] == "小轩"
+
+
 def test_customer_center_creation_period_filters_lists_summaries_and_export(seeded_client, seeded_db, headers):
     customers = [create_customer(seeded_db, display_name=f"周期客户{index}", actor="pytest") for index in range(2)]
     parties = [create_counterparty(seeded_db, display_name=f"周期合作方{index}", type="PEER", actor="pytest") for index in range(2)]

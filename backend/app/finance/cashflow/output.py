@@ -12,6 +12,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
+from app.shared.user_identity import actor_display_names
 
 
 def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[CashflowOut]:
@@ -24,6 +25,7 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[Cashflow
         user.id: user.display_name or user.username
         for user in db.scalars(select(User).where(User.id.in_(operator_ids))).all()
     } if operator_ids else {}
+    creators = actor_display_names(db, [flow["operator"] for flow in flows if flow.get("operator") and not flow.get("operator_user_ids")])
     reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.source_id.in_(numbers),
@@ -34,7 +36,7 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[Cashflow
         operator = "、".join(operator_names.get(user_id, f"用户 {user_id}") for user_id in operator_ids)
         results.append(CashflowOut.model_validate({
             **flow,
-            "operator": operator or flow.get("operator"),
+            "operator": operator or creators.get(flow.get("operator"), flow.get("operator")),
             "is_reversed": flow["flow_no"] in reversed_numbers,
         }))
     return results

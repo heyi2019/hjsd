@@ -5,6 +5,7 @@
 export interface AuditLogRow {
   id: number;
   actor?: string | null;
+  actor_display_name?: string | null;
   action?: string | null;
   entity_type?: string | null;
   entity_id?: string | null;

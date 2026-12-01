@@ -20,6 +20,7 @@ class NotificationOut(BaseModel):
     entity_type: str
     entity_id: str
     created_by: str
+    creator_display_name: str | None = None
     read_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

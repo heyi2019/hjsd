@@ -72,6 +72,7 @@ export interface NotificationItem {
   entity_type: string;
   entity_id: string;
   created_by?: string;
+  creator_display_name?: string | null;
   created_at?: string;
   read_at?: string | null;
 }

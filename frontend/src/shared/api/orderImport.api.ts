@@ -39,6 +39,7 @@ export interface ImportHistory {
   id: number;
   file_name: string;
   actor: string;
+  actor_display_name?: string | null;
   imported_at: string;
   created: number;
   updated: number;

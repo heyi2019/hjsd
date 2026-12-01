@@ -11,6 +11,21 @@ from app.domain.foundation import AuditLog
 from app.domain.users import User
 
 
+def actor_display_names(session: Session, usernames: Sequence[str]) -> dict[str, str]:
+    """批量解析登记账号；无法匹配时由调用方保留原值。"""
+    if not usernames:
+        return {}
+    names = select(cast(User.id, String).label("user_key"), User.username.label("username"))\
+        .union_all(_former_usernames()).subquery()
+    rows = session.execute(select(names.c.username, User.id, User.display_name)
+                           .join(User, cast(User.id, String) == names.c.user_key)
+                           .where(names.c.username.in_(set(usernames))))
+    matches: dict[str, dict[int, str]] = {}
+    for name, user_id, display_name in rows:
+        matches.setdefault(name, {})[user_id] = display_name
+    return {name: next(iter(users.values())) for name, users in matches.items() if len(users) == 1}
+
+
 def _former_usernames():
     previous = AuditLog.before_json["username"].as_string()
     return select(AuditLog.entity_id.label("user_key"), previous.label("username")).where(

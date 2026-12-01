@@ -81,7 +81,7 @@ export function AuditPanel() {
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "操作人", dataIndex: "actor" },
+    { title: "操作人", dataIndex: "actor", render: (value: string | null, row) => row.actor_display_name || value || "-" },
     { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id) },
     { title: "动作", dataIndex: "action", render: (v: string) => configurableLabel("AUDIT_ACTION", v, AUDIT_ACTION_LABEL) },
     { title: "对象类型", dataIndex: "entity_type", render: (v: string) => {

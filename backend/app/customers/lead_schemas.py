@@ -68,6 +68,7 @@ class LeadOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     created_by: str
+    creator_display_name: str | None = None
     updated_by: str
     extra_values: dict[str, Any] = Field(default_factory=dict)
     operation_operators: list[LeadOperationOperatorOut] = Field(default_factory=list)

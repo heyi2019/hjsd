@@ -76,6 +76,7 @@ class CounterpartyOut(BaseModel):
     note: str | None = None
     created_at: datetime
     created_by: str | None = None
+    creator_display_name: str | None = None
     extra_values: dict[str, Any] = Field(default_factory=dict)
     overview: CounterpartyOverviewOut | None = None
     orders: list[CounterpartyOrderOut] = Field(default_factory=list)

@@ -17,7 +17,8 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.foundation import AuditLog
-from app.shared.user_identity import actor_names
+from app.domain.users import User
+from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
 
 router = APIRouter(tags=["audit"])
@@ -47,13 +48,15 @@ def list_audit_logs(
     if action:
         stmt = stmt.where(AuditLog.action == action.upper())
     if actor:
-        stmt = stmt.where(AuditLog.actor.in_(actor_names(db, [actor])))
+        usernames = list(db.scalars(select(User.username).where(User.display_name == actor)))
+        stmt = stmt.where(AuditLog.actor.in_(actor_names(db, [actor, *usernames])))
     if from_date:
         stmt = stmt.where(AuditLog.occurred_at >= datetime.combine(from_date, datetime.min.time()))
     if to_date:
         stmt = stmt.where(AuditLog.occurred_at <= datetime.combine(to_date, datetime.max.time()))
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = db.scalars(stmt.order_by(AuditLog.id.desc()).limit(limit).offset(offset)).all()
+    actor_labels = actor_display_names(db, [row.actor for row in rows if row.actor])
     return schemas.AuditLogListOut(
         items=[
             schemas.AuditLogOut(
@@ -62,6 +65,7 @@ def list_audit_logs(
                 entity_type=row.entity_type,
                 entity_id=row.entity_id,
                 actor=row.actor,
+                actor_display_name=actor_labels.get(row.actor),
                 before=row.before_json,
                 after=row.after_json,
                 reason=row.reason,

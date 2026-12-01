@@ -25,6 +25,7 @@ from app.finance.reconciliation.resolve import resolve_reconciliation as finance
 from app.finance.transfer_create import create_transfer as finance_create_transfer
 from app.finance.transfer_repair import repair_transfer as finance_repair_transfer
 from app.shared.operation_operators import list_operation_operators_bulk
+from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.reconciliation.output import _reconciliation_out
@@ -45,7 +46,8 @@ def page_reconciliations(
 ) -> PageOut[ReconciliationOut]:
     items, total = finance_list_reconciliations(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
-    rows = [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), [])) for item in items]
+    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    rows = [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), []), creator_names=creators) for item in items]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 

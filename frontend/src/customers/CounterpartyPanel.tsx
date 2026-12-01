@@ -61,7 +61,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
     { title: "名称", dataIndex: "display_name" },
     { title: "类型", dataIndex: "type", render: (v: string) => configurableLabel("COUNTERPARTY_TYPE", v) },
     { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" /> },
-    { title: "创建操作人", dataIndex: "created_by", render: (v: string | null | undefined) => v || "-" },
+    { title: "创建操作人", dataIndex: "created_by", render: (v: string | null | undefined, row) => row.creator_display_name || v || "-" },
     {
       title: "操作",
       key: "actions",

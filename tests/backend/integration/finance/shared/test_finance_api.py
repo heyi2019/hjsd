@@ -94,6 +94,23 @@ def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
         assert any(error["loc"] == (field,) for error in exc.value.errors()), model.__name__
 
 
+def test_finance_lists_show_creator_display_name_without_changing_business_operators(seeded_client, seeded_db, headers):
+    from app.domain.users import User
+
+    creator = seeded_db.get(User, 1)
+    creator.display_name = "小轩"
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", category="OTHER", amount="25", actor=creator.username)
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="10", paid_on=TODAY, actor=creator.username, operator_user_ids=[2])
+    seeded_db.commit()
+    flows = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
+    deposits = seeded_client.get("/api/deposits/page", headers=headers).json()["items"]
+    assert next(row for row in flows if row["flow_no"] == flow.flow_no)["operator"] == "小轩"
+    row = next(row for row in deposits if row["id"] == deposit.id)
+    assert row["operator"] == "小轩"
+    assert row["action_history"][0]["operator_user_ids"] == [2]
+    assert row["action_history"][0]["operator"] == "小轩"
+
+
 def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, headers):
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
 
@@ -1305,7 +1322,26 @@ def test_manual_cashflow_details_do_not_read_rebate_relations(seeded_client, see
         event.remove(seeded_db.bind, "before_cursor_execute", track)
     assert response.status_code == 200, response.text
     assert [row["flow_no"] for row in response.json()] == [manual.flow_no]
-    assert not any("rebate_records" in sql or "order_events" in sql or "audit_logs" in sql for sql in statements)
+    assert not any("rebate_records" in sql or "order_events" in sql for sql in statements)
+    assert not any("audit_logs" in sql and "rebate" in sql for sql in statements)
+
+
+def test_order_cashflow_details_show_employee_name_for_legacy_creator(seeded_client, seeded_db, headers):
+    from app.domain.users import User
+
+    user = seeded_db.get(User, 1)
+    user.display_name = "小轩"
+    order_id = _active_order(seeded_db)
+    legacy = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                             direction="OUT", category="OTHER", amount="25", actor=user.username)
+    selected = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
+                               direction="OUT", category="OTHER", amount="30", actor="unknown", operator_user_ids=[1])
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = {row["flow_no"]: row for row in response.json()}
+    assert rows[legacy.flow_no]["operator"] == "小轩"
+    assert rows[selected.flow_no]["operator"] == "小轩"
 
 
 def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_db, headers):

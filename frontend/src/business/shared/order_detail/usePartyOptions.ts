@@ -36,9 +36,13 @@ export function usePartyOptions(
     return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
   }, [editing, customerRetry, orderId]);
 
-  const searchCustomers = (keyword: string) => {
+  const searchCustomers = (keyword: string, resetResults = false) => {
     const request = ++customerSearchToken.current;
     if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
+    if (resetResults) {
+      const selected = new Set(Object.values(selectedCustomersRef.current).flat());
+      setCustomers((current) => current.filter((item) => selected.has(item.id)));
+    }
     customerSearchTimer.current = setTimeout(() => {
       void customersApi.options(keyword).then((rows) => {
         if (request !== customerSearchToken.current) return;

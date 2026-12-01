@@ -209,6 +209,7 @@ export function OrderDetailPartySection({
                   value={selected}
                   placeholder={`输入或选择${label}，可多选`}
                   searchValue={newCustomerNames[role] ?? ""}
+                  onFocus={() => searchCustomers(newCustomerNames[role] ?? "", true)}
                   onSearch={(value) => { setNewCustomerNames((current) => ({ ...current, [role]: value })); searchCustomers(value); }}
                   popupRender={(menu) => <>{menu}{newCustomerNames[role]?.trim() ? <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}><PermissionButton permission="customer.create" disabled={!customersReady} loading={customerCreate.pending} type="link" onClick={() => void addCustomer(role)}>{`新建${label}：${newCustomerNames[role].trim()}`}</PermissionButton></div> : null}</>}
                   options={customerOptions}

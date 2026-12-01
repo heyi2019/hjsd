@@ -1016,6 +1016,22 @@ describe("OrderDetail", () => {
     expect(await screen.findByRole("option", { name: /新订单候选/ })).toBeInTheDocument();
   });
 
+  it("切换客户角色时恢复该角色的搜索结果", async () => {
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "甲"
+      ? [{ id: 1, customer_no: "C001", display_name: "客户甲" }]
+      : keyword === "乙" ? [{ id: 2, customer_no: "C002", display_name: "客户乙" }] : []);
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const seller = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(seller).toBeEnabled());
+    await userEvent.type(seller, "甲");
+    expect(await screen.findByRole("option", { name: /客户甲/ })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("combobox", { name: "选择买家" }), "乙");
+    expect(await screen.findByRole("option", { name: /客户乙/ })).toBeInTheDocument();
+    await userEvent.click(seller);
+    expect(await screen.findByRole("option", { name: /客户甲/ })).toBeInTheDocument();
+  });
+
   it("选择客户后恢复默认候选供其他角色选择", async () => {
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword

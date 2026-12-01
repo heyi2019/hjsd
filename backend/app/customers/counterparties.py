@@ -102,6 +102,21 @@ def create_counterparty(
     return counterparty
 
 
+def _filter_counterparties(
+    session: Session, stmt: Select[Any], *, type: str | None, status: str | None,
+    created_by: Sequence[str] | None, keyword: str | None,
+    created_from: date | None, created_to: date | None,
+) -> Select[Any]:
+    stmt = _keyword_filter(apply_created_range(stmt, Counterparty.created_at, created_from, created_to), keyword)
+    if type:
+        stmt = stmt.where(Counterparty.type == type)
+    if status:
+        stmt = stmt.where(Counterparty.status == status)
+    if created_by:
+        stmt = stmt.where(Counterparty.created_by.in_(actor_names(session, created_by)))
+    return stmt
+
+
 def list_counterparties(
     session: Session,
     *,
@@ -115,13 +130,9 @@ def list_counterparties(
     created_from: date | None = None,
     created_to: date | None = None,
 ) -> list[Counterparty]:
-    stmt = _keyword_filter(apply_created_range(select(Counterparty), Counterparty.created_at, created_from, created_to), keyword)
-    if type:
-        stmt = stmt.where(Counterparty.type == type)
-    if status:
-        stmt = stmt.where(Counterparty.status == status)
-    if created_by:
-        stmt = stmt.where(Counterparty.created_by.in_(actor_names(session, created_by)))
+    stmt = _filter_counterparties(session, select(Counterparty), type=type, status=status,
+                                  created_by=created_by, keyword=keyword,
+                                  created_from=created_from, created_to=created_to)
     stmt = stmt.limit(limit).offset(offset)
     return list(session.scalars(stmt.order_by(Counterparty.created_at.desc() if sort_desc else Counterparty.created_at.asc(), Counterparty.id.desc() if sort_desc else Counterparty.id.asc())).all())
 
@@ -146,13 +157,9 @@ def count_counterparties(
     keyword: str | None = None,
     created_from: date | None = None, created_to: date | None = None,
 ) -> int:
-    stmt = _keyword_filter(apply_created_range(select(func.count(Counterparty.id)), Counterparty.created_at, created_from, created_to), keyword)
-    if type:
-        stmt = stmt.where(Counterparty.type == type)
-    if status:
-        stmt = stmt.where(Counterparty.status == status)
-    if created_by:
-        stmt = stmt.where(Counterparty.created_by.in_(actor_names(session, created_by)))
+    stmt = _filter_counterparties(session, select(func.count(Counterparty.id)), type=type, status=status,
+                                  created_by=created_by, keyword=keyword,
+                                  created_from=created_from, created_to=created_to)
     return int(session.scalar(stmt) or 0)
 
 

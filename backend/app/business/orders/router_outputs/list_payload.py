@@ -18,7 +18,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.users import User
 from app.shared.option_snapshots import option_label_maps
 from app.shared.order_extra_values import merged_order_extra_values
-from app.business.orders.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
+from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.profit_allocation import allocation_block_reason

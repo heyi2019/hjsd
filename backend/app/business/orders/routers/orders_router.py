@@ -15,8 +15,8 @@ from app.settings.auth.session import (
 )
 from app.business.orders.creation.create_schema import OrderCancelIn, OrderCreate
 from app.business.orders.querying.query_params import order_ledger_filters, order_list_filters
-from app.business.orders.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
-from app.business.orders.detail_schema import OrderDetailOut
+from app.business.orders.router_outputs.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
+from app.business.orders.router_outputs.detail_schema import OrderDetailOut
 from app.shared.order_access import get_order as orders_get_order
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
 from app.business.orders.creation.create_transaction import create_order_transaction

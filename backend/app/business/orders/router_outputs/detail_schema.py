@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 from app.business.orders.event_processing import event_schema
-from app.business.orders.output_schema import OrderOut
+from app.business.orders.router_outputs.output_schema import OrderOut
 from app.settings.attachments.schemas import AttachmentOut
 
 

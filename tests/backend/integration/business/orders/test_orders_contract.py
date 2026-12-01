@@ -37,9 +37,9 @@ D = date(2026, 10, 4)
 def test_order_models_follow_business_responsibilities():
     for module, name in (("participant_schema", "CustomerDraftInput"),
                          ("account_snapshot_schema", "OrderAccountSnapshot"),
-                         ("create_schema", "OrderCreate"),
-                         ("output_schema", "OrderOut"),
-                         ("detail_schema", "OrderDetailOut")):
+                         ("creation.create_schema", "OrderCreate"),
+                         ("router_outputs.output_schema", "OrderOut"),
+                         ("router_outputs.detail_schema", "OrderDetailOut")):
         model = getattr(importlib.import_module(f"app.business.orders.{module}"), name)
         assert model.__module__ == f"app.business.orders.{module}"
     assert importlib.util.find_spec("app.business.orders.schemas") is None

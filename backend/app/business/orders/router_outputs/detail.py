@@ -11,9 +11,9 @@ from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.business.orders.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut
+from app.business.orders.router_outputs.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut
 from app.settings.attachments.schemas import AttachmentOut
-from app.business.orders.output_labels import _selected_operator_label
+from app.business.orders.router_outputs.output_labels import _selected_operator_label
 from app.business.orders.router_outputs.detail_preload import DetailBatch, load_detail_batch
 from app.business.orders.router_outputs._shared import (
     _apply_common_output,

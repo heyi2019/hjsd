@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 
 from app.business.shared.order_detail.view.finance_rows import _finance_type
-from app.business.orders.output_labels import _elapsed_label
+from app.business.orders.router_outputs.output_labels import _elapsed_label
 
 
 def test_buy_finance_type_uses_order_cost_label():

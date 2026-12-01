@@ -9,7 +9,6 @@ import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { poolsApi } from "@/shared/api/pools.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { appMessage } from "@/shared/ui/appFeedback";
-import type { OrderType } from "@/shared/api/types/orders";
 import { optionSet, optionSetList } from "@fixtures/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

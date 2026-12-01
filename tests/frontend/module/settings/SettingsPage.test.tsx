@@ -3,8 +3,6 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { poolsApi } from "@/shared/api/pools.api";
-import type { Pool } from "@/shared/api/types/finance";
-import type { OrderType } from "@/shared/api/types/orders";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -40,8 +38,8 @@ import { renderLight } from "@fixtures/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SettingsPage } from "@/settings/SettingsPage";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { listResponse, optionSetList } from "@fixtures/api-responses";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { optionSetList } from "@fixtures/api-responses";
 import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/panels/businessDictionaryData";
 
 const orderTypes = [

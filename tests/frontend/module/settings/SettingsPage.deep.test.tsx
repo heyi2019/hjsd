@@ -5,8 +5,6 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { poolsApi } from "@/shared/api/pools.api";
 import { auditApi } from "@/shared/api/reports.api";
-import type { Pool } from "@/shared/api/types/finance";
-import type { OrderType } from "@/shared/api/types/orders";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");

@@ -10,7 +10,6 @@ import { commissionResponse, poolBalancesResponse, reportResponse } from "@fixtu
 import { appMessage } from "@/shared/ui/appFeedback";
 import { optionSetsApi } from "@/shared/api/options.api";
 
-import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reportsApi } from "@/shared/api/reports.api";

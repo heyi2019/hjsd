@@ -14,7 +14,6 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { PoolsPanel } from "@/settings/panels/PoolsPanel";
 import { GameTypeSettingsPanel } from "@/settings/panels/GameTypeSettingsPanel";
 import { InventoryAccountSummary } from "@/business/shared/inventory/InventoryAccountSummary";
-import { listResponse } from "@fixtures/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

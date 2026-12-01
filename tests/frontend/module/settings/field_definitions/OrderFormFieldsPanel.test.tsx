@@ -26,7 +26,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
-import * as client from "@/shared/api/client";
 import { renderLight } from "@fixtures/render";
 import { OrderFormFieldsPanel } from "@/settings/field_definitions/OrderFormFieldsPanel";
 

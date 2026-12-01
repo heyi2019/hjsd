@@ -201,21 +201,20 @@ class TestSecurityScopes:
         admin = CurrentUser.build(id=1, username="admin", roles=[ROLE_ADMIN])
         assert owner_scope_filter(Pool.id, admin, seeded_db) is None
 
-    def test_owner_scope_filter_requires_session_for_team(self):
-        """TEAM 范围缺 session 必须 fail-fast（2026-11-29）：不得静默收窄为仅本人。"""
+    def test_owner_scope_filter_requires_session(self, seeded_db):
+        """负责人范围统一要求会话，团队范围不可静默退化。"""
         from app.domain.foundation import Pool
 
         team = CurrentUser.build(
             id=9, username="operator", roles=[ROLE_OPERATOR], owner_scope="TEAM",
             team_ids=[3],
         )
-        with pytest.raises(ValueError, match="必须传 session"):
+        with pytest.raises(TypeError, match="session"):
             owner_scope_filter(Pool.id, team)
-        # SELF 用户缺 session 仍安全：按本人收窄，不报错。
         lone = CurrentUser.build(
             id=9, username="operator", roles=[ROLE_OPERATOR], owner_scope="SELF",
         )
-        predicate = owner_scope_filter(Pool.id, lone)
+        predicate = owner_scope_filter(Pool.id, lone, seeded_db)
         assert predicate is not None
 
     def test_team_scope_only_fetches_users_in_matching_teams(self, seeded_db):

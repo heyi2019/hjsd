@@ -13,16 +13,15 @@
 """
 from __future__ import annotations
 
-from typing import Any
-
 from sqlalchemy import ColumnElement, cast, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.users import User
 
 
-def owner_scope_ids(session: Any, user: CurrentUser) -> set[int] | None:
+def owner_scope_ids(session: Session, user: CurrentUser) -> set[int] | None:
     """Resolve the owner ids visible to a user, including TEAM membership."""
     if user.is_admin or user.owner_scope == "ALL":
         return None
@@ -34,20 +33,11 @@ def owner_scope_ids(session: Any, user: CurrentUser) -> set[int] | None:
 
 
 def owner_scope_filter(
-    column: ColumnElement, user: CurrentUser, session: Any | None = None
+    column: ColumnElement, user: CurrentUser, session: Session
 ) -> ColumnElement | None:
-    """返回 owner-scoped 表的 SQL 谓词；None 表示不受限。
-
-    `session` 为 None 时只能安全处理 SELF / ALL / admin：TEAM 用户需要查库解析
-    成员关系，缺 session 时 fail-fast，避免静默收窄为仅本人造成数据凭空消失。
-    全仓调用点均传 session，此分支是防御性守卫。
-    """
-    if session is None and user.owner_scope == "TEAM" and user.team_ids and not user.is_admin:
-        raise ValueError("owner_scope_filter: TEAM 范围必须传 session 以解析成员关系")
-    ids = owner_scope_ids(session, user) if session is not None else None
-    if ids is None and (user.is_admin or user.owner_scope == "ALL"):
-        return None
-    return column.in_(ids or {user.id})
+    """返回 owner-scoped 表的 SQL 谓词；None 表示不受限。"""
+    ids = owner_scope_ids(session, user)
+    return None if ids is None else column.in_(ids)
 
 
 __all__ = ["owner_scope_filter", "owner_scope_ids"]

@@ -38,6 +38,35 @@ def test_batch_import_reuses_locked_orders(seeded_db):
     assert not single_order_queries
 
 
+def test_batch_import_resolves_repeated_operator_once_per_stage(seeded_db):
+    from datetime import date
+    from sqlalchemy import event, select
+    from app.business.orders.create import create_order
+    from app.business.orders.importing.execute import execute_order_import
+    from app.core.security import CurrentUser
+    from app.domain.users import User
+
+    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    seeded_db.commit()
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    content = ("订单号,业务类型,入库操作人\n" + "".join(f"{order.order_no},代挂,admin\n" for order in orders)).encode()
+    lookups = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        sql = " ".join(statement.lower().split())
+        if "from users" in sql and "users.username in" in sql and "users.display_name in" in sql:
+            lookups.append(sql)
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        result = execute_order_import(seeded_db, parse_order_import("订单.csv", content), existing="update", sections=set(), user=user)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert result["updated"] == 3
+    assert all(order.form_extra["business_responsible_ids"] == [admin.id] for order in orders)
+    assert len(lookups) <= 4
+
+
 def test_import_result_requires_inventory_count():
     from pydantic import ValidationError
     from app.business.orders.importing.schemas import ImportResultOut

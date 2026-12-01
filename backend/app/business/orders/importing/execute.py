@@ -107,6 +107,7 @@ def _execute_order_import(
     detail_values = read_details(session, tables, records, actions, user) if "details" in sections else {}
     custom_columns = configured_order_columns(session)
     game_labels, channel_labels = game_reference_labels(session)
+    resolved_operators: dict[str, list[int] | None] = {}
     for result, record in sorted(zip(preview["rows"], records, strict=True), key=lambda item: item[0]["order_no"]):
         number = result["order_no"]
         if result["action"] == "skip":
@@ -126,8 +127,12 @@ def _execute_order_import(
         if main_note and detail_note and main_note != detail_note:
             raise Validation("主订单与详情中的订单备注不一致", details={"order_no": number})
         note = main_note or detail_note
-        operators = resolve_operators(session, record.get("入库操作人", "").strip(),
-                               {"sheet": result["sheet"], "row": result["row"]})
+        operator_text = record.get("入库操作人", "").strip()
+        if operator_text not in resolved_operators:
+            resolved_operators[operator_text] = resolve_operators(
+                session, operator_text, {"sheet": result["sheet"], "row": result["row"]},
+            )
+        operators = resolved_operators[operator_text]
         order = locked_orders.get(number) if result["action"] == "update" else None
         custom_values, account_fields = read_custom_order_values(record, number[:2], custom_columns, existing_order=order)
         if operators is not None and result["action"] == "update":

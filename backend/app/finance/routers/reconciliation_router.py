@@ -49,28 +49,6 @@ def page_reconciliations(
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
-@router.get("/reconciliations", response_model=list[ReconciliationOut])
-def list_reconciliations(
-    pool_id: int | None = Query(default=None),
-    db: Session = Depends(get_db),
-    user: CurrentUser = read_access,
-) -> list[ReconciliationOut]:
-    if pool_id is not None and not user.can_see_pool(pool_id):
-        return []
-    items = finance_list_reconciliations(
-        db,
-        pool_id=pool_id,
-        pool_ids=None
-        if pool_id is not None or user.is_admin or user.owner_scope == "ALL"
-        else sorted(user.pool_ids),
-        user=user,
-    )
-    operators = list_operation_operators_bulk(
-        db, entity_type="reconciliation", entity_ids=[item.id for item in items],
-    )
-    return [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), [])) for item in items]
-
-
 @router.get("/balance-snapshots", response_model=list[BalanceSnapshotOut])
 def list_balance_snapshots(
     pool_id: int | None = Query(default=None),

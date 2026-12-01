@@ -53,29 +53,6 @@ def page_deposits(
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
-@router.get("/deposits", response_model=list[DepositOut])
-def list_deposits(
-    pool_id: int | None = Query(default=None),
-    db: Session = Depends(get_db),
-    user: CurrentUser = read_access,
-) -> list[DepositOut]:
-    if pool_id is not None and not user.can_see_pool(pool_id):
-        return []
-    items = finance_list_deposits(
-        db,
-        pool_id=pool_id,
-        pool_ids=None
-        if pool_id is not None or user.is_admin or user.owner_scope == "ALL"
-        else sorted(user.pool_ids),
-        user=user,
-    )
-    operators = list_operation_operators_bulk(
-        db, entity_type="deposit", entity_ids=[item.id for item in items],
-    )
-    histories = _deposit_action_histories(db, [item.id for item in items])
-    return [_deposit_out(item, db, operation_operators=operators.get(str(item.id), []), action_history=histories.get(str(item.id), [])) for item in items]
-
-
 @router.post("/deposits", response_model=DepositOut, status_code=201)
 def create_deposit(
     payload: DepositCreate,

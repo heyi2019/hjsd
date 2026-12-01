@@ -94,3 +94,11 @@ def test_inventory_export_modes_match_formats(app):
         params = paths[f"/api/stocks/inventory/ledger/export.{extension}"]["get"]["parameters"]
         mode = next(param for param in params if param["name"] == "mode")
         assert set(mode["schema"]["enum"]) == expected
+
+
+def test_finance_lists_only_expose_paged_get(app):
+    paths = app.openapi()["paths"]
+    for path in ("/api/deposits", "/api/reconciliations"):
+        assert "get" not in paths[path]
+        assert "post" in paths[path]
+        assert "get" in paths[f"{path}/page"]

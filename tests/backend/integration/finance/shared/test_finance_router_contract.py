@@ -27,7 +27,7 @@ from app.finance.routers.deposits_router import cancel_deposit, lose_deposit, re
 from app.finance.routers.rebates_router import get_rebate
 from app.finance.routers.reconciliation_router import (
     create_reconciliation,
-    list_reconciliations,
+    page_reconciliations,
     repair_transfer,
 )
 from app.business.orders.create import create_order
@@ -121,7 +121,7 @@ def test_router_list_cashflows_empty_pool_ids(seeded_db):
 
 # ----------------------------------------------------- list_reconciliations 可见性
 def test_router_list_reconciliations_pool_id_not_visible(seeded_db):
-    assert list_reconciliations(pool_id=1, db=seeded_db, user=_restricted_user()) == []
+    assert page_reconciliations(pool_id=1, limit=10, offset=0, db=seeded_db, user=_restricted_user()).items == []
 
 
 # ----------------------------------------------------- create_reconciliation 可见性

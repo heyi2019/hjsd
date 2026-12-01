@@ -98,9 +98,9 @@ def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, he
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
 
     def actions():
-        response = seeded_client.get("/api/deposits", headers=headers)
+        response = seeded_client.get("/api/deposits/page", headers=headers)
         assert response.status_code == 200, response.text
-        return next(row["available_actions"] for row in response.json() if row["id"] == deposit.id)
+        return next(row["available_actions"] for row in response.json()["items"] if row["id"] == deposit.id)
 
     assert set(actions()) == {"EDIT", "CANCEL", "RETURN", "LOSS"}
     lose_deposit(seeded_db, deposit.id, amount="30", lost_on=TODAY,
@@ -124,14 +124,11 @@ def test_deposit_loss_with_historical_cancel_category_remains_loss_in_history(se
                         category="OTHER", reason="损失", actor="pytest")
     loss.category = "DEPOSIT_CANCEL"
     seeded_db.flush()
-    for endpoint in ("/api/deposits", "/api/deposits/page"):
-        response = seeded_client.get(endpoint, headers=headers)
-        assert response.status_code == 200, response.text
-        body = response.json()
-        items = body if isinstance(body, list) else body["items"]
-        item = next(row for row in items if row["id"] == deposit.id)
-        assert [row["action"] for row in item["action_history"]] == ["HOLD", "LOSS"]
-        assert item["action_history"][1]["flow_no"] == loss.flow_no
+    response = seeded_client.get("/api/deposits/page", headers=headers)
+    assert response.status_code == 200, response.text
+    item = next(row for row in response.json()["items"] if row["id"] == deposit.id)
+    assert [row["action"] for row in item["action_history"]] == ["HOLD", "LOSS"]
+    assert item["action_history"][1]["flow_no"] == loss.flow_no
 
 
 def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_db, headers):
@@ -165,12 +162,12 @@ def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access
     employee = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: employee
     try:
-        for path in ("/api/reconciliations", "/api/reconciliations/page", "/api/balance-snapshots"):
+        for path in ("/api/reconciliations/page", "/api/balance-snapshots"):
             response = seeded_client.get(path, headers=headers, params={"pool_id": 1})
             assert response.status_code == 403, (path, response.text)
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
-    assert seeded_client.get("/api/reconciliations", headers=headers, params={"pool_id": 1}).status_code == 200
+    assert seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": 1}).status_code == 200
 
 
 @pytest.mark.parametrize("kind", ["deposit", "reconciliation"])
@@ -198,11 +195,11 @@ def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, heade
     engine = seeded_db.get_bind()
     event.listen(engine, "before_cursor_execute", count_queries)
     try:
-        response = seeded_client.get(f"/api/{'deposits' if kind == 'deposit' else 'reconciliations'}", headers=headers)
+        response = seeded_client.get(f"/api/{'deposits' if kind == 'deposit' else 'reconciliations'}/page", headers=headers)
     finally:
         event.remove(engine, "before_cursor_execute", count_queries)
     assert response.status_code == 200, response.text
-    outputs = {row["id"]: row["operation_operators"] for row in response.json()}
+    outputs = {row["id"]: row["operation_operators"] for row in response.json()["items"]}
     assert set(outputs) == {item.id for item in records}
     for item in records:
         assert any(op["operation_key"] == "CREATE" and op["operator_user_ids"] == [1, 2] for op in outputs[item.id])
@@ -494,12 +491,12 @@ class TestFinanceApi:
         assert item["created_at"]
 
         listed = seeded_client.get(
-            "/api/reconciliations",
+            "/api/reconciliations/page",
             params={"pool_id": invest.id},
             headers=headers,
         )
         assert listed.status_code == 200, listed.text
-        assert listed.json()[0]["id"] == item["id"]
+        assert listed.json()["items"][0]["id"] == item["id"]
 
         resolved = seeded_client.post(
             f"/api/reconciliations/{item['id']}/resolve",
@@ -676,10 +673,10 @@ class TestFinanceApi:
         assert transfer.status_code == 404
 
         deposits = seeded_client.get(
-            "/api/deposits", params={"pool_id": 2}, headers=scoped_headers
+            "/api/deposits/page", params={"pool_id": 2}, headers=scoped_headers
         )
         assert deposits.status_code == 200
-        assert deposits.json() == []
+        assert deposits.json()["items"] == []
 
     def test_scoped_finance_filters_unqualified_deposits_and_rebates(
         self, seeded_client, seeded_db
@@ -747,9 +744,9 @@ class TestFinanceApi:
             collected_on=TODAY, actor="pytest"
         )
 
-        deposits = seeded_client.get("/api/deposits", headers=scoped_headers)
+        deposits = seeded_client.get("/api/deposits/page", headers=scoped_headers)
         assert deposits.status_code == 200, deposits.text
-        assert {row["pool_id"] for row in deposits.json()} == {1}
+        assert {row["pool_id"] for row in deposits.json()["items"]} == {1}
 
         rebates = seeded_client.get("/api/rebates", headers=scoped_headers)
         assert rebates.status_code == 200, rebates.text
@@ -1195,15 +1192,15 @@ class TestFinanceApi:
             actor="pytest", source_order_id=order_id,
             expected_release_on=TODAY.replace(day=20), note="押金业务备注",
         )
-        response = seeded_client.get("/api/deposits", headers=headers)
+        response = seeded_client.get("/api/deposits/page", headers=headers)
         assert response.status_code == 200, response.text
-        assert len(response.json()) == 1
-        assert "deposit_no" not in response.json()[0]
-        assert response.json()[0]["source_order_id"] == order_id
-        assert response.json()[0]["expected_release_on"] == "2026-10-20"
-        assert response.json()[0]["note"] == "押金业务备注"
-        assert response.json()[0]["operator"] == "pytest"
-        assert response.json()[0]["created_at"]
+        assert len(response.json()["items"]) == 1
+        assert "deposit_no" not in response.json()["items"][0]
+        assert response.json()["items"][0]["source_order_id"] == order_id
+        assert response.json()["items"][0]["expected_release_on"] == "2026-10-20"
+        assert response.json()["items"][0]["note"] == "押金业务备注"
+        assert response.json()["items"][0]["operator"] == "pytest"
+        assert response.json()["items"][0]["created_at"]
 
     def test_deposit_loss_endpoint_returns_operating_cashflow(
         self, seeded_client, seeded_db, headers

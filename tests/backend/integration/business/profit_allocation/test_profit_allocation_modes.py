@@ -142,6 +142,29 @@ def test_grouped_remainder_goes_to_last_selected_person(
     assert sum(rows.values()) == Decimal(sell) - Decimal(buy)
 
 
+def test_person_allocation_locks_order_before_reading_profit(seeded_db):
+    from sqlalchemy import event
+
+    order_id = _order_with_profit(seeded_db)
+    statements = []
+    connection = seeded_db.connection()
+    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        policy_allocations.set_allocations(seeded_db, order_id, items=[
+            {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
+            {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
+        ])
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    locked = [index for index, statement in enumerate(statements)
+              if "FOR UPDATE" in statement.upper() and "orders" in statement.lower()]
+    profit_reads = [index for index, statement in enumerate(statements)
+                    if "cashflow" in statement.lower() and statement.lstrip().upper().startswith("SELECT")]
+    assert locked and profit_reads and locked[0] < profit_reads[0]
+
+
 def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
     order_id = _order_with_profit(seeded_db)
     policy_allocations.set_allocations(seeded_db, order_id, items=[

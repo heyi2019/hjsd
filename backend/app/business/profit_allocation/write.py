@@ -47,6 +47,13 @@ def _normalize_allocation_item(value: Any) -> dict[str, Any]:
         ) from exc
 
 
+def _lock_allocation_order(session: Session, order_id: int, user: CurrentUser | None):
+    order = get_order(session, order_id, user)
+    session.flush()
+    session.refresh(order, with_for_update=True)
+    return get_order(session, order_id, user)
+
+
 def set_allocations(
     session: Session,
     order_id: int,
@@ -68,7 +75,7 @@ def set_allocations(
       纯比例时合计仍须 100%；一旦出现金额，改为校验金额合计不超过订单利润，
       因为此时「剩余未分配」默认留在公司，强行凑 100% 会逼用户编数字。
     """
-    order = get_order(session, order_id, user)
+    order = _lock_allocation_order(session, order_id, user)
     block_reason = order_allocation_block_reason(session, order)
     if block_reason:
         raise Validation(block_reason, details={"order_id": order_id})
@@ -195,10 +202,8 @@ def prepare_form_allocations(
     user: CurrentUser | None = None,
 ) -> list[dict[str, Any]]:
     """根据最新订单利润与表单修改状态，确定金额或比例写入口径。"""
-    order = get_order(session, order_id, user)
     # 与订单事件写入使用同一行锁，避免计算口径和保存期间利润并发变化。
-    session.refresh(order, with_for_update=True)
-    order = get_order(session, order_id, user)
+    order = _lock_allocation_order(session, order_id, user)
     profit = order_profit_of(session, order)
     if expected_order_profit is not None and expected_order_profit != profit:
         raise Conflict("订单利润已变化，请重新打开分润配置", code=ErrorCode.VERSION_CONFLICT)

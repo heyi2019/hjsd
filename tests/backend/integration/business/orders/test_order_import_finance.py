@@ -815,3 +815,36 @@ def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded
             files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
         assert response.status_code == 200, response.text
         assert calls == {"pool": expected, "operator": expected}
+
+
+@pytest.mark.parametrize(("income_count", "reversal_count", "valid"), [(1, 1, True), (2, 1, False), (1, 2, False), (0, 1, False)])
+def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_count, reversal_count, valid):
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.business.orders.importing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.rebates import import_rebates
+    from app.core.security import CurrentUser
+    from app.domain.foundation import Pool
+    from app.domain.users import User
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    number = f"{order.order_no}-RB01"
+    event_no = f"{order.order_no}-EV-REBATE-01"
+    rebate = ImportTable(("订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码", "返点状态"),
+        (ImportRow("返点明细", 2, (order.order_no, number, "卖号返点", "1", "2026-10-17", pool.code, "REVERSED")),))
+    events = ImportTable(("订单号", "事件号", "来源类型", "来源编号"),
+        (ImportRow("操作明细", 2, (order.order_no, event_no, "REBATE", number)),))
+    flows = [(order.order_no, "ORDER_EVENT", event_no, "SR00001")] * income_count
+    flows += [(order.order_no, "REVERSAL", "SR00001", "ZC00001")] * reversal_count
+    cashflows = ImportTable(("订单号", "来源类型", "来源编号", "流水号"),
+        tuple(ImportRow("资金明细", i + 2, flow) for i, flow in enumerate(flows)))
+    tables = {"rebates": rebate, "events": events, "cashflows": cashflows}
+    if valid:
+        assert import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True) == (1, 0)
+    else:
+        with pytest.raises(Validation, match="缺少唯一的原收入及冲销流水"):
+            import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True)

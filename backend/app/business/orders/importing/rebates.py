@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 import re
 
 from sqlalchemy import select
@@ -44,7 +45,11 @@ def import_rebates(
             if not source_id or source_id in source_events:
                 raise Validation("返点事件的来源编号缺失或重复", details={"sheet": sheet, "row": row_number})
             source_events[source_id] = (sheet, row_number, event)
-    source_cashflows = [item[2] for item in detail_records(tables, records, section="cashflows", label="资金明细")] if include_cashflows else []
+    source_cashflows: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
+    if include_cashflows:
+        for _, _, flow in detail_records(tables, records, section="cashflows", label="资金明细"):
+            key = tuple(flow.get(field, "").strip().upper() for field in ("订单号", "来源类型", "来源编号"))
+            source_cashflows[key].append(flow)
     order_numbers = {row.get("订单号", "").strip().upper() for _, _, row in rows
                      if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
     orders = {order.order_no: order for order in session.scalars(
@@ -78,12 +83,9 @@ def import_rebates(
             if not include_events or not include_cashflows or event_info is None:
                 raise Validation("已撤销返点必须连同操作和资金明细一起导入", details={"sheet": sheet, "row": row_number})
             event_no = event_info[2].get("事件号", "").strip().upper()
-            flows = [flow for flow in source_cashflows if flow.get("订单号", "").strip().upper() == order_no
-                     and flow.get("来源类型", "").strip().upper() == "ORDER_EVENT"
-                     and flow.get("来源编号", "").strip().upper() == event_no]
-            reversals = [flow for flow in source_cashflows if flow.get("订单号", "").strip().upper() == order_no
-                         and flow.get("来源类型", "").strip().upper() == "REVERSAL"
-                         and len(flows) == 1 and flow.get("来源编号", "").strip().upper() == flows[0].get("流水号", "").strip().upper()]
+            flows = source_cashflows.get((order_no, "ORDER_EVENT", event_no), [])
+            original_no = flows[0].get("流水号", "").strip().upper() if len(flows) == 1 else ""
+            reversals = source_cashflows.get((order_no, "REVERSAL", original_no), []) if len(flows) == 1 else []
             if len(flows) != 1 or len(reversals) != 1:
                 raise Validation("已撤销返点缺少唯一的原收入及冲销流水", details={"sheet": sheet, "row": row_number})
         try:

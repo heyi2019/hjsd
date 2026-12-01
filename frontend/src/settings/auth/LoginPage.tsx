@@ -53,7 +53,7 @@ export function LoginPage() {
         <div className="login-actions">
               <Form layout="vertical" onFinish={submit}>
                 <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
-                  <Input autoFocus autoComplete="username" placeholder="请输入用户名" aria-describedby={error || sessionError ? "login-error" : undefined} />
+                  <Input autoComplete="username" placeholder="请输入用户名" aria-describedby={error || sessionError ? "login-error" : undefined} />
                 </Form.Item>
                 <Form.Item
                   name="password"

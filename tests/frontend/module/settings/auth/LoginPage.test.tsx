@@ -32,6 +32,7 @@ describe("LoginPage：后端前置检查", () => {
     renderLight(<LoginPage />);
     expect(screen.getByRole("heading", { name: /让经营更清晰/ })).toBeInTheDocument();
     expect(screen.getByLabelText("用户名")).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByLabelText("用户名")).not.toHaveFocus();
     expect(screen.getByLabelText("密码")).toHaveAttribute("autocomplete", "current-password");
     expect(screen.getByRole("button", { name: "登录" })).toBeInTheDocument();
     expect(screen.getByText(`V${projectVersion.trim()}`)).toBeInTheDocument();

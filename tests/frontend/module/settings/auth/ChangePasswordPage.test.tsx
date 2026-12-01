@@ -27,6 +27,7 @@ describe("ChangePasswordPage：首次登录改密", () => {
     renderLight(<ChangePasswordPage />);
     expect(screen.getByRole("region", { name: "产品介绍" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "首次登录设置密码" })).toBeInTheDocument();
+    expect(screen.getByLabelText("当前密码")).not.toHaveFocus();
   });
 
   it("两次新密码不一致给出错误提示", async () => {

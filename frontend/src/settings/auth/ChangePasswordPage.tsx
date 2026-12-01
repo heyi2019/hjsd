@@ -58,7 +58,6 @@ export function ChangePasswordPage() {
             rules={[{ required: true, message: "请输入当前密码" }]}
           >
             <Input.Password
-              autoFocus
               autoComplete="current-password"
               aria-describedby={error ? "change-password-error" : undefined}
             />

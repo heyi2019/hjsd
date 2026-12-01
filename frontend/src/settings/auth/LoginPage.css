@@ -154,4 +154,5 @@
   .login-overview, .login-aside__footer { display: none; }
   .login-shell .login-card.ant-card { width: 100%; max-width: 520px; justify-self: center; }
   .login-shell .login-card .ant-card-body { gap: var(--space-5); padding: var(--space-px28) var(--space-5) !important; }
+  .login-shell .login-card input { font-size: 16px; }
 }

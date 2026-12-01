@@ -281,10 +281,10 @@ def test_future_company_rate_preserves_existing_order_allocations(seeded_client,
     assert rejected.status_code == 422
 
     # 亏损固定金额保留前序配置，余数分给最后一人。
-    from app.business.profit_allocation.calculation import effective_distribution
+    from app.business.profit_allocation.calculation import calculate_distribution
     fixed = [OrderProfitAllocation(id=10, order_id=999, user_id=1, role="OWNER", allocation_amount=Decimal("-20"), allocation_rate=0),
              OrderProfitAllocation(id=11, order_id=999, user_id=2, role="OWNER", allocation_amount=Decimal("-10"), allocation_rate=0)]
-    _, effective, _ = effective_distribution(fixed, Decimal("-100.01"), Decimal("50"))
+    _, effective, _, _ = calculate_distribution(fixed, Decimal("-100.01"), Decimal("50"))
     assert effective == {-999: Decimal("-50.00"), 10: Decimal("-20.00"), 11: Decimal("-30.01")}
     # 通用词典接口不能绕过公司分润的校验和权限。
     assert seeded_client.put("/api/option-sets/COMPANY_PROFIT_SHARE", json={"options": [{"value": "profit_rate", "label": "999"}]}, headers=headers).status_code == 422

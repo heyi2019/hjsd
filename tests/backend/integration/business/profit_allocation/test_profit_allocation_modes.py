@@ -41,6 +41,25 @@ def test_rule_types_use_dictionary_codes(seeded_client, headers):
     ]
 
 
+def test_allocation_view_calculates_remainder_once(seeded_db, monkeypatch):
+    from app.business.profit_allocation import calculation
+
+    order_id = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, order_id, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
+        {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
+    ])
+    calls = []
+    original = calculation._preserved_remainder
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(calculation, "_preserved_remainder", counted)
+    view = get_allocations_view(seeded_db, order_id)
+    assert view["needs_adjustment"] is False
+    assert len(calls) == 1
+
+
 def test_allocation_view_reads_stored_allocations_once(seeded_db):
     from sqlalchemy import event
 
@@ -197,13 +216,13 @@ def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
 
 
 def test_company_only_allocation_requires_full_company_rate():
-    from app.business.profit_allocation.calculation import distribution_needs_adjustment, effective_distribution
+    from app.business.profit_allocation.calculation import calculate_distribution
     company = OrderProfitAllocation(id=1, order_id=1, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=100, allocation_amount=0)
     rows = [company]
-    assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("100")) is False
-    _, amounts, rates = effective_distribution(rows, Decimal("100"), Decimal("100"))
+    _, amounts, rates, needs_adjustment = calculate_distribution(rows, Decimal("100"), Decimal("100"))
+    assert needs_adjustment is False
     assert amounts == {1: Decimal("100.00")} and rates == {1: Decimal("100.00")}
-    assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("40")) is True
+    assert calculate_distribution(rows, Decimal("100"), Decimal("40"))[3] is True
 
 
 def test_allocation_candidates_reuses_loaded_events(seeded_db):
@@ -468,9 +487,9 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
     assert {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]} == {
         1: Decimal("0.02"), 2: Decimal("0.00"), None: Decimal("0.01"),
     }
-    from app.business.profit_allocation.calculation import effective_distribution
+    from app.business.profit_allocation.calculation import calculate_distribution
     stored = list(seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id)).all())
-    _, _, rates = effective_distribution(stored, Decimal("0.03"), Decimal("40"))
+    _, _, rates, _ = calculate_distribution(stored, Decimal("0.03"), Decimal("40"))
     assert sum(rates.values()) == Decimal("100") and min(rates.values()) >= 0
 
 

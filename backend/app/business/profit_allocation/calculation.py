@@ -87,30 +87,14 @@ def _preserved_remainder(
     return amounts, rates
 
 
-def distribution_needs_adjustment(rows: list[OrderProfitAllocation], profit: Decimal,
-                                  company_rate: Decimal | None) -> bool:
-    if company_rate is None or not rows:
-        return False
-    companies = [row for row in rows if row.allocation_type == 'COMPANY' or (row.allocation_type is None and row.user_id is None)]
-    staff = [row for row in rows if row not in companies]
-    if not any(row.user_id is not None for row in staff):
-        return len(companies) > 1 or company_rate != Decimal("100") or any(
-            to_money_or_zero(row.allocation_rate) or to_money_or_zero(row.allocation_amount) for row in staff
-        )
-    if not companies:
-        companies = [OrderProfitAllocation(id=-rows[0].order_id, order_id=rows[0].order_id, user_id=None,
-                                           role='OWNER', allocation_type='COMPANY', allocation_rate=0, allocation_amount=0)]
-    return len(companies) != 1 or _preserved_remainder(rows, staff, companies[0], profit, company_rate) is None
-
-
-def effective_distribution(
+def calculate_distribution(
     rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None
-) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal]]:
-    """以历史人员配置为权重应用当前公司比例，不改写原始分润记录。"""
+) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal], bool]:
+    """计算有效分润和待调整状态，不改写原始配置。"""
     from decimal import ROUND_HALF_UP
 
     if not rows:
-        return [], {}, {}
+        return [], {}, {}, False
     if company_rate is None:
         # 历史订单未配置公司比例时，只展示实际保存的人员份额，不推定公司份额。
         amounts = allocation_bases(rows, profit)
@@ -119,22 +103,26 @@ def effective_distribution(
                      if to_money_or_zero(row.allocation_amount) and profit else to_money_or_zero(row.allocation_rate))
             for row in rows
         }
-        return rows, amounts, rates
+        return rows, amounts, rates, False
     companies = [row for row in rows if row.allocation_type == 'COMPANY' or (row.allocation_type is None and row.user_id is None)]
     staff = [row for row in rows if row not in companies]
     if not companies:
         company = OrderProfitAllocation(id=-rows[0].order_id, order_id=rows[0].order_id, user_id=None, role='OWNER', allocation_type='COMPANY', allocation_rate=0, allocation_amount=0)
         companies = [company]
         rows = [*rows, company]
-    if distribution_needs_adjustment(rows, profit, company_rate):
-        return rows, allocation_bases(rows, profit), {row.id: to_money_or_zero(row.allocation_rate) for row in rows}
     selected = [row for row in staff if row.user_id is not None]
     if not selected:
+        needs_adjustment = len(companies) > 1 or company_rate != Decimal("100") or any(
+            to_money_or_zero(row.allocation_rate) or to_money_or_zero(row.allocation_amount) for row in staff
+        )
+        if needs_adjustment:
+            return rows, allocation_bases(rows, profit), {row.id: to_money_or_zero(row.allocation_rate) for row in rows}, True
         amounts = {row.id: Decimal("0.00") for row in rows}
         rates = {row.id: Decimal("0.00") for row in rows}
         amounts[companies[0].id] = profit
         rates[companies[0].id] = company_rate
-        return rows, amounts, rates
-    preserved = _preserved_remainder(rows, staff, companies[0], profit, company_rate)
-    assert preserved is not None  # invalid configurations are returned as pending above
-    return rows, *preserved
+        return rows, amounts, rates, False
+    preserved = _preserved_remainder(rows, staff, companies[0], profit, company_rate) if len(companies) == 1 else None
+    if preserved is None:
+        return rows, allocation_bases(rows, profit), {row.id: to_money_or_zero(row.allocation_rate) for row in rows}, True
+    return rows, *preserved, False

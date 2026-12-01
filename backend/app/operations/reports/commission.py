@@ -17,7 +17,7 @@ from app.domain.users import User
 
 from app.core.errors import PermissionDenied
 from app.core.money import to_money_or_zero
-from app.business.profit_allocation.calculation import distribution_needs_adjustment, effective_distribution
+from app.business.profit_allocation.calculation import calculate_distribution
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.order_sale import order_sale_date_expression, order_sale_dates
@@ -88,11 +88,11 @@ def _commission_rows_and_bases(
         company_rate = company_rate_for_order(profit, rule=rule, allocations=allocations)
         if company_rate is None:
             unconfigured_order_ids.add(order_id)
-        if distribution_needs_adjustment(allocations, profit, company_rate):
-            pending_order_ids.add(order_id)
-        effective_rows, amounts, rates = effective_distribution(
+        effective_rows, amounts, rates, needs_adjustment = calculate_distribution(
             allocations, profit, company_rate,
         )
+        if needs_adjustment:
+            pending_order_ids.add(order_id)
         for allocation in effective_rows:
             if (allocation.user_id is None and allocation.allocation_type in {"BUY", "SELL", "OPERATION"}
                     and not amounts[allocation.id] and not rates[allocation.id]):

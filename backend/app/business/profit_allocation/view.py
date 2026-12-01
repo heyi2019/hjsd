@@ -12,7 +12,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
-from .calculation import distribution_needs_adjustment, effective_distribution
+from .calculation import calculate_distribution
 from .candidates import allocation_candidates
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .rules import rules_for_orders
@@ -35,8 +35,7 @@ def get_allocations_view(
     use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
     terms = allocation_terms(order_profit_of(session, order), rule=rule, allocations=stored)
-    needs_adjustment = distribution_needs_adjustment(stored, terms["order_profit"], terms["company_rate"])
-    rows, amounts, rates = effective_distribution(
+    rows, amounts, rates, needs_adjustment = calculate_distribution(
         stored, terms["order_profit"], terms["company_rate"],
     )
     zero_profit = terms["order_profit"] == 0

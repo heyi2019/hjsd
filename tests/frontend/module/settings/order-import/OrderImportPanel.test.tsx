@@ -1,0 +1,238 @@
+/** ORDERIMPORT-07 订单导入预检、执行与撤回。 */
+import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { renderLight } from "@fixtures/render";
+import { SettingsPage } from "@/settings/SettingsPage";
+import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
+import { api } from "@/shared/api/client";
+
+vi.mock("@/shared/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/api/client")>()),
+  api: { get: vi.fn(), post: vi.fn() },
+}));
+
+beforeEach(() => {
+  vi.mocked(api.get).mockResolvedValue({ data: [] });
+});
+
+it("订单导入记录展示批次并在撤回后更新状态", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let reverted = false;
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") return Promise.resolve({ data: [{
+      id: 18, file_name: "历史订单.csv", actor: "admin", imported_at: "2026-07-30T10:00:00",
+      created: 2, updated: 0, skipped: 0, inventories_created: 2,
+      status: reverted ? "reverted" : "imported", reversible: !reverted, reason: null,
+    }] }) as never;
+    return Promise.resolve({ data: { overrides: {}, revision: "v1" } }) as never;
+  });
+  vi.mocked(api.post).mockImplementation((path) => {
+    if (path === "/order-imports/history/18/revert") {
+      reverted = true;
+      return Promise.resolve({ data: {} }) as never;
+    }
+    return Promise.resolve({ data: {} }) as never;
+  });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "订单导入" }));
+  expect(await screen.findByText("历史订单.csv")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "撤回" }));
+  await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
+  expect(await screen.findByText("已撤回")).toBeInTheDocument();
+  expect(vi.mocked(api.post)).toHaveBeenCalledWith("/order-imports/history/18/revert");
+});
+
+it.each([false, true])("撤回后作废旧预检（请求在途：%s）", async (pending) => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let reverted = false;
+  let finishPreview!: (value: unknown) => void;
+  const preview = { data: { rows: [{ sheet: "主订单信息", row: 2, order_no: "HS0981", action: "create", errors: [], warnings: [] }],
+    available_sections: {}, selected_sections: [], detail_errors: [] } };
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") return Promise.resolve({ data: [{ id: 18, file_name: "历史订单.csv", actor: "admin",
+      imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0, inventories_created: 2,
+      status: reverted ? "reverted" : "imported", reversible: !reverted, reason: null }] }) as never;
+    return Promise.resolve({ data: [] }) as never;
+  });
+  vi.mocked(api.post).mockImplementation((path) => {
+    if (path === "/order-imports/preview") return (pending ? new Promise((resolve) => { finishPreview = resolve; }) : Promise.resolve(preview)) as never;
+    if (path === "/order-imports/history/18/revert") { reverted = true; return Promise.resolve({ data: {} }) as never; }
+    return Promise.resolve({ data: {} }) as never;
+  });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await screen.findByText("历史订单.csv");
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  if (!pending) expect(await screen.findByText("HS0981")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "撤回" }));
+  await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
+  await screen.findByText("已撤回");
+  if (pending) await act(async () => finishPreview(preview));
+  expect(screen.queryByText("HS0981")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+});
+
+it("撤回进行中禁用预检和导入，失败后恢复原预检", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let failRevert!: (error: Error) => void;
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") return Promise.resolve({ data: [{ id: 18, file_name: "历史订单.csv", actor: "admin",
+      imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0, inventories_created: 2,
+      status: "imported", reversible: true, reason: null }] }) as never;
+    return Promise.resolve({ data: [] }) as never;
+  });
+  vi.mocked(api.post).mockImplementation((path) => {
+    if (path === "/order-imports/preview") return Promise.resolve({ data: { rows: [], available_sections: {}, selected_sections: [], detail_errors: [] } }) as never;
+    if (path === "/order-imports/history/18/revert") return new Promise((_, reject) => { failRevert = reject; }) as never;
+    return Promise.resolve({ data: {} }) as never;
+  });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await screen.findByText("历史订单.csv");
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled());
+  await ui.click(screen.getByRole("button", { name: "撤回" }));
+  await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
+  expect(screen.getByRole("button", { name: "预检文件" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+  await act(async () => failRevert(new Error("撤回失败")));
+  await screen.findByText("撤回失败");
+  expect(screen.getByRole("button", { name: "预检文件" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled();
+});
+
+it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let finishOld!: (value: unknown) => void;
+  const batch = { id: 21, file_name: "新批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00",
+    created: 1, updated: 0, skipped: 0, inventories_created: 1, status: "imported", reversible: true, reason: null };
+  let historyCalls = 0;
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") {
+      historyCalls += 1;
+      return (historyCalls === 1 ? new Promise((resolve) => { finishOld = resolve; }) : Promise.resolve({ data: [batch] })) as never;
+    }
+    return Promise.resolve({ data: [] }) as never;
+  });
+  vi.mocked(api.post)
+    .mockResolvedValueOnce({ data: { rows: [], available_sections: {}, selected_sections: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, inventories_created: 1, events_created: 0,
+      events_matched: 0, cashflows_created: 0, cashflows_matched: 0, cashflows_renumbered: [], rebates_created: 0, rebates_updated: 0 } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "新批次.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: "确认导入" }));
+  expect(await screen.findByText("新批次.csv")).toBeInTheDocument();
+  await act(async () => finishOld({ data: [] }));
+  expect(screen.getByText("新批次.csv")).toBeInTheDocument();
+});
+
+it("订单导入模板同帧下载只发送一次并可重试", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  let reject!: (error: Error) => void;
+  vi.mocked(api.get).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }) as never);
+  const button = screen.getByRole("button", { name: "下载导入模板" });
+  act(() => { button.click(); button.click(); });
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => String(path).includes("/order-imports/template"))).toHaveLength(1);
+  await act(async () => { reject(new Error("模板下载失败")); });
+  await screen.findByText(/模板下载失败/);
+  vi.mocked(api.get).mockRejectedValueOnce(new Error("再次失败"));
+  await ui.click(button);
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => String(path).includes("/order-imports/template"))).toHaveLength(2);
+});
+
+it("FE-222：订单导入模板下载失败显示错误并恢复按钮", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  let rejectDownload!: (error: Error) => void;
+  vi.mocked(api.get).mockImplementationOnce(() => new Promise((_, reject) => { rejectDownload = reject; }) as never);
+  const button = screen.getByRole("button", { name: "下载导入模板" });
+
+  await ui.click(button);
+  expect(button).toHaveClass("ant-btn-loading");
+  await act(async () => { rejectDownload(new Error("模板下载失败")); });
+  expect(await screen.findByRole("alert")).toHaveTextContent("模板下载失败");
+  expect(button).not.toHaveClass("ant-btn-loading");
+  expect(button).toBeEnabled();
+});
+
+it("订单导入预检与所选文件和选项绑定，改变选项后必须重新预检", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.post).mockResolvedValueOnce({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "HS0981", action: "create", errors: [], warnings: [] }],
+    available_sections: { events: 1 }, selected_sections: ["events"], detail_errors: [],
+  } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
+  await ui.click(screen.getByRole("checkbox", { name: "操作明细" }));
+  await ui.click(screen.getByRole("radio", { name: "更新已有订单" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(await screen.findByText("HS0981")).toBeInTheDocument();
+  const [path, form] = vi.mocked(api.post).mock.calls[0];
+  expect(path).toBe("/order-imports/preview");
+  expect((form as FormData).get("existing")).toBe("update");
+  expect((form as FormData).getAll("sections")).toEqual(["events"]);
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled();
+  await ui.click(screen.getByRole("radio", { name: "跳过已有订单" }));
+  expect(screen.queryByText("HS0981")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+});
+
+it("已有订单可单独预检补库存，且不会附带明细导入", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.post).mockResolvedValueOnce({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "HS0981", action: "inventory", errors: [], warnings: ["不重复生成流水"] }],
+    available_sections: {}, selected_sections: [], detail_errors: [],
+  } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
+  await ui.click(screen.getByRole("checkbox", { name: "操作明细" }));
+  await ui.click(screen.getByRole("radio", { name: "已有订单补库存" }));
+  expect(screen.getByRole("radio", { name: "台账展示列" })).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: "操作明细" })).not.toBeInTheDocument();
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(await screen.findByText("补库存")).toBeInTheDocument();
+  const calls = vi.mocked(api.post).mock.calls;
+  const form = calls[calls.length - 1]?.[1] as FormData;
+  expect(form.get("existing")).toBe("inventory");
+  expect(form.getAll("sections")).toEqual([]);
+});
+
+it("订单导入展示预检错误并禁止执行，通过后显示实际写入结果", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const row = { sheet: "主订单信息", row: 2, order_no: "DG0981", action: "error", errors: ["业务日期无效"], warnings: [] };
+  vi.mocked(api.post)
+    .mockResolvedValueOnce({ data: { rows: [row], available_sections: {}, selected_sections: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { rows: [{ ...row, action: "create", errors: [] }], available_sections: {}, selected_sections: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, inventories_created: 0, events_created: 0, events_matched: 0, cashflows_created: 0, cashflows_matched: 0, cashflows_renumbered: [], rebates_created: 0, rebates_updated: 0 } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(await screen.findByText("业务日期无效")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: "确认导入" }));
+  expect(await screen.findByText(/新建 1.*更新 0.*跳过 0/)).toBeInTheDocument();
+  expect(vi.mocked(api.post).mock.calls[2][0]).toBe("/order-imports/execute");
+});
+
+it("更改导入选项后，迟到的旧预检结果不能重新启用导入", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let resolvePreview!: (value: unknown) => void;
+  vi.mocked(api.post).mockImplementationOnce(() => new Promise((resolve) => { resolvePreview = resolve; }) as never);
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(screen.getByRole("radio", { name: "更新已有订单" }));
+  await act(async () => resolvePreview({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "HS0981", action: "create", errors: [], warnings: [] }],
+    available_sections: {}, selected_sections: [], detail_errors: [],
+  } }));
+  expect(screen.queryByText("HS0981")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+});

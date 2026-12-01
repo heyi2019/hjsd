@@ -65,10 +65,10 @@
       "runner": "vitest",
       "config": "frontend/vitest.config.ts",
       "expected": {
-        "files": 106,
+        "files": 107,
         "layers": {
           "fast": 31,
-          "quick": 9,
+          "quick": 10,
           "react": 53,
           "deep": 13
         },
@@ -92,7 +92,7 @@
             "customers": 2,
             "finance": 9,
             "operations": 4,
-            "settings": 22,
+            "settings": 23,
             "shared": 10,
             "system": 3,
             "workbench": 4

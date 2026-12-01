@@ -25,7 +25,7 @@ import { BusinessReminderSettingsPanel } from "./BusinessReminderSettingsPanel";
 import { BusinessPeriodSettingsPanel } from "../options/BusinessPeriodSettingsPanel";
 import { CompanyProfitSettingsPanel } from "./CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
-import { OrderImportPanel } from "./OrderImportPanel";
+import { OrderImportPanel } from "../order-import/OrderImportPanel";
 
 export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
 

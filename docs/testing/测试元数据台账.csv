@@ -102,3 +102,4 @@ PROMISE,,,,,,,,ORDERIMPORT-03,L1,后端,撤回导入批次前应核对后续业�
 PROMISE,,,,,,,,ORDERIMPORT-04,L1,后端,完整订单导出与回流应保留事件、资金、返点和来源关联,往返导入遗漏或重复登记业务事实,test_order_import_roundtrip.py,已覆盖,,
 PROMISE,,,,,,,,ORDERIMPORT-05,L1,后端,历史资金与事件导入应遵守凭证来源及资金账户权限,导入重复流水或绕过资金账户权限,test_order_import_finance.py,已覆盖,,
 PROMISE,,,,,,,,ORDERIMPORT-06,L1,后端,订单导入应按业务类型创建或更新订单与库存并保留正确日期,订单、库存及业务时间不一致,test_order_import.py,已覆盖,,
+PROMISE,,,,,,,,ORDERIMPORT-07,L1,前端,更改导入选项或成功撤回批次后须重新预检才能确认导入,过期的预检结果允许按错误选项执行导入,tests/frontend/module/settings/order-import/OrderImportPanel.test.tsx,已覆盖,,

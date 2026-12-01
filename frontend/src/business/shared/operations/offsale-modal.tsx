@@ -67,6 +67,7 @@ export function OrderPlatformOffsaleModal(props: {
 
   useLayoutEffect(() => {
     if (open) form.resetFields();
+    else setEmployeeData(null);
   }, [form, open, props.account?.id, props.account?.source_order_id]);
 
   useEffect(() => {

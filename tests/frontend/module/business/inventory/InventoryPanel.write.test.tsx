@@ -101,6 +101,24 @@ describe("InventoryPanel：写入与长路径", () => {
     await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("现员工"));
   });
+  it.each(["上架", "下架"])("%s 关闭后重开同一订单不沿用旧员工", async (action) => {
+    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+    vi.mocked(employeesApi.list).mockReset()
+      .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "旧员工", is_active: true }] as never)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
+      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    }) as never);
+    const renderAction = (open: boolean) => action === "上架"
+      ? <OrderConsignmentModal account={open ? accounts[0] as Account : null} orderId={21} onClose={() => undefined} onCreated={() => undefined} />
+      : <OrderPlatformOffsaleModal account={open ? accounts[0] as Account : null} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
+    const view = renderLight(renderAction(true), { user: "admin" });
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("旧员工"));
+    view.rerender(renderAction(false));
+    view.rerender(renderAction(true));
+    await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("现员工"));
+  });
   it.each([null, "DISTRIBUTION"])("账号经营模式为 %s 时按订单展示业务模式", async (businessMode) => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: { ...accounts[0], business_mode: businessMode },

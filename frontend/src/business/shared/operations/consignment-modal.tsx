@@ -85,7 +85,10 @@ export function OrderConsignmentModal(props: {
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setEmployeeData(null);
+      return;
+    }
     form.resetFields();
     form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
   }, [actionKey, form, open]);

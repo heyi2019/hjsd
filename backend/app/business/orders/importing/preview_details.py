@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 
-from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number
+from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from .date_values import parse_date_only, parse_optional_local_time
 from .details import read_details
 from .event_codes import EVENT_CODES
@@ -143,3 +143,7 @@ def validate_financial_details(
                 )
                 if source_error:
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": source_error})
+                try:
+                    parse_cashflow_values(item, item.get("来源类型", "").strip().upper())
+                except Validation as exc:
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})

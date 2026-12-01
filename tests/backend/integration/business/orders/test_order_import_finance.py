@@ -669,3 +669,38 @@ def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, header
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
     assert any(message in error["message"] for error in response.json()["detail_errors"])
+
+
+@pytest.mark.parametrize(("category", "attribute", "amount", "message"), [
+    ("BAD-KEY", "OTHER_INCOME", "1", "业务类别"),
+    ("OTHER", "NO_SUCH_ATTRIBUTE", "1", "核算属性"),
+    ("OTHER", "OTHER_INCOME", "not-money", "金额"),
+    ("OTHER", "OTHER_INCOME", "-1", "金额"),
+    ("OTHER", "OTHER_INCOME", "0", "金额"),
+    ("OTHER", "OTHER_INCOME", "10000000000000000", "金额"),
+])
+def test_cashflow_preview_reports_invalid_financial_values(seeded_client, headers, category, attribute, amount, message):
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "业务类型"])
+    book.active.append(["DG0987", "代挂"])
+    detail = book.create_sheet("资金明细")
+    detail.append(["订单号", "方向", "流水号", "时间", "来源类型", "业务类别编码", "核算属性", "金额"])
+    detail.append(["DG0987", "IN", "SR00001", "2026-10-17", "MANUAL", category, attribute, amount])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/preview", headers=headers,
+        data={"existing": "skip", "sections": "cashflows"},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200, response.text
+    assert any(message in error["message"] for error in response.json()["detail_errors"])
+
+
+def test_order_event_cashflow_allows_zero_and_large_amount_with_cent_precision():
+    from decimal import Decimal
+    from app.business.orders.importing.cashflow_codes import parse_cashflow_values
+
+    row = {"业务类别编码": "OTHER", "核算属性": "OTHER_INCOME", "金额": "0"}
+    assert parse_cashflow_values(row, "ORDER_EVENT")[2] == Decimal("0.00")
+    row["金额"] = "9999999999999999.98"
+    assert parse_cashflow_values(row, "MANUAL")[2] == Decimal("9999999999999999.98")

@@ -1,16 +1,13 @@
 """导入订单手工资金明细；来源业务流水须与来源凭证一起处理。"""
 from __future__ import annotations
 
-import re
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.collaboration import create_cashflow, delete_rebate, reverse_cashflow
 from app.core.errors import PermissionDenied, Validation
-from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
-from app.domain.enums import AccountingAttribute, SequenceKey
+from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
@@ -18,7 +15,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 
-from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number
+from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable
 from .detail_records import detail_records
@@ -65,22 +62,17 @@ def import_cashflows(
         if source_error:
             raise Validation(source_error, details=details)
         entry_sources[number] = entry_source
-        category = row.get("业务类别编码", "").strip().upper()
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,31}", category):
-            raise Validation("请填写有效的业务类别编码", details=details)
-        attribute = row.get("核算属性", "").strip().upper()
-        if attribute not in AccountingAttribute.values():
-            raise Validation("核算属性无效，请填写系统核算属性编码", details=details)
         try:
-            amount = to_money(row.get("金额", ""))
+            category, attribute, amount = parse_cashflow_values(row, source)
+        except Validation as exc:
+            raise Validation(exc.message, details=details) from exc
+        try:
             raw_date = row.get("时间", "").strip()
             occurred = parse_date_only(raw_date)
             raw_created = row.get("创建时间", "").strip()
             created_at = parse_optional_local_time(raw_created, occurred)
         except ValueError as exc:
             raise Validation("资金金额或日期无效", details=details) from exc
-        if amount < 0 or (amount == 0 and source != "ORDER_EVENT"):
-            raise Validation("资金金额必须大于零", details=details)
         code = row.get("资金账户编码", "").strip()
         pool = resolve_pool_code(session, code)
         if pool is None or not user.can_see_pool(pool.id):

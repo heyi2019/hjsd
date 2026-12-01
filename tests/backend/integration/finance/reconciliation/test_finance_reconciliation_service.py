@@ -246,13 +246,11 @@ def test_list_reconciliations_user_filter(seeded_db):
     )
     user = _restricted_user()
     # pool_id 指定但用户不可见 → 空
-    assert list_reconciliations(seeded_db, pool_id=pool.id, user=user) == []
+    assert list_reconciliations(seeded_db, pool_id=pool.id, user=user, limit=10) == ([], 0)
     # 仅传 user（非 admin，pool_ids 空）→ 空
-    assert list_reconciliations(seeded_db, user=user) == []
-    # pool_ids 指定但用户不可见 → 空
-    assert list_reconciliations(seeded_db, pool_ids=[pool.id], user=user) == []
+    assert list_reconciliations(seeded_db, user=user, limit=10) == ([], 0)
     # 无 user 正常返回含 item
-    assert any(r.id == item.id for r in list_reconciliations(seeded_db, pool_id=pool.id))
+    assert any(r.id == item.id for r in list_reconciliations(seeded_db, pool_id=pool.id, limit=10)[0])
 
 
 def test_resolve_reconciliation_requires_open_and_reason(seeded_db):

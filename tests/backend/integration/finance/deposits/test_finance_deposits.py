@@ -258,9 +258,9 @@ class TestDepositQueries:
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=profit.id, amount=Decimal("500"), paid_on=TODAY,
             actor="pytest",
         )
-        by_pool = list_deposits(seeded_db, pool_id=profit.id)
+        by_pool, _ = list_deposits(seeded_db, pool_id=profit.id, limit=10)
         assert [item.pool_id for item in by_pool] == [profit.id]
-        assert len(list_deposits(seeded_db)) == 2
+        assert len(list_deposits(seeded_db, limit=10)[0]) == 2
 
     def test_deposit_held_total_by_pool_and_overall(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")

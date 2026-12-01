@@ -776,7 +776,7 @@ class TestFinanceApi:
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=2, amount=Decimal("20"), paid_on=TODAY, actor="pytest"
         )
 
-        deposits = list_deposits(seeded_db, user=scoped)
+        deposits, _ = list_deposits(seeded_db, user=scoped, limit=10)
         cashflows, _ = list_cashflows(seeded_db, user=scoped)
 
         assert deposits

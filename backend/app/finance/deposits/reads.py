@@ -1,7 +1,6 @@
 """押金查询：列表与在押合计。"""
 from __future__ import annotations
 
-from collections.abc import Iterable
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -17,20 +16,19 @@ def list_deposits(
     session: Session,
     *,
     pool_id: int | None = None,
-    pool_ids: Iterable[int] | None = None,
     user: CurrentUser | None = None,
-    limit: int | None = None,
+    limit: int,
     offset: int = 0,
-) -> list[Deposit] | tuple[list[Deposit], int]:
-    visible = visible_pool_ids(user, pool_id=pool_id, pool_ids=pool_ids)
+) -> tuple[list[Deposit], int]:
+    visible = visible_pool_ids(user, pool_id=pool_id)
     if visible == []:
-        return ([], 0) if limit is not None else []
+        return [], 0
     stmt = select(Deposit)
     if visible is not None:
         stmt = stmt.where(Deposit.pool_id.in_(visible))
-    total = (session.scalar(select(func.count()).select_from(stmt.subquery())) or 0) if limit is not None else None
+    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     items = list(session.scalars(stmt.order_by(Deposit.id).limit(limit).offset(offset)).all())
-    return (items, total) if limit is not None else items
+    return items, total
 
 
 def deposit_held_total(

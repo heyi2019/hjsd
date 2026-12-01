@@ -1,7 +1,6 @@
 """对账记录和余额快照的可见范围查询。"""
 from __future__ import annotations
 
-from collections.abc import Iterable
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,22 +14,21 @@ def list_reconciliations(
     session: Session,
     *,
     pool_id: int | None = None,
-    pool_ids: Iterable[int] | None = None,
     user: CurrentUser | None = None,
-    limit: int | None = None,
+    limit: int,
     offset: int = 0,
-) -> list[Reconciliation] | tuple[list[Reconciliation], int]:
-    visible = visible_pool_ids(user, pool_id=pool_id, pool_ids=pool_ids)
+) -> tuple[list[Reconciliation], int]:
+    visible = visible_pool_ids(user, pool_id=pool_id)
     if visible == []:
-        return ([], 0) if limit is not None else []
+        return [], 0
     stmt = select(Reconciliation)
     if visible is not None:
         stmt = stmt.where(Reconciliation.pool_id.in_(visible))
-    total = (session.scalar(select(func.count()).select_from(stmt.subquery())) or 0) if limit is not None else None
+    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     items = list(session.scalars(
         stmt.order_by(Reconciliation.reconciled_on.desc(), Reconciliation.id.desc()).limit(limit).offset(offset)
     ).all())
-    return (items, total) if limit is not None else items
+    return items, total
 
 
 def list_balance_snapshots(

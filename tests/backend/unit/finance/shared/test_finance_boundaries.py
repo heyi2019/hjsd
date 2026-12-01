@@ -139,3 +139,14 @@ def test_application_factory_registers_finance_operations(monkeypatch) -> None:
     assert collaboration._rebate_creator is create_rebate
     assert collaboration._rebate_updater is update_rebate
     assert collaboration._rebate_deleter is delete_rebate
+
+
+def test_finance_list_queries_require_pagination():
+    import inspect
+    from app.finance.deposits.reads import list_deposits
+    from app.finance.reconciliation.queries import list_reconciliations
+
+    for query in (list_deposits, list_reconciliations):
+        params = inspect.signature(query).parameters
+        assert params["limit"].default is inspect.Parameter.empty
+        assert "pool_ids" not in params

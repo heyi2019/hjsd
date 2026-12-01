@@ -146,7 +146,7 @@ def test_list_deposits_user_filter(seeded_db):
     create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
-    assert list_deposits(seeded_db, pool_id=1, user=_restricted_user()) == []
+    assert list_deposits(seeded_db, pool_id=1, user=_restricted_user(), limit=10) == ([], 0)
 
 def test_list_cashflows_user_filter(seeded_db):
     _make_flow(seeded_db, direction="OUT")
@@ -323,7 +323,7 @@ def test_list_deposits_user_only_filter(seeded_db):
     create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
     )
-    assert list_deposits(seeded_db, user=_restricted_user()) == []
+    assert list_deposits(seeded_db, user=_restricted_user(), limit=10) == ([], 0)
 
 def test_list_cashflows_by_pool_id_visible(seeded_db):
     create_cashflow(

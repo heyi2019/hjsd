@@ -401,9 +401,9 @@ def test_list_deposits_pool_filter_respects_user_scope(seeded_db):
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
     # pool_id 过滤 + 授权用户可见
-    assert list_deposits(seeded_db, pool_id=1, user=_pool1_user()) == [deposit]
-    # pool_ids 过滤：只保留授权内的池
-    assert list_deposits(seeded_db, pool_ids=[1, 2], user=_pool1_user()) == [deposit]
+    assert list_deposits(seeded_db, pool_id=1, user=_pool1_user(), limit=10) == ([deposit], 1)
+    # 不指定账户时仍只返回授权范围内的记录
+    assert list_deposits(seeded_db, user=_pool1_user(), limit=10) == ([deposit], 1)
 
 def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_db):
     deposits = [
@@ -423,14 +423,14 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
         (list_deposits, deposits[0], deposits[2]),
         (list_reconciliations, reconciliations[2], reconciliations[0]),
     ):
-        assert listing(seeded_db, user=user, pool_ids=(p for p in (1, 2)), limit=1, offset=0) == ([first], 2)
-        assert listing(seeded_db, user=user, pool_ids=[1, 2], limit=1, offset=1) == ([second], 2)
-        assert listing(seeded_db, user=user, pool_id=2, pool_ids=[1], limit=1) == ([], 0)
-        assert listing(seeded_db, user=user, pool_id=1, pool_ids=[2]) == [first, second]
+        assert listing(seeded_db, user=user, limit=1, offset=0) == ([first], 2)
+        assert listing(seeded_db, user=user, limit=1, offset=1) == ([second], 2)
+        assert listing(seeded_db, user=user, pool_id=2, limit=1) == ([], 0)
+        assert listing(seeded_db, user=user, pool_id=1, limit=10) == ([first, second], 2)
         assert listing(seeded_db, user=_restricted_user(), limit=1) == ([], 0)
-        assert listing(seeded_db, user=_all_scope_user(), pool_ids=[2]) == [
-            deposits[1] if listing is list_deposits else reconciliations[1]
-        ]
+        assert listing(seeded_db, user=_all_scope_user(), pool_id=2, limit=10) == (
+            [deposits[1] if listing is list_deposits else reconciliations[1]], 1
+        )
 
 def test_deposit_held_total_filters_by_pool(seeded_db):
     create_deposit(

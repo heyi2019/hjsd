@@ -38,7 +38,7 @@ from app.business.installments.create_details.plan import (
     _normalize_schedule,
 )
 
-#: 合约类型 → 允许的订单类型；未登记的类型不做该约束由调用方另行校验。
+#: 合约类型 → 允许的订单类型；未登记规则的类型不得建档。
 #: 分期出售的业务名称只有一个，回收/提号售出可用，代挂售出仅全款不建分期合约；
 #: PICKUP_SALE 可用于提号；CONSIGNMENT_SALE 仅保留历史读取。
 _CONTRACT_ALLOWED_ORDER_TYPES = {
@@ -101,7 +101,13 @@ def create_installment(
     # 合约类型 → 允许的订单类型。四个分支原本结构完全相同、只差这一个值，
     # 表驱动比复制四遍 if/elif 更难漏改、也更好审计（新增类型必须在此登记或显式例外）。
     allowed_order_types = _CONTRACT_ALLOWED_ORDER_TYPES.get(contract_type)
-    if allowed_order_types is not None and order.order_type not in allowed_order_types:
+    if allowed_order_types is None:
+        raise Validation(
+            "分期合约类型未配置适用订单",
+            code=ErrorCode.INSTALLMENT_TYPE_INVALID,
+            details={"contract_type": contract_type},
+        )
+    if order.order_type not in allowed_order_types:
         if not allowed_order_types:
             # 空集 = 该合约类型已不再对任何订单开放（代挂售出仅全款）。
             raise Validation(

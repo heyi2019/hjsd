@@ -79,6 +79,15 @@ def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
     assert payment_flow.source_id == contract.inst_no
 
 # ------------------------------------------------------- 建单：合约类型与计划
+def test_create_rejects_contract_type_without_order_rules(seeded_db, monkeypatch):
+    from app.business.installments import create as inst_create
+
+    order = _order(seeded_db, order_type="TH")
+    monkeypatch.delitem(inst_create._CONTRACT_ALLOWED_ORDER_TYPES, InstallmentContractType.PICKUP_SALE.value)
+    with pytest.raises(Validation, match="分期合约类型未配置适用订单"):
+        _contract(seeded_db, order.id)
+
+
 def test_create_pickup_sale_requires_th_order(seeded_db):
     order = _order(seeded_db, order_type="DG")
     with pytest.raises(Validation, match="PICKUP_SALE 只能用于 TH 订单"):

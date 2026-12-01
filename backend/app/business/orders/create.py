@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
-import re
 from typing import Any
 
+from app.shared.numbering import ORDER_NUMBER_PATTERN
 from app.shared.audit import record_audit
 from app.shared.game_references import game_reference_labels
 from app.shared.option_snapshots import option_label_maps, update_option_label_snapshot
@@ -62,7 +62,7 @@ def create_order(
     if historical_import_reference and imported_order_no is None:
         raise Validation("历史导入参考资料仅适用于导入订单")
     if imported_order_no is not None:
-        if bind_inventory or account_id is not None or not re.fullmatch(r"(?:HS|TH|DG)(?!0000)\d{4}", imported_order_no) or not imported_order_no.startswith(order_type):
+        if bind_inventory or account_id is not None or not ORDER_NUMBER_PATTERN.fullmatch(imported_order_no) or not imported_order_no.startswith(order_type):
             raise Validation("导入订单编号或库存关联无效")
     elif not bind_inventory:
         raise Validation("只有导入订单可以跳过库存关联")

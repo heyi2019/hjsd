@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from functools import lru_cache
-import re
 
 from sqlalchemy.orm import Session
 
@@ -12,6 +11,7 @@ from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
+from app.shared.numbering import ORDER_NUMBER_PATTERN
 from app.shared.form_field_rules import validate_business_responsible
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
@@ -29,7 +29,6 @@ from .preview_inventory import validate_inventory_duplicates
 from .reference_codes import resolve_new_account_references
 from app.settings.field_definitions.pools import require_default_pool
 
-_ORDER_NO = re.compile(r"^(HS|TH|DG)(?!0000)\d{4}$")
 _SUMMARY_COLUMNS = ("成本", "售出金额", "利润")
 _SECTIONS = frozenset(SECTION_LABELS)
 _MASTER_FIELDS = frozenset({"行类型", "订单号", "业务类型", "游戏账号/产品", "游戏/产品类型", "订单备注", "入库操作人", "入库时间"})
@@ -116,9 +115,9 @@ def preview_order_import(
         warnings: list[str] = []
         if record.get("行类型", "").strip() not in {"", "明细", "ITEM"}:
             errors.append("仅支持导入订单明细行")
-        match = _ORDER_NO.fullmatch(number)
+        match = ORDER_NUMBER_PATTERN.fullmatch(number)
         if not match:
-            errors.append("订单号应为 HS、TH 或 DG 加四位数字，且不能为 0000")
+            errors.append("订单号应为 HS、TH 或 DG 加至少四位数字，且编号不能为零")
         if frequency[number] > 1:
             errors.append("文件中订单号重复")
         if number in data.all_existing and number not in data.visible_existing:

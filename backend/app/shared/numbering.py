@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -17,6 +19,11 @@ from app.domain.foundation import DocumentSequence
 
 DEFAULT_PADDING = 4
 NOTIFICATION_MAX = 9999
+
+# 序号不足位数时补零，超过后继续扩位，且不得为零。
+ORDER_NUMBER_PATTERN = re.compile(r"(HS|TH|DG)(?!0000$)(?:[0-9]{4}|[1-9][0-9]{4,})")
+STOCK_NUMBER_PATTERN = re.compile(r"KU_(?!00000$)(?:[0-9]{5}|[1-9][0-9]{5,})")
+CASHFLOW_NUMBER_PATTERN = re.compile(r"(SR|ZC)(?!00000$)(?:[0-9]{5}|[1-9][0-9]{5,})")
 
 
 def _notification_exhausted() -> Validation:

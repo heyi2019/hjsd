@@ -17,6 +17,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
+from app.shared.numbering import CASHFLOW_NUMBER_PATTERN
 
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable, detail_records
@@ -54,7 +55,8 @@ def import_cashflows(
         direction = _DIRECTION.get(row.get("方向", "").strip().upper())
         number = row.get("流水号", "").strip().upper()
         prefix = "SR" if direction == "IN" else "ZC"
-        if direction is None or not re.fullmatch(prefix + r"(?!00000)\d{5}", number):
+        match = CASHFLOW_NUMBER_PATTERN.fullmatch(number)
+        if direction is None or match is None or match.group(1) != prefix:
             raise Validation("流水号须与收入或支出方向对应", details=details)
         if number in seen:
             raise Validation("文件中流水号重复", details=details)

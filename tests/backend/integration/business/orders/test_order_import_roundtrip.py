@@ -975,3 +975,55 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     csv_row = next(csv.DictReader(StringIO(csv_response.text.lstrip("\ufeff"))))
     flow_json = json.loads(csv_row["资金明细"])[0]
     assert flow_json["创建时间"].startswith("2026-10-18T14:32")
+
+
+def test_extended_sequence_numbers_survive_export_and_import(seeded_client, seeded_db, headers):
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.foundation import DocumentSequence
+
+    for key, current in (("ORDER_DG", 9999), ("CASHFLOW_IN", 99999)):
+        seeded_db.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == key)).current_value = current
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    assert order.order_no == "DG10000"
+    response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "pool_id": 1, "occurred_on": "2026-10-17", "direction": "IN", "category": "OTHER", "amount": "1",
+    })
+    assert response.status_code == 201, response.text
+    assert response.json()["flow_no"] == "SR100000"
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    file = {"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update", "sections": "cashflows"}, files=file)
+    assert preview.status_code == 200, preview.text
+    assert not preview.json()["rows"][0]["errors"]
+    assert not preview.json()["detail_errors"]
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update", "sections": "cashflows"}, files=file)
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["cashflows_matched"] == 1
+
+
+def test_extended_inventory_number_accepted_on_import():
+    from app.business.orders.importing.inventory import stock_number
+    assert stock_number({"库存编号": "KU_100000"}) == "KU_100000"
+
+
+def test_extended_order_number_can_create_unbound_imported_order(seeded_db):
+    from datetime import date
+    from app.business.orders.create import create_order
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", imported_order_no="DG10000", bind_inventory=False)
+    assert order.order_no == "DG10000"
+
+
+@pytest.mark.parametrize(("pattern_name", "number"), [
+    ("ORDER_NUMBER_PATTERN", "DG0000"), ("ORDER_NUMBER_PATTERN", "DG00001"),
+    ("STOCK_NUMBER_PATTERN", "KU_00000"), ("STOCK_NUMBER_PATTERN", "KU_000001"),
+    ("CASHFLOW_NUMBER_PATTERN", "SR00000"), ("CASHFLOW_NUMBER_PATTERN", "SR000001"),
+])
+def test_import_numbers_reject_zero_and_noncanonical_padding(pattern_name, number):
+    from app.shared import numbering
+    assert getattr(numbering, pattern_name).fullmatch(number) is None

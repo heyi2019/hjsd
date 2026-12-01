@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 from decimal import Decimal
-import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,10 +15,9 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import classification_for_order_type
 from app.shared.audit import record_audit
+from app.shared.numbering import STOCK_NUMBER_PATTERN
 
 from .ledger_finance import PRICE_COLUMNS, HistoricalFinance
-
-_STOCK_NUMBER = re.compile(r"KU_(?!00000)\d{5}$")
 
 
 def imports_inventory(headers: tuple[str, ...]) -> bool:
@@ -28,8 +26,8 @@ def imports_inventory(headers: tuple[str, ...]) -> bool:
 
 def stock_number(record: dict[str, str]) -> str:
     number = record.get("库存编号", "").strip().upper()
-    if number and not _STOCK_NUMBER.fullmatch(number):
-        raise Validation("库存编号应为 KU_ 加五位数字，且不能为 00000")
+    if number and not STOCK_NUMBER_PATTERN.fullmatch(number):
+        raise Validation("库存编号应为 KU_ 加至少五位数字，且编号不能为零")
     return number
 
 

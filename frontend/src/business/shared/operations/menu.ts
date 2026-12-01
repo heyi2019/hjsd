@@ -5,7 +5,7 @@ import type { OrderOperationContext, OrderOperationItem } from "./types";
 const DESCRIPTION_OPERATION: OrderOperationItem = { key: "description", label: "描述" };
 const IMAGES_OPERATION: OrderOperationItem = { key: "images", label: "作图" };
 
-export function orderOperationItems(context: OrderOperationContext): OrderOperationItem[] {
+function orderOperationItems(context: OrderOperationContext): OrderOperationItem[] {
   const items = [consignmentOperation, offsaleOperation]
     .map((build) => build(context))
     .filter((item): item is OrderOperationItem => item !== null);

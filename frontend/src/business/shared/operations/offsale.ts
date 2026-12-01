@@ -1,7 +1,7 @@
 import { isActiveConsignmentListing } from "./consignment-logic";
 import type { OrderOperationContext, OrderOperationItem } from "./types";
 
-export const OFFSALE_OPERATION: OrderOperationItem = {
+const OFFSALE_OPERATION: OrderOperationItem = {
   key: "offsale",
   label: "下架",
 };

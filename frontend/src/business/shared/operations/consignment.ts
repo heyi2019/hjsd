@@ -1,6 +1,6 @@
 import type { OrderOperationContext, OrderOperationItem } from "./types";
 
-export const CONSIGNMENT_OPERATION: OrderOperationItem = {
+const CONSIGNMENT_OPERATION: OrderOperationItem = {
   key: "consignment",
   label: "寄售（上架）",
 };

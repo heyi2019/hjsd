@@ -95,15 +95,11 @@ def set_allocations(
         return frozenset((row["user_id"], row["role"], row["allocation_type"], row["allocation_rate"], row["allocation_amount"]) for row in rows)
 
     previous_allocations = snapshot(collect_allocations(session, order))
-    pending_id = session.scalar(select(func.max(Notification.id)).where(
-        Notification.notification_type == "PROFIT_PENDING", Notification.entity_type == "order",
-        Notification.entity_id == order.order_no,
-    )) or 0
-    allocated_id = session.scalar(select(func.max(Notification.id)).where(
-        Notification.notification_type == "PROFIT_ALLOCATED", Notification.entity_type == "order",
-        Notification.entity_id == order.order_no,
-    )) or 0
-    pending_sale = pending_id > allocated_id
+    pending_id, allocated_id = session.execute(select(
+        func.max(Notification.id).filter(Notification.notification_type == "PROFIT_PENDING"),
+        func.max(Notification.id).filter(Notification.notification_type == "PROFIT_ALLOCATED"),
+    ).where(Notification.entity_type == "order", Notification.entity_id == order.order_no)).one()
+    pending_sale = (pending_id or 0) > (allocated_id or 0)
 
     normalized_items = [_normalize_allocation_item(item) for item in items]
     if not normalized_items:

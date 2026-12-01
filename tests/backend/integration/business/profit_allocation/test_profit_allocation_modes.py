@@ -142,6 +142,26 @@ def test_grouped_remainder_goes_to_last_selected_person(
     assert sum(rows.values()) == Decimal(sell) - Decimal(buy)
 
 
+def test_allocation_reads_pending_and_allocated_notification_positions_together(seeded_db):
+    from sqlalchemy import event
+
+    order_id = _order_with_profit(seeded_db)
+    statements = []
+    connection = seeded_db.connection()
+    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if "from notifications" in statement.lower() and "max(" in statement.lower():
+            statements.append(statement)
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        policy_allocations.set_allocations(seeded_db, order_id, items=[
+            {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
+            {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
+        ])
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert len(statements) == 1
+
+
 def test_person_allocation_locks_order_before_reading_profit(seeded_db):
     from sqlalchemy import event
 

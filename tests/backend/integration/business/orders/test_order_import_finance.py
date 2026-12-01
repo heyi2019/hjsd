@@ -781,3 +781,37 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
         event.remove(connection, "before_cursor_execute", capture)
     assert not lookups
     assert pool_calls == [pool.code]
+
+
+def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):
+    from sqlalchemy import select
+    from app.business.orders.importing import events as event_import
+    from app.domain.foundation import Pool
+
+    pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
+    calls = {"pool": 0, "operator": 0}
+    original_pool, original_operator = event_import.resolve_pool_code, event_import.resolve_operators
+    def get_pool(*args):
+        calls["pool"] += 1
+        return original_pool(*args)
+    def get_operator(*args):
+        calls["operator"] += 1
+        return original_operator(*args)
+    monkeypatch.setattr(event_import, "resolve_pool_code", get_pool)
+    monkeypatch.setattr(event_import, "resolve_operators", get_operator)
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["HS0981", "2026-10-17", "回收"])
+    detail = book.create_sheet("操作明细")
+    detail.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账", "操作人"])
+    detail.append(["HS0981", "HS0981-EV-BUY-01", "1", "买入", "2026-10-17", "100", "PRINCIPAL", pool_code, "是", "admin"])
+    detail.append(["HS0981", "HS0981-EV-SELL-01", "2", "售出", "2026-10-18", "150", "GROSS", pool_code, "是", "admin"])
+    output = BytesIO()
+    book.save(output)
+    for choice, expected in (("skip", 1), ("update", 2)):
+        response = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": choice, "sections": "events"},
+            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert response.status_code == 200, response.text
+        assert calls == {"pool": expected, "operator": expected}

@@ -13,6 +13,7 @@ from app.business.shared.operations.consignment import post_consignment_operatio
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
+from app.domain.foundation import Pool
 from app.domain.trade_models.order import Order, OrderEvent
 
 from .date_values import parse_date_only
@@ -45,6 +46,8 @@ def import_events(
     orders = {order.order_no: order for order in session.scalars(select(Order).where(
         Order.order_no.in_(order_numbers)
     ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
+    pools_by_code: dict[str, Pool | None] = {}
+    operators_by_name: dict[str, list[int] | None] = {}
     seen: set[str] = set()
     deferred: set[str] = set()
     created = matched = 0
@@ -91,7 +94,9 @@ def import_events(
             if portion is None:
                 raise Validation("资金事件须填写金额归属", details=details)
             code = row.get("资金账户编码", "").strip()
-            pool = resolve_pool_code(session, code)
+            if code not in pools_by_code:
+                pools_by_code[code] = resolve_pool_code(session, code)
+            pool = pools_by_code[code]
             if pool is None or not user.can_see_pool(pool.id):
                 raise Validation("资金账户不存在或无权使用", details=details)
             if event_type == "SELL":
@@ -114,7 +119,10 @@ def import_events(
             raise Validation("下架资料缺少可核对的关联上架事件号", details=details)
         if operation_type == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
             raise Validation("系统下架须与订单状态及库存来源一同处理", details=details)
-        operators = resolve_operators(session, row.get("操作人", ""), details)
+        operator_name = row.get("操作人", "").strip()
+        if operator_name not in operators_by_name:
+            operators_by_name[operator_name] = resolve_operators(session, operator_name, details)
+        operators = operators_by_name[operator_name]
         delivery_direction = None
         if event_type == "DELIVER":
             direction = row.get("交付方向", "").strip().upper() or str(extra.get("delivery_direction") or "").upper()

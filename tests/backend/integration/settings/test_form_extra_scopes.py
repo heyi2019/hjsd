@@ -524,3 +524,12 @@ def test_sale_scopes_have_independent_field_sets(seeded_db):
     seeded_db.flush()
     assert amount_of("SALETH").label == "售出金额"
     assert amount_of("SALEDG").label == "利润"
+
+
+def test_business_type_settings_seed_excludes_removed_creation_fields(seeded_db):
+    seed_catalog(seeded_db, actor="pytest")
+    fields = seeded_db.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
+    assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
+    seed_catalog(seeded_db, actor="pytest")
+    fields_after = seeded_db.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
+    assert {field.field_key for field in fields_after} == {"name", "is_zero_principal", "sort_order", "description"}

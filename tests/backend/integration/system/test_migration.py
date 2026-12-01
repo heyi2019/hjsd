@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import Engine
 import _repo  # 仓库根解析：向上找 pytest.ini，避免写死 parents[N]
 
@@ -474,11 +474,11 @@ def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0017 (head)"
+    assert result.stdout.strip() == "0018 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py", "0013_form_date_validation.py", "0014_multiselect_validation.py", "0015_sale_form_scope_check.py", "0016_reconciliation_exact_difference.py", "0017_list_custom_source_scope.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py", "0013_form_date_validation.py", "0014_multiselect_validation.py", "0015_sale_form_scope_check.py", "0016_reconciliation_exact_difference.py", "0017_list_custom_source_scope.py", "0018_remove_order_type_creation_fields.py"]
 
 
 def test_custom_column_source_migration_preserves_ambiguous_history(migration_db):
@@ -533,7 +533,7 @@ def test_sale_scope_migration_preserves_existing_configuration(migration_db):
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
         assert connection.execute(text("SELECT id, order_type_code, field_key, label, required, is_active, options FROM order_form_fields ORDER BY id")).all() == before
 
 
@@ -957,7 +957,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -1104,7 +1104,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -1136,7 +1136,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0
@@ -1296,3 +1296,37 @@ def test_release_guard_detects_retired_scope_field_and_section_changes(migration
         session.commit()
     with pytest.raises(ValueError, match="配置"):
         verify_form_config(engine, current)
+
+
+def test_removed_business_type_creation_fields_migration_preserves_other_configuration(migration_db):
+    from sqlalchemy.orm import Session
+    from app.domain.trade_models.form_config import OrderFormField
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        for key in ("code", "sequence_prefix"):
+            existing = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER", OrderFormField.field_key == key))
+            if existing is None:
+                session.add(OrderFormField(order_type_code="SYSORDER", field_key=key, label=key, field_type="TEXT", created_by="pytest", updated_by="pytest"))
+        name = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER", OrderFormField.field_key == "name"))
+        name.label = "保留设置"
+        session.add(OrderFormField(order_type_code="SYSGAME", field_key="sequence_prefix", label="保留其他表单", field_type="TEXT", is_custom=True, created_by="pytest", updated_by="pytest"))
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
+        before = connection.execute(text("SELECT id, order_type_code, field_key FROM order_form_fields")).all()
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    from alembic.config import Config
+    from scripts.release_form_field_impact import verify_migration_fields
+    with engine.connect() as connection:
+        after = connection.execute(text("SELECT id, order_type_code, field_key FROM order_form_fields")).all()
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    verify_migration_fields("0017", "0018", [tuple(row) for row in before], [tuple(row) for row in after], cfg)
+    with Session(engine) as session:
+        fields = session.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
+        assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
+        assert next(field for field in fields if field.field_key == "name").label == "保留设置"
+        assert session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSGAME", OrderFormField.field_key == "sequence_prefix")).label == "保留其他表单"
+        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0018"

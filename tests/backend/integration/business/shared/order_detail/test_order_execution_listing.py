@@ -449,3 +449,61 @@ def test_cannot_reduce_partially_unlisted_multi_platform_record(seeded_client, s
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 422, response.text
     assert seeded_db.get(OrderEvent, listing.id).form_extra["consignment_platforms"] == ["平台甲", "平台乙"]
+
+
+def test_platform_unlist_waits_for_listing_edit(v1_engine):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import sessionmaker
+    from app.business.shared.order_detail.editing.editor import edit_execution_detail
+    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.shared.operations.consignment import platform_unlist_consignment
+    from app.core.errors import Validation
+    from app.core.security import DEV_USERS
+    from app.domain.base import Base
+    from app.settings.field_definitions.seeds import seed_foundation
+
+    database = f"heijin_listing_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            account = create_account(session, game_account="concurrent-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
+            order = create_order(session, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+            listing, _ = post_event(session, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["旧平台"]})
+            order_id, listing_id = order.id, listing.id
+            expected = event_original(session, listing_id, "form_extra")
+            session.commit()
+        waiting = Event()
+        def unlist():
+            with factory() as session:
+                connection = session.connection()
+                def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "from orders" in statement.lower() and "for update" in statement.lower():
+                        waiting.set()
+                event.listen(connection, "before_cursor_execute", observe)
+                try:
+                    platform_unlist_consignment(session, order_id, occurred_on=date(2026, 10, 2), actor="pytest", form_extra={"consignment_event_id": listing_id, "consignment_platforms": ["旧平台"]})
+                    session.commit()
+                    return "saved"
+                except Validation:
+                    session.rollback()
+                    return "rejected"
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            edit_execution_detail(first, order_id, ExecutionEditRequest.model_validate({"events": [{"id": listing_id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["新平台"]}, "expected": expected}]}), DEV_USERS["admin"])
+            future = executor.submit(unlist)
+            assert waiting.wait(10)
+            assert not future.done()
+            first.commit()
+            assert future.result(timeout=10) == "rejected"
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()

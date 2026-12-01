@@ -10,7 +10,7 @@ import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
-import "./SettingsSubpanel.css";
+import "../panels/SettingsSubpanel.css";
 import "./GameTypeSettingsPanel.css";
 
 export function GameTypeSettingsPanel() {

@@ -11,7 +11,7 @@
  * 注：账期锁定（period-locks）已由 dev 彻底移除，本注册表不含该项。 */
 import type { ReactElement } from "react";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
-import { GameTypeSettingsPanel } from "./GameTypeSettingsPanel";
+import { GameTypeSettingsPanel } from "../field_definitions/GameTypeSettingsPanel";
 import { IntermediaryPlatformSettingsPanel, OptionDictionarySection } from "../options/IntermediaryPlatformSettingsPanel";
 import { OrderTypesPanel } from "../field_definitions/OrderTypesPanel";
 import { OrderFormFieldsPanel } from "../field_definitions/OrderFormFieldsPanel";

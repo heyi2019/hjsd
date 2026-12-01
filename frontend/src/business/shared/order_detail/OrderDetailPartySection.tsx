@@ -121,6 +121,7 @@ export function OrderDetailPartySection({
           onPartyEdit?.(orderId, { entity_type: "customer", entity_id: customer.id, role, display_name: customer.display_name });
         }
         setNewCustomerNames((current) => ({ ...current, [role]: "" }));
+        searchCustomers("");
       } catch (error) {
         const normalized = normalizeError(error);
         if (session.isCurrent(submittedSession)) setCustomerCreateError(normalized);
@@ -216,6 +217,7 @@ export function OrderDetailPartySection({
                     selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: ids };
                     setSelectedCustomers((current) => ({ ...current, [role]: ids }));
                     setNewCustomerNames((current) => ({ ...current, [role]: "" }));
+                    searchCustomers("");
                     added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, display_name: customerOptions.find((option) => option.value === id)?.label }));
                     removed.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, operation: "remove" }));
                   }}

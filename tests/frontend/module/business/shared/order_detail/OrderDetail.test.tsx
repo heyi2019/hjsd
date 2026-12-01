@@ -1016,6 +1016,20 @@ describe("OrderDetail", () => {
     expect(await screen.findByRole("option", { name: /新订单候选/ })).toBeInTheDocument();
   });
 
+  it("选择客户后恢复默认候选供其他角色选择", async () => {
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword
+      ? [{ id: 2, customer_no: "C002", display_name: "搜索客户" }]
+      : [{ id: 1, customer_no: "C001", display_name: "默认客户" }]);
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const seller = await screen.findByRole("combobox", { name: "选择卖家" });
+    await waitFor(() => expect(seller).toBeEnabled());
+    await userEvent.type(seller, "搜索");
+    await userEvent.click(await screen.findByRole("option", { name: /搜索客户/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "选择买家" }));
+    expect(await screen.findByRole("option", { name: /默认客户/ })).toBeInTheDocument();
+  });
+
   it("客户搜索返回时保留请求期间在另一角色新选的客户", async () => {
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     let finishSearch!: (rows: Awaited<ReturnType<typeof customersApi.options>>) => void;

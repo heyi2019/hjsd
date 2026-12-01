@@ -168,11 +168,11 @@ describe("AppShell：⌘/Ctrl+K 快捷键", () => {
   it("全局搜索下线后不再响应 ⌘K 或 Ctrl+K", async () => {
     await renderShell({ user: "admin" });
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    expect(document.querySelector(".topbar__page")?.textContent).toBe("工作台");
+    expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台");
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await waitFor(() =>
-      expect(document.querySelector(".topbar__page")?.textContent).toBe("工作台"),
+      expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
     );
     expect(screen.queryByRole("tab", { name: "库存中心" })).toBeNull();
   });
@@ -236,10 +236,10 @@ describe("AppShell：业务中心首页落点", () => {
     const ordersTab = await screen.findByRole("tab", { name: "订单台账" });
     expect(ordersTab).toHaveAttribute("aria-selected", "true");
 
-    // 切到工作台（keep-alive 下「工作台」文本多处，用顶栏页名断言）
+    // 切到工作台，检查导航选中状态
     await ui.click(screen.getByRole("button", { name: /工作台/ }));
     await waitFor(() =>
-      expect(document.querySelector(".topbar__page")?.textContent).toBe("工作台"),
+      expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
     );
 
     // 再点业务中心（不指定子页）→ 应进入库存中心首页

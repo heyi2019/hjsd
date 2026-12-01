@@ -124,10 +124,6 @@
     border-bottom: var(--border-w) solid var(--glass-border);
   }
   .topbar__title { flex: 0 0 100%; gap: 0; }
-  /* 移动端顶栏保留页面身份：页面名（h1）显示为上方可读的次行，
-     品牌名降为 span 作视觉主行（AppShell.tsx），避免两个 h1 且页面名不会消失。
-     仅移动端覆盖，桌面端仍只显示页面名大标题。 */
-  .topbar__page { display: block; font: var(--font-caption); color: var(--color-text-secondary); letter-spacing: var(--ls-tight); }
   .topbar__brand { display: flex; font-size: var(--fs-title-2); }
   .topbar-actions { width: 100%; justify-content: flex-start; overflow-x: auto; }
   .ui-filter-bar > * { flex: 1 1 100%; min-width: 0; }

@@ -148,7 +148,6 @@ export function AppShell() {
       <div className="main">
         <header className="topbar view-head">
           <div className="topbar__title">
-            <h1 className="topbar__page">{item?.label ?? "用户中心"}</h1>
             <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
           </div>
           <Space size="small" className="topbar-actions">

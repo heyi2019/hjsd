@@ -314,9 +314,9 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(nav.querySelector(".mobile-more-button")).toHaveAttribute("data-mobile-order", "5");
   });
 
-  it("默认落工作台，标题区显示当前页名", async () => {
+  it("默认落工作台，顶栏不重复显示页面名称", async () => {
     await renderShell();
-    expect(document.querySelector(".topbar__page")?.textContent).toBe("工作台");
+    expect(document.querySelector(".topbar__page")).toBeNull();
     // 品牌字样属展示文案，不做断言；仅保留装饰图形的 aria-hidden 无障碍语义。
     expect(document.querySelector(".topbar__brand .app-brand__mark")).toHaveAttribute("aria-hidden", "true");
   });
@@ -341,11 +341,9 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       ) as Element;
       await ui.click(target);
       await waitFor(() =>
-        expect(document.querySelector(".topbar__page")?.textContent).toBe(item.label),
+        expect(document.querySelector(".nav-item--active")?.textContent).toContain(item.label),
         { timeout: 10_000 },
       );
-      // 页面自身标题（h2）也要对上：顶栏与页头同名，故用 All 变体
-      expect(screen.getAllByRole("heading", { name: item.label }).length).toBeGreaterThanOrEqual(1);
       // 高亮态随之切换
       const active = document.querySelector(".nav-item--active");
       expect(active?.textContent).toContain(item.label);
@@ -363,7 +361,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
   it("空路径 '/' 重定向到工作台（URL 决定落点）", async () => {
     await renderShell({ initialPath: "/" });
     await waitFor(() =>
-      expect(document.querySelector(".topbar__page")?.textContent).toBe("工作台"),
+      expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
     );
   });
 

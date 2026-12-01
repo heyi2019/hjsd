@@ -4,6 +4,7 @@ import { normalizeError } from "../shared/api/client";
 import { downloadBlob } from "../shared/api/download";
 import type { Customer } from "../shared/api/types/customers";
 import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { useAsyncAction } from "../shared/hooks/useAsyncAction";
 import { today } from "../shared/lib/format";
 import { appMessage } from "../shared/ui/appFeedback";
 
@@ -26,7 +27,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [creatorFilter, setCreatorFilter] = useState<string[]>([]);
-  const [exporting, setExporting] = useState(false);
+  const exportAction = useAsyncAction();
   const listRequest = useLatestRequest();
   const summaryRequest = useLatestRequest();
 
@@ -39,18 +40,17 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   }), [creatorFilter, keyword, statusFilter, Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
 
   const exportCustomers = async () => {
-    setExporting(true);
-    try {
-      downloadBlob(
-        await customersApi.exportCsv({ ...filters, sort_desc: sortDesc }),
-        `客户-${today()}.csv`,
-      );
-      appMessage.success("客户数据已导出");
-    } catch (err) {
-      appMessage.error(normalizeError(err).message);
-    } finally {
-      setExporting(false);
-    }
+    await exportAction.run(async () => {
+      try {
+        downloadBlob(
+          await customersApi.exportCsv({ ...filters, sort_desc: sortDesc }),
+          `客户-${today()}.csv`,
+        );
+        appMessage.success("客户数据已导出");
+      } catch (err) {
+        appMessage.error(normalizeError(err).message);
+      }
+    });
   };
 
   const loadList = useCallback(async () => {
@@ -119,6 +119,6 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, setKeyword, statusFilter, setStatusFilter,
-    creatorFilter, setCreatorFilter, exporting, exportCustomers, load,
+    creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load,
   };
 }

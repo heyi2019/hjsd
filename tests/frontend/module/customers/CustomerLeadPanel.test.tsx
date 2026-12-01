@@ -60,6 +60,19 @@ beforeEach(() => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it("客户导出同帧触发只发送一次并可在失败后重试", async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(customersApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    const { result } = renderHook(() => useCustomerList({ active: false }));
+    let first!: Promise<void>;
+    act(() => { first = result.current.exportCustomers(); void result.current.exportCustomers(); });
+    expect(customersApi.exportCsv).toHaveBeenCalledTimes(1);
+    await act(async () => { reject(new Error("导出失败")); await first; });
+    vi.mocked(customersApi.exportCsv).mockRejectedValueOnce(new Error("再次失败"));
+    await act(async () => { await result.current.exportCustomers(); });
+    expect(customersApi.exportCsv).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ["新增", "新增需求", "创建需求"],
     ["关闭", "关闭", "确认关闭"],

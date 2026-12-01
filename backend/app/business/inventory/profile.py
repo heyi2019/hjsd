@@ -147,6 +147,23 @@ def get_account(session: Session, account_id: int, user: CurrentUser | None = No
     return account
 
 
+def _profile_audit_snapshot(account: Account) -> dict[str, Any]:
+    return {
+        "game_account": account.game_account,
+        "camp_account": account.camp_account,
+        "game_type": account.game_type,
+        "channel_region": account.channel_region,
+        "bound_phone": account.bound_phone,
+        "has_secondary": account.has_secondary,
+        "secondary_images": account.secondary_images or [],
+        "wallet_realname": account.wallet_realname,
+        "wallet_realname_images": account.wallet_realname_images or [],
+        "account_description": account.account_description,
+        "account_images": account.account_images or [],
+        "note": account.note,
+    }
+
+
 def update_account_profile(
     session: Session,
     account_id: int,
@@ -177,20 +194,7 @@ def update_account_profile(
         validate_form_extra(session, order_type_code="INVEDIT", values=form_extra)
         if form_extra is not _UNSET else None
     )
-    before = {
-        "game_account": account.game_account,
-        "camp_account": account.camp_account,
-        "game_type": account.game_type,
-        "channel_region": account.channel_region,
-        "bound_phone": account.bound_phone,
-        "has_secondary": account.has_secondary,
-        "secondary_images": account.secondary_images or [],
-        "wallet_realname": account.wallet_realname,
-        "wallet_realname_images": account.wallet_realname_images or [],
-        "account_description": account.account_description,
-        "account_images": account.account_images or [],
-        "note": account.note,
-    }
+    before = _profile_audit_snapshot(account)
     next_game_account = account.game_account
     if game_account is not _UNSET:
         identifier = game_account.strip() if isinstance(game_account, str) else ""
@@ -259,20 +263,7 @@ def update_account_profile(
         entity_id=account.stock_no,
         actor=actor,
         before=before,
-        after={
-            "game_account": account.game_account,
-            "camp_account": account.camp_account,
-            "game_type": account.game_type,
-            "channel_region": account.channel_region,
-            "bound_phone": account.bound_phone,
-            "has_secondary": account.has_secondary,
-            "secondary_images": account.secondary_images or [],
-            "wallet_realname": account.wallet_realname,
-            "wallet_realname_images": account.wallet_realname_images or [],
-            "account_description": account.account_description,
-            "account_images": account.account_images or [],
-            "note": account.note,
-        },
+        after=_profile_audit_snapshot(account),
     )
     return account
 

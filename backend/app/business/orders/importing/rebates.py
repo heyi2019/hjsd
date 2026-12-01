@@ -56,6 +56,11 @@ def import_rebates(
         select(Order).where(Order.order_no.in_(order_numbers)).order_by(Order.id)
         .with_for_update().execution_options(populate_existing=True)
     ).all()} if order_numbers else {}
+    rebate_numbers = {row.get("返点单号", "").strip().upper() for _, _, row in rows
+                      if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
+    existing_rebates = {rebate.rebate_no: rebate for rebate in session.scalars(
+        select(RebateRecord).where(RebateRecord.rebate_no.in_(rebate_numbers))
+    ).all()} if rebate_numbers else {}
     seen: set[str] = set()
     pools_by_code: dict[str, Pool | None] = {}
     created = updated = 0
@@ -102,7 +107,7 @@ def import_rebates(
         pool = pools_by_code[code]
         if code and (pool is None or not user.can_see_pool(pool.id)):
             raise Validation("资金账户不存在或无权使用", details={"sheet": sheet, "row": row_number})
-        existing = session.scalar(select(RebateRecord).where(RebateRecord.rebate_no == number))
+        existing = existing_rebates.get(number)
         note = row.get("备注", "").strip() or None
         channel = row.get("渠道", "").strip() or None
         if existing is not None:

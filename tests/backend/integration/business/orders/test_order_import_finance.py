@@ -769,18 +769,23 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     columns = ("订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码")
     rows = tuple(ImportRow("返点明细", i + 2, (order.order_no, f"{order.order_no}-RB01", "卖号返点", "1", "2026-10-17", pool.code)) for i, order in enumerate(orders))
     lookups = []
+    rebate_lookups = []
     def capture(_conn, _cursor, statement, _params, _context, _many):
         sql = " ".join(statement.lower().split())
         if "from orders where orders.order_no = " in sql:
             lookups.append(sql)
+        if "from rebate_records where rebate_records.rebate_no = " in sql:
+            rebate_lookups.append(sql)
     connection = seeded_db.connection()
     event.listen(connection, "before_cursor_execute", capture)
     try:
         assert import_rebates(seeded_db, {"rebates": ImportTable(columns, rows)}, [], {order.order_no: "create" for order in orders}, user) == (3, 0)
+        assert import_rebates(seeded_db, {"rebates": ImportTable(columns, rows)}, [], {order.order_no: "update" for order in orders}, user) == (0, 3)
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert not lookups
-    assert pool_calls == [pool.code]
+    assert pool_calls == [pool.code, pool.code]
+    assert not rebate_lookups
 
 
 def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):

@@ -8,6 +8,7 @@ from app.shared.audit import record_audit
 from app.shared.option_snapshots import update_option_label_snapshot
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.business.orders.date_shift import shift_accounting_dates
 from app.shared.form_field_rules import validate_business_responsible
@@ -16,12 +17,12 @@ from ..timestamps import business_timestamp
 from .schemas import ExecutionOrderEditItem
 
 
-def apply_order_edits(db: Session, account_id: int, target_order_id: int, items: list[ExecutionOrderEditItem], user: CurrentUser) -> None:
+def apply_order_edits(db: Session, account: Account, target_order_id: int, items: list[ExecutionOrderEditItem], user: CurrentUser) -> None:
     for item in items:
         if item.order_id != target_order_id:
             raise NotFound("订单不存在")
         order = db.scalar(select(Order).where(Order.id == item.order_id).with_for_update().execution_options(populate_existing=True))
-        if order is None or order.account_id != account_id:
+        if order is None or order.account_id != account.id:
             raise NotFound("订单不存在")
         changed = item.model_fields_set & {"note", "occurred_at", "form_extra"}
         if set(item.expected) != changed:
@@ -56,9 +57,17 @@ def apply_order_edits(db: Session, account_id: int, target_order_id: int, items:
             order.form_extra = next_extra
         if "occurred_at" in item.model_fields_set and item.occurred_at is not None:
             occurred_at = item.occurred_at.replace(tzinfo=None)
+            before["inventory_entry_at"] = (
+                account.inventory_entry_at.isoformat() if account.inventory_entry_at else None
+            )
             if occurred_at.date() != order.trade_date:
                 shift_info = shift_accounting_dates(db, order, actor=user.username, new_trade_date=occurred_at.date())
             order.created_at = occurred_at
             order.trade_date = occurred_at.date()
+            account.inventory_entry_at = occurred_at
+            account.updated_by = user.username
         order.updated_by = user.username
-        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_order_edit", entity_id=order.order_no, actor=user.username, before=before, after={"note": order.note, "trade_date": order.trade_date.isoformat(), "occurred_at": order.created_at.isoformat() if order.created_at else None, "operator": order.created_by, "form_extra": order.form_extra, **shift_info})
+        after = {"note": order.note, "trade_date": order.trade_date.isoformat(), "occurred_at": order.created_at.isoformat() if order.created_at else None, "operator": order.created_by, "form_extra": order.form_extra, **shift_info}
+        if "occurred_at" in item.model_fields_set:
+            after["inventory_entry_at"] = account.inventory_entry_at.isoformat() if account.inventory_entry_at else None
+        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_order_edit", entity_id=order.order_no, actor=user.username, before=before, after=after)

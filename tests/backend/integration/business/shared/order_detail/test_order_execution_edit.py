@@ -2,7 +2,7 @@
 
 from _deposit_test_data import deposit_counterparty
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 import pytest
 from _execution_snapshot import event_original
@@ -1063,16 +1063,17 @@ def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_
 
 
 @pytest.mark.parametrize("original_day,new_day", [(1, 4), (4, 1)])
-def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(seeded_client, seeded_db, headers, original_day, new_day):
+@pytest.mark.parametrize("order_type,business_mode,inventory_type", [("HS", "SELF", "RECOVERY"), ("TH", "DISTRIBUTION", "PICKUP")])
+def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(seeded_client, seeded_db, headers, original_day, new_day, order_type, business_mode, inventory_type):
     from app.finance.reconciliation.create import create_reconciliation
 
-    account = create_account(seeded_db, game_account=f"edit-date-reconciliation-{original_day}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    account = create_account(seeded_db, game_account=f"edit-date-reconciliation-{order_type}-{original_day}", business_mode=business_mode, inventory_type=inventory_type, actor="pytest")
+    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     action, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, original_day), actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=date(2026, 10, 3), account_label="已核对",
                                   statement_balance="0", reason="核对", actor="admin")
-    event_id, flow_id, recon_id, original_balance = action.id, flow.id, recon.id, recon.system_balance
+    event_id, flow_id, account_id, recon_id, original_balance = action.id, flow.id, account.id, recon.id, recon.system_balance
     seeded_db.commit()
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [
         {"id": event_id, "expected_amount": "100", "amount": "100", "occurred_at": f"2026-10-{new_day:02d}T12:00:00", "expected": event_original(seeded_db, event_id, 'occurred_at')},
@@ -1081,6 +1082,7 @@ def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(se
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event_id).occurred_on == date(2026, 10, new_day)
     assert seeded_db.get(Cashflow, flow_id).occurred_on == date(2026, 10, new_day)
+    assert seeded_db.get(Account, account_id).inventory_entry_at == datetime(2026, 10, new_day, 12, 0)
     snapshot = seeded_db.scalar(select(BalanceSnapshot).where(BalanceSnapshot.reconciliation_id == recon_id))
     assert seeded_db.get(Reconciliation, recon_id).system_balance == snapshot.balance == original_balance
 

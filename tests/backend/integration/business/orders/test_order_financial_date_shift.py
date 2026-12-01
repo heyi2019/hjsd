@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from _deposit_test_data import deposit_counterparty
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -288,6 +288,24 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     for row in detail["detail_view"]["finance_rows"]:
         if row["flow_no"] in date_by_flow:
             assert row["occurred_at"].startswith(date_by_flow[row["flow_no"]])
+
+
+def test_consignment_entry_time_edit_updates_inventory(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account=f"dg-entry-{uuid4().hex[:8]}",
+                             business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
+    order = create_order(seeded_db, order_type="DG", owner_id=1, trade_date=D1,
+                         actor="pytest", account_id=account.id)
+    account_id, order_id = account.id, order.id
+    seeded_db.commit()
+    order_view = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()["orders"][0]
+    response = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": order_id, "occurred_at": "2026-10-10T12:30:00",
+                                   "expected": {"occurred_at": order_view["occurred_at"]}}],
+    })
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Account, account_id).inventory_entry_at == datetime(2026, 10, 10, 12, 30)
+    assert seeded_db.get(Order, order_id).trade_date == D2
 
 
 @pytest.mark.parametrize("stale", [False, True])

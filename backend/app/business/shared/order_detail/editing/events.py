@@ -29,6 +29,7 @@ class EventEdit:
     item: ExecutionEditItem
     rebate: RebateRecord | None
     linked_unlistings: list[OrderEvent]
+    account: Account
 
 
 def _linked_unlistings(db: Session, order_id: int) -> dict[str, list[OrderEvent]]:
@@ -175,7 +176,7 @@ def validate_event_edits(
         amount_changed = item.amount != Decimal(str(event.amount))
         date_changed = flow is not None and item.occurred_at is not None and item.occurred_at.date() != flow.occurred_on
         if not amount_changed and not date_changed:
-            changes.append(EventEdit(event, flow, item, rebate, linked))
+            changes.append(EventEdit(event, flow, item, rebate, linked, account))
             continue
         if amount_changed and (event.event_type not in {"BUY", "SELL", "REBATE"} or item.amount <= 0):
             raise Validation("该类型执行记录暂不支持修改金额")
@@ -201,7 +202,7 @@ def validate_event_edits(
             raise Validation("关联返点的记录不能直接修改，请先核对返点")
         if amount_changed and event.event_type == "BUY":
             cost_delta += item.amount - Decimal(str(event.amount))
-        changes.append(EventEdit(event, flow, item, rebate, linked))
+        changes.append(EventEdit(event, flow, item, rebate, linked, account))
     if Decimal(str(account.cost_amount)) + cost_delta < 0:
         raise Validation("修改后库存成本不能为负数")
     return changes, cost_delta

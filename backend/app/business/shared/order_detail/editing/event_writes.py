@@ -35,6 +35,7 @@ def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> d
 def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
     for change in changes:
         event, flow, item, rebate = change.event, change.flow, change.item, change.rebate
+        sync_inventory_entry_time = event.event_type == "BUY" and item.occurred_at is not None
         rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                           "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
         occurred_at = event.posted_at or event.created_at
@@ -48,6 +49,11 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             "flow_note": flow.note if flow else None,
             "flow_operator_user_ids": flow.operator_user_ids if flow else None,
         }
+        if sync_inventory_entry_time:
+            before["inventory_entry_at"] = (
+                change.account.inventory_entry_at.isoformat()
+                if change.account.inventory_entry_at else None
+            )
         amount_changed = item.amount != Decimal(str(event.amount))
         event.amount = item.amount
         if "note" in item.model_fields_set:
@@ -56,6 +62,9 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             occurred_at = item.occurred_at.replace(tzinfo=None)
             event.occurred_on = occurred_at.date()
             event.posted_at = occurred_at
+            if sync_inventory_entry_time:
+                change.account.inventory_entry_at = occurred_at
+                change.account.updated_by = actor
             operation_type = (event.form_extra or {}).get("operation_type")
             if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
                 event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
@@ -125,6 +134,23 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
         if flow is not None and amount_changed:
             flow.amount = item.amount
             flow.updated_by = actor
+        after = {
+            "amount": str(item.amount),
+            "note": event.note,
+            "occurred_at": (event.posted_at or event.created_at).isoformat()
+            if event.posted_at or event.created_at
+            else None,
+            "operator_user_ids": event.operator_user_ids,
+            "form_extra": jsonable_encoder(event.form_extra),
+            "flow_amount": str(flow.amount) if flow else None,
+            "flow_note": flow.note if flow else None,
+            "flow_operator_user_ids": flow.operator_user_ids if flow else None,
+        }
+        if sync_inventory_entry_time:
+            after["inventory_entry_at"] = (
+                change.account.inventory_entry_at.isoformat()
+                if change.account.inventory_entry_at else None
+            )
         record_audit(
             db,
             action="ORDER_UPDATE",
@@ -132,16 +158,5 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             entity_id=event.id,
             actor=actor,
             before=before,
-            after={
-                "amount": str(item.amount),
-                "note": event.note,
-                "occurred_at": (event.posted_at or event.created_at).isoformat()
-                if event.posted_at or event.created_at
-                else None,
-                "operator_user_ids": event.operator_user_ids,
-                "form_extra": jsonable_encoder(event.form_extra),
-                "flow_amount": str(flow.amount) if flow else None,
-                "flow_note": flow.note if flow else None,
-                "flow_operator_user_ids": flow.operator_user_ids if flow else None,
-            },
+            after=after,
         )

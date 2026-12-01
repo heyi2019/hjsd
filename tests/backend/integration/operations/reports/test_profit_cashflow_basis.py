@@ -410,7 +410,7 @@ def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(see
     而后者对「已生成资金流水的新模型返点」continue 防重复，连带把其中项展示也跳过，
     导致同一笔新模型返点在 月度损益 列=0、利润明细列=amount 口径打架（2026-11-12 修）。
     """
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     order_id = _order_with_events(seeded_db)  # HS，BUY+SELL，D=2026-10-17
     # 新模型返点：create_rebate 同时生成 IN 资金流水（amount 计入 sales_income）

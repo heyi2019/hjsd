@@ -891,7 +891,7 @@ class TestReports:
 
 
 # ----------------------------------------------------- 覆盖补口：池作用域与日期窗口
-from app.finance import rebates  # noqa: E402
+from app.finance.rebate_create import create_rebate  # noqa: E402
 from app.operations.reports.export import report_for_export  # noqa: E402
 from app.operations.router import business_pnl  # noqa: E402
 
@@ -941,11 +941,11 @@ def test_monthly_pool_scope_and_date_window_filters(seeded_db):
     seeded_db.flush()
     late = date(2026, 11, 20)
     # 窗口 [2026-10-01, 2026-10-31] 两侧各一笔返点：早于 from / 晚于 to
-    rebates.create_rebate(
+    create_rebate(
         seeded_db, source_order_id=order.id, rebate_type="BUY",
         amount=Decimal("30"), collected_on=EARLY, actor="pytest",
     )
-    rebates.create_rebate(
+    create_rebate(
         seeded_db, source_order_id=order.id, rebate_type="BUY",
         amount=Decimal("40"), collected_on=late, actor="pytest",
     )

@@ -47,7 +47,8 @@ from app.settings.lists.router import router as lists_router
 from app.business.collaboration import register_cashflow_operations, register_rebate_operations
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.finance.rebates import create_rebate, delete_rebate, update_rebate
+from app.finance.rebate_create import create_rebate
+from app.finance.rebates import delete_rebate, update_rebate
 
 
 def _register_finance_operations() -> None:

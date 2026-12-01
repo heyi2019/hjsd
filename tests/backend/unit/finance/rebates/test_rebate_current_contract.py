@@ -55,9 +55,9 @@ def test_business_numbering_never_reuses_gaps():
     next_suffix = business_numbering._next_suffix
     prefix = "HS0001-RB"
     # 空号段从 01 起；已用 01、02 则发 03。
-    assert next_suffix(set(), prefix, f"{prefix}01") == f"{prefix}01"
-    assert next_suffix({f"{prefix}01", f"{prefix}02"}, prefix, f"{prefix}01") == f"{prefix}03"
+    assert next_suffix(set(), prefix) == f"{prefix}01"
+    assert next_suffix({f"{prefix}01", f"{prefix}02"}, prefix) == f"{prefix}03"
     # 中间有洞（01、03 已用，02 被清理）仍发 04，不回填 02。
-    assert next_suffix({f"{prefix}01", f"{prefix}03"}, prefix, f"{prefix}01") == f"{prefix}04"
+    assert next_suffix({f"{prefix}01", f"{prefix}03"}, prefix) == f"{prefix}04"
     # 不同前缀/非数字后缀不干扰取号。
-    assert next_suffix({"HS0002-RB01", f"{prefix}XX"}, prefix, f"{prefix}01") == f"{prefix}01"
+    assert next_suffix({"HS0002-RB01", f"{prefix}XX"}, prefix) == f"{prefix}01"

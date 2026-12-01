@@ -32,7 +32,8 @@ from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.settings.field_definitions.seeds import seed_foundation
 from app.business.orders.create import create_order
 from app.business.inventory.profile import create_account
-from app.finance.rebates import create_rebate, delete_rebate, update_rebate
+from app.finance.rebate_create import create_rebate
+from app.finance.rebates import delete_rebate, update_rebate
 
 pytestmark = pytest.mark.db
 

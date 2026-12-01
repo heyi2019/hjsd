@@ -25,7 +25,7 @@ from app.business.inventory.inventory import inventory_cost_by_entry_date, inven
 from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.profile import create_account, get_account, update_account_profile
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.rebates import create_rebate
+from app.finance.rebate_create import create_rebate
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.customers.counterparties import create_counterparty

@@ -27,7 +27,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import return_deposit
-from app.finance.rebates import create_rebate
+from app.finance.rebate_create import create_rebate
 from app.shared.installment_amounts import total_receivable
 from app.business.installments import create as inst_create
 from app.business.installments import delivery as inst_delivery

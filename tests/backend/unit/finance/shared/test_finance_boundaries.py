@@ -125,7 +125,8 @@ def test_application_factory_registers_finance_operations(monkeypatch) -> None:
     from app.business import collaboration
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.cashflow.writes.reverse import reverse_cashflow
-    from app.finance.rebates import create_rebate, delete_rebate, update_rebate
+    from app.finance.rebate_create import create_rebate
+    from app.finance.rebates import delete_rebate, update_rebate
 
     monkeypatch.setattr(collaboration, "_cashflow_creator", None)
     monkeypatch.setattr(collaboration, "_cashflow_reverser", None)

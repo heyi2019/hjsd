@@ -905,7 +905,7 @@ def test_order_detail_edit_updates_cashflow_amount_and_pool(seeded_client, seede
 
 @pytest.mark.parametrize("target", ["original", "reversal"])
 def test_order_detail_rejects_editing_protected_rebate_amount(seeded_client, seeded_db, headers, target):
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="edit-reversed-rebate", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -940,7 +940,7 @@ def test_order_detail_rejects_editing_protected_rebate_amount(seeded_client, see
 def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client, seeded_db, headers, entry):
     from app.domain.foundation import AuditLog
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     day = date(2026, 10, 1)
@@ -972,7 +972,7 @@ def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client,
 
 @pytest.mark.parametrize("scenario", ["zero", "conflicting", "stale"])
 def test_order_detail_rebate_amount_edit_rejects_invalid_or_conflicting_changes(seeded_client, seeded_db, headers, scenario):
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-guard-{scenario}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -1088,7 +1088,7 @@ def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(se
 @pytest.mark.parametrize("entry", ["event", "cashflow"])
 def test_order_detail_rebate_date_edit_syncs_all_records(seeded_client, seeded_db, headers, entry):
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-date-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -1111,7 +1111,7 @@ def test_order_detail_rebate_date_edit_syncs_all_records(seeded_client, seeded_d
 
 @pytest.mark.parametrize("entry", ["event", "cashflow"])
 def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, seeded_db, headers, entry):
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
     from app.domain.trade_models.deposit_rebate import RebateRecord
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-operator-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -1139,7 +1139,7 @@ def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, 
 
 
 def test_order_detail_rebate_cashflow_with_missing_link_cannot_be_edited(seeded_client, seeded_db, headers):
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
     account = create_account(seeded_db, game_account="rebate-broken-flow-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=date(2026, 10, 1), actor="pytest")

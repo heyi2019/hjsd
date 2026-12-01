@@ -492,7 +492,7 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
@@ -538,7 +538,7 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
 def test_readable_order_export_classifies_rebate_as_finance(seeded_client, seeded_db, headers):
     from datetime import date
     from app.business.orders.create import create_order
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50",
@@ -566,7 +566,7 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
@@ -700,7 +700,8 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     from app.domain.trade_models.order import Order
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebate_access import list_rebates
-    from app.finance.rebates import create_rebate, delete_rebate, update_rebate
+    from app.finance.rebate_create import create_rebate
+    from app.finance.rebates import delete_rebate, update_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
@@ -767,7 +768,8 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from app.business.orders.create import create_order
     from app.domain.trade_models.order import Order
     from app.finance.rebate_access import list_rebates
-    from app.finance.rebates import create_rebate, delete_rebate
+    from app.finance.rebate_create import create_rebate
+    from app.finance.rebates import delete_rebate
     from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
@@ -927,7 +929,7 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     from app.business.orders.create import create_order
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import OrderEvent
-    from app.finance.rebates import create_rebate
+    from app.finance.rebate_create import create_rebate
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="12.50", collected_on=date(2026, 10, 18), actor="pytest")

@@ -16,7 +16,7 @@ from app.business.inventory.profile import create_account
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
-from app.finance import rebates
+from app.finance.rebate_create import create_rebate
 from app.finance.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowCreate, CashflowUpdate
 from app.finance.reconciliation_schemas import ReconciliationCreate
@@ -203,7 +203,7 @@ def test_router_lose_deposit_not_visible(seeded_db):
 
 # ----------------------------------------------------- get_rebate 主路径
 def test_router_get_rebate_endpoint(seeded_db):
-    record = rebates.create_rebate(
+    record = create_rebate(
         seeded_db,
         source_order_id=_order_with_buy(seeded_db),
         rebate_type="BUY",
@@ -390,7 +390,7 @@ def test_pool_balances_rejects_unknown_pool(seeded_db):
 
 def test_router_update_rebate_endpoint(seeded_db):
     order_id = _order_with_buy(seeded_db)
-    record = rebates.create_rebate(
+    record = create_rebate(
         seeded_db, source_order_id=order_id, rebate_type="BUY",
         amount=Decimal("800"), collected_on=TODAY, actor="pytest",
     )

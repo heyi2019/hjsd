@@ -589,6 +589,13 @@ class TestCreateAccountGuards:
             )
         )
         assert actions[-1] == AuditAction.ACCOUNT_UPDATE.value
+        audit = seeded_db.scalar(select(AuditLog).where(
+            AuditLog.entity_type == "account", AuditLog.entity_id == account.stock_no,
+            AuditLog.action == AuditAction.ACCOUNT_UPDATE.value,
+        ).order_by(AuditLog.id.desc()))
+        assert audit.before_json["account_description"] is None
+        assert audit.after_json["account_description"] == "已补充账号说明"
+        assert audit.before_json.keys() == audit.after_json.keys()
 
     def test_account_creation_is_recorded_as_account_audit(self, seeded_db):
         account = _account(seeded_db, "created-audited-account", game_type="王者荣耀")

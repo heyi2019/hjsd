@@ -100,10 +100,10 @@ class TestCounterpartyGuards:
         )
         set_counterparty_status(seeded_db, supplier.id, False, actor="pytest")
 
-        by_type = list_counterparties(seeded_db, type="PEER")
+        by_type = list_counterparties(seeded_db, type="PEER", limit=10)
         assert [p.id for p in by_type] == [peer.id]
         by_status = list_counterparties(
-            seeded_db, status=CounterpartyStatus.ACTIVE.value
+            seeded_db, status=CounterpartyStatus.ACTIVE.value, limit=10
         )
         assert [p.id for p in by_status] == [peer.id]
 
@@ -115,7 +115,7 @@ class TestCounterpartyGuards:
             seeded_db, display_name="创建人乙", type="SUPPLIER", actor="bob"
         )
 
-        filtered = list_counterparties(seeded_db, created_by=["alice"])
+        filtered = list_counterparties(seeded_db, created_by=["alice"], limit=10)
 
         assert [counterparty.id for counterparty in filtered] == [mine.id]
 

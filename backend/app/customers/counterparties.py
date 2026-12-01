@@ -109,7 +109,7 @@ def list_counterparties(
     status: str | None = None,
     created_by: Sequence[str] | None = None,
     keyword: str | None = None,
-    limit: int | None = None,
+    limit: int,
     offset: int = 0,
     sort_desc: bool = False,
     created_from: date | None = None,
@@ -122,8 +122,7 @@ def list_counterparties(
         stmt = stmt.where(Counterparty.status == status)
     if created_by:
         stmt = stmt.where(Counterparty.created_by.in_(actor_names(session, created_by)))
-    if limit is not None:
-        stmt = stmt.limit(limit).offset(offset)
+    stmt = stmt.limit(limit).offset(offset)
     return list(session.scalars(stmt.order_by(Counterparty.created_at.desc() if sort_desc else Counterparty.created_at.asc(), Counterparty.id.desc() if sort_desc else Counterparty.id.asc())).all())
 
 

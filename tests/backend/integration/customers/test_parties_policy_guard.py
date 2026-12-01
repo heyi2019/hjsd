@@ -352,7 +352,7 @@ class TestPartiesLeadGuards:
     def test_list_leads_invalid_status(self, seeded_db):
         # 784/785: 非法 status -> Validation
         with pytest.raises(Validation):
-            list_leads(seeded_db, status="BADSTATUS")
+            list_leads(seeded_db, status="BADSTATUS", limit=10)
 
     def test_list_leads_keyword(self, seeded_db):
         # 791/792: 关键字过滤分支
@@ -361,7 +361,7 @@ class TestPartiesLeadGuards:
             target="守门专用目标", actor="pytest",
         )
         seeded_db.commit()
-        rows = list_leads(seeded_db, keyword="守门专用")
+        rows = list_leads(seeded_db, keyword="守门专用", limit=10)
         assert any("守门专用" in r.target for r in rows)
 
     def test_lead_search_by_customer_matches_list_and_summary(self, seeded_client, seeded_db):

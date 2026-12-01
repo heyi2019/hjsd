@@ -1,0 +1,157 @@
+import axios from "axios";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage } from "../../shared/api/client";
+import { downloadBlob } from "../../shared/api/download";
+import { orderImportApi, type ExistingOrderAction, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+
+function importError(error: unknown): { message: string; preview?: ImportPreview } {
+  const detail = axios.isAxiosError(error) ? error.response?.data?.details : undefined;
+  const location = detail && typeof detail === "object"
+    ? [detail.sheet, detail.row ? `第 ${detail.row} 行` : null, detail.field, Array.isArray(detail.columns) ? detail.columns.join("、") : null].filter(Boolean).join(" · ")
+    : "";
+  return { message: [location, errorMessage(error)].filter(Boolean).join("："), preview: detail?.preview };
+}
+
+
+export function useOrderImport() {
+  const [file, setFile] = useState<File | null>(null);
+  const [mode, setMode] = useState<"ledger" | "details">("ledger");
+  const [sections, setSections] = useState<ImportSection[]>([]);
+  const [existing, setExisting] = useState<ExistingOrderAction>("skip");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [error, setError] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [history, setHistory] = useState<ImportHistory[]>([]);
+  const [historyError, setHistoryError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [revertingId, setRevertingId] = useState<number | null>(null);
+  const busy = useRef(false);
+  const request = useLatestRequest();
+  const historyRequest = useLatestRequest();
+  const selected = mode === "details" ? sections : [];
+
+  const refreshHistory = useCallback(async () => {
+    const token = historyRequest.start();
+    setHistoryLoading(true);
+    try {
+      const data = await orderImportApi.history();
+      if (historyRequest.isCurrent(token)) {
+        setHistory(data);
+        setHistoryError("");
+      }
+    } catch (cause) {
+      if (historyRequest.isCurrent(token)) setHistoryError(importError(cause).message);
+    } finally {
+      if (historyRequest.isCurrent(token)) setHistoryLoading(false);
+    }
+  }, [historyRequest]);
+  useEffect(() => { void refreshHistory(); }, [refreshHistory]);
+
+  async function revert(id: number) {
+    if (busy.current) return;
+    busy.current = true;
+    setRevertingId(id);
+    setHistoryError("");
+    try {
+      await orderImportApi.revert(id);
+      setResult(null);
+      await refreshHistory();
+    } catch (cause) {
+      setHistoryError(importError(cause).message);
+    } finally {
+      setRevertingId(null);
+      busy.current = false;
+    }
+  }
+
+  function invalidate() {
+    request.invalidate();
+    setPreview(null);
+    setResult(null);
+    setError("");
+    setPreviewing(false);
+  }
+
+  async function download() {
+    setDownloading(true);
+    try {
+      downloadBlob(await orderImportApi.template(selected), "订单导入模板.xlsx");
+    } catch (cause) {
+      setError(importError(cause).message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function check() {
+    if (!file || busy.current) return;
+    const token = request.start();
+    setPreview(null);
+    setResult(null);
+    setError("");
+    setPreviewing(true);
+    try {
+      const data = await orderImportApi.preview(file, existing, selected);
+      if (request.isCurrent(token)) setPreview(data);
+    } catch (cause) {
+      if (request.isCurrent(token)) setError(importError(cause).message);
+    } finally {
+      if (request.isCurrent(token)) setPreviewing(false);
+    }
+  }
+
+  async function execute() {
+    if (!file || !preview || busy.current || preview.detail_errors.length || preview.rows.some((row) => row.errors.length)) return;
+    busy.current = true;
+    setExecuting(true);
+    setError("");
+    try {
+      const data = await orderImportApi.execute(file, existing, selected);
+      setResult(data);
+      setPreview(null);
+      await refreshHistory();
+    } catch (cause) {
+      const failure = importError(cause);
+      setError(failure.message);
+      if (failure.preview) setPreview(failure.preview);
+    } finally {
+      busy.current = false;
+      setExecuting(false);
+    }
+  }
+
+  const blocked = !preview || preview.detail_errors.length > 0 || preview.rows.some((row) => row.errors.length > 0);
+  function changeMode(value: "ledger" | "details") {
+    invalidate();
+    setMode(value);
+  }
+
+  function changeSections(value: ImportSection[]) {
+    invalidate();
+    setSections(value);
+  }
+
+  function changeExisting(value: ExistingOrderAction) {
+    invalidate();
+    setExisting(value);
+    if (value === "inventory") {
+      setMode("ledger");
+      setSections([]);
+    }
+  }
+
+  function changeFile(value: File | null) {
+    invalidate();
+    setFile(value);
+  }
+
+  return {
+    file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
+    history, historyError, historyLoading, revertingId, blocked,
+    changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
+  };
+}

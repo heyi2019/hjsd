@@ -1,7 +1,7 @@
 """根据订单事实计算分润人员候选。"""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -36,6 +36,17 @@ def resolve_action_actor_ids(
     active_ids = set(session.scalars(
         select(User.id).where(User.id.in_(configured_ids), User.is_active.is_(True))
     ).all()) if configured_ids else set()
+    missing_actions = [kind for kind, ids in configured_by_action.items() if not ids]
+    latest_events = {}
+    if missing_actions:
+        latest_ids = select(func.max(OrderEvent.id)).where(
+            OrderEvent.order_id == order.id,
+            OrderEvent.event_type.in_(missing_actions),
+            OrderEvent.is_posted.is_(True),
+        ).group_by(OrderEvent.event_type)
+        latest_events = {item.event_type: item for item in session.scalars(
+            select(OrderEvent).where(OrderEvent.id.in_(latest_ids))
+        )}
     for action_type, configured_key in configured_keys.items():
         configured = configured_by_action[action_type]
         if configured:
@@ -46,15 +57,7 @@ def resolve_action_actor_ids(
                 )
             action_actor_ids[action_type] = list(dict.fromkeys(uid for uid in configured if uid in active_ids))
             continue
-        action = session.scalar(
-            select(OrderEvent)
-            .where(
-                OrderEvent.order_id == order.id,
-                OrderEvent.event_type == action_type,
-                OrderEvent.is_posted.is_(True),
-            )
-            .order_by(OrderEvent.id.desc())
-        )
+        action = latest_events.get(action_type)
         if action is not None:
             candidates = _ids(action.operator_user_ids)
             if candidates:

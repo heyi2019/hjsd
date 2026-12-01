@@ -34,11 +34,11 @@ def import_rebates(
 ) -> tuple[int, int]:
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记或更新返点")
-    rows = sorted(detail_records(tables, records, section="rebates", label="返点明细"),
+    rows = sorted(detail_records(tables, records, actions, section="rebates", label="返点明细"),
                   key=lambda item: (item[2].get("订单号", ""), item[2].get("返点单号", "")))
     source_events: dict[str, tuple[str, int, dict[str, str]]] = {}
     if include_events:
-        for sheet, row_number, event in detail_records(tables, records, section="events", label="操作明细"):
+        for sheet, row_number, event in detail_records(tables, records, actions, section="events", label="操作明细"):
             if event.get("来源类型", "").strip().upper() != "REBATE":
                 continue
             source_id = event.get("来源编号", "").strip().upper()
@@ -47,17 +47,15 @@ def import_rebates(
             source_events[source_id] = (sheet, row_number, event)
     source_cashflows: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
     if include_cashflows:
-        for _, _, flow in detail_records(tables, records, section="cashflows", label="资金明细"):
+        for _, _, flow in detail_records(tables, records, actions, section="cashflows", label="资金明细"):
             key = tuple(flow.get(field, "").strip().upper() for field in ("订单号", "来源类型", "来源编号"))
             source_cashflows[key].append(flow)
-    order_numbers = {row.get("订单号", "").strip().upper() for _, _, row in rows
-                     if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
+    order_numbers = {row.get("订单号", "").strip().upper() for _, _, row in rows}
     orders = {order.order_no: order for order in session.scalars(
         select(Order).where(Order.order_no.in_(order_numbers)).order_by(Order.id)
         .with_for_update().execution_options(populate_existing=True)
     ).all()} if order_numbers else {}
-    rebate_numbers = {row.get("返点单号", "").strip().upper() for _, _, row in rows
-                      if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
+    rebate_numbers = {row.get("返点单号", "").strip().upper() for _, _, row in rows}
     existing_rebates = {rebate.rebate_no: (rebate, active) for rebate, active in session.execute(
         select(RebateRecord, active_rebate_filter()).where(RebateRecord.rebate_no.in_(rebate_numbers))
     ).all()} if rebate_numbers else {}
@@ -77,8 +75,6 @@ def import_rebates(
     created = updated = 0
     for sheet, row_number, row in rows:
         order_no = row.get("订单号", "").strip().upper()
-        if actions.get(order_no) == "skip":
-            continue
         order = orders.get(order_no)
         if order is None:
             raise Validation("返点的订单不存在或未导入", details={"sheet": sheet, "row": row_number})

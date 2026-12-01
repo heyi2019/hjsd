@@ -22,14 +22,12 @@ def validate_financial_details(
         if name not in sections or any(error["sheet"] == SECTION_LABELS[name] for error in detail_errors):
             continue
         try:
-            detail_rows = detail_records(tables, records, section=name, label=SECTION_LABELS[name])
+            detail_rows = detail_records(tables, records, actions, section=name, label=SECTION_LABELS[name])
         except Validation as exc:
             detail_errors.append({"sheet": exc.details.get("sheet", SECTION_LABELS[name]),
                                   "row": exc.details.get("row"), "message": exc.message})
             continue
         for sheet, row_number, item in detail_rows:
-            if actions.get(item.get("订单号", "").strip().upper()) == "skip":
-                continue
             if name in tables:
                 old_column, current_column = CSV_DETAIL_FIELDS[name]
                 if item.get(old_column, "").strip():

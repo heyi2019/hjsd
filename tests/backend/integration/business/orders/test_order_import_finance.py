@@ -19,7 +19,7 @@ from app.core.errors import Validation
 def test_csv_detail_names_are_normalized_for_import(section, label, source, target):
     tables = {"main": parser.ImportTable(("订单号", label), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
     records = [{"订单号": "DG0001", label: json.dumps([{source: "123"}], ensure_ascii=False)}]
-    rows = detail_records(tables, records, section=section, label=label)
+    rows = detail_records(tables, records, {"DG0001": "create"}, section=section, label=label)
     assert rows == [("订单台账", 2, {"订单号": "DG0001", target: "123"})]
 
 
@@ -27,7 +27,56 @@ def test_csv_detail_rejects_conflicting_source_and_normalized_value():
     tables = {"main": parser.ImportTable(("订单号", "返点明细"), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
     records = [{"订单号": "DG0001", "返点明细": json.dumps([{"金额": "10", "返点金额": "20"}], ensure_ascii=False)}]
     with pytest.raises(Validation, match="不一致"):
-        detail_records(tables, records, section="rebates", label="返点明细")
+        detail_records(tables, records, {"DG0001": "create"}, section="rebates", label="返点明细")
+
+
+@pytest.mark.parametrize("format_", ["xlsx", "csv"])
+def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client, seeded_db, headers, format_):
+    import csv
+    from datetime import date
+    from io import StringIO
+    from sqlalchemy import select
+    from app.business.orders.create import create_order
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+
+    skipped = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
+    seeded_db.commit()
+    new_no = "DG0988"
+    rebate = {"返点单号": f"{new_no}-RB01", "返点类型": "卖号返点", "返点金额": "12.50",
+              "收到日期": "2026-10-18", "资金账户编码": pool_code}
+    if format_ == "xlsx":
+        book = Workbook()
+        main = book.active
+        main.title = "主订单信息"
+        main.append(["订单号", "业务类型", "入库时间"])
+        for number in (skipped.order_no, new_no):
+            main.append([number, "代挂", "2026-10-17"])
+        events = book.create_sheet("操作明细")
+        events.append(["订单号", "来源类型", "来源编号"])
+        events.append([skipped.order_no, "REBATE", ""])
+        rebates = book.create_sheet("返点明细")
+        rebates.append(["订单号", *rebate])
+        rebates.append([new_no, *rebate.values()])
+        stream = BytesIO()
+        book.save(stream)
+        content = stream.getvalue()
+    else:
+        stream = StringIO()
+        csv.writer(stream).writerows([
+            ["订单号", "业务类型", "入库时间", "操作明细", "返点明细"],
+            [skipped.order_no, "代挂", "2026-10-17", "无效明细", "[]"],
+            [new_no, "代挂", "2026-10-17", "[]", json.dumps([rebate], ensure_ascii=False)],
+        ])
+        content = stream.getvalue().encode()
+    response = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["rebates", "events"]},
+        files={"file": (f"订单.{format_}", content)})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert (result["skipped"], result["created"], result["rebates_created"]) == (1, 1, 1)
+    assert seeded_db.scalars(select(RebateRecord.rebate_no)).all() == [rebate["返点单号"]]
 
 
 @pytest.mark.parametrize(("section", "sheet", "date_column", "extra_columns", "extra_values"), [

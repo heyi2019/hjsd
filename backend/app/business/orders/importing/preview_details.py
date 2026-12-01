@@ -45,6 +45,7 @@ def preview_details(
 ) -> tuple[dict, list[dict], dict, dict]:
     """检查明细表与主表的关联，读取可导入的只读详情。"""
     main = tables["main"]
+    actions = {row["order_no"]: row["action"] for row in results}
     available = {name: len(table.rows) for name, table in tables.items() if name != "main"}
     detail_errors = []
     for name in sorted(sections):
@@ -72,12 +73,12 @@ def preview_details(
                         raise ValueError("not a list")
                     available[name] += len(values)
                 except (ValueError, TypeError):
-                    detail_errors.append({"sheet": row.sheet, "row": row.row, "message": f"{label}须为明细数组"})
+                    if actions.get(record.get("订单号", "").strip().upper()) != "skip":
+                        detail_errors.append({"sheet": row.sheet, "row": row.row, "message": f"{label}须为明细数组"})
         elif name == "details" and any(header in main.headers for header in ("订单备注", "订单扩展字段", "渠道 / 区服")):
             available[name] = len(main.rows)
         else:
             detail_errors.append({"sheet": label, "message": f"文件缺少所选的{label}"})
-    actions = {row["order_no"]: row["action"] for row in results}
     detail_values = {}
     if "details" in sections and not any(error["sheet"] == SECTION_LABELS["details"] for error in detail_errors):
         try:

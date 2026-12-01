@@ -29,12 +29,11 @@ def import_events(
 ) -> tuple[int, int, set[str]]:
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单操作")
-    rows = [item for item in detail_records(tables, records, section="events", label="操作明细")
-            if actions.get(item[2].get("订单号", "").strip().upper()) != "skip"]
+    rows = detail_records(tables, records, actions, section="events", label="操作明细")
     supplied_flow_events = set()
     if include_cashflows:
         supplied_flow_events = {row.get("来源编号", "").strip().upper()
-                                for _, _, row in detail_records(tables, records, section="cashflows", label="资金明细")
+                                for _, _, row in detail_records(tables, records, actions, section="cashflows", label="资金明细")
                                 if row.get("来源类型", "").strip().upper() == "ORDER_EVENT"}
     for sheet, row_number, row in rows:
         sequence = row.get("事件顺序", "").strip()

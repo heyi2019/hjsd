@@ -9,14 +9,20 @@ from .parser import ImportTable
 CSV_DETAIL_FIELDS = {"events": ("发生日期", "动作时间"), "cashflows": ("发生日期", "时间"), "rebates": ("金额", "返点金额")}
 
 def detail_records(
-    tables: dict[str, ImportTable], records: list[dict[str, str]], *, section: str, label: str,
+    tables: dict[str, ImportTable], records: list[dict[str, str]], actions: dict[str, str], *, section: str, label: str,
 ) -> list[tuple[str, int, dict[str, str]]]:
-    """Excel 明细表和 CSV 单元格中的明细共用行号与订单关联处理。"""
+    """读取参与导入的订单明细，并保留原文件行号。"""
     table = tables.get(section)
-    if table is not None:
-        return [(row.sheet, row.row, dict(zip(table.headers, row.values))) for row in table.rows]
     result = []
+    if table is not None:
+        for row in table.rows:
+            item = dict(zip(table.headers, row.values))
+            if actions.get(item.get("订单号", "").strip().upper()) != "skip":
+                result.append((row.sheet, row.row, item))
+        return result
     for source, record in zip(tables["main"].rows, records, strict=True):
+        if actions.get(record.get("订单号", "").strip().upper()) == "skip":
+            continue
         try:
             values = json.loads(record.get(label) or "[]")
             if not isinstance(values, list) or any(not isinstance(value, dict) for value in values):

@@ -53,9 +53,9 @@ def import_cashflows(
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单资金明细")
     deferred_events = deferred_events or set()
-    rows = [item for item in detail_records(tables, records, section="cashflows", label="资金明细") if actions.get(item[2].get("订单号", "").strip().upper()) != "skip"]
+    rows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
     corrected = {(row.get("订单号", "").strip().upper(), row.get("返点单号", "").strip().upper())
-                 for _, _, row in detail_records(tables, records, section="rebates", label="返点明细")
+                 for _, _, row in detail_records(tables, records, actions, section="rebates", label="返点明细")
                  if row.get("返点状态", "").strip().upper() in {"REVERSED", "已撤销"}} if include_rebates else set()
     order_numbers = sorted({item[2].get("订单号", "").strip().upper() for item in rows})
     orders = {order.order_no: order for order in session.scalars(select(Order).where(

@@ -110,11 +110,13 @@ export function InventoryRebateModal(props: {
   useEffect(() => {
     if (!open) return;
     const request = employeesRequest.start();
+    const token = session.current();
+    setEmployees([]);
     void employeesApi.list()
-      .then((items) => { if (employeesRequest.isCurrent(request)) setEmployees(items); })
-      .catch((cause) => { if (employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
+      .then((items) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployees(items); })
+      .catch((cause) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
     return employeesRequest.invalidate;
-  }, [employeesRequest, open]);
+  }, [accountKey, employeesRequest, open, session]);
 
   const availableKinds = useMemo(
     () => (["BUY", "SELL"] as RebateKind[]).filter((kind) => sourceOrder(detail, props.account?.source_order_id, kind)),

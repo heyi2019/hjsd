@@ -39,6 +39,20 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("切换账号后旧员工加载错误不显示在新返点表单", async () => {
+    let rejectOld!: (reason: Error) => void;
+    vi.mocked(employeesApi.list).mockReset()
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectOld = reject; }))
+      .mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }] as never);
+    const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(1));
+    rerender(<InventoryRebateModal account={accounts[1]} onClose={() => undefined} onCreated={() => undefined} />);
+    await act(async () => rejectOld(new Error("旧员工加载失败")));
+    expect(screen.queryByText("旧员工加载失败")).not.toBeInTheDocument();
+    await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
+
   it("切换订单后恢复返点登记的默认操作人", async () => {
     const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const operator = await screen.findByRole("combobox", { name: "操作人" });

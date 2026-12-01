@@ -38,11 +38,11 @@ class SaleInstallmentPlanOut(BaseModel):
 class InstallmentCreate(RequestModel):
     order_id: int
     contract_type: str = Field(
-        description="STOCK_SALE / PICKUP_SALE / CONSIGNMENT_SALE"
+        description="STOCK_SALE / PICKUP_SALE（CONSIGNMENT_SALE 仅供历史读取）"
     )
     principal: Decimal = Decimal("0")
     down_payment: Decimal = Decimal("0")
-    # 省略（null）时按 INSTALLMENT 规则的 service_fee_rate × 基数补算；传 0 视为「不收服务费」。
+    # 省略或传 0 均表示不收服务费。
     service_fee: Decimal | None = None
     periods: int = Field(gt=0)
     per_period_service_fee: Decimal = Decimal("0")

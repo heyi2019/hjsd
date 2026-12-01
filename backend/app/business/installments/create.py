@@ -154,7 +154,7 @@ def create_installment(
                 code=ErrorCode.INSTALLMENT_TYPE_INVALID,
                 details={"account_status": account.status if account else None},
             )
-    # PICKUP_SALE → TH、CONSIGNMENT_SALE → DG 的订单类型校验已在上方表驱动分支统一处理。
+    # PICKUP_SALE 限 TH；历史类型 CONSIGNMENT_SALE 不允许新增。
 
     if periods <= 0:
         raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})

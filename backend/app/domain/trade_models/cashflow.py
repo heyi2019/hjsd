@@ -61,7 +61,7 @@ class Cashflow(Base, AuditMixin):
             name="transfer_source_required",
         ),
         UniqueConstraint("flow_no", name="uq_cashflow_no"),
-        # 数据结构兼容一笔事件关联多条历史流水；普通售出只登记一笔收款。
+        # 业务事件可关联多条流水；普通售出只登记一笔收款。
         Index("ix_cashflow_pool_date", "pool_id", "occurred_on"),
         Index("ix_cashflow_order", "order_id"),
         Index("ix_cashflow_source", "source_type", "source_id"),

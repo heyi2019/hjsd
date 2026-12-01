@@ -624,3 +624,25 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert repeated.status_code == 200, repeated.text
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
+
+
+@pytest.mark.parametrize(("direction", "number"), [
+    ("收入", "SR9223372036854775808"),
+    ("支出", "SR00001"),
+    ("IN", "SR00000"),
+])
+def test_cashflow_preview_rejects_invalid_number_before_writes(seeded_client, headers, direction, number):
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "业务类型"])
+    book.active.append(["DG0987", "代挂"])
+    detail = book.create_sheet("资金明细")
+    detail.append(["订单号", "方向", "流水号", "时间", "来源类型"])
+    detail.append(["DG0987", direction, number, "2026-10-17", "MANUAL"])
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/preview", headers=headers,
+        data={"existing": "skip", "sections": "cashflows"},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 200, response.text
+    assert any("流水号" in error["message"] for error in response.json()["detail_errors"])

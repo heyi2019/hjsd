@@ -17,15 +17,13 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
-from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, match_sequence_number
 
+from .cashflow_codes import direction_for_cashflow_number
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable
 from .detail_records import detail_records
 from .operator_reference import resolve_operators
 from .reference_codes import resolve_pool_code
-
-_DIRECTION = {"IN": "IN", "OUT": "OUT", "收入": "IN", "支出": "OUT"}
 
 
 def import_cashflows(
@@ -53,11 +51,9 @@ def import_cashflows(
         order = orders.get(order_no)
         if order is None:
             raise Validation("资金明细的订单不存在或未导入", details=details)
-        direction = _DIRECTION.get(row.get("方向", "").strip().upper())
         number = row.get("流水号", "").strip().upper()
-        prefix = "SR" if direction == "IN" else "ZC"
-        match = match_sequence_number(CASHFLOW_NUMBER_PATTERN, number)
-        if direction is None or match is None or match.group(1) != prefix:
+        direction = direction_for_cashflow_number(row.get("方向", ""), number)
+        if direction is None:
             raise Validation("流水号须与收入或支出方向对应", details=details)
         if number in seen:
             raise Validation("文件中流水号重复", details=details)

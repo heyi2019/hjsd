@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { ReportsPage } from "@/operations/ReportsPage";
+import { ReportExportButton } from "@/operations/reports/ReportExportButton";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { setAntdDateRange } from "@fixtures/antdRange";
 import { commissionResponse, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
@@ -65,6 +66,20 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
+  it("报表导出同帧触发只发送一次并可在失败后重试", async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(reportsApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    vi.spyOn(appMessage, "error").mockImplementation((() => undefined) as never);
+    renderLight(<ReportExportButton name="monthly-pnl" />, { user: "admin" });
+    const button = screen.getByRole("button", { name: "导出" });
+    act(() => { button.click(); button.click(); });
+    expect(reportsApi.exportCsv).toHaveBeenCalledTimes(1);
+    await act(async () => { reject(new Error("导出失败")); });
+    vi.mocked(reportsApi.exportCsv).mockRejectedValueOnce(new Error("再次失败"));
+    await ui.click(button);
+    await waitFor(() => expect(reportsApi.exportCsv).toHaveBeenCalledTimes(2));
+  });
+
   it("分润对账：按订单汇总并展开查看每个人的分润明细", async () => {
     vi.mocked(employeesApi.list).mockResolvedValueOnce([
       { id: 1, username: "zhang", display_name: "张三", is_active: true },

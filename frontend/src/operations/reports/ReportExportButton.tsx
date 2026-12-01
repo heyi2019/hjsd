@@ -1,6 +1,7 @@
 /** 报表导出按钮：按当前页筛选导出该报表 CSV。 */
 
-import { useContext, useState } from "react";
+import { useContext } from "react";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { reportsApi, type ReportExportParams } from "../../shared/api/reports.api";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
@@ -13,7 +14,7 @@ const REPORT_NAMES: Record<string, string> = {
 };
 
 export function ReportExportButton({ name, params }: { name: string; params?: ReportExportParams }) {
-  const [exporting, setExporting] = useState(false);
+  const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
 
   const exportCsv = async () => {
@@ -32,21 +33,20 @@ export function ReportExportButton({ name, params }: { name: string; params?: Re
       ...(params?.user_id ? { user_id: params.user_id } : {}),
       ...(params?.sort_desc !== undefined ? { sort_desc: params.sort_desc } : {}),
     };
-    setExporting(true);
-    try {
-      const blob = await reportsApi.exportCsv(name, exportParams);
-      const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
-      const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
-      downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
-      appMessage.success("报表已导出");
-    } catch (err) {
-      appMessage.error(normalizeError(err).message);
-    } finally {
-      setExporting(false);
-    }
+    await exportAction.run(async () => {
+      try {
+        const blob = await reportsApi.exportCsv(name, exportParams);
+        const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
+        const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
+        downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
+        appMessage.success("报表已导出");
+      } catch (err) {
+        appMessage.error(normalizeError(err).message);
+      }
+    });
   };
 
   return (
-    <ExportButton permission="report.export" loading={exporting} disabled={!pageActive} onClick={() => void exportCsv()} />
+    <ExportButton permission="report.export" loading={exportAction.pending} disabled={!pageActive} onClick={() => void exportCsv()} />
   );
 }

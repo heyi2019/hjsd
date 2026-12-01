@@ -1657,3 +1657,13 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
     assert seeded_db.get(Cashflow, flow.id).occurred_on == TODAY
     if event is not None:
         assert seeded_db.get(OrderEvent, event.id).posted_at == datetime(2026, 10, 4, 9, 15)
+
+
+@pytest.mark.parametrize("path", [
+    "/api/cashflows", "/api/cashflows/totals", "/api/cashflows/export.csv",
+    "/api/deposits/page", "/api/reconciliations/page", "/api/balance-snapshots", "/api/orders",
+])
+@pytest.mark.parametrize("pool_id", [0, -1, 2147483648])
+def test_account_filter_rejects_invalid_database_id(seeded_client, headers, path, pool_id):
+    response = seeded_client.get(path, headers=headers, params={"pool_id": pool_id})
+    assert response.status_code == 422

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.schemas import PageOut
+from app.core.schemas import MAX_DATABASE_ID, PageOut
 from app.core.errors import NotFound
 from app.core.security import (
     PERM_DEPOSIT_POST,
@@ -40,7 +40,7 @@ post_deposit = require_permissions(PERM_DEPOSIT_POST)
 
 @router.get("/deposits/page", response_model=PageOut[DepositOut])
 def page_deposits(
-    pool_id: int | None = Query(default=None),
+    pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),

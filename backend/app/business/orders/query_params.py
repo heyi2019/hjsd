@@ -4,6 +4,8 @@ from typing import Any
 
 from fastapi import Depends, Query
 
+from app.core.schemas import MAX_DATABASE_ID
+
 
 def order_ledger_filters(
     order_type: str | None = Query(default=None),
@@ -30,7 +32,7 @@ def order_ledger_filters(
 def order_list_filters(
     status: str | None = Query(default=None),
     owner_id: int | None = Query(default=None, gt=0),
-    pool_id: int | None = Query(default=None, gt=0),
+    pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     sort_desc: bool | None = Query(default=None),
     ledger_filters: dict[str, Any] = Depends(order_ledger_filters),
 ) -> dict[str, Any]:

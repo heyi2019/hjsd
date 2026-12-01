@@ -782,6 +782,18 @@ it("售出等待操作人时字典刷新不改变已提交的其他平台", asyn
   await act(async () => { finishOptions({ items: [] }); await pendingOptions; });
 });
 
+it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("切换售出账号后使用当前员工作为默认操作人", async (SaleModal) => {
+  let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+  vi.mocked(employeesApi.list).mockReset()
+    .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "旧员工", is_active: true }] as never)
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const view = renderLight(<SaleModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+  await waitFor(() => expect(screen.getByLabelText("售出操作人").closest(".ant-select")).toHaveTextContent("旧员工"));
+  view.rerender(<SaleModal account={accounts[1]} onClose={() => undefined} onCreated={() => undefined} />);
+  await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
+  await waitFor(() => expect(screen.getByLabelText("售出操作人").closest(".ant-select")).toHaveTextContent("现员工"));
+});
+
 it.each([RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal])("已选售出操作人时无需等待人员重查，提交期间防止重复操作", async (SaleModal) => {
   vi.mocked(employeesApi.list).mockResolvedValueOnce([{ id: 2, username: "bob", display_name: "小红", is_active: true }]);
   const saleUi = userEvent.setup({ pointerEventsCheck: 0 });

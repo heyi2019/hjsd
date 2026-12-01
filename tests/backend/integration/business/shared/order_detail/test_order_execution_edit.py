@@ -1482,3 +1482,23 @@ def test_execution_edit_rejects_stale_record_note(seeded_client, seeded_db, head
     assert second.status_code == 409, second.text
     seeded_db.refresh(event if kind == "event" else flow)
     assert (event if kind == "event" else flow).note == "甲修改"
+
+
+def test_reversed_rebate_event_rejects_note_edit(seeded_client, seeded_db, headers):
+    from app.finance.rebate_create import create_rebate
+
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account="reversed-rebate-note", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    rebate = create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
+    action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
+    seeded_db.add(Cashflow(flow_no="LEGACY-NOTE-REVERSAL", pool_id=flow.pool_id, order_id=order.id,
+                           occurred_on=day, ledger_type=flow.ledger_type, accounting_attribute="REVERSAL",
+                           category="REVERSAL", direction="OUT", amount=flow.amount, source_type="REVERSAL",
+                           source_id=flow.flow_no, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers,
+        json={"events": [{"id": action.id, "expected_amount": "100", "amount": "100", "note": "修改备注", "expected": event_original(seeded_db, action.id, "note")}]})
+    assert response.status_code == 422, response.text
+    assert "已冲销的返点不能编辑" in response.text

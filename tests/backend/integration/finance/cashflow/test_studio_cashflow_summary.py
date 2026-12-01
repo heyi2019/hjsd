@@ -554,3 +554,9 @@ def test_pool_ids_must_be_integers(seeded_client, headers):
     )
 
     assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize("pool_ids", ["0", "-1", "2147483648", "1,2147483648"])
+def test_pool_ids_rejects_invalid_database_ids(seeded_client, headers, pool_ids):
+    response = seeded_client.get("/api/cashflows/studio-summary", headers=headers, params={"pool_ids": pool_ids})
+    assert response.status_code == 422

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Validation
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
@@ -69,9 +70,11 @@ def studio_summary(
     if pool_ids:
         try:
             parsed = [int(item) for item in pool_ids.split(",") if item.strip()]
+            if any(value <= 0 or value > MAX_DATABASE_ID for value in parsed):
+                raise ValueError("invalid database id")
         except ValueError as exc:
             raise Validation(
-                "pool_ids 必须是逗号分隔的整数",
+                "pool_ids 必须是逗号分隔的有效资金账户编号",
                 details={"field": "pool_ids", "value": pool_ids},
             ) from exc
     result = finance_studio_summary(

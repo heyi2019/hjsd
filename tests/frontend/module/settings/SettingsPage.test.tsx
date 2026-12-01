@@ -128,6 +128,36 @@ it.each([false, true])("撤回后作废旧预检（请求在途：%s）", async 
   expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
 });
 
+it("撤回进行中禁用预检和导入，失败后恢复原预检", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let failRevert!: (error: Error) => void;
+  vi.mocked(client.api.get).mockImplementation((path) => {
+    if (path === "/order-imports/history") return Promise.resolve({ data: [{ id: 18, file_name: "历史订单.csv", actor: "admin",
+      imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0, inventories_created: 2,
+      status: "imported", reversible: true, reason: null }] }) as never;
+    return Promise.resolve({ data: [] }) as never;
+  });
+  vi.mocked(client.api.post).mockImplementation((path) => {
+    if (path === "/order-imports/preview") return Promise.resolve({ data: { rows: [], available_sections: {}, selected_sections: [], detail_errors: [] } }) as never;
+    if (path === "/order-imports/history/18/revert") return new Promise((_, reject) => { failRevert = reject; }) as never;
+    return Promise.resolve({ data: {} }) as never;
+  });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "订单导入" }));
+  await screen.findByText("历史订单.csv");
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled());
+  await ui.click(screen.getByRole("button", { name: "撤回" }));
+  await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
+  expect(screen.getByRole("button", { name: "预检文件" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+  await act(async () => failRevert(new Error("撤回失败")));
+  await screen.findByText("撤回失败");
+  expect(screen.getByRole("button", { name: "预检文件" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled();
+});
+
 it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   let finishOld!: (value: unknown) => void;

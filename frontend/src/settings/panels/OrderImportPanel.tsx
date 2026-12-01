@@ -42,8 +42,8 @@ export function OrderImportPanel() {
         <Space wrap>
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>选择订单文件 <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} /></label>
-          <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || executing}>预检文件</PermissionButton>
-          <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing}>确认导入</PermissionButton>
+          <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || executing || revertingId !== null}>预检文件</PermissionButton>
+          <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
         {preview && <>

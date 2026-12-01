@@ -7,6 +7,7 @@ import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing import parser
+from app.business.orders.importing.detail_records import detail_records
 from app.core.errors import Validation
 
 
@@ -18,7 +19,7 @@ from app.core.errors import Validation
 def test_csv_detail_names_are_normalized_for_import(section, label, source, target):
     tables = {"main": parser.ImportTable(("订单号", label), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
     records = [{"订单号": "DG0001", label: json.dumps([{source: "123"}], ensure_ascii=False)}]
-    rows = parser.detail_records(tables, records, section=section, label=label)
+    rows = detail_records(tables, records, section=section, label=label)
     assert rows == [("订单台账", 2, {"订单号": "DG0001", target: "123"})]
 
 
@@ -26,7 +27,7 @@ def test_csv_detail_rejects_conflicting_source_and_normalized_value():
     tables = {"main": parser.ImportTable(("订单号", "返点明细"), (parser.ImportRow("订单台账", 2, ("DG0001", "")),))}
     records = [{"订单号": "DG0001", "返点明细": json.dumps([{"金额": "10", "返点金额": "20"}], ensure_ascii=False)}]
     with pytest.raises(Validation, match="不一致"):
-        parser.detail_records(tables, records, section="rebates", label="返点明细")
+        detail_records(tables, records, section="rebates", label="返点明细")
 
 
 @pytest.mark.parametrize(("section", "sheet", "date_column", "extra_columns", "extra_values"), [

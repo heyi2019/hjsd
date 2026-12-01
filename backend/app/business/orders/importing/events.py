@@ -18,7 +18,8 @@ from app.domain.trade_models.order import Order, OrderEvent
 from .date_values import parse_date_only
 from .event_codes import EVENT_CODES, OPERATION_CODES, PORTION_CODES
 from .operator_reference import resolve_operators
-from .parser import ImportTable, detail_records
+from .parser import ImportTable
+from .detail_records import detail_records
 from .reference_codes import resolve_pool_code
 
 def import_events(

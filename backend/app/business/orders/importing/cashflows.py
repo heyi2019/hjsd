@@ -20,7 +20,8 @@ from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, match_sequence_number
 
 from .date_values import parse_date_only, parse_optional_local_time
-from .parser import ImportTable, detail_records
+from .parser import ImportTable
+from .detail_records import detail_records
 from .operator_reference import resolve_operators
 from .reference_codes import resolve_pool_code
 

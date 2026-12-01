@@ -12,7 +12,8 @@ from app.core.security import CurrentUser
 from .date_values import parse_date_only, parse_optional_local_time
 from .details import read_details
 from .event_codes import EVENT_CODES
-from .parser import CSV_DETAIL_FIELDS, ImportTable, detail_records
+from .parser import ImportTable
+from .detail_records import CSV_DETAIL_FIELDS, detail_records
 
 SECTION_LABELS = {"details": "详情信息", "events": "操作明细", "cashflows": "资金明细", "rebates": "返点明细"}
 

@@ -14,6 +14,7 @@ from app.domain.users import User
 from app.settings.field_definitions.pools import assert_pool_usable
 
 from ..timestamps import business_timestamp
+from .events import EventEdit
 from .expected import before_date_shift, check_expected
 from .schemas import ExecutionCashflowEditItem, ExecutionEditRequest
 
@@ -29,9 +30,9 @@ def _check_cashflow_snapshot(item: ExecutionCashflowEditItem, flow: Cashflow, sh
     }, "资金明细")
 
 
-def check_linked_cashflow_snapshots(items: list[ExecutionCashflowEditItem], changes: list, shifted_days: int = 0) -> set[str]:
+def check_linked_cashflow_snapshots(items: list[ExecutionCashflowEditItem], changes: list[EventEdit], shifted_days: int = 0) -> set[str]:
     """Check locked snapshots before event edits change their linked cashflows."""
-    flows = {flow.flow_no: flow for _, flow, _, _ in changes if flow is not None}
+    flows = {change.flow.flow_no: change.flow for change in changes if change.flow is not None}
     checked = set()
     for item in items:
         flow = flows.get(item.flow_no)

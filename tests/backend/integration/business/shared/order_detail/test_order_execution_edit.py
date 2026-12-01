@@ -63,7 +63,7 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
     connection = seeded_db.connection()
     sqlalchemy_event.listen(connection, "before_cursor_execute", count_team_reads)
     try:
-        changes, delta = validate_event_edits(seeded_db, account, order.id, payload, user, {})
+        changes, delta = validate_event_edits(seeded_db, account, order.id, payload, user)
     finally:
         sqlalchemy_event.remove(connection, "before_cursor_execute", count_team_reads)
     assert len(changes) == 2
@@ -87,7 +87,7 @@ def test_event_edit_rejects_event_from_another_order(seeded_db):
     payload = ExecutionEditRequest(events=[{"id": event.id, "amount": "0", "expected_amount": "0"}])
     admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     with pytest.raises(NotFound, match="执行记录不存在"):
-        validate_event_edits(seeded_db, account, order.id, payload, admin, {})
+        validate_event_edits(seeded_db, account, order.id, payload, admin)
 
 
 def test_profile_edit_requires_original_values(seeded_client, seeded_db, headers):
@@ -1523,7 +1523,7 @@ def test_rebate_event_validation_checks_reversal_once(seeded_db):
     connection = seeded_db.connection()
     sqlalchemy_event.listen(connection, "before_cursor_execute", capture)
     try:
-        validate_event_edits(seeded_db, account, order.id, payload, CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), {})
+        validate_event_edits(seeded_db, account, order.id, payload, CurrentUser.build(id=1, username="admin", roles=["ADMIN"]))
     finally:
         sqlalchemy_event.remove(connection, "before_cursor_execute", capture)
     assert len(queries) == 1

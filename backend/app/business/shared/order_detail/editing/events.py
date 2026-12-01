@@ -1,6 +1,7 @@
 """订单详情中的执行事件编辑。"""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 from fastapi.encoders import jsonable_encoder
@@ -22,6 +23,15 @@ from app.shared.option_snapshots import option_label_maps
 from app.business.shared.listing_state import active_listings, validate_unique_platforms
 
 from .schemas import ExecutionEditItem, ExecutionEditRequest
+
+
+@dataclass
+class EventEdit:
+    event: OrderEvent
+    flow: Cashflow | None
+    item: ExecutionEditItem
+    rebate: RebateRecord | None
+    linked_unlistings: list[OrderEvent]
 
 
 def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> dict:
@@ -67,10 +77,9 @@ def validate_event_edits(
     order_id: int,
     payload: ExecutionEditRequest,
     user: CurrentUser,
-    linked_unlistings: dict[int, list[OrderEvent]],
     shifted_days: int = 0,
-) -> tuple[list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], Decimal]:
-    changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]] = []
+) -> tuple[list[EventEdit], Decimal]:
+    changes: list[EventEdit] = []
     cost_delta = Decimal("0")
     active_listing_snapshot = None
     unlisting_snapshot = None
@@ -102,6 +111,7 @@ def validate_event_edits(
     ).all()) if requested_operator_ids else set()
     order = get_order(db, order_id, user) if payload.events else None
     for item in payload.events:
+        linked = []
         event = db.scalar(select(OrderEvent).where(OrderEvent.id == item.id, OrderEvent.order_id == order_id)
                           .with_for_update().execution_options(populate_existing=True))
         if event is None or order is None or order.account_id != account.id or not event.is_posted:
@@ -155,7 +165,6 @@ def validate_event_edits(
                 if unlisting_snapshot is None:
                     unlisting_snapshot = _linked_unlistings(db, order_id)
                 linked = unlisting_snapshot.get(str(event.id), [])
-                linked_unlistings[event.id] = linked
                 if linked and (len(old_platforms) != 1 or len(new_platforms) != 1):
                     raise Validation("已有下架记录的多平台上架不能直接修改平台，请先核对历史记录")
                 if linked and any(item.id in requested_event_ids for item in linked):
@@ -192,7 +201,7 @@ def validate_event_edits(
         amount_changed = item.amount != Decimal(str(event.amount))
         date_changed = flow is not None and item.occurred_at is not None and item.occurred_at.date() != flow.occurred_on
         if not amount_changed and not date_changed:
-            changes.append((event, flow, item, rebate))
+            changes.append(EventEdit(event, flow, item, rebate, linked))
             continue
         if amount_changed and (event.event_type not in {"BUY", "SELL", "REBATE"} or item.amount <= 0):
             raise Validation("该类型执行记录暂不支持修改金额")
@@ -218,14 +227,15 @@ def validate_event_edits(
             raise Validation("关联返点的记录不能直接修改，请先核对返点")
         if amount_changed and event.event_type == "BUY":
             cost_delta += item.amount - Decimal(str(event.amount))
-        changes.append((event, flow, item, rebate))
+        changes.append(EventEdit(event, flow, item, rebate, linked))
     if Decimal(str(account.cost_amount)) + cost_delta < 0:
         raise Validation("修改后库存成本不能为负数")
     return changes, cost_delta
 
 
-def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], actor: str, linked_unlistings: dict[int, list[OrderEvent]]) -> None:
-    for event, flow, item, rebate in changes:
+def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
+    for change in changes:
+        event, flow, item, rebate = change.event, change.flow, change.item, change.rebate
         rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                           "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
         occurred_at = event.posted_at or event.created_at
@@ -265,7 +275,7 @@ def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | No
             old_platforms = old_extra.get("consignment_platforms") or []
             new_platforms = item.form_extra.get("consignment_platforms") or []
             if event.event_type == "OPERATE" and old_extra.get("operation_type") == "CONSIGNMENT" and old_platforms != new_platforms and len(old_platforms) == len(new_platforms) == 1:
-                for linked in linked_unlistings[event.id]:
+                for linked in change.linked_unlistings:
                     linked_extra = linked.form_extra or {}
                     platforms = linked_extra.get("consignment_platforms") or []
                     old_platform = old_platforms[0].strip() if isinstance(old_platforms[0], str) else old_platforms[0]

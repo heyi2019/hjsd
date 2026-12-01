@@ -44,13 +44,19 @@ def import_rebates(
                 raise Validation("返点事件的来源编号缺失或重复", details={"sheet": sheet, "row": row_number})
             source_events[source_id] = (sheet, row_number, event)
     source_cashflows = [item[2] for item in detail_records(tables, records, section="cashflows", label="资金明细")] if include_cashflows else []
+    order_numbers = {row.get("订单号", "").strip().upper() for _, _, row in rows
+                     if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
+    orders = {order.order_no: order for order in session.scalars(
+        select(Order).where(Order.order_no.in_(order_numbers)).order_by(Order.id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).all()} if order_numbers else {}
     seen: set[str] = set()
     created = updated = 0
     for sheet, row_number, row in rows:
         order_no = row.get("订单号", "").strip().upper()
         if actions.get(order_no) == "skip":
             continue
-        order = session.scalar(select(Order).where(Order.order_no == order_no).with_for_update().execution_options(populate_existing=True))
+        order = orders.get(order_no)
         if order is None:
             raise Validation("返点的订单不存在或未导入", details={"sheet": sheet, "row": row_number})
         number = row.get("返点单号", "").strip().upper()

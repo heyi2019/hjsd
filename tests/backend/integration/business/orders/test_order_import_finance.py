@@ -743,3 +743,33 @@ def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, see
         assert response.status_code == 200, response.text
         assert response.json()["cashflows_created"] == 2
         assert counts == {"pool": batch, "operator": batch}
+
+
+def test_rebate_import_locks_orders_in_one_batch(seeded_db):
+    from datetime import date
+    from sqlalchemy import event, select
+    from app.business.orders.create import create_order
+    from app.business.orders.importing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.rebates import import_rebates
+    from app.core.security import CurrentUser
+    from app.domain.foundation import Pool
+    from app.domain.users import User
+
+    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    columns = ("订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码")
+    rows = tuple(ImportRow("返点明细", i + 2, (order.order_no, f"{order.order_no}-RB01", "卖号返点", "1", "2026-10-17", pool.code)) for i, order in enumerate(orders))
+    lookups = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        sql = " ".join(statement.lower().split())
+        if "from orders where orders.order_no = " in sql:
+            lookups.append(sql)
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert import_rebates(seeded_db, {"rebates": ImportTable(columns, rows)}, [], {order.order_no: "create" for order in orders}, user) == (3, 0)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert not lookups

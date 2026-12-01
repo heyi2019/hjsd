@@ -745,7 +745,6 @@ describe("CustomersPage：客户档案", () => {
   });
 
   it("已合并（终态）客户行只保留详情，不暴露合并/拉黑/解除拉黑（L1595）", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customerRows).mockResolvedValue([
       {
         id: 3,

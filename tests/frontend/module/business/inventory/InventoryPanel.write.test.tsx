@@ -219,7 +219,7 @@ describe("InventoryPanel：写入与长路径", () => {
 
   it.each([
     ["执行金额", ""], ["执行金额", "10000000000000000.00"],
-  ])("%s输入 %s 时保存前拦截", async (kind, amount) => {
+  ])("%s输入 %s 时保存前拦截", async (_kind, amount) => {
     const event = { id: 7, event_type: "BUY", amount: "100.00", note: null, occurred_at: "2026-10-01T10:00:00" } as never;
     const detail = { account: accounts[0], orders: [{ events: [event] }], detail_view: { finance_rows: [{ flow_no: "CF7", amount: "100.00", occurred_at: "", note: "" }] } } as never;
     const notify = vi.spyOn(appMessage, "error");
@@ -797,7 +797,7 @@ describe("InventoryPanel：写入与长路径", () => {
     }) as never;
     vi.mocked(ordersApi.executionDetail).mockImplementation((id) => id === 21 ? first : Promise.resolve(detail(accounts[1], 22, "TH0002")));
     function Probe() {
-      const [expanded, setExpanded] = useState<Key[]>([]);
+      const [, setExpanded] = useState<Key[]>([]);
       const [, setError] = useState<{ message: string; code?: string } | null>(null);
       const actions = useInventoryActions({
         load: async () => undefined, setError,
@@ -1054,7 +1054,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const setError = vi.fn();
     const notifyError = vi.spyOn(appMessage, "error");
     function Probe() {
-      const [expanded, setExpanded] = useState<Key[]>([]);
+      const [, setExpanded] = useState<Key[]>([]);
       const actions = useInventoryActions({
         load: async () => undefined, setError,
         loadActionExecution: loadStandaloneActionExecution,

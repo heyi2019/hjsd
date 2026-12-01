@@ -1605,7 +1605,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.get).mockResolvedValue(order3);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
-    const modal = await modalOf(/取消 · INS-1/);
+    await modalOf(/取消 · INS-1/);
     await ui.type(screen.getByLabelText("取消原因"), "提前结清");
     fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), "ORDER"));

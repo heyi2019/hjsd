@@ -439,7 +439,7 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
       response: { data: { code: "POOL_ROUTE_MISSING", message: "未配置唯一的默认资金账户" } },
       message: "Request failed",
     });
-    const { container } = await openTypedModal("TH");
+    await openTypedModal("TH");
     await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
     await pickGame();
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
@@ -794,7 +794,6 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await loadOptionSets();
 
     resolveMockOnce(vi.mocked(ordersApi.create), { id: 31, order_no: "HS-2026-0031", status: "ACTIVE" });
-    const onClose = vi.fn();
     await openTypedModal("HS", "admin");
     await pickGame();
     await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");

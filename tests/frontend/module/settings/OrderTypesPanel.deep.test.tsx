@@ -28,10 +28,6 @@ const rows = [
 ];
 let ui: ReturnType<typeof userEvent.setup>;
 
-async function rowOf(code: string): Promise<HTMLElement> {
-  return (await screen.findByText(code)).closest("tr") as HTMLElement;
-}
-
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   seedOrderFormFields();

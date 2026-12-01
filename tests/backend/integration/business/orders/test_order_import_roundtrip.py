@@ -79,7 +79,7 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
     flows.append(list(rows[0]))
     imported_row = list(rows[1])
     imported_row[rows[0].index("订单号")] = "DG0987"
-    imported_row[rows[0].index("流水号")] = "ZC09870"
+    imported_row[rows[0].index("流水号")] = "ZC100000"
     flows.append(imported_row)
     data = BytesIO()
     book.save(data)
@@ -87,8 +87,11 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
                                   data={"existing": "skip", "sections": ["cashflows"]},
                                   files={"file": ("订单.xlsx", data.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert imported.status_code == 200, imported.text
-    imported_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == "ZC09870"))
+    imported_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == "ZC100000"))
     assert imported_flow.entry_source == "ORDER_CASHFLOW"
+    from app.domain.enums import SequenceKey
+    from app.shared.numbering import allocate_number
+    assert allocate_number(seeded_db, SequenceKey.CASHFLOW_OUT) == "ZC100001"
 
 def _without_business_operator_from_export(content: bytes, extension: str) -> bytes:
     if extension == "csv":

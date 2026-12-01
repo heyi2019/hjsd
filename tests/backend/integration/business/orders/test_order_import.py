@@ -865,3 +865,26 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
     assert events[2].offset_event_id == events[1].id and order.account_id is None
     assert order.status == ("COMPLETED" if resell else "ACTIVE")
+
+
+def test_import_extended_order_and_stock_numbers_advances_both_sequences(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.enums import SequenceKey
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
+    from app.shared.numbering import allocate_number
+
+    content = (
+        "库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价\n"
+        "KU_100000,DG10000,代挂,admin,2026-10-17,,\n"
+    ).encode()
+    files = {"file": ("订单.csv", content, "text/csv")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
+    assert preview.status_code == 200, preview.text
+    assert not preview.json()["rows"][0]["errors"]
+    response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
+    assert response.status_code == 200, response.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG10000"))
+    assert seeded_db.get(Account, order.account_id).stock_no == "KU_100000"
+    assert allocate_number(seeded_db, SequenceKey.ORDER_DG) == "DG10001"
+    assert allocate_number(seeded_db, SequenceKey.STOCK_NO) == "KU_100001"

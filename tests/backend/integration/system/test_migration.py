@@ -427,8 +427,8 @@ def test_reconciliation_exact_difference_migration_preserves_existing_record(mig
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE reconciliations DROP CONSTRAINT ck_reconciliations_difference_matches_balances"))
         connection.execute(text("ALTER TABLE reconciliations ADD CONSTRAINT ck_reconciliations_difference_matches_balances CHECK (abs(difference - (statement_balance - system_balance)) <= 0.005)"))
-        connection.execute(text("UPDATE alembic_version SET version_num = '0015'"))
-    result = _alembic(env, "upgrade", "0016")
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
+    result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
         row = connection.execute(text("SELECT system_balance, statement_balance, difference FROM reconciliations WHERE id=:id"), {"id": item_id}).one()
@@ -461,24 +461,24 @@ def test_reconciliation_exact_difference_migration_rejects_inconsistent_history(
         connection.execute(text("ALTER TABLE reconciliations ALTER COLUMN difference TYPE NUMERIC(18,3)"))
         connection.execute(text("ALTER TABLE reconciliations ADD CONSTRAINT ck_reconciliations_difference_matches_balances CHECK (abs(difference - (statement_balance - system_balance)) <= 0.005)"))
         connection.execute(text("UPDATE reconciliations SET difference = difference + 0.001 WHERE id=:id"), {"id": item_id})
-        connection.execute(text("UPDATE alembic_version SET version_num = '0015'"))
-    result = _alembic(env, "upgrade", "0016")
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
+    result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0
     assert "对账差额与余额不一致" in result.stderr
     with engine.connect() as connection:
         assert str(connection.scalar(text("SELECT difference FROM reconciliations WHERE id=:id"), {"id": item_id})) == "0.301"
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0018 (head)"
+    assert result.stdout.strip() == "0008 (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_business_dictionary_keys.py", "0009_game_channel_array.py", "0010_audit_action_labels.py", "0011_rebate_replay_time.py", "0012_form_option_objects.py", "0013_form_date_validation.py", "0014_multiselect_validation.py", "0015_sale_form_scope_check.py", "0016_reconciliation_exact_difference.py", "0017_list_custom_source_scope.py", "0018_remove_order_type_creation_fields.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py"]
 
 
 def test_custom_column_source_migration_preserves_ambiguous_history(migration_db):
@@ -497,7 +497,7 @@ def test_custom_column_source_migration_preserves_ambiguous_history(migration_db
         session.commit()
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE list_custom_columns DROP COLUMN source_scope"))
-        connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
@@ -512,7 +512,7 @@ def test_custom_column_source_migration_preserves_ambiguous_history(migration_db
 def test_sale_scope_migration_refuses_missing_field_without_changing_config(migration_db, scope):
     engine, _target, env = migration_db
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num = '0014'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
         connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = :scope AND field_key = 'amount'"), {"scope": scope})
         before = connection.execute(text("SELECT id, order_type_code, field_key, label FROM order_form_fields ORDER BY id")).all()
 
@@ -520,20 +520,20 @@ def test_sale_scope_migration_refuses_missing_field_without_changing_config(migr
     assert result.returncode != 0
     assert scope in result.stderr and "amount" in result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0014"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
         assert connection.execute(text("SELECT id, order_type_code, field_key, label FROM order_form_fields ORDER BY id")).all() == before
 
 
 def test_sale_scope_migration_preserves_existing_configuration(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num = '0014'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
         connection.execute(text("UPDATE order_form_fields SET label = '自定义售出金额' WHERE order_type_code = 'SALEREC' AND field_key = 'amount'"))
         before = connection.execute(text("SELECT id, order_type_code, field_key, label, required, is_active, options FROM order_form_fields ORDER BY id")).all()
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
         assert connection.execute(text("SELECT id, order_type_code, field_key, label, required, is_active, options FROM order_form_fields ORDER BY id")).all() == before
 
 
@@ -568,7 +568,7 @@ def test_game_channels_upgrade_normalizes_nulls_and_preserves_arrays(migration_d
         connection.execute(text("ALTER TABLE game_type_options ALTER COLUMN channel_regions DROP NOT NULL"))
         connection.execute(text("ALTER TABLE game_type_options DROP CONSTRAINT IF EXISTS ck_game_type_options_channel_regions_array"))
         connection.execute(text("INSERT INTO game_type_options (name, sort_order, is_active, is_default, channel_regions, created_by, updated_by) VALUES ('SQL空值', 0, true, false, NULL, 'pytest', 'pytest'), ('JSON空值', 0, true, false, 'null'::json, 'pytest', 'pytest'), ('已有渠道', 0, true, false, '[{\"value\":\"channel_01\",\"label\":\"一区\"}]'::json, 'pytest', 'pytest')"))
-        connection.execute(text("UPDATE alembic_version SET version_num='0008'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
@@ -581,14 +581,17 @@ def test_game_channels_upgrade_normalizes_nulls_and_preserves_arrays(migration_d
 def test_game_channels_upgrade_refuses_invalid_data(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
+        connection.execute(text("DELETE FROM option_sets WHERE code='BUSINESS_DICTIONARY_TEXT'"))
+        connection.execute(text("INSERT INTO option_sets (code, label, \"group\", editable, options, created_by, updated_by) VALUES ('BUSINESS_DICTIONARY_TEXT', '业务字典说明', 'SYSTEM', false, '[{\"value\":\"text_binv9a_0\",\"label\":\"原说明\"}]'::json, 'pytest', 'pytest')"))
         connection.execute(text("ALTER TABLE game_type_options DROP CONSTRAINT ck_game_type_options_channel_regions_array"))
         connection.execute(text("INSERT INTO game_type_options (name, sort_order, is_active, is_default, channel_regions, created_by, updated_by) VALUES ('异常渠道', 0, true, false, '{\"legacy\":\"保留\"}'::json, 'pytest', 'pytest')"))
-        connection.execute(text("UPDATE alembic_version SET version_num='0008'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0 and "非数组数据" in result.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT channel_regions FROM game_type_options WHERE name='异常渠道'")) == {"legacy": "保留"}
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT options FROM option_sets WHERE code='BUSINESS_DICTIONARY_TEXT'")) == [{"value": "text_binv9a_0", "label": "原说明"}]
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_audit_action_labels_upgrade_preserves_unknown_codes(migration_db):
@@ -600,7 +603,7 @@ def test_audit_action_labels_upgrade_preserves_unknown_codes(migration_db):
     ]
     with engine.begin() as connection:
         connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='AUDIT_ACTION'"), {"options": json.dumps(options, ensure_ascii=False)})
-        connection.execute(text("UPDATE alembic_version SET version_num='0009'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
@@ -619,7 +622,7 @@ def test_rebate_idempotency_upgrade_preserves_business_time(migration_db):
     with engine.begin() as connection:
         connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'old-rebate', :hash, CAST(:response AS json))"), {"hash": "a" * 64, "response": json.dumps(response)})
         connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'new-rebate', :hash, CAST(:response AS json))"), {"hash": "b" * 64, "response": json.dumps({**response, "collected_at": "2026-10-17T09:00:00"})})
-        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
@@ -635,12 +638,12 @@ def test_rebate_idempotency_upgrade_refuses_invalid_time(migration_db):
     response = {"id": 9, "collected_on": "2026-10-17", "created_at": "invalid"}
     with engine.begin() as connection:
         connection.execute(text("INSERT INTO idempotency_records (user_id, scope, key, payload_hash, response) VALUES (1, 'rebates', 'bad-rebate', :hash, CAST(:response AS json))"), {"hash": "c" * 64, "response": json.dumps(response)})
-        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0 and "缺少有效业务日期或创建时间" in result.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT response FROM idempotency_records WHERE key='bad-rebate'")) == response
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):
@@ -655,7 +658,7 @@ def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):
         session.commit()
         field_id = field.id
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num='0011'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
@@ -675,12 +678,12 @@ def test_form_option_upgrade_refuses_ambiguous_duplicate(migration_db):
         session.commit()
         field_id = field.id
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num='0011'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0 and "重复选项" in result.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT options FROM order_form_fields WHERE id=:id"), {"id": field_id}) == options
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_date_field_upgrade_refuses_historical_time_suffix_without_rewriting(migration_db):
@@ -695,13 +698,13 @@ def test_date_field_upgrade_refuses_historical_time_suffix_without_rewriting(mig
                              created_by="pytest", updated_by="pytest"))
         session.commit()
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num='0012'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0 and "历史日期字段包含时间后缀" in result.stderr
     with engine.connect() as connection:
         value = connection.scalar(text("SELECT form_extra FROM customers WHERE customer_no='CUS-MIG-DATE'"))
         assert value == {"legacy_date": "2026-10-17T14:30:00"}
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_multiselect_upgrade_refuses_duplicate_history_without_rewriting(migration_db):
@@ -716,13 +719,13 @@ def test_multiselect_upgrade_refuses_duplicate_history_without_rewriting(migrati
                              created_by="pytest", updated_by="pytest"))
         session.commit()
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num='0013'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0007'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0 and "历史多选字段包含重复值" in result.stderr
     with engine.connect() as connection:
         value = connection.scalar(text("SELECT form_extra FROM customers WHERE customer_no='CUS-MIG-CHOICE'"))
         assert value == {"legacy_choices": ["A", "A"]}
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_delete_pool_fails_closed_when_cashflow_table_is_missing(migration_db):
@@ -957,7 +960,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -1104,7 +1107,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -1136,7 +1139,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0
@@ -1313,7 +1316,7 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
         session.add(OrderFormField(order_type_code="SYSGAME", field_key="sequence_prefix", label="保留其他表单", field_type="TEXT", is_custom=True, created_by="pytest", updated_by="pytest"))
         session.commit()
     with engine.begin() as connection:
-        connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0007'"))
         before = connection.execute(text("SELECT id, order_type_code, field_key FROM order_form_fields")).all()
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
@@ -1323,10 +1326,10 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
         after = connection.execute(text("SELECT id, order_type_code, field_key FROM order_form_fields")).all()
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    verify_migration_fields("0017", "0018", [tuple(row) for row in before], [tuple(row) for row in after], cfg)
+    verify_migration_fields("0007", "0008", [tuple(row) for row in before], [tuple(row) for row in after], cfg)
     with Session(engine) as session:
         fields = session.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
         assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
         assert next(field for field in fields if field.field_key == "name").label == "保留设置"
         assert session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSGAME", OrderFormField.field_key == "sequence_prefix")).label == "保留其他表单"
-        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0008"

@@ -50,15 +50,14 @@ def notify_seller_to_allocate(
         actor_id = user_id_for_actor(session, actor)
         if actor_id is not None:
             candidates.add(int(actor_id))
-    created = 0
-    for uid in sorted(_valid_user_ids(session, candidates)):
-        notification_service.create_notification(
-            session, recipient_user_id=uid, notification_type=notification_service.PROFIT_PENDING,
+    recipients = sorted(_valid_user_ids(session, candidates))
+    if recipients:
+        notification_service.create_notifications(
+            session, recipient_user_ids=recipients, notification_type=notification_service.PROFIT_PENDING,
             title="订单分润待配置", message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
             entity_type="order", entity_id=order.order_no, actor=actor,
         )
-        created += 1
-    return created
+    return len(recipients)
 
 
 def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_revision: bool = False) -> int:
@@ -71,7 +70,6 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
     rows = session.scalars(
         select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)
     ).all()
-    created = 0
     recipient_ids = {
         row.user_id for row in rows
         if row.user_id is not None and (row.allocation_type or "").upper() != "COMPANY"
@@ -84,10 +82,10 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
             Notification.entity_type == "order", Notification.entity_id == order.order_no,
         )))
         recipient_ids -= existing
-    for recipient_id in sorted(recipient_ids):
-        notification_service.create_notification(
+    if recipient_ids:
+        notification_service.create_notifications(
             session,
-            recipient_user_id=recipient_id,
+            recipient_user_ids=sorted(recipient_ids),
             notification_type=notification_service.PROFIT_ALLOCATED,
             title="订单分润已配置",
             message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。",
@@ -95,8 +93,7 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
             entity_id=order.order_no,
             actor=actor,
         )
-        created += 1
-    return created
+    return len(recipient_ids)
 
 
 __all__ = [

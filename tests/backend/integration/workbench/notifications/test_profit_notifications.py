@@ -297,6 +297,34 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
                                                     {"user_id": None, "role": "OWNER", "allocation_rate": "100"}])
     assert sum(row.read_at is None for row in _notifs(seeded_db, replacement_id, notification_service.PROFIT_ALLOCATED)) == 1
 
+def test_profit_revision_allocates_notification_numbers_in_one_update(seeded_db):
+    from sqlalchemy import event
+    from app.workbench.notifications.triggers import notify_profit_recipients
+
+    recipients = [_uid(seeded_db, "seeduser2"), _uid(seeded_db, "seeduser3")]
+    order = _order(seeded_db, "batch-numbers")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order)
+    _set_person_allocations(seeded_db, order, [
+        {"user_id": recipients[0], "role": "OWNER", "allocation_rate": "30"},
+        {"user_id": recipients[1], "role": "OWNER", "allocation_rate": "30"},
+    ])
+    updates = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        if statement.lstrip().upper().startswith("UPDATE DOCUMENT_SEQUENCES"):
+            updates.append(statement)
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert notify_profit_recipients(seeded_db, order, actor="pytest", new_revision=True) == 2
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert len(updates) == 1
+    for recipient in recipients:
+        rows = _notifs(seeded_db, recipient, notification_service.PROFIT_ALLOCATED)
+        assert len(rows) == 2
+        assert all(row.created_by == "pytest" for row in rows)
+
 def test_company_allocation_is_not_notified(seeded_db):
     """公司归属（user_id 为空）不通知，只通知绑定的利润接收人。"""
     recipient_id = _uid(seeded_db, "seeduser2")

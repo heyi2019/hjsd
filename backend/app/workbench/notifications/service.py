@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.shared.numbering import allocate_number
+from app.shared.numbering import allocate_numbers
 from app.domain.enums import SequenceKey
 from app.domain.notifications import Notification
 
@@ -29,12 +29,24 @@ def create_notification(
     actor: str = "system",
 ) -> Notification:
     """创建一条用户通知；调用方与来源业务动作共用同一事务。"""
+    return create_notifications(
+        session, recipient_user_ids=[recipient_user_id], notification_type=notification_type,
+        title=title, message=message, entity_type=entity_type, entity_id=entity_id, actor=actor,
+    )[0]
+
+
+def create_notifications(
+    session: Session, *, recipient_user_ids: list[int], notification_type: str,
+    title: str, message: str, entity_type: str, entity_id: str, actor: str = "system",
+) -> list[Notification]:
+    """向多个收件人发送相同通知，编号和通知在当前事务中一起写入。"""
     if not title.strip() or not message.strip():
         raise Validation("通知标题和内容不能为空")
     if not entity_type.strip() or not str(entity_id).strip():
         raise Validation("通知来源对象不能为空")
-    notification = Notification(
-        notification_no=allocate_number(session, SequenceKey.NOTIFICATION),
+    numbers = allocate_numbers(session, SequenceKey.NOTIFICATION, len(recipient_user_ids))
+    notifications = [Notification(
+        notification_no=number,
         recipient_user_id=recipient_user_id,
         notification_type=notification_type.strip(),
         title=title.strip(),
@@ -43,10 +55,10 @@ def create_notification(
         entity_id=str(entity_id).strip(),
         created_by=actor,
         updated_by=actor,
-    )
-    session.add(notification)
+    ) for number, recipient_user_id in zip(numbers, recipient_user_ids, strict=True)]
+    session.add_all(notifications)
     session.flush()
-    return notification
+    return notifications
 
 
 def mark_read_batch(
@@ -74,5 +86,6 @@ __all__ = [
     "PROFIT_ALLOCATED",
     "PROFIT_PENDING",
     "create_notification",
+    "create_notifications",
     "mark_read_batch",
 ]

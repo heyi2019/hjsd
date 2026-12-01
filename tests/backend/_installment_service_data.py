@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from app.domain.enums import InstallmentContractType, InstallmentStatus
 from app.domain.trade_models.order import OrderEvent
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 from app.business.installments import recovery as inst_recovery
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event

@@ -22,11 +22,11 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.cashflow import Cashflow
-from app.business.installments.create_schema import InstallmentCreate, SaleInstallmentPlanIn, SaleInstallmentPlanOut, StockSaleIn
+from app.business.installments.creation.create_schema import InstallmentCreate, SaleInstallmentPlanIn, SaleInstallmentPlanOut, StockSaleIn
 from app.business.installments.output_schema import InstallmentOut, InstallmentTotalsOut
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 from app.business.installments.stock_sale import execute_stock_sale
-from app.business.installments.create_details.plan import sale_installment_plan
+from app.business.installments.creation.create_details.plan import sale_installment_plan
 from app.business.installments import queries as inst_queries
 from app.core.actor import actor_name as _actor
 

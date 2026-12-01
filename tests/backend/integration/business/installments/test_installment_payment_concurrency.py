@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
-from app.business.installments.create import create_installment
+from app.business.installments.creation.create import create_installment
 from app.business.installments.delivery import deliver
 from app.business.installments.repayments.cancel import cancel_installment
 from app.business.installments.repayments.pay import pay

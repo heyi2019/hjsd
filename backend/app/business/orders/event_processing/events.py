@@ -26,7 +26,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.business.installments.create_details.link import link_recovered_sale
+from app.business.installments.creation.create_details.link import link_recovered_sale
 from ..delivery import post_delivery
 from .events_form import _build_event_form_context, _build_event_form_extra
 from .events_funding import _resolve_event_funding_context

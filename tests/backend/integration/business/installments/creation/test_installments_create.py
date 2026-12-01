@@ -18,7 +18,7 @@ from app.domain.enums import (
     ScheduleStatus)
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.users import User
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 

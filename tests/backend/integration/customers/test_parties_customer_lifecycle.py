@@ -28,7 +28,7 @@ from app.domain.parties import (
     OrderCustomerRole)
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.domain.trade_models.form_config import OrderFormField
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.inventory.account_create import create_account

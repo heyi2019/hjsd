@@ -25,7 +25,7 @@ from sqlalchemy import select
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.business.orders.creation.create import create_order
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 
 TODAY = date(2026, 10, 12)
 
@@ -46,7 +46,7 @@ def test_shared_remaining_receivable(seeded_db, paid, bad_debt, status, expected
 
 
 def test_installment_models_follow_business_responsibilities():
-    for module, name in (("create_schema", "StockSaleIn"),
+    for module, name in (("creation.create_schema", "StockSaleIn"),
                          ("operation_schema", "PaymentIn"),
                          ("output_schema", "InstallmentOut")):
         model = getattr(importlib.import_module(f"app.business.installments.{module}"), name)

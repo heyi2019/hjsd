@@ -24,7 +24,7 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.orders.event_processing import events
 from app.business.orders.creation.create import create_order
-from app.business.installments.create import create_installment
+from app.business.installments.creation.create import create_installment
 from app.business.installments.delivery import deliver
 from app.business.installments.repayments.pay import pay
 

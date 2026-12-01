@@ -220,7 +220,7 @@ GROUPS = {
         "tests/backend/integration/business/orders/test_orders_events.py",
         "tests/backend/integration/business/orders/test_orders_roles.py",
         "tests/backend/integration/business/installments/test_installments_contract.py",
-        "tests/backend/integration/business/installments/test_installments_create.py",
+        "tests/backend/integration/business/installments/creation/test_installments_create.py",
         "tests/backend/integration/business/installments/test_installments_lifecycle.py",
         "tests/backend/integration/business/installments/test_installments_overdue.py",
         "tests/backend/integration/business/installments/test_installments_api_class.py",
@@ -298,7 +298,7 @@ GROUPS = {
     "installments": [
         "tests/backend/integration/business/installments/test_installment_payment_concurrency.py",
         "tests/backend/integration/business/installments/test_installments_contract.py",
-        "tests/backend/integration/business/installments/test_installments_create.py",
+        "tests/backend/integration/business/installments/creation/test_installments_create.py",
         "tests/backend/integration/business/installments/test_installments_lifecycle.py",
         "tests/backend/integration/business/installments/test_installments_overdue.py",
         "tests/backend/integration/business/installments/test_installments_api_class.py",

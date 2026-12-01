@@ -68,7 +68,7 @@ def test_finance_writes_reject_boolean_pool_without_ledger_changes(seeded_client
 @pytest.mark.parametrize("invalid_pool", [True, 2147483648])
 def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
     from pydantic import ValidationError
-    from app.business.installments.create_schema import StockSaleIn as InstallmentSaleIn
+    from app.business.installments.creation.create_schema import StockSaleIn as InstallmentSaleIn
     from app.business.installments.operation_schema import EarlySettlementIn, PaymentIn
     from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.stock_sale_schema import StockSaleIn

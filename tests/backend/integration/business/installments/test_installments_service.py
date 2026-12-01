@@ -80,7 +80,7 @@ def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
 
 # ------------------------------------------------------- 建单：合约类型与计划
 def test_create_rejects_contract_type_without_order_rules(seeded_db, monkeypatch):
-    from app.business.installments import create as inst_create
+    from app.business.installments.creation import create as inst_create
 
     order = _order(seeded_db, order_type="TH")
     monkeypatch.delitem(inst_create._CONTRACT_ALLOWED_ORDER_TYPES, InstallmentContractType.PICKUP_SALE.value)

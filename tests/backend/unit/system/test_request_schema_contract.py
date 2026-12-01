@@ -26,7 +26,7 @@ from app.settings.field_definitions.schemas import (
     PoolStatusUpdate,
     PoolUpdate,
 )
-from app.business.installments.create_schema import InstallmentCreate, ScheduleCreate
+from app.business.installments.creation.create_schema import InstallmentCreate, ScheduleCreate
 from app.business.installments.operation_schema import DefaultIn, DeliverIn, EarlySettlementIn, PaymentIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.orders.event_processing.event_schema import EventCreate
 from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest

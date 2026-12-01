@@ -32,8 +32,8 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.installments._shared import _add_months
 from app.shared.installment_amounts import total_receivable
 
-from app.business.installments.create_details.link import link_recovered_sale
-from app.business.installments.create_details.plan import (
+from app.business.installments.creation.create_details.link import link_recovered_sale
+from app.business.installments.creation.create_details.plan import (
     _assert_installment_amounts,
     _normalize_schedule,
 )

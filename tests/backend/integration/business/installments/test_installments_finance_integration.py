@@ -29,7 +29,7 @@ from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import return_deposit
 from app.finance.rebate.rebate_create import create_rebate
 from app.shared.installment_amounts import total_receivable
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 from app.business.installments import delivery as inst_delivery
 from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay

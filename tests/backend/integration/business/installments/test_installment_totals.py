@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.business.installments import create as inst_create
+from app.business.installments.creation import create as inst_create
 
 D1 = date(2026, 9, 1)
 D2 = date(2026, 10, 15)

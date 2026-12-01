@@ -189,6 +189,7 @@ def test_company_only_allocation_requires_full_company_rate():
 def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db):
     from sqlalchemy import event
     from app.business.profit_allocation.candidates import resolve_action_actor_ids
+    from app.domain.users import User
 
     order_id = _order_with_profit(seeded_db)
     order = seeded_db.get(Order, order_id)
@@ -202,18 +203,23 @@ def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db)
         OrderEvent(order_id=order_id, event_no="UNPOSTED-BUY", event_type="BUY", amount=0, occurred_on=D,
                    is_posted=False, operator_user_ids=[1], created_by="pytest", updated_by="pytest"),
     ])
+    seeded_db.get(User, 2).is_active = False
     seeded_db.flush()
     statements = []
+    user_statements = []
     connection = seeded_db.connection()
     def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
         if "from order_events" in statement.lower():
             statements.append(statement)
+        if "from users" in statement.lower():
+            user_statements.append(statement)
     event.listen(connection, "before_cursor_execute", capture)
     try:
         assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [2], "SELL": [2]}
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert len(statements) == 1
+    assert len(user_statements) == 1
 
 
 def test_configured_action_actors_are_loaded_in_one_user_query(seeded_db):

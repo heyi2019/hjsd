@@ -47,6 +47,11 @@ def resolve_action_actor_ids(
         latest_events = {item.event_type: item for item in session.scalars(
             select(OrderEvent).where(OrderEvent.id.in_(latest_ids))
         )}
+    event_actors = {kind: _ids(event.operator_user_ids) for kind, event in latest_events.items()}
+    event_actor_ids = {uid for values in event_actors.values() for uid in values}
+    existing_event_actors = set(session.scalars(
+        select(User.id).where(User.id.in_(event_actor_ids))
+    ).all()) if event_actor_ids else set()
     for action_type, configured_key in configured_keys.items():
         configured = configured_by_action[action_type]
         if configured:
@@ -59,12 +64,7 @@ def resolve_action_actor_ids(
             continue
         action = latest_events.get(action_type)
         if action is not None:
-            candidates = _ids(action.operator_user_ids)
-            if candidates:
-                existing = set(
-                    session.scalars(select(User.id).where(User.id.in_(candidates))).all()
-                )
-                candidates = [uid for uid in candidates if uid in existing]
+            candidates = [uid for uid in event_actors[action_type] if uid in existing_event_actors]
             if not candidates:
                 actor_id = user_id_for_actor(session, action.created_by)
                 if actor_id is None and strict:

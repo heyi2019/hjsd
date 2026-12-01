@@ -163,23 +163,17 @@ def studio_summary(
     # 使冲销真正抵消原流水（净额、收入、支出三栏同时正确）。
     effective_direction, effective_amount = _effective_studio_values()
     # 当前流水登记即生效，工作室汇总直接按统一口径聚合。
-    totals_stmt = _apply_cashflow_filters(
-        select(effective_direction, func.sum(effective_amount)).outerjoin(
-            Order, Order.id == Cashflow.order_id
-        ),
-        **common,
-    ).where(*conditions).group_by(effective_direction)
+    totals_stmt = list_stmt.with_only_columns(
+        effective_direction, func.sum(effective_amount), maintain_column_froms=True,
+    ).group_by(effective_direction)
     sums = _direction_sums(session, totals_stmt)
     income = sums.get(Direction.IN.value, Decimal("0.00"))
     expense = sums.get(Direction.OUT.value, Decimal("0.00"))
 
     # 笔数按与明细同一套筛选条件做 SQL COUNT，不吃 items 的 limit（与 list_cashflows
     # 的 total 同范式）。不能用 len(rows)：rows 来自 .limit(limit)，会让超过上限时漏算。
-    count_stmt = _apply_cashflow_filters(
-        select(Cashflow.id).outerjoin(Order, Order.id == Cashflow.order_id),
-        **common,
-    ).where(*conditions)
-    count = session.scalar(select(func.count()).select_from(count_stmt.subquery())) or 0
+    count_stmt = list_stmt.with_only_columns(func.count(Cashflow.id), maintain_column_froms=True)
+    count = session.scalar(count_stmt) or 0
 
     return {
         "items": rows,

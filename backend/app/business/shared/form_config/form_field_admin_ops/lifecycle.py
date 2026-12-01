@@ -10,6 +10,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 from app.shared.form_field_rules import reject_retired_form_config_access
 from .guards import _reject_if_dependent
+from .audit import field_audit_snapshot
 
 
 def set_order_form_field_active(
@@ -83,7 +84,7 @@ def delete_order_form_field(session: Session, definition_id: int, *, actor: str)
         entity_type="order_form_field",
         entity_id=f"{definition.order_type_code}.{definition.field_key}",
         actor=actor,
-        before={"label": definition.label, "is_active": definition.is_active},
+        before=field_audit_snapshot(definition),
         after={"deleted": True},
     )
     session.delete(definition)

@@ -15,6 +15,7 @@ from app.shared.form_field_rules import (
     _validate_section, _normalize_required_when, _normalize_field_options, reject_retired_form_config_access,
 )
 from .guards import FIXED_LABEL_FIELD_KEYS
+from .audit import field_audit_snapshot
 
 
 def _allocate_field_options(session: Session, code: str, key: str, options: Sequence[Any] | None,
@@ -136,13 +137,7 @@ def create_order_form_field(
         entity_type="order_form_field",
         entity_id=f"{code}.{key}",
         actor=actor,
-        after={
-            "label": definition.label,
-            "is_active": definition.is_active,
-            "required_when": definition.required_when,
-            "section": definition.section,
-            "flow_direction": definition.flow_direction,
-        },
+        after=field_audit_snapshot(definition),
     )
     return definition
 
@@ -220,17 +215,7 @@ def update_order_form_field(
             next_options = _normalize_field_options(next_type, _allocate_field_options(session, definition.order_type_code, definition.field_key, raw_options, next_options))
         else:
             next_options = _normalize_field_options(next_type, raw_options)
-    before = {
-        "label": definition.label,
-        "field_type": definition.field_type,
-        "options": definition.options,
-        "required": definition.required,
-        "required_when": definition.required_when,
-        "sort_order": definition.sort_order,
-        "note": definition.note,
-        "section": definition.section,
-        "flow_direction": definition.flow_direction,
-    }
+    before = field_audit_snapshot(definition)
     definition.label = next_label
     if section is not None:
         _validate_section(section)
@@ -279,16 +264,6 @@ def update_order_form_field(
         entity_id=f"{definition.order_type_code}.{definition.field_key}",
         actor=actor,
         before=before,
-        after={
-            "label": definition.label,
-            "field_type": definition.field_type,
-            "options": definition.options,
-            "required": definition.required,
-            "required_when": definition.required_when,
-            "sort_order": definition.sort_order,
-            "note": definition.note,
-            "section": definition.section,
-            "flow_direction": definition.flow_direction,
-        },
+        after=field_audit_snapshot(definition),
     )
     return definition

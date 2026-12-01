@@ -50,6 +50,29 @@ def test_form_field_audit_records_section_and_flow_direction_changes(seeded_db):
     assert audit.after_json["flow_direction"] == "OUT"
 
 
+def test_form_field_create_and_delete_audit_preserve_configuration(seeded_db):
+    from app.business.shared.form_config.form_field_admin_ops.lifecycle import delete_order_form_field
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+    from app.domain.foundation import AuditLog
+
+    field = create_order_form_field(seeded_db, order_type_code="HS", field_key="audit_full_test",
+                                    label="完整字段", field_type="TEXT", required=True, sort_order=42,
+                                    section="EXTRA", flow_direction="IN", note="备注", actor="pytest")
+    field_id = field.id
+    created = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_full_test",
+    ).order_by(AuditLog.id.desc()))
+    expected = {"field_type": "TEXT", "required": True, "sort_order": 42,
+                "section": "EXTRA", "flow_direction": "IN", "note": "备注"}
+    assert {key: created.after_json[key] for key in expected} == expected
+    delete_order_form_field(seeded_db, field_id, actor="pytest")
+    deleted = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_full_test",
+    ).order_by(AuditLog.id.desc()))
+    assert {key: deleted.before_json[key] for key in expected} == expected
+    assert deleted.after_json == {"deleted": True}
+
+
 @pytest.mark.parametrize(("value", "present"), [(None, False), ("  ", False), ([], False), (0, True), (False, True), (" 有值 ", True)])
 def test_shared_form_value_presence_preserves_non_text_values(value, present):
     assert has_field_value(value) is present

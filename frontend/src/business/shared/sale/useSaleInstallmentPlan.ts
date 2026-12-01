@@ -4,9 +4,11 @@ import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { installmentsApi, type SaleInstallmentPlan } from "../../../shared/api/installments.api";
 import { compareMoney } from "../../../shared/lib/money";
+import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 
-export function useSaleInstallmentPlan(form: FormInstance) {
+export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
+  const session = useRequestSession(accountKey);
   const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
   const saleAmount = Form.useWatch("amount", form);
   const downPayment = Form.useWatch("down_payment", form);
@@ -31,6 +33,7 @@ export function useSaleInstallmentPlan(form: FormInstance) {
       return;
     }
     let cancelled = false;
+    const token = session.current();
     const timer = window.setTimeout(() => {
       void installmentsApi.previewSalePlan({
         sale_amount: String(saleAmount),
@@ -39,7 +42,7 @@ export function useSaleInstallmentPlan(form: FormInstance) {
         periods: count,
         ...(perPeriod == null || perPeriod === "" ? {} : { per_period: String(perPeriod) }),
       }).then((result) => {
-        if (cancelled) return;
+        if (cancelled || !session.isCurrent(token)) return;
         setPlan(result);
         const nextFee = result.per_period_service_fee;
         const isAutoFee = periodServiceFee === undefined || (lastAutoPeriodFee.current !== undefined && compareMoney(String(periodServiceFee), lastAutoPeriodFee.current) === 0);
@@ -54,14 +57,14 @@ export function useSaleInstallmentPlan(form: FormInstance) {
           lastAutoPeriodAmount.current = nextAmount;
         }
       }).catch(() => {
-        if (!cancelled) setPlan(null);
+        if (!cancelled && session.isCurrent(token)) setPlan(null);
       });
     }, 180);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [downPayment, form, periodServiceFee, perPeriod, periods, saleAmount, serviceFee]);
+  }, [accountKey, downPayment, form, periodServiceFee, perPeriod, periods, saleAmount, serviceFee, session]);
 
   useEffect(() => {
     if (paymentMethod !== "INSTALLMENT") return;

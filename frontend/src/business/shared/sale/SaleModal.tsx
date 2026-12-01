@@ -73,7 +73,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const { username } = useSession();
   const open = Boolean(props.account);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
-  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan } = useSaleInstallmentPlan(form);
+  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan } = useSaleInstallmentPlan(form, accountKey);
 
   useEffect(() => {
     if (!open) return;

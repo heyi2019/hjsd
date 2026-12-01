@@ -11,6 +11,7 @@ from app.business.collaboration import create_rebate, update_rebate
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
+from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
@@ -51,6 +52,7 @@ def import_rebates(
         .with_for_update().execution_options(populate_existing=True)
     ).all()} if order_numbers else {}
     seen: set[str] = set()
+    pools_by_code: dict[str, Pool | None] = {}
     created = updated = 0
     for sheet, row_number, row in rows:
         order_no = row.get("订单号", "").strip().upper()
@@ -93,7 +95,9 @@ def import_rebates(
         except ValueError as exc:
             raise Validation("返点金额或收到日期无效", details={"sheet": sheet, "row": row_number}) from exc
         code = row.get("资金账户编码", "").strip()
-        pool = resolve_pool_code(session, code)
+        if code not in pools_by_code:
+            pools_by_code[code] = resolve_pool_code(session, code)
+        pool = pools_by_code[code]
         if code and (pool is None or not user.can_see_pool(pool.id)):
             raise Validation("资金账户不存在或无权使用", details={"sheet": sheet, "row": row_number})
         existing = session.scalar(select(RebateRecord).where(RebateRecord.rebate_no == number))

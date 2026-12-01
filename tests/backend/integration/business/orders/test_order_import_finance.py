@@ -745,16 +745,23 @@ def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, see
         assert counts == {"pool": batch, "operator": batch}
 
 
-def test_rebate_import_locks_orders_in_one_batch(seeded_db):
+def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     from datetime import date
     from sqlalchemy import event, select
     from app.business.orders.create import create_order
     from app.business.orders.importing.parser import ImportRow, ImportTable
+    from app.business.orders.importing import rebates
     from app.business.orders.importing.rebates import import_rebates
     from app.core.security import CurrentUser
     from app.domain.foundation import Pool
     from app.domain.users import User
 
+    pool_calls = []
+    original_pool_lookup = rebates.resolve_pool_code
+    def track_pool(*args):
+        pool_calls.append(args[1])
+        return original_pool_lookup(*args)
+    monkeypatch.setattr(rebates, "resolve_pool_code", track_pool)
     orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
     admin = seeded_db.scalar(select(User).where(User.username == "admin"))
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
@@ -773,3 +780,4 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db):
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert not lookups
+    assert pool_calls == [pool.code]

@@ -58,8 +58,8 @@ def import_rebates(
     ).all()} if order_numbers else {}
     rebate_numbers = {row.get("返点单号", "").strip().upper() for _, _, row in rows
                       if actions.get(row.get("订单号", "").strip().upper()) != "skip"}
-    existing_rebates = {rebate.rebate_no: rebate for rebate in session.scalars(
-        select(RebateRecord).where(RebateRecord.rebate_no.in_(rebate_numbers))
+    existing_rebates = {rebate.rebate_no: (rebate, active) for rebate, active in session.execute(
+        select(RebateRecord, active_rebate_filter()).where(RebateRecord.rebate_no.in_(rebate_numbers))
     ).all()} if rebate_numbers else {}
     seen: set[str] = set()
     pools_by_code: dict[str, Pool | None] = {}
@@ -107,7 +107,7 @@ def import_rebates(
         pool = pools_by_code[code]
         if code and (pool is None or not user.can_see_pool(pool.id)):
             raise Validation("资金账户不存在或无权使用", details={"sheet": sheet, "row": row_number})
-        existing = existing_rebates.get(number)
+        existing, active = existing_rebates.get(number, (None, False))
         note = row.get("备注", "").strip() or None
         channel = row.get("渠道", "").strip() or None
         if existing is not None:
@@ -119,7 +119,6 @@ def import_rebates(
             )).all()
             if len(flows) != 1 or not user.can_see_pool(flows[0].pool_id) or (pool is not None and pool.id != flows[0].pool_id):
                 raise Validation("返点关联资金账户不明确或无权修改", details={"sheet": sheet, "row": row_number})
-            active = session.scalar(select(RebateRecord.id).where(RebateRecord.id == existing.id, active_rebate_filter())) is not None
             if not active:
                 if status != "REVERSED" or existing.amount != amount or existing.collected_on != collected or (note is not None and note != existing.note):
                     raise Validation("已撤销返点与文件内容不一致，不能恢复或修改", details={"sheet": sheet, "row": row_number})

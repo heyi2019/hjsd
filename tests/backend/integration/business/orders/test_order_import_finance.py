@@ -770,12 +770,15 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     rows = tuple(ImportRow("返点明细", i + 2, (order.order_no, f"{order.order_no}-RB01", "卖号返点", "1", "2026-10-17", pool.code)) for i, order in enumerate(orders))
     lookups = []
     rebate_lookups = []
+    status_lookups = []
     def capture(_conn, _cursor, statement, _params, _context, _many):
         sql = " ".join(statement.lower().split())
         if "from orders where orders.order_no = " in sql:
             lookups.append(sql)
         if "from rebate_records where rebate_records.rebate_no = " in sql:
             rebate_lookups.append(sql)
+        if "select rebate_records.id from rebate_records where rebate_records.id = " in sql:
+            status_lookups.append(sql)
     connection = seeded_db.connection()
     event.listen(connection, "before_cursor_execute", capture)
     try:
@@ -786,6 +789,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     assert not lookups
     assert pool_calls == [pool.code, pool.code]
     assert not rebate_lookups
+    assert not status_lookups
 
 
 def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):
@@ -850,6 +854,11 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
     tables = {"rebates": rebate, "events": events, "cashflows": cashflows}
     if valid:
         assert import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True) == (1, 0)
+        from app.domain.trade_models.deposit_rebate import RebateRecord
+        from app.finance.rebates import delete_rebate
+        stored = seeded_db.scalar(select(RebateRecord).where(RebateRecord.rebate_no == number))
+        delete_rebate(seeded_db, stored.id, actor="pytest", user=user, reversed_on=date(2026, 10, 18))
+        assert import_rebates(seeded_db, tables, [], {order.order_no: "update"}, user, include_events=True, include_cashflows=True) == (0, 1)
     else:
         with pytest.raises(Validation, match="缺少唯一的原收入及冲销流水"):
             import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True)

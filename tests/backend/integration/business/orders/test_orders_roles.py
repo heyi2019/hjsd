@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+pytestmark = pytest.mark.db
 from sqlalchemy import select
 from app.core.errors import Validation
 from app.domain.foundation import AuditLog

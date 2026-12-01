@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import pytest
+pytestmark = pytest.mark.db
 
 from _repo import REPO_ROOT
 from app.settings.field_definitions.catalog_seed import seed_catalog

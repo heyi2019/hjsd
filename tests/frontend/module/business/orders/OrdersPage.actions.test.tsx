@@ -1163,9 +1163,11 @@ describe("OrdersPage：操作与筛选分支", () => {
     const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
     const view = renderLight(<CashflowModal target={target} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "500" } });
-    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "客户取消" } });
-    view.rerender(<CashflowModal target={{ ...target }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />);
+    await act(async () => {
+      fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "500" } });
+      fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "客户取消" } });
+      view.rerender(<CashflowModal target={{ ...target }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />);
+    });
     expect(within(modal).getByLabelText("金额")).toHaveValue("500");
     expect(within(modal).getByLabelText("收支备注")).toHaveValue("客户取消");
   });

@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.order_extra_values import merged_order_extra_values

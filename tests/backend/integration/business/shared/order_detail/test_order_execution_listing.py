@@ -5,6 +5,7 @@ from uuid import uuid4
 from datetime import date
 
 import pytest
+pytestmark = pytest.mark.db
 from _execution_snapshot import event_original
 from sqlalchemy import select
 

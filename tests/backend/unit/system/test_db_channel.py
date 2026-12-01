@@ -122,6 +122,10 @@ DECLARED_DB_FILES = {
     # 并发测试额外创建临时数据库并使用独立连接，必须排除在不连库通道之外。
     "test_installment_payment_concurrency.py",
     "test_inventory_offsale_concurrency.py",
+    "test_inventory_offsale_atomic.py",  # 下架事务测试自建临时数据库
+    "test_orders_roles.py",  # 角色并发测试自建临时数据库
+    "test_order_execution_listing.py",  # 上下架并发测试自建临时数据库
+    "test_option_sets_api.py",  # 字典并发及迁移测试自建临时数据库
     "test_cashflow_write_concurrency.py",
     "test_order_execution_edit.py",  # 账号编辑并发测试使用独立临时数据库
     "test_leads_contract.py",  # 客户合并和需求状态并发使用独立临时数据库

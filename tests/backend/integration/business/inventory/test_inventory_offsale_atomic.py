@@ -7,6 +7,7 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
+pytestmark = pytest.mark.db
 from _execution_snapshot import event_original
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select

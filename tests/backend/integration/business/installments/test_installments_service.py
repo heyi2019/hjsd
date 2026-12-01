@@ -1,4 +1,4 @@
-"""分期创建与取消服务规则。"""
+"""API-01 分期创建与取消服务规则。"""
 
 from __future__ import annotations
 

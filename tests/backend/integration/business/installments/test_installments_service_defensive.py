@@ -1,4 +1,4 @@
-"""分期异常数据及数据库约束防御。"""
+"""API-01 分期异常数据及数据库约束防御。"""
 
 from __future__ import annotations
 

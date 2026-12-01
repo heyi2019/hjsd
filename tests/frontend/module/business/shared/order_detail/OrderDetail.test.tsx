@@ -901,7 +901,7 @@ describe("OrderDetail", () => {
     await userEvent.click(await screen.findByRole("option", { name: /新客户/ }));
     expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" });
     const partyDrafts = { 22: [{ entity_type: "customer" as const, entity_id: 3, role: "SELLER", display_name: "C003 · 新客户" }] };
-    rerender(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={onPartyEdit} />);
+    await act(async () => { rerender(<OrderDetail row={account} detail={detail()} contextOrderId={22} loading={false} editing={account} employees={[]} partyDrafts={partyDrafts} onPartyEdit={onPartyEdit} />); });
     expect(screen.getByText("C003 · 新客户", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
 

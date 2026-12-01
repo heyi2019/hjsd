@@ -143,9 +143,9 @@ test("客户需求池：新建、查询与转单", async ({ request }) => {
   });
   expect(created.status()).toBe(201);
   const lead = await created.json();
-  const listed = await request.get(`${apiBase}/leads?status=OPEN`, { headers });
+  const listed = await request.get(`${apiBase}/leads/page?status=OPEN&customer_id=${customer.id}`, { headers });
   expect(listed.ok()).toBe(true);
-  expect((await listed.json()).some((item: { id: number }) => item.id === lead.id)).toBe(true);
+  expect((await listed.json()).items.some((item: { id: number }) => item.id === lead.id)).toBe(true);
   const converted = await request.post(`${apiBase}/leads/${lead.id}/convert`, { headers, data: { order_no: order.order_no } });
   expect(converted.status()).toBe(200);
   expect((await converted.json()).status).toBe("CONVERTED");

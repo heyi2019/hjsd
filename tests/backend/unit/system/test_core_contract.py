@@ -542,8 +542,9 @@ class TestDatabaseLifecycle:
             engine.dispose()
 
     def test_get_session_factory_builds_for_explicit_url(self, v1_engine):
+        previous_factory = database._session_factory
         factory = database.get_session_factory(v1_engine.url)
-        assert database._session_factory is None
+        assert database._session_factory is previous_factory
         session = factory()
         try:
             assert session.get_bind().url.database == v1_engine.url.database

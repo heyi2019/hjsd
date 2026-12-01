@@ -1,6 +1,7 @@
 /** StudioExpensePanel：工作室支出登记。 */
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Form } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
@@ -147,6 +148,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const refresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
     const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: () => refresh }));
+    renderLight(<Form form={result.current.registerForm} />);
     await act(async () => {
       void result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" });
       await Promise.resolve();
@@ -159,6 +161,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
     const { result } = renderHook(() => useStudioActions(pools as never, undefined, { current: async () => { throw new Error("刷新失败"); } }));
+    renderLight(<Form form={result.current.registerForm} />);
     await act(async () => result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" }));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("工作室收支已保存，但刷新失败，请手动刷新"));
     expect(result.current.write.error).toBeNull();

@@ -16,7 +16,6 @@ from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import (
-    func,
     or_,
     select,
 )

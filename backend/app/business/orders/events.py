@@ -82,6 +82,8 @@ def post_event(
     """
     from app.shared.order_access import get_order
 
+    if pool_id is not None and (isinstance(pool_id, bool) or not isinstance(pool_id, int) or pool_id <= 0):
+        raise Validation("pool_id 必须为正整数", details={"field": "pool_id"})
     if historical_cashflows_supplied and (not historical_import or event_type not in {"BUY", "SELL", "CANCEL"}):
         raise Validation("仅历史导入的资金事件可以使用独立流水明细")
     if historical_sale_at is not None and (

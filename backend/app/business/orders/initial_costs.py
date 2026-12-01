@@ -18,9 +18,9 @@ def post_initial_costs(
     for cost in costs:
         # 初始费用是支出资金明细；业务事件只记录
         # BUY/SELL/DELIVER/OPERATE 等业务事实。账号成本仍由这笔订单支出明细累计。
-        if not cost.pool_id and default_pool_id is None:
+        if cost.pool_id is None and default_pool_id is None:
             default_pool_id = require_default_pool(session).id
-        pool_id = cost.pool_id or default_pool_id
+        pool_id = cost.pool_id if cost.pool_id is not None else default_pool_id
         from app.business.collaboration import create_cashflow
 
         # 初始成本流水由 finance 域经 collaboration 注册点提供挂账器，

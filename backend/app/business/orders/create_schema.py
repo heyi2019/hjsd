@@ -12,7 +12,7 @@ class InitialPaymentBase(BaseModel):
 
     amount: Decimal = Field(ge=0)
     occurred_on: date
-    pool_id: int | None = None
+    pool_id: int | None = Field(default=None, gt=0)
     note: str | None = None
 
 

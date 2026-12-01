@@ -67,6 +67,34 @@ def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers
     assert seeded_db.scalar(select(Account.id).where(Account.game_account == "cost-portion-invalid")) is None
 
 
+@pytest.mark.parametrize("field", ["initial_buy", "initial_costs"])
+def test_initial_payment_rejects_zero_pool_without_creating_order(seeded_client, seeded_db, headers, field):
+    payload = {
+        "order_type": "HS", "trade_date": D.isoformat(),
+        "account_snapshot": {"game_account": f"invalid-pool-{field}"},
+        "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},
+        "initial_costs": [{"amount": "10", "occurred_on": D.isoformat()}],
+    }
+    (payload[field][0] if field == "initial_costs" else payload[field])["pool_id"] = 0
+    response = seeded_client.post("/api/orders", headers=headers, json=payload)
+    assert response.status_code == 422
+    assert seeded_db.scalar(select(Account.id).where(Account.game_account == f"invalid-pool-{field}")) is None
+
+
+def test_order_event_rejects_zero_pool_without_creating_cashflow(seeded_client, seeded_db, headers):
+    order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "invalid-event-pool"})
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/orders/{order.id}/events", headers=headers, json={
+        "event_type": "BUY", "occurred_on": D.isoformat(), "amount": "100", "pool_id": 0,
+    })
+    assert response.status_code == 422
+    assert "pool_id" in response.text
+    assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
+    with pytest.raises(Validation, match="pool_id"):
+        post_event(seeded_db, order.id, event_type="BUY", occurred_on=D, amount="100", pool_id=0, actor="pytest")
+
+
 def test_order_create_validates_active_custom_field_values(seeded_db):
     field = OrderFormField(
         order_type_code="HS",

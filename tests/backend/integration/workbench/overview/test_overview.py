@@ -22,7 +22,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     from sqlalchemy import event, select
 
     from app.shared.order_filters import mine_order_condition
-    from app.business.orders.query_summaries import workbench_order_counts
+    from app.business.orders.querying.query_summaries import workbench_order_counts
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order, OrderEvent
     from app.domain.users import User
@@ -70,7 +70,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
         mine_order_condition(user.id),
     )))
     assert personal_ids == {orders[0].id, orders[2].id, orders[4].id}
-    from app.business.orders.queries import list_orders
+    from app.business.orders.querying.queries import list_orders
     assert {order.id for order in list_orders(seeded_db, user=user, mine=True, **period)} == {orders[0].id}
     assert result["personal_orders"] == len(list_orders(seeded_db, user=user, mine=True, **period))
     admin = CurrentUser.build(id=2, username="admin", roles=["ADMIN"], owner_scope="ALL")

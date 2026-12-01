@@ -23,8 +23,8 @@ from app.domain.users import User
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.business.orders.queries import list_orders
-from app.business.orders.query_summaries import order_status_counts
+from app.business.orders.querying.queries import list_orders
+from app.business.orders.querying.query_summaries import order_status_counts
 from app.business.inventory import inventory as inventory_service
 
 D = date(2026, 11, 1)

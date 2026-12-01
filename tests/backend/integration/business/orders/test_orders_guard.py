@@ -22,7 +22,7 @@ from app.business.shared.cancellation_model import get_cancellation_offset as _g
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.mutations import update_order
-from app.business.orders.queries import list_orders
+from app.business.orders.querying.queries import list_orders
 from app.customers.counterparty.counterparties import create_counterparty
 from app.customers.profiles.customer_ops.writes import create_customer
 

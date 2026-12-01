@@ -15,7 +15,7 @@ from app.domain.trade_models.order import Order
 from app.shared.order_sale import recognized_sale_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 from app.finance.deposits.reads import deposit_held_total
-from app.business.orders.query_summaries import order_status_counts
+from app.business.orders.querying.query_summaries import order_status_counts
 from app.business.inventory.inventory import in_transit_cost_by_entry_date
 
 from ._shared import ZERO, _apply_order_scope, _validate_date_range, cashflow_totals_by_order, profit_report_filters

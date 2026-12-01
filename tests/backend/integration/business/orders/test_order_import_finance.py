@@ -704,3 +704,42 @@ def test_order_event_cashflow_allows_zero_and_large_amount_with_cent_precision()
     assert parse_cashflow_values(row, "ORDER_EVENT")[2] == Decimal("0.00")
     row["金额"] = "9999999999999999.98"
     assert parse_cashflow_values(row, "MANUAL")[2] == Decimal("9999999999999999.98")
+
+
+def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):
+    from sqlalchemy import select
+    from app.business.orders.importing import cashflows
+    from app.domain.foundation import Pool
+
+    pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
+    counts = {"pool": 0, "operator": 0}
+    real_pool, real_operator = cashflows.resolve_pool_code, cashflows.resolve_operators
+
+    def pool_lookup(*args, **kwargs):
+        counts["pool"] += 1
+        return real_pool(*args, **kwargs)
+
+    def operator_lookup(*args, **kwargs):
+        counts["operator"] += 1
+        return real_operator(*args, **kwargs)
+
+    monkeypatch.setattr(cashflows, "resolve_pool_code", pool_lookup)
+    monkeypatch.setattr(cashflows, "resolve_operators", operator_lookup)
+    for batch in (1, 2):
+        order = f"DG09{80 + batch}"
+        book = Workbook()
+        book.active.title = "主订单信息"
+        book.active.append(["订单号", "业务类型"])
+        book.active.append([order, "代挂"])
+        sheet = book.create_sheet("资金明细")
+        sheet.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "操作人"])
+        for index in (1, 2):
+            sheet.append([order, f"SR{batch}00{index:02d}", "OTHER", "收入", "1", "2026-10-17", pool_code, "OTHER_INCOME", "MANUAL", "admin"])
+        output = BytesIO()
+        book.save(output)
+        response = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": "skip", "sections": "cashflows"},
+            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert response.status_code == 200, response.text
+        assert response.json()["cashflows_created"] == 2
+        assert counts == {"pool": batch, "operator": batch}

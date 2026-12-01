@@ -64,6 +64,8 @@ def import_cashflows(
     prepared: list[PreparedCashflow] = []
     seen: set[str] = set()
     entry_sources: dict[str, str | None] = {}
+    pools_by_code: dict[str, Pool | None] = {}
+    operators_by_name: dict[str, list[int] | None] = {}
     for sheet, row_number, row in rows:
         details = {"sheet": sheet, "row": row_number}
         order_no = row.get("订单号", "").strip().upper()
@@ -96,10 +98,15 @@ def import_cashflows(
         except ValueError as exc:
             raise Validation("资金金额或日期无效", details=details) from exc
         code = row.get("资金账户编码", "").strip()
-        pool = resolve_pool_code(session, code)
+        if code not in pools_by_code:
+            pools_by_code[code] = resolve_pool_code(session, code)
+        pool = pools_by_code[code]
         if pool is None or not user.can_see_pool(pool.id):
             raise Validation("资金账户不存在或无权使用", details=details)
-        operators = resolve_operators(session, row.get("操作人", ""), details)
+        operator_name = row.get("操作人", "").strip()
+        if operator_name not in operators_by_name:
+            operators_by_name[operator_name] = resolve_operators(session, operator_name, details)
+        operators = operators_by_name[operator_name]
         prepared.append(PreparedCashflow(
             details=details, order=order, pool=pool, number=number, direction=direction,
             category=category, attribute=attribute, amount=amount, occurred=occurred,

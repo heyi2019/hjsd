@@ -11,7 +11,7 @@ from app.domain.enums import AccountStatus, AuditAction, InstallmentContractType
 from app.domain.trade_models.account import Account
 from app.shared.audit import record_audit
 from app.shared.form_values import set_extra_values
-from app.shared.numbering import STOCK_NUMBER_PATTERN, allocate_number
+from app.shared.numbering import STOCK_NUMBER_PATTERN, allocate_number, match_sequence_number
 from ._common import (
     ACCOUNT_FORM_SCOPE,
     validate_account_images, validate_account_profile_scope, validate_camp_account,
@@ -47,7 +47,7 @@ def create_account(
     if not identifier and not historical_import:
         raise Validation("库存编号必填", details={"field": "game_account"})
     if imported_stock_no is not None and (
-        not historical_import or not STOCK_NUMBER_PATTERN.fullmatch(imported_stock_no)
+        not historical_import or not match_sequence_number(STOCK_NUMBER_PATTERN, imported_stock_no)
     ):
         raise Validation("导入库存编号应为 KU_ 加至少五位数字，且编号不能为零", details={"field": "stock_no"})
     # 2026-10-28 口径：game_account 不唯一——同一游戏账号可反复回购，

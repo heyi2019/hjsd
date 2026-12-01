@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
-from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, allocate_flow_no
+from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, allocate_flow_no, match_sequence_number
 from app.core.security import CurrentUser
 from app.domain.enums import (
     AuditAction,
@@ -103,7 +103,7 @@ def create_cashflow(
         ) from exc
     if imported_flow_no is not None:
         prefix = "SR" if direction == Direction.IN.value else "ZC"
-        match = CASHFLOW_NUMBER_PATTERN.fullmatch(imported_flow_no)
+        match = match_sequence_number(CASHFLOW_NUMBER_PATTERN, imported_flow_no)
         if normalized_source_type != CashflowSourceType.MANUAL.value or match is None or match.group(1) != prefix:
             raise Validation("导入流水编号或来源无效")
     if normalized_source_type == CashflowSourceType.ORDER_EVENT.value:

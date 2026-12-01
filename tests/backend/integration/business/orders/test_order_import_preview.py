@@ -612,3 +612,14 @@ def test_new_order_import_preview_rejects_unconfigured_game(seeded_client, seede
     result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"}, files=files)
     assert result.status_code == 422
     assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0956")) is None
+
+
+@pytest.mark.parametrize(("header", "number"), [
+    ("订单号,业务类型,入库时间\n", "DG9223372036854775808,代挂,2026-10-17\n"),
+    ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价\n", "KU_9223372036854775808,DG0950,代挂,admin,2026-10-17,,\n"),
+])
+def test_import_preview_rejects_sequence_numbers_outside_database_range(seeded_client, headers, header, number):
+    response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("订单.csv", (header + number).encode(), "text/csv")})
+    assert response.status_code == 200, response.text
+    assert response.json()["rows"][0]["errors"]

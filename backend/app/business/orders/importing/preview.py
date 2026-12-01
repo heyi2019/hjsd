@@ -11,7 +11,7 @@ from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
-from app.shared.numbering import ORDER_NUMBER_PATTERN
+from app.shared.numbering import ORDER_NUMBER_PATTERN, match_sequence_number
 from app.shared.form_field_rules import validate_business_responsible
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
@@ -115,7 +115,7 @@ def preview_order_import(
         warnings: list[str] = []
         if record.get("行类型", "").strip() not in {"", "明细", "ITEM"}:
             errors.append("仅支持导入订单明细行")
-        match = ORDER_NUMBER_PATTERN.fullmatch(number)
+        match = match_sequence_number(ORDER_NUMBER_PATTERN, number)
         if not match:
             errors.append("订单号应为 HS、TH 或 DG 加至少四位数字，且编号不能为零")
         if frequency[number] > 1:

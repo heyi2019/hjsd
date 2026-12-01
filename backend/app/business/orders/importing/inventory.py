@@ -15,7 +15,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import classification_for_order_type
 from app.shared.audit import record_audit
-from app.shared.numbering import STOCK_NUMBER_PATTERN
+from app.shared.numbering import STOCK_NUMBER_PATTERN, match_sequence_number
 
 from .ledger_finance import PRICE_COLUMNS, HistoricalFinance
 
@@ -26,7 +26,7 @@ def imports_inventory(headers: tuple[str, ...]) -> bool:
 
 def stock_number(record: dict[str, str]) -> str:
     number = record.get("库存编号", "").strip().upper()
-    if number and not STOCK_NUMBER_PATTERN.fullmatch(number):
+    if number and not match_sequence_number(STOCK_NUMBER_PATTERN, number):
         raise Validation("库存编号应为 KU_ 加至少五位数字，且编号不能为零")
     return number
 

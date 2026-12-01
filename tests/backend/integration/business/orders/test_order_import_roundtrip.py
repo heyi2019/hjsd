@@ -1030,3 +1030,16 @@ def test_extended_order_number_can_create_unbound_imported_order(seeded_db):
 def test_import_numbers_reject_zero_and_noncanonical_padding(pattern_name, number):
     from app.shared import numbering
     assert getattr(numbering, pattern_name).fullmatch(number) is None
+
+
+@pytest.mark.parametrize(("pattern_name", "number"), [
+    ("ORDER_NUMBER_PATTERN", "DG9223372036854775807"),
+    ("STOCK_NUMBER_PATTERN", "KU_9223372036854775807"),
+    ("CASHFLOW_NUMBER_PATTERN", "SR9223372036854775807"),
+])
+def test_import_sequence_limit_matches_database_bigint(pattern_name, number):
+    from app.shared import numbering
+    pattern = getattr(numbering, pattern_name)
+    assert numbering.match_sequence_number(pattern, number) is not None
+    assert numbering.match_sequence_number(pattern, number[:-1] + "8") is None
+    assert numbering.match_sequence_number(pattern, number + "0" * 5000) is None

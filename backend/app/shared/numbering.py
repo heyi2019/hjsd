@@ -24,6 +24,18 @@ NOTIFICATION_MAX = 9999
 ORDER_NUMBER_PATTERN = re.compile(r"(HS|TH|DG)(?!0000$)(?:[0-9]{4}|[1-9][0-9]{4,})")
 STOCK_NUMBER_PATTERN = re.compile(r"KU_(?!00000$)(?:[0-9]{5}|[1-9][0-9]{5,})")
 CASHFLOW_NUMBER_PATTERN = re.compile(r"(SR|ZC)(?!00000$)(?:[0-9]{5}|[1-9][0-9]{5,})")
+MAX_SEQUENCE_VALUE = 2**63 - 1
+
+
+def match_sequence_number(pattern: re.Pattern[str], number: str) -> re.Match[str] | None:
+    """核对编号格式及数据库序列的整数范围。"""
+    if len(number) > 22:
+        return None
+    match = pattern.fullmatch(number)
+    if match is None:
+        return None
+    digits = number[3:] if number.startswith("KU_") else number[2:]
+    return match if len(digits) <= 19 and int(digits) <= MAX_SEQUENCE_VALUE else None
 
 
 def _notification_exhausted() -> Validation:

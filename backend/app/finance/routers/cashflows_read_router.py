@@ -17,6 +17,7 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
+from app.finance.pool_scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
@@ -31,7 +32,7 @@ read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_
 CASHFLOW_EXPORT_BATCH_SIZE = 2000
 
 
-def _cashflow_filters(values: dict, *, pool_ids: list[int] | None = None) -> dict:
+def _cashflow_filters(values: dict) -> dict:
     """列表、合计和导出使用同一套过滤字段及标准化规则。"""
     keys = ("pool_id", "order_id", "direction", "occurred_from", "occurred_to",
             "ledger_type", "accounting_attribute", "category", "created_by", "keyword", "user")
@@ -41,7 +42,6 @@ def _cashflow_filters(values: dict, *, pool_ids: list[int] | None = None) -> dic
         filters[key] = value.strip().upper() if value else None
     if filters["category"]:
         filters["category"] = normalize_cashflow_category(filters["category"])
-    filters["pool_ids"] = pool_ids
     return filters
 
 
@@ -115,15 +115,10 @@ def list_cashflows(
     empty = CashflowListOut(
         items=[], total=0, total_in=Decimal("0"), total_out=Decimal("0")
     )
-    if pool_id is not None and not user.can_see_pool(pool_id):
+    if visible_pool_ids(user, pool_id=pool_id) == []:
         return empty
-    pool_ids: list[int] | None = None
-    if pool_id is None and not (user.is_admin or user.owner_scope == "ALL"):
-        if not user.pool_ids:
-            return empty
-        pool_ids = sorted(user.pool_ids)
 
-    filters = _cashflow_filters(locals(), pool_ids=pool_ids)
+    filters = _cashflow_filters(locals())
     items, total = finance_list_cashflows(db, limit=limit, offset=offset, sort_desc=sort_desc, **filters)
     # 合计与明细同条件、同源：前端不再对当页求和，超 limit 也不会少算。
     total_in, total_out = cashflow_totals(db, **filters)
@@ -151,14 +146,9 @@ def list_cashflow_totals(
     user: CurrentUser = read_access,
 ) -> CashflowTotalsOut:
     """只返回流水合计，供筛选变更时刷新统计卡，不下载分页明细。"""
-    if pool_id is not None and not user.can_see_pool(pool_id):
+    if visible_pool_ids(user, pool_id=pool_id) == []:
         return CashflowTotalsOut()
-    pool_ids: list[int] | None = None
-    if pool_id is None and not (user.is_admin or user.owner_scope == "ALL"):
-        if not user.pool_ids:
-            return CashflowTotalsOut()
-        pool_ids = sorted(user.pool_ids)
-    total_in, total_out = cashflow_totals(db, **_cashflow_filters(locals(), pool_ids=pool_ids))
+    total_in, total_out = cashflow_totals(db, **_cashflow_filters(locals()))
     return CashflowTotalsOut(total_in=total_in, total_out=total_out)
 
 

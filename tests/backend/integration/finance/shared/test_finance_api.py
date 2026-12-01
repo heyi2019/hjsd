@@ -1667,3 +1667,14 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
 def test_account_filter_rejects_invalid_database_id(seeded_client, headers, path, pool_id):
     response = seeded_client.get(path, headers=headers, params={"pool_id": pool_id})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("path,field", [
+    ("/api/cashflows", "order_id"), ("/api/cashflows/totals", "order_id"),
+    ("/api/cashflows/export.csv", "order_id"), ("/api/rebates", "source_order_id"),
+    ("/api/orders", "owner_id"),
+])
+@pytest.mark.parametrize("value", [0, -1, 2147483648])
+def test_order_and_owner_filters_reject_invalid_database_ids(seeded_client, headers, path, field, value):
+    response = seeded_client.get(path, headers=headers, params={field: value})
+    assert response.status_code == 422

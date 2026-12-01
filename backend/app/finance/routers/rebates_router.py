@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import NotFound
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -44,7 +45,7 @@ post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 
 @router.get("/rebates", response_model=list[RebateOut])
 def list_rebates(
-    source_order_id: int | None = Query(default=None),
+    source_order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> list[RebateOut]:

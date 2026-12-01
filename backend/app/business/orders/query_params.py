@@ -31,7 +31,7 @@ def order_ledger_filters(
 
 def order_list_filters(
     status: str | None = Query(default=None),
-    owner_id: int | None = Query(default=None, gt=0),
+    owner_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     sort_desc: bool | None = Query(default=None),
     ledger_filters: dict[str, Any] = Depends(order_ledger_filters),

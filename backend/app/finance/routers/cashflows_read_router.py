@@ -100,7 +100,7 @@ def studio_summary(
 @router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
-    order_id: int | None = Query(default=None),
+    order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),
@@ -136,7 +136,7 @@ def list_cashflows(
 @router.get("/cashflows/totals", response_model=CashflowTotalsOut)
 def list_cashflow_totals(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
-    order_id: int | None = Query(default=None),
+    order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),
@@ -158,7 +158,7 @@ def list_cashflow_totals(
 @router.get("/cashflows/export.csv")
 def export_cashflows_csv(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
-    order_id: int | None = Query(default=None),
+    order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     direction: str | None = Query(default=None),
     occurred_from: date | None = Query(default=None),
     occurred_to: date | None = Query(default=None),

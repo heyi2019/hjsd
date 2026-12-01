@@ -1,6 +1,6 @@
 """CALC-01 订单详情派生标签由后端统一计算。"""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.business.shared.order_detail.view.finance_rows import _finance_type
 from app.business.orders.output_labels import _elapsed_label
@@ -25,3 +25,10 @@ def test_elapsed_label_clamps_same_day_date_only_sale_to_zero():
         start=datetime(2026, 11, 17, 2, 5),
         end=datetime(2026, 11, 17, 0, 0),
     ) == "0分"
+
+
+def test_elapsed_label_does_not_guess_when_timestamps_have_incompatible_timezones():
+    assert _elapsed_label(
+        start=datetime(2026, 11, 17, 2, 5),
+        end=datetime(2026, 11, 17, 3, 0, tzinfo=timezone.utc),
+    ) == "-"

@@ -26,9 +26,9 @@ def _elapsed_label(
     effective_end = end if end is not None else (now or datetime.now())
     # 售卖事件只有业务日期时会落在当天 00:00；与入库时刻比较会倒挂，
     # 按库存库龄的“未来时间归零”口径展示为 0 分，而不是丢失时长。
-    if effective_end < start:
-        effective_end = start
     try:
+        if effective_end < start:
+            effective_end = start
         total_minutes = int((effective_end - start).total_seconds()) // 60
     except TypeError:  # 一端带时区一端不带（历史导入数据）时不做臆测
         return "-"

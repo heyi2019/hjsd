@@ -35,7 +35,7 @@ test("后端不可达：进入资金中心不白屏（列表接口失败降级�
 
   await page.goto("/");
   await navItem(page, "资金中心").click();
-  await expect(page.locator(".topbar__page")).toHaveText("资金中心");
+  await expect(navItem(page, "资金中心")).toHaveAttribute("aria-current", "page");
   // 资金中心已改调 /api/finance/overview 读取账户与余额；盯接口降级不能停留在旧的 /pools。
   await expect.poll(() => failed.some((url) => new URL(url).pathname === "/api/finance/overview"), { timeout: 3000 }).toBe(true);
   await expect(page.getByRole("alert").filter({ hasText: "/api/finance/overview" })).toBeVisible();

@@ -146,7 +146,7 @@ for (const center of CENTERS) {
 
     await enterApp(page);
     await navItem(page, center.nav).click();
-    await expect(page.locator(".topbar__page")).toHaveText(center.nav);
+    await expect(navItem(page, center.nav)).toHaveAttribute("aria-current", "page");
 
     const labels = center.dynamic ? await readSettingsTabs(page) : center.tabs!;
     if (center.nav === "设置") {

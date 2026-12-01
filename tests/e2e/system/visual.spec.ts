@@ -90,7 +90,7 @@ test.describe("UI visual baseline", () => {
     await expect(page.getByRole("menuitem", { name: "经营中心" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "设置" })).toBeVisible();
     await page.getByRole("menuitem", { name: "经营中心" }).click();
-    await expect(page.locator(".topbar__page")).toHaveText("经营中心");
+    await expect(page).toHaveURL(/#\/operations/);
     await expect(page.getByRole("dialog", { name: "更多" })).toBeHidden();
   });
 

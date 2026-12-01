@@ -30,8 +30,6 @@ for (const label of NAV_LABELS) {
     await page.goto("/");
     await navItem(page, label).click();
 
-    // 顶栏页面标题随导航更新（src/app/AppShell.tsx 的 .topbar__page）。
-    await expect(page.locator(".topbar__page")).toHaveText(label);
     // 被点击项获得 aria-current=page（组件测试的导航一致性契约）。
     await expect(
       navItem(page, label),

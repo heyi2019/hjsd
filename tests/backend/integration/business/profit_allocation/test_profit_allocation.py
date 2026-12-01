@@ -87,6 +87,22 @@ class TestProfitAllocation:
         with pytest.raises(Validation):
             policy_allocations.set_allocations(seeded_db, order.id, items=items)
 
+    def test_action_allocation_checks_duplicates_after_resolving_actor(self, seeded_db):
+        from app.business.profit_allocation.action import set_action_allocations
+
+        order = self._sold_order(seeded_db)
+        order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1]}
+        seeded_db.flush()
+        items = [
+            {"allocation_type": "BUY", "user_id": None, "role": "BUYER", "allocation_rate": "10"},
+            {"allocation_type": "BUY", "user_id": 1, "role": "BUYER", "allocation_rate": "10"},
+            {"allocation_type": "SELL", "user_id": None, "role": "SALES", "allocation_rate": "20"},
+            {"allocation_type": "OPERATION", "user_id": 2, "role": "SERVICE", "allocation_rate": "20"},
+            {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "40"},
+        ]
+        with pytest.raises(Validation, match="同一动作下同一人员不可重复分润"):
+            set_action_allocations(seeded_db, order, items=items)
+
     def test_allocation_rejects_multiple_company_rows(self, seeded_db):
         """公司行仍然只能有一行。"""
         from app.core.errors import Validation

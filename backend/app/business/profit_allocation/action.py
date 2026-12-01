@@ -70,13 +70,6 @@ def set_action_allocations(
         if allocation_type == "COMPANY" and allocation_type in allocation_types:
             raise Validation("公司归属只能有一行", details={"allocation_type": allocation_type})
         allocation_types.add(allocation_type)
-        person_key = (allocation_type, None if item.get("user_id") is None else int(item["user_id"]))
-        if person_key in action_person_keys:
-            raise Validation(
-                "同一动作下同一人员不可重复分润",
-                details={"allocation_type": allocation_type, "user_id": person_key[1]},
-            )
-        action_person_keys.add(person_key)
         if allocation_type == "COMPANY" and item.get("user_id") is not None:
             raise Validation("公司收益不绑定人员", details={"field": "user_id"})
         if allocation_type == "OPERATION" and item.get("user_id") is None and (rate != 0 or amount != 0):
@@ -102,6 +95,13 @@ def set_action_allocations(
                         "allowed_user_ids": candidates,
                     },
                 )
+        person_key = (allocation_type, None if item.get("user_id") is None else int(item["user_id"]))
+        if person_key in action_person_keys:
+            raise Validation(
+                "同一动作下同一人员不可重复分润",
+                details={"allocation_type": allocation_type, "user_id": person_key[1]},
+            )
+        action_person_keys.add(person_key)
         if item.get("user_id") is not None:
             user_ids.add(int(item["user_id"]))
         total += rate

@@ -6,7 +6,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { poolsApi } from "@/shared/api/pools.api";
-import { PoolsAndRoutesPanel } from "@/settings/panels/PoolsAndRoutesPanel";
+import { PoolsAndRoutesPanel } from "@/settings/field_definitions/PoolsAndRoutesPanel";
 import { CONFIG_CENTER_GROUP_ORDER, SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
 

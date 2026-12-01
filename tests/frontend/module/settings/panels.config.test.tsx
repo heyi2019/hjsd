@@ -5,7 +5,7 @@ import { renderLight } from "@fixtures/render";
 import { sequencesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { SequencesPanel } from "@/settings/panels/SequencesPanel";
+import { SequencesPanel } from "@/settings/field_definitions/SequencesPanel";
 import { BusinessReminderSettingsPanel } from "@/settings/panels/BusinessReminderSettingsPanel";
 import { CompanyProfitSettingsPanel } from "@/settings/panels/CompanyProfitSettingsPanel";
 import { profitAllocationApi } from "@/shared/api/profitAllocation.api";

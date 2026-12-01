@@ -4,7 +4,7 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { PoolsPanel } from "@/settings/panels/PoolsPanel";
+import { PoolsPanel } from "@/settings/field_definitions/PoolsPanel";
 import { poolsApi } from "@/shared/api/pools.api";
 
 vi.mock("@/shared/api/cashflows.api");

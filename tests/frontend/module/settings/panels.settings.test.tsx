@@ -11,7 +11,7 @@ import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { poolsApi } from "@/shared/api/pools.api";
-import { PoolsPanel } from "@/settings/panels/PoolsPanel";
+import { PoolsPanel } from "@/settings/field_definitions/PoolsPanel";
 import { GameTypeSettingsPanel } from "@/settings/field_definitions/GameTypeSettingsPanel";
 import { InventoryAccountSummary } from "@/business/shared/inventory/InventoryAccountSummary";
 

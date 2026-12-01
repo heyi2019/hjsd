@@ -30,6 +30,7 @@ export function useOrderImport() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const busy = useRef(false);
+  const downloadingRef = useRef(false);
   const request = useLatestRequest();
   const historyRequest = useLatestRequest();
   const selected = mode === "details" ? sections : [];
@@ -77,12 +78,15 @@ export function useOrderImport() {
   }
 
   async function download() {
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
     setDownloading(true);
     try {
       downloadBlob(await orderImportApi.template(selected), "订单导入模板.xlsx");
     } catch (cause) {
       setError(importError(cause).message);
     } finally {
+      downloadingRef.current = false;
       setDownloading(false);
     }
   }

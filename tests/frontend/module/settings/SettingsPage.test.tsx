@@ -312,6 +312,22 @@ it("业务字典展示账号入库规则：未售出禁止重复，已售出允�
   ).toBeTruthy();
 });
 
+it("订单导入模板同帧下载只发送一次并可重试", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "订单导入" }));
+  let reject!: (error: Error) => void;
+  vi.mocked(client.api).get.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }) as never);
+  const button = screen.getByRole("button", { name: "下载导入模板" });
+  act(() => { button.click(); button.click(); });
+  expect(vi.mocked(client.api).get.mock.calls.filter(([path]) => String(path).includes("/order-imports/template"))).toHaveLength(1);
+  await act(async () => { reject(new Error("模板下载失败")); });
+  await screen.findByText(/模板下载失败/);
+  vi.mocked(client.api).get.mockRejectedValueOnce(new Error("再次失败"));
+  await ui.click(button);
+  expect(vi.mocked(client.api).get.mock.calls.filter(([path]) => String(path).includes("/order-imports/template"))).toHaveLength(2);
+});
+
 it("FE-222：订单导入模板下载失败显示错误并恢复按钮", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<SettingsPage />, { user: "admin" });

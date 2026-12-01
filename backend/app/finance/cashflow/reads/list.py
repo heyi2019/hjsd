@@ -1,6 +1,5 @@
 """资金流水明细列表。"""
 from __future__ import annotations
-from collections.abc import Iterable
 from datetime import date
 from typing import Any
 from sqlalchemy import func, select
@@ -15,7 +14,6 @@ def list_cashflows(
     session: Session,
     *,
     pool_id: int | None = None,
-    pool_ids: Iterable[int] | None = None,
     order_id: int | None = None,
     direction: str | None = None,
     occurred_from: date | None = None,
@@ -41,7 +39,6 @@ def list_cashflows(
         select(Cashflow, Order.order_no).outerjoin(Order, Order.id == Cashflow.order_id),
         session=session,
         pool_id=pool_id,
-        pool_ids=pool_ids,
         order_id=order_id,
         direction=direction,
         occurred_from=occurred_from,

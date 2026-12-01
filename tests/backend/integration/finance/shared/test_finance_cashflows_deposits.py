@@ -203,9 +203,9 @@ def test_list_cashflows_transfer_source(seeded_db):
     assert all(r["source"] == "TRANSFER" for r in transfer_rows)
 
 
-def test_list_cashflows_pool_ids_filter(seeded_db):
+def test_list_cashflows_pool_id_filter(seeded_db):
     _make_flow(seeded_db, direction="OUT")
-    rows, total = list_cashflows(seeded_db, pool_ids=[1])
+    rows, total = list_cashflows(seeded_db, pool_id=1)
     assert total >= 1 and all(r["pool_id"] == 1 for r in rows)
 
 def test_list_cashflows_user_only_filter(seeded_db):

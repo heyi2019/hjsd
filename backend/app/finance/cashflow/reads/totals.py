@@ -1,6 +1,5 @@
 """资金流水收入/支出合计（与明细共用筛选条件）。"""
 from __future__ import annotations
-from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from sqlalchemy import func, select
@@ -15,7 +14,6 @@ def cashflow_totals(
     session: Session,
     *,
     pool_id: int | None = None,
-    pool_ids: Iterable[int] | None = None,
     order_id: int | None = None,
     direction: str | None = None,
     occurred_from: date | None = None,
@@ -42,7 +40,6 @@ def cashflow_totals(
         ),
         session=session,
         pool_id=pool_id,
-        pool_ids=pool_ids,
         order_id=order_id,
         direction=direction,
         occurred_from=occurred_from,

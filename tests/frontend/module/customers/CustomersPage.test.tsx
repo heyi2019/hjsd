@@ -730,6 +730,22 @@ describe("CustomersPage：客户档案", () => {
     expect(within(drawer).getByRole("button", { name: /编辑/ })).toBeInTheDocument();
   });
 
+  it("合作方详情编辑使用最新资料而非旧列表行", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], display_name: "最新合作方名称" });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    const panel = await screen.findByRole("tabpanel");
+    await user.click(within(panel).getByRole("button", { name: /详情/ }));
+    const drawer = await screen.findByRole("dialog");
+    await within(drawer).findByText("最新合作方名称");
+    await user.click(within(drawer).getByRole("button", { name: /编辑/ }));
+    const modal = await screen.findByRole("dialog", { name: /编辑合作方/ });
+    expect(within(modal).getByLabelText("名称")).toHaveValue("最新合作方名称");
+  });
+
   it("已合并（终态）客户行只保留详情，不暴露合并/拉黑/解除拉黑（L1595）", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customerRows).mockResolvedValue([

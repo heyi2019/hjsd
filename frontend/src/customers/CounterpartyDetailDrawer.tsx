@@ -47,7 +47,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
   const detailData = current?.data ?? null;
   const detailError = current?.error ?? null;
   const detailLoading = Boolean(selection) && (!current || current.loading);
-  const detailTarget = selection?.row ?? detailData;
+  const detailTarget = detailData ?? selection?.row;
   return (
       <Drawer
         title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}

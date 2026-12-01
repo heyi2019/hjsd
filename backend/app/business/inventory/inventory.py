@@ -147,7 +147,7 @@ def inventory_ledger(
     ).where(game_type_expr.is_not(None))
     game_type_query = game_type_query.distinct().order_by(game_type_expr)
     game_types = list(session.scalars(game_type_query).all())
-    account_id_query = stmt().with_only_columns(Account.id, maintain_column_froms=True).distinct()
+    account_id_query = filtered.with_only_columns(Account.id, maintain_column_froms=True).distinct()
     # account_id_query 已包含相同账号权限范围，无需在汇总外层重复解析团队成员。
     stats = _inventory_stats_for_filter(session, account_id_query)
     return {"items": items, "total": total, "facet_total": facet_total, "type_counts": type_counts,

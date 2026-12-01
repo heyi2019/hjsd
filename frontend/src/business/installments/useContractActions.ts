@@ -18,6 +18,7 @@ export function useContractActions(params: {
 }) {
   const { modal, load, setExporting, filters } = params;
   const pendingOperatorRef = useRef(new Set<string>());
+  const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
   const operatorKey = (installmentId: number, operationKey: string) => JSON.stringify([installmentId, operationKey]);
   const {
@@ -41,6 +42,8 @@ export function useContractActions(params: {
   };
 
   const exportCsv = async (format: "csv" | "xlsx" = "csv") => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
     setExporting(true);
     try {
       const data = format === "xlsx" ? await installmentsApi.exportXlsx(filters) : await installmentsApi.exportCsv(filters);
@@ -48,6 +51,7 @@ export function useContractActions(params: {
     } catch (err) {
       appMessage.error(normalizeError(err).message);
     } finally {
+      exportingRef.current = false;
       setExporting(false);
     }
   };

@@ -6,6 +6,7 @@ import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { installmentTotals } from "@fixtures/api-responses";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
+import { useContractTableController } from "@/business/installments/useContractTableController";
 import type { Installment } from "@/shared/api/types/installments";
 
 import { installmentsApi } from "@/shared/api/installments.api";
@@ -297,6 +298,22 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("-");
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("500.00"));
+  });
+
+  it("分期导出同一帧多次触发只发送一次请求", async () => {
+    let finish!: (blob: Blob) => void;
+    vi.mocked(installmentsApi.exportCsv).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    function Probe() {
+      const controller = useContractTableController({ contractType: "STOCK_SALE", reloadKey: 0 });
+      return <button onClick={() => { void controller.exportCsv("csv"); void controller.exportCsv("csv"); }}>连续导出</button>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
+    expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(new Blob(["csv"])); });
+    vi.mocked(installmentsApi.exportCsv).mockResolvedValueOnce(new Blob(["csv"]));
+    await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
+    expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(2);
   });
 
   it("显示逾期入口筛选并可切回全部合约", async () => {

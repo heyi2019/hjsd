@@ -9,21 +9,16 @@ from sqlalchemy.orm import Session, aliased
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.domain.users import User
 from app.shared.order_access import get_order
 from app.shared.order_amounts import business_cashflow_filter
 from app.shared.rebate_links import rebate_timestamps
-from app.shared.user_identity import actor_display_names
+from app.shared.operator_display import OperatorDisplay
 from .order_editable import editable_rows_for_order
 
 
 def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) -> list[dict]:
     rebate_times = rebate_timestamps(session, [rebate for _, rebate in rows if rebate is not None])
-    ids = {operator for flow, _ in rows for operator in flow.operator_user_ids or []}
-    creators = {flow.created_by for flow, _ in rows if not flow.operator_user_ids and flow.created_by}
-    users = list(session.scalars(select(User).where(User.id.in_(ids)))) if ids else []
-    names = {user.id: user.display_name or user.username for user in users}
-    creator_names = actor_display_names(session, list(creators))
+    labels = OperatorDisplay.load(session, ((flow.operator_user_ids, flow.created_by) for flow, _ in rows))
     return [{
         "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL" if flow.source_type == "MANUAL" else "OTHER",
         "category": "REVERSAL" if flow.source_type == "REVERSAL" else flow.category,
@@ -32,7 +27,7 @@ def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | N
         "direction": flow.direction, "amount": flow.amount,
         "created_at": rebate_times[rebate.rebate_no] if rebate else flow.created_at.replace(year=flow.occurred_on.year, month=flow.occurred_on.month, day=flow.occurred_on.day),
         "operator_user_ids": flow.operator_user_ids or [],
-        "operator": "、".join(names.get(id, f"用户 {id}") for id in flow.operator_user_ids or []) or creator_names.get(flow.created_by, flow.created_by),
+        "operator": labels.label(flow.operator_user_ids, flow.created_by),
     } for flow, rebate in rows]
 
 

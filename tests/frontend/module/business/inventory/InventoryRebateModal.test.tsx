@@ -158,17 +158,14 @@ describe("InventoryRebateModal", () => {
     expect(table).not.toHaveTextContent("111.00");
   });
 
-  it("返点明细按操作人顺序展示姓名，未知员工回退登记人", async () => {
+  it("员工目录缺少历史经办人时仍显示接口返回的完整姓名", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 2, username: "hong", display_name: "小红", is_active: true }]);
     vi.mocked(rebatesApi.list).mockResolvedValue([
-      { id: 51, rebate_no: "RB51", source_order_id: 21, rebate_type: "BUY", channel: "买号返点", amount: "10.00", status: "OPEN", collected_on: "2026-10-17", operator: "登记人", operator_user_ids: [2, 1, 999] },
-      { id: 52, rebate_no: "RB52", source_order_id: 21, rebate_type: "BUY", channel: "买号返点", amount: "20.00", status: "OPEN", collected_on: "2026-10-17", operator: "登记人", operator_user_ids: [999] },
+      { id: 51, rebate_no: "RB51", source_order_id: 21, rebate_type: "BUY", channel: "买号返点", amount: "10.00", status: "OPEN", collected_on: "2026-10-17", operator: "小红、原经办人", operator_user_ids: [2, 42] },
     ] as never);
     renderLight(<InventoryRebateModal account={accounts[0] as Account} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     const table = await screen.findByRole("table", { name: "返点明细表" });
-    await waitFor(() => expect(table).toHaveTextContent("小红、管理员"));
-    const rows = within(table).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent("小红、管理员");
-    expect(rows[2]).toHaveTextContent("登记人");
+    await waitFor(() => expect(table).toHaveTextContent("小红、原经办人"));
   });
 
   it("上一单返点保存完成后，不关闭新订单的返点弹窗", async () => {

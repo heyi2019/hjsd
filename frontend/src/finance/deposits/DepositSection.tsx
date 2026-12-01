@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
 import { Card, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -10,6 +12,7 @@ const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL:
 
 export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "openCancel" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, openCancel, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
+  const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
@@ -27,12 +30,11 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       title: "动作操作人",
       key: "operation_operators",
       render: (_v, row) => {
-        const names = (ids: number[]) => ids.map((id) => allEmployees.find((employee) => employee.id === id)?.display_name ?? `#${id}`).join("、");
         const history = row.action_history ?? [];
-        const actions = history.map((action) => `${ACTION_LABEL[action.action]} ${action.flow_no} (${action.occurred_on})：${names(action.operator_user_ids) || `登记人 ${action.operator}（历史操作人未留存）`}`);
+        const actions = history.map((action) => `${ACTION_LABEL[action.action]} ${action.flow_no} (${action.occurred_on})：${operatorNamesById(action.operator_user_ids, employeeNames) || `登记人 ${action.operator}（历史操作人未留存）`}`);
         const otherOperations = (row.operation_operators ?? [])
           .filter((operation) => !history.length || !["CREATE", "RELEASE", "LOSS", "CANCEL"].includes(operation.operation_key))
-          .map((operation) => `${operation.operation_key === "UPDATE" ? "最后编辑" : operation.operation_key}：${names(operation.operator_user_ids)}`);
+          .map((operation) => `${operation.operation_key === "UPDATE" ? "最后编辑" : operation.operation_key}：${operatorNamesById(operation.operator_user_ids, employeeNames)}`);
         return [...actions, ...otherOperations].join("；") || "—";
       },
     },

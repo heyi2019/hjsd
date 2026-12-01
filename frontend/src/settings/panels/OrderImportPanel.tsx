@@ -1,3 +1,4 @@
+import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
 import { ConfirmButton, DataTable, PermissionButton } from "../../shared/ui";
@@ -63,7 +64,7 @@ export function OrderImportPanel() {
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} scroll={{ x: 820 }} columns={[
             { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },
             { title: "文件", dataIndex: "file_name" },
-            { title: "操作人", dataIndex: "actor", render: (value: string, row) => row.actor_display_name || value },
+            { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
             { title: "处理结果", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
             { title: "状态", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
             { title: "操作", render: (_, row) => row.reversible ? <ConfirmButton

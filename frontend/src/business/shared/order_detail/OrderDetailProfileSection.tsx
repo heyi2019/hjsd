@@ -18,7 +18,7 @@ import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-fi
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { ErrorBanner } from "../../../shared/ui";
-import { indexEmployeeNames } from "../employee-names";
+import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 
 type AccountProfileField = {
   key: AccountProfileKey;
@@ -148,7 +148,7 @@ export function OrderDetailProfileSection({
   const draftOperatorIds = creationOrder ? orderDrafts?.[creationOrder.order_id]?.form_extra?.business_responsible_ids : undefined;
   const employeeNames = useMemo(() => indexEmployeeNames(employees), [employees]);
   const businessOperator = Array.isArray(draftOperatorIds)
-    ? draftOperatorIds.map((id: unknown) => (typeof id === "number" ? employeeNames.get(id) : undefined) ?? "未知员工").join("、") || "-"
+    ? operatorNamesById(draftOperatorIds, employeeNames, () => "未知员工") || "-"
     : creationOrder?.operator || "-";
   const { config: creationConfig, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(creationOrderType);
   const { labels: sectionLabels } = useOrderFormSectionLabels(creationOrderType);

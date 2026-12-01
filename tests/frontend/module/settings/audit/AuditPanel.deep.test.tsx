@@ -24,7 +24,7 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 const rows: AuditLogRow[] = [
-  { id: 1, occurred_at: "2026-10-01", actor: "admin", action: "ORDER_CREATE", entity_type: "order", entity_id: "10", reason: null },
+  { id: 1, occurred_at: "2026-10-01", actor: "admin", actor_display_name: "审计经办人", action: "ORDER_CREATE", entity_type: "order", entity_id: "10", reason: null },
 ];
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -58,7 +58,7 @@ describe("AuditPanel.deep：筛选/重试/降级分支", () => {
     vi.mocked(auditApi.actions).mockRejectedValue(new Error("no actions"));
     renderLight(<AuditPanel />, { user: "admin" });
     // 列表本身加载成功（rows 可见）
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
     // 动作下拉已降级为空数组，但 Select 仍可渲染（audit 面板标题存在即不崩）
     expect(screen.getByText("审计记录")).toBeInTheDocument();
     expect(vi.mocked(auditApi.list)).toHaveBeenCalledTimes(1);
@@ -72,21 +72,21 @@ describe("AuditPanel.deep：筛选/重试/降级分支", () => {
 
   it("选对象类型触发 load 且参数带 entity_type", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     await pickSelect(".audit-entity-type-select", "订单");
     await waitFor(() => expect(lastListArgs().entity_type).toBe("order"));
   });
 
   it("选动作触发 load 且参数带 action", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     await pickSelect(".audit-action-select", "新建订单");
     await waitFor(() => expect(lastListArgs().action).toBe("ORDER_CREATE"));
   });
 
   it("填操作人并按 Enter 触发 load 且参数带 actor", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     await ui.type(screen.getByPlaceholderText("操作人"), "operator01");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(lastListArgs().actor).toBe("operator01"));
@@ -94,7 +94,7 @@ describe("AuditPanel.deep：筛选/重试/降级分支", () => {
 
   it("填开始/结束日期触发 load 且参数带 from/to", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     const fromDate = screen.getByLabelText("审计开始日期");
     const toDate = screen.getByLabelText("审计结束日期");
     await ui.clear(fromDate);

@@ -77,4 +77,4 @@ def list_imports(session: Session, user: CurrentUser) -> list[dict]:
         AuditLog.entity_id.in_([str(entry.id) for entry in entries]),
     )).all()) if entries else set()
     names = actor_display_names(session, [entry.actor for entry in entries if entry.actor])
-    return [{**_view(entry, str(entry.id) in reverted), "actor_display_name": names.get(entry.actor)} for entry in entries]
+    return [{**_view(entry, str(entry.id) in reverted), "actor_display_name": names.get(entry.actor, entry.actor)} for entry in entries]

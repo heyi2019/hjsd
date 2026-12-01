@@ -1,3 +1,4 @@
+import { operatorDisplayName } from "../shared/lib/operatorDisplay";
 import { Form, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
@@ -115,7 +116,7 @@ export function useCustomerController({ active = true, focusId, load }: {
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
     { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="CUSTOMER_STATUS" /> },
     { title: "建立时间", dataIndex: "created_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "创建操作人", dataIndex: "created_by", render: (v: string | null | undefined, row) => row.creator_display_name || v || "-" },
+    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     {
       title: "扩展字段",
       key: "extra_values",

@@ -4,13 +4,12 @@ from __future__ import annotations
 from decimal import Decimal
 from collections.abc import Sequence
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from app.core.money import to_money
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.users import User
+from app.shared.operator_display import employee_names_by_id
 from app.business.orders.output_schema import OrderOut
 from app.business.orders.event_schema import EventOut
 from app.business.orders.output_labels import _selected_operator_label
@@ -40,10 +39,7 @@ def _order_output(order: Order) -> OrderOut:
 
 def _operator_names(db: Session, events: Sequence[OrderEvent | Cashflow]) -> dict[int, str]:
     ids = {user_id for event in events for user_id in (event.operator_user_ids or [])}
-    if not ids:
-        return {}
-    users = db.scalars(select(User).where(User.id.in_(ids))).all()
-    return {user.id: user.display_name or user.username for user in users}
+    return employee_names_by_id(db, ids)
 
 
 def cancellable_by_event(events: list[OrderEvent]) -> dict[int, Decimal]:

@@ -24,7 +24,7 @@ export function useContractTableController(params: { contractType: string; reloa
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [pageTotal, setPageTotal] = useState(0);
-  const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   // 提前结清：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
@@ -218,6 +218,7 @@ export function useContractTableController(params: { contractType: string; reloa
     totalPaid,
     totalCount: totals?.total_count ?? null,
     overdueCount,
+    allEmployees,
     employees,
     employeeError: employeeError ? normalizeError(employeeError) : null,
     employeesSettled,

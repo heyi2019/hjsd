@@ -1,3 +1,4 @@
+import { operatorDisplayName } from "../shared/lib/operatorDisplay";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { counterpartiesApi } from "../shared/api/customers.api";
@@ -80,7 +81,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
             <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
-            <Descriptions.Item label="创建操作人">{detailData.creator_display_name || detailData.created_by || "-"}</Descriptions.Item>
+            <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
             <Descriptions.Item label="备注">{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
           {detailData.overview ? (

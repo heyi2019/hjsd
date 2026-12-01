@@ -65,7 +65,7 @@ def list_audit_logs(
                 entity_type=row.entity_type,
                 entity_id=row.entity_id,
                 actor=row.actor,
-                actor_display_name=actor_labels.get(row.actor),
+                actor_display_name=actor_labels.get(row.actor, row.actor),
                 before=row.before_json,
                 after=row.after_json,
                 reason=row.reason,

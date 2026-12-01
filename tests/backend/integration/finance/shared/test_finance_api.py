@@ -1257,6 +1257,26 @@ class TestFinanceApi:
         assert response.json()[0]["operator"] == "pytest"
         assert response.json()[0]["created_at"]
 
+    def test_rebate_operator_names_match_cashflow_for_multiple_employees(self, seeded_client, seeded_db, headers):
+        from app.domain.users import User
+
+        order_id = _active_order(seeded_db)
+        first, second = (seeded_db.get(User, uid) for uid in (1, 2))
+        first.display_name, second.display_name = "小轩", "小红"
+        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50",
+                               collected_on=TODAY, actor="登记账号", operator_user_ids=[2, 1])
+        second.is_active = False
+        seeded_db.commit()
+
+        listed = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
+        detail = seeded_client.get(f"/api/rebates/{rebate.id}", headers=headers)
+        flows = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+        assert listed.status_code == detail.status_code == flows.status_code == 200
+        flow = next(row for row in flows.json() if row["rebate_id"] == rebate.id)
+        for row in (listed.json()[0], detail.json(), flow):
+            assert row["operator"] == "小红、小轩"
+            assert row["operator_user_ids"] == [2, 1]
+
     def test_create_rebate_endpoint(self, seeded_client, seeded_db, headers):
         order_id = _active_order(seeded_db)
         response = seeded_client.post(

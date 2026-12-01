@@ -15,7 +15,7 @@ from app.domain.enums import CashflowSourceType, EventType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
-from app.domain.users import User
+from app.shared.operator_display import OperatorDisplay
 from app.shared.order_amounts import is_deposit_loss_flow
 from app.business.orders.router_outputs._shared import cancellable_by_event
 
@@ -119,22 +119,13 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
             deposit_loss_flow_nos.add(flow.flow_no)
         order_cashflows.setdefault(flow.order_id, []).append(_cashflow_output(flow, pool))
 
-    operator_ids = {uid for event in events for uid in (event.operator_user_ids or [])}
-    operator_ids.update(
-        uid
-        for flow in [*[item for flows in event_cashflows.values() for item in flows], *[item for flows in order_cashflows.values() for item in flows]]
-        for uid in (flow.operator_user_ids or [])
-    )
-    operator_names = {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User).where(User.id.in_(operator_ids))).all()
-    } if operator_ids else {}
-    for flow in [*[item for flows in event_cashflows.values() for item in flows], *[item for flows in order_cashflows.values() for item in flows]]:
-        flow.operator = "、".join(operator_names.get(uid, f"用户 {uid}") for uid in (flow.operator_user_ids or [])) or "-"
+    flows = [flow for groups in (event_cashflows, order_cashflows) for group in groups.values() for flow in group]
+    labels = OperatorDisplay.load(db, ((item.operator_user_ids, None) for item in [*events, *flows]))
+    for flow in flows:
+        flow.operator = labels.label(flow.operator_user_ids) or "-"
     cancellable_amounts = cancellable_by_event(events)
     events_by_order: dict[int, list[ExecutionEventOut]] = {}
     for event in events:
-        selected_operator_names = [operator_names.get(uid, f"用户 {uid}") for uid in (event.operator_user_ids or [])]
         occurred_at, form_extra = _event_occurrence(event)
         events_by_order.setdefault(event.order_id, []).append(
             ExecutionEventOut(
@@ -158,7 +149,7 @@ def load_event_context(db: Session, order_ids: list[int]) -> DetailEventContext:
                 note=event.note,
                 form_extra=form_extra,
                 cashflows=event_cashflows.get(event.event_no, []),
-                operator="、".join(selected_operator_names) or "-",
+                operator=labels.label(event.operator_user_ids) or "-",
                 operator_user_ids=event.operator_user_ids,
             )
         )

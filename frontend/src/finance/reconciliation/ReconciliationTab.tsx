@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
 import { Card, Space, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -10,6 +12,7 @@ import type { Reconciliation } from "../../shared/api/types/finance";
 
 export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
+  const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
   const reconciliationColumns: ColumnsType<Reconciliation> = [
@@ -25,8 +28,8 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
       title: "动作操作人",
       key: "operation_operators",
       render: (_v, row) => (row.operation_operators ?? []).map((operation) => {
-        const names = operation.operator_user_ids.map((id) => allEmployees.find((employee) => employee.id === id)?.display_name ?? `#${id}`);
-        return `${operation.operation_key}: ${names.join("、")}`;
+        const names = operatorNamesById(operation.operator_user_ids, employeeNames);
+        return `${operation.operation_key}: ${names}`;
       }).join("；") || "—",
     },
     {

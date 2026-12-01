@@ -38,7 +38,7 @@ def _lead_output(
         operators = operation_operators
     output = LeadOut.model_validate({
         **item.__dict__,
-        "creator_display_name": creator_names.get(item.created_by),
+        "creator_display_name": creator_names.get(item.created_by, item.created_by),
         "customer_display_name": customer_display_name,
         "extra_values": dict(item.form_extra or {}),
         "operation_operators": [

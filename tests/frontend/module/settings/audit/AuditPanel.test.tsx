@@ -24,7 +24,7 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 const rows: AuditLogRow[] = [
-  { id: 1, occurred_at: "2026-10-01", actor: "admin", action: "ORDER_CREATE", entity_type: "order", entity_id: "10", reason: null },
+  { id: 1, occurred_at: "2026-10-01", actor: "admin", actor_display_name: "审计经办人", action: "ORDER_CREATE", entity_type: "order", entity_id: "10", reason: null },
 ];
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -48,12 +48,12 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByPlaceholderText("操作人")).toHaveClass("audit-filter-input");
     expect(screen.getByLabelText("审计开始日期").closest(".ant-picker")).toHaveClass("audit-filter-date");
     expect(screen.getByLabelText("审计结束日期").closest(".ant-picker")).toHaveClass("audit-filter-date");
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
     await waitFor(() => expect(vi.mocked(auditApi.actions)).toHaveBeenCalledTimes(1));
   });
 
   it("审计记录可翻页查看超过当前页的数据", async () => {
-    vi.mocked(auditApi.list).mockImplementation(async (params) => ({ items: [{ ...rows[0], id: (params?.offset ?? 0) + 1, actor: (params?.offset ?? 0) === 0 ? "首页操作人" : "后续操作人" }], total: 250 }));
+    vi.mocked(auditApi.list).mockImplementation(async (params) => ({ items: [{ ...rows[0], id: (params?.offset ?? 0) + 1, actor_display_name: (params?.offset ?? 0) === 0 ? "首页操作人" : "后续操作人" }], total: 250 }));
     renderLight(<AuditPanel />, { user: "admin" });
     expect(await screen.findByText("首页操作人")).toBeInTheDocument();
     await ui.click(screen.getByTitle("2"));
@@ -69,7 +69,7 @@ describe("AuditPanel：审计记录", () => {
       })),
     ]));
     renderLight(<AuditPanel />, { user: "admin" });
-    expect((await screen.findAllByText("admin")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("审计经办人")).length).toBeGreaterThan(0);
     // 动作与对象类型均按中文标签渲染（AUDIT_ACTION_LABEL / ENTITY_TYPE_LABEL）
     expect(screen.getAllByText("新建订单").length).toBeGreaterThan(0);
     expect(screen.getByText("订单")).toBeInTheDocument();
@@ -132,20 +132,20 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByText("审计记录加载失败，请重新加载")).toBeInTheDocument();
     expect(screen.queryByText("暂无审计记录")).toBeNull();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
 
     vi.mocked(auditApi.list).mockRejectedValueOnce(new Error("filter down"));
     await ui.type(screen.getByPlaceholderText("对象编号"), "1");
     expect(await screen.findByText(/filter down/)).toBeInTheDocument();
-    expect(screen.queryByText("admin")).toBeNull();
+    expect(screen.queryByText("审计经办人")).toBeNull();
     expect(screen.getByText("审计记录加载失败，请重新加载")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
   });
 
   it("按对象编号筛选重新加载", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     const before = vi.mocked(auditApi.list).mock.calls.length;
     await ui.type(screen.getByPlaceholderText("对象编号"), "10");
     await userEvent.keyboard("{Enter}");
@@ -155,44 +155,44 @@ describe("AuditPanel：审计记录", () => {
   it("动作字典接口失败时仍保留可读的回落选项", async () => {
     vi.mocked(auditApi.actions).mockRejectedValueOnce(new Error("actions down"));
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("admin");
+    await screen.findByText("审计经办人");
     const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
     await ui.click(actionSelect);
     expect(await screen.findByText("新建资金账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
   it("FE-150：选择对象类型后只查询对应审计记录", async () => {
-    const otherRow = { ...rows[0], id: 2, actor: "finance", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
+    const otherRow = { ...rows[0], id: 2, actor: "finance", actor_display_name: "财务经办人", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
     vi.mocked(auditApi.list).mockImplementation(async (params) =>
       params?.entity_type === "order"
         ? listResponse([rows[0]])
         : listResponse([rows[0], otherRow]),
     );
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("finance");
+    await screen.findByText("财务经办人");
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
     await ui.click(entitySelect);
     await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order" })));
-    expect(screen.getByText("admin")).toBeInTheDocument();
-    expect(screen.queryByText("finance")).toBeNull();
+    expect(screen.getByText("审计经办人")).toBeInTheDocument();
+    expect(screen.queryByText("财务经办人")).toBeNull();
   });
 
   it("FE-151：选择审计动作后只查询对应动作记录", async () => {
     vi.mocked(auditApi.actions).mockResolvedValueOnce(["ORDER_CREATE", "POOL_DISABLE"]);
-    const otherRow = { ...rows[0], id: 2, actor: "finance", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
+    const otherRow = { ...rows[0], id: 2, actor: "finance", actor_display_name: "财务经办人", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
     vi.mocked(auditApi.list).mockImplementation(async (params) =>
       params?.action === "ORDER_CREATE"
         ? listResponse([rows[0]])
         : listResponse([rows[0], otherRow]),
     );
     renderLight(<AuditPanel />, { user: "admin" });
-    await screen.findByText("finance");
+    await screen.findByText("财务经办人");
     const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
     await ui.click(actionSelect);
     await ui.click(await screen.findByText("新建订单", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ action: "ORDER_CREATE" })));
-    expect(screen.getByText("admin")).toBeInTheDocument();
-    expect(screen.queryByText("finance")).toBeNull();
+    expect(screen.getByText("审计经办人")).toBeInTheDocument();
+    expect(screen.queryByText("财务经办人")).toBeNull();
   });
 });

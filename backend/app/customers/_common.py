@@ -89,7 +89,7 @@ def to_customer_out(
         "status": customer.status,
         "created_at": customer.created_at,
         "created_by": customer.created_by,
-        "creator_display_name": (creator_names or {}).get(customer.created_by),
+        "creator_display_name": (creator_names or {}).get(customer.created_by, customer.created_by),
         "tags": customer.tags,
         "note": customer.note,
         "merged_into_id": customer.merged_into_id,
@@ -120,7 +120,7 @@ def to_counterparty_out(
         "note": counterparty.note,
         "created_at": counterparty.created_at,
         "created_by": counterparty.created_by,
-        "creator_display_name": (creator_names or {}).get(counterparty.created_by),
+        "creator_display_name": (creator_names or {}).get(counterparty.created_by, counterparty.created_by),
         "extra_values": dict(counterparty.form_extra or {}),
     }
     return payload

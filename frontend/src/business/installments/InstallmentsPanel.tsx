@@ -3,7 +3,8 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
 import { Card, Dropdown, Space, Typography } from "antd";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
-import { useEffect, useState } from "react";
+import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
+import { useEffect, useMemo, useState } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
@@ -60,6 +61,7 @@ function ContractTable({
     totalReceivable,
     totalCount,
     overdueCount,
+    allEmployees,
     employees,
     employeeError,
     employeesSettled,
@@ -68,6 +70,7 @@ function ContractTable({
     isOperatorUpdating,
     updateOperationOperators,
   } = controller;
+  const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const operationLabel = (operation: InstallmentOperationOperator) => {
     const [action, period] = operation.operation_key.split(":");
     const label: Record<string, string> = {
@@ -182,6 +185,7 @@ function ContractTable({
                             aria-label={`编辑${operationLabel(operation)}操作人`}
                             title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
                             value={ids}
+                            labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
                             disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
                             options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
                             onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}

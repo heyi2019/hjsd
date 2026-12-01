@@ -1,3 +1,4 @@
+import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 import { Descriptions, Input } from "antd";
 import { useMemo, type ReactNode } from "react";
 import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
@@ -89,7 +90,7 @@ export function DeliverySubSection({
     : editableValues;
   const defaultOperatorIds = defaultOperatorUserIds(employees ?? [], operatorUsername) ?? [];
   const employeeNames = useMemo(
-    () => new Map((employees ?? []).map((employee) => [employee.id, employee.display_name])),
+    () => indexEmployeeNames(employees ?? []),
     [employees],
   );
   const mainFields = useMemo(() => DELIVERY_FIELDS.map(({ key, fallback }) => {
@@ -109,7 +110,7 @@ export function DeliverySubSection({
       if (raw == null || raw === "") {
         value = "-";
       } else if (key === "delivery_responsible_ids" && Array.isArray(raw) && employees?.length) {
-        value = raw.map((id) => employeeNames.get(id) ?? "未知操作人").join("、") || "-";
+        value = operatorNamesById(raw, employeeNames, () => "未知操作人") || "-";
       } else if (key === "delivery_responsible_ids" && Array.isArray(raw)) {
         value = raw.length ? "操作人信息加载中" : "-";
       } else {

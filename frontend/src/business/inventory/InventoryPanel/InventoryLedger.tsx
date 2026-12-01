@@ -11,7 +11,7 @@ import type { InventoryController } from "./useInventoryController";
 import { inventoryRowKey } from "./types";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import type { ReactNode } from "react";
-import { indexEmployeeNames } from "../../shared/employee-names";
+import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import "../../shared/BusinessLedger.css";
 
 export function InventoryLedger({ list, detail, actions, createAction }: {

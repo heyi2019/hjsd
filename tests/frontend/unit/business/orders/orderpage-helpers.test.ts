@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pickCancelableEvent, resolveCancelAmount, resolveCancellationOperators } from "@/business/orders/helpers";
-import { indexEmployeeNames } from "@/business/shared/employee-names";
+import { indexEmployeeNames } from "@/shared/lib/operatorDisplay";
 
 describe("订单台账冲销 helpers", () => {
   it("按员工编号建立姓名索引，重复编号保留首名并线性读取", () => {

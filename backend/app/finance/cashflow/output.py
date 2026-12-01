@@ -9,34 +9,23 @@ from sqlalchemy.orm import Session
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.domain.users import User
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
-from app.shared.user_identity import actor_display_names
+from app.shared.operator_display import OperatorDisplay
 
 
 def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[CashflowOut]:
     numbers = [flow.get("flow_no") for flow in flows]
-    operator_ids = {
-        user_id for flow in flows
-        for user_id in (flow.get("operator_user_ids") or [])
-    }
-    operator_names = {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User).where(User.id.in_(operator_ids))).all()
-    } if operator_ids else {}
-    creators = actor_display_names(db, [flow["operator"] for flow in flows if flow.get("operator") and not flow.get("operator_user_ids")])
+    labels = OperatorDisplay.load(db, ((flow.get("operator_user_ids"), flow.get("operator")) for flow in flows))
     reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.source_id.in_(numbers),
     )).all()) if numbers else set()
     results = []
     for flow in flows:
-        operator_ids = flow.get("operator_user_ids") or []
-        operator = "、".join(operator_names.get(user_id, f"用户 {user_id}") for user_id in operator_ids)
         results.append(CashflowOut.model_validate({
             **flow,
-            "operator": operator or creators.get(flow.get("operator"), flow.get("operator")),
+            "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),
             "is_reversed": flow["flow_no"] in reversed_numbers,
         }))
     return results

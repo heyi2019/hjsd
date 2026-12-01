@@ -72,7 +72,7 @@ const counterparties = [
     wechat: "peer_a",
     qq: "20001",
     status: "ACTIVE",
-    created_by: "admin",
+    created_by: "admin", creator_display_name: "档案登记人",
   },
 ];
 
@@ -715,7 +715,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("tab", { name: /合作方/ }));
     const panel = await screen.findByRole("tabpanel");
     expect(within(panel).getByText("CP-0001")).toBeInTheDocument();
-    expect(within(panel).getByText("admin")).toBeInTheDocument();
+    expect(within(panel).getByText("档案登记人")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /详情/ })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /编辑/ })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /拉黑/ })).toBeInTheDocument();
@@ -724,7 +724,7 @@ describe("CustomersPage：客户档案", () => {
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("合作方档案 · CP-0001")).toBeInTheDocument();
     expect(within(drawer).getByText("创建操作人")).toBeInTheDocument();
-    expect(within(drawer).getByText("admin")).toBeInTheDocument();
+    expect(within(drawer).getByText("档案登记人")).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: /编辑/ })).toBeInTheDocument();
   });
 
@@ -1165,7 +1165,7 @@ describe("CustomersPage：权限门控与写操作", () => {
   ] as unknown as import("@/shared/api/types/forms").OrderFormField[];
 
   const customers = [
-    { id: 1, customer_no: "CUS-0001", display_name: "张三", phone: "138****8888", wechat: "zhangsan", qq: "10001", status: "ACTIVE", created_by: "admin", extra_values: { credit_level: "优质", legacy_note: "早期客户" } },
+    { id: 1, customer_no: "CUS-0001", display_name: "张三", phone: "138****8888", wechat: "zhangsan", qq: "10001", status: "ACTIVE", created_by: "admin", creator_display_name: "档案登记人", extra_values: { credit_level: "优质", legacy_note: "早期客户" } },
     { id: 2, customer_no: "CUS-0002", display_name: "李四", phone: "139****9999", wechat: "", qq: "", status: "DISABLED", extra_values: {} },
   ];
 
@@ -1262,7 +1262,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     expect(within(drawer).getByText("经营概览")).toBeInTheDocument();
     expect(within(drawer).getByText("累计利润")).toBeInTheDocument();
     expect(within(drawer).getByText("250.00")).toBeInTheDocument();
-    expect(within(drawer).getByText("admin")).toBeInTheDocument();
+    expect(within(drawer).getByText("档案登记人")).toBeInTheDocument();
     expect(within(drawer).getAllByText("关联订单").length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getByText("分期收款")).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { operatorDisplayName } from "../shared/lib/operatorDisplay";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
@@ -87,7 +88,7 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="状态">
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
-              <Descriptions.Item label="创建操作人">{customer.creator_display_name || customer.created_by || "-"}</Descriptions.Item>
+              <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
               <Descriptions.Item label="备注">{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             <Typography.Title level={5} className="ui-title-spaced">

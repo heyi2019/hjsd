@@ -129,4 +129,4 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
                      after={"file_name": data.get("file_name", ""), "orders": numbers})
         session.flush()
         names = actor_display_names(session, [entry.actor] if entry.actor else [])
-        return {**_view(entry, True), "actor_display_name": names.get(entry.actor)}
+        return {**_view(entry, True), "actor_display_name": names.get(entry.actor, entry.actor)}

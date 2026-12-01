@@ -2,14 +2,13 @@ import { Form, Space, Typography } from "antd";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useMemo } from "react";
 import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { moneyRules } from "../../../shared/lib/validators";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
-import { indexEmployeeNames } from "../employee-names";
+import { operatorDisplayName } from "../../../shared/lib/operatorDisplay";
 
 type RebateDetailsProps = {
   rebates: Rebate[];
@@ -28,7 +27,6 @@ type RebateDetailsProps = {
 };
 
 export function RebateDetails({ rebates, employees, editTarget, editForm, editError, editSubmitting, deleting, configReady, formId, onSave, onRemove, onStartEdit, onCancelEdit }: RebateDetailsProps) {
-  const employeeNames = useMemo(() => indexEmployeeNames(employees), [employees]);
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
@@ -42,7 +40,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
       : dayjs(row.collected_at).format("YYYY-MM-DD HH:mm") },
     { title: "操作人", key: "operator", width: 190, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="operator_user_ids" rules={row.operator_user_ids?.length ? [{ required: true, message: "请选择操作人" }] : []}><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={employees} /></Form.Item>
-      : row.operator_user_ids?.map((id) => employeeNames.get(id)).filter(Boolean).join("、") || row.operator || "-" },
+      : operatorDisplayName(row.operator) },
     {
       title: "操作", key: "actions", width: 150, render: (_value, row) => editTarget?.id === row.id ? (
         <Space>

@@ -1,5 +1,4 @@
 """返点登记与查询 API。"""
-from datetime import datetime
 from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy import select
@@ -25,19 +24,22 @@ from app.finance.rebates import update_rebate as finance_update_rebate, delete_r
 from app.shared.order_access import get_order
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
-from app.shared.user_identity import actor_display_names
+from app.shared.operator_display import OperatorDisplay
 
 from app.core.actor import actor_name as _actor
 
-def _rebate_out(item: RebateRecord, collected_at: datetime, creator_names: dict[str, str]) -> RebateOut:
-    payload = {
-        **vars(item),
-        "created_at": item.created_at,
-        "collected_at": collected_at,
-        "operator": creator_names.get(item.created_by, item.created_by),
-        "operator_user_ids": item.operator_user_ids,
-    }
-    return RebateOut.model_validate(payload)
+
+def _rebate_outputs(db: Session, items: list[RebateRecord]) -> list[RebateOut]:
+    timestamps = rebate_timestamps(db, items)
+    operators = OperatorDisplay.load(db, ((item.operator_user_ids, item.created_by) for item in items))
+    return [
+        RebateOut.model_validate({
+            **vars(item),
+            "collected_at": timestamps[item.rebate_no],
+            "operator": operators.label(item.operator_user_ids, item.created_by),
+        })
+        for item in items
+    ]
 
 
 router = APIRouter(tags=["返点"])
@@ -51,9 +53,7 @@ def list_rebates(
     _user: CurrentUser = read_access,
 ) -> list[RebateOut]:
     items = finance_list_rebates(db, source_order_id=source_order_id, user=_user)
-    timestamps = rebate_timestamps(db, items)
-    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    return [_rebate_out(item, timestamps[item.rebate_no], creators) for item in items]
+    return _rebate_outputs(db, items)
 
 
 @router.get("/rebates/{rebate_id}", response_model=RebateOut)
@@ -65,7 +65,7 @@ def get_rebate(
     item = finance_get_rebate(db, rebate_id, user=user)
     if db.scalar(select(RebateRecord.id).where(RebateRecord.id == item.id, active_rebate_filter())) is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
-    return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no], actor_display_names(db, [item.created_by]))
+    return _rebate_outputs(db, [item])[0]
 
 
 @router.post("/rebates", response_model=RebateOut, status_code=201)
@@ -92,7 +92,7 @@ def create_rebate(
         form_extra=payload.form_extra,
         user=user,
     )
-    result = _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no], actor_display_names(db, [item.created_by]))
+    result = _rebate_outputs(db, [item])[0]
     complete_idempotency(record, result)
     return result
 
@@ -105,7 +105,7 @@ def update_rebate(
     user: CurrentUser = post_rebate,
 ) -> RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
-    return _rebate_out(item, rebate_timestamps(db, [item])[item.rebate_no], actor_display_names(db, [item.created_by]))
+    return _rebate_outputs(db, [item])[0]
 
 
 @router.delete("/rebates/{rebate_id}", status_code=204)

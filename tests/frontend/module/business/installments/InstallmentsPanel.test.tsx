@@ -163,10 +163,14 @@ describe("InstallmentsPanel：分期合约", () => {
   });
 
   it("收款操作人显示期号和流水，历史汇总明确标识", async () => {
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "管理员", is_active: true },
+      { id: 2, username: "former", display_name: "原经办人", is_active: false },
+    ]);
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
-        { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [1], occurred_at: "2026-10-01T11:00:00" },
+        { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [2], occurred_at: "2026-10-01T11:00:00" },
       ],
     }]));
     renderLight(<InstallmentsPanel />, { user: "admin" });
@@ -175,6 +179,7 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByText("收款（第1期，SR00001）")).toBeVisible();
     expect(screen.getByText("收款（第2期，历史汇总）")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "编辑收款（第2期，历史汇总）操作人" })).toBeDisabled();
+    expect(screen.getByText("原经办人")).toBeVisible();
     expect(screen.queryByText("收款（987）")).not.toBeInTheDocument();
   });
 

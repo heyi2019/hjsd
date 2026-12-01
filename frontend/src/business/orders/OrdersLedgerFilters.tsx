@@ -7,7 +7,7 @@ import { ExportButton, StatRow } from "../../shared/ui";
 import { ORDER_STATUS_LABEL } from "../../shared/lib/format";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
-import { indexEmployeeNames } from "../shared/employee-names";
+import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "./helpers";
 import type { useLedgerList } from "./useLedgerList";
 

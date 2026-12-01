@@ -8,7 +8,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { useDepositActions } from "@/finance/deposits/useDepositActions";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";
-import { usePoolResources } from "@/finance/usePoolResources";
+import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
 import { useTransferActions } from "@/finance/overview/useTransferActions";

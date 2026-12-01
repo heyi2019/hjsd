@@ -4,7 +4,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { cashflowPage } from "@fixtures/api-responses";
 import { cashflows, PeriodReadyProbe, ui } from "@fixtures/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
-import { useFinanceResources } from "@/finance/useFinanceResources";
+import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";

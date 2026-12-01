@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";
-import { usePoolResources } from "@/finance/usePoolResources";
+import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
 import { resolveMockOnce } from "@fixtures/mock-api";
 

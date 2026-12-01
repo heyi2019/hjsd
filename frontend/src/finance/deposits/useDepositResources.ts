@@ -1,5 +1,5 @@
 import { depositsApi } from "../../shared/api/deposits.api";
-import { useFinancePagination } from "../useFinancePagination";
+import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 押金读取域：押金占用列表。 */
 export function useDepositResources() {

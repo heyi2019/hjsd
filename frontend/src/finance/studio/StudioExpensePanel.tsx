@@ -32,7 +32,7 @@ import { DataTable,
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";

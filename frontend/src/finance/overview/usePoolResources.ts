@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
-import { normalizeError, type NormalizedError } from "../shared/api/client";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
-import { poolsApi } from "../shared/api/pools.api";
-import type { FinanceOverview, Pool, PoolBalance } from "../shared/api/types/finance";
-import { isDecimalString } from "../shared/lib/money";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { poolsApi } from "../../shared/api/pools.api";
+import type { FinanceOverview, Pool, PoolBalance } from "../../shared/api/types/finance";
+import { isDecimalString } from "../../shared/lib/money";
 
 /** 资金账户读取域：资金账户主数据、余额明细与服务端汇总。 */
 export function usePoolResources() {

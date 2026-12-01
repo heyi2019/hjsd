@@ -4,7 +4,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { compareMoney } from "../../shared/lib/money";
 import { positiveIntegerRules, requiredMoneyRules } from "../../shared/lib/validators";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {

@@ -1,5 +1,5 @@
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
-import { useFinancePagination } from "../useFinancePagination";
+import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 资金对账读取域：对账记录列表。 */
 export function useReconciliationResources() {

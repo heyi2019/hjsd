@@ -3,7 +3,7 @@ import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } fro
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {

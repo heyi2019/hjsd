@@ -8,7 +8,7 @@ import { today } from "../../shared/lib/format";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 
 function dateText(value: unknown): string {
   if (typeof value === "string") return value;

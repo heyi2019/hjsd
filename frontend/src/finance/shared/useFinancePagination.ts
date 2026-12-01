@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { normalizeError, type NormalizedError } from "../shared/api/client";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 
 type PageRequest = { limit: number; offset: number };
 type PageResult<T> = { items: T[]; total: number };

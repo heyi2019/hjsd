@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { usePoolResources } from "@/finance/usePoolResources";
+import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { poolsApi } from "@/shared/api/pools.api";
 
 vi.mock("@/shared/api/pools.api", () => ({ poolsApi: { overview: vi.fn() } }));

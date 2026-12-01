@@ -3,7 +3,7 @@ import { Card } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Pool } from "../../shared/api/types/finance";
 
 export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {

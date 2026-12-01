@@ -7,7 +7,7 @@ import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
-import type { FinancePageController } from "../useFinancePageController";
+import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
 export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {

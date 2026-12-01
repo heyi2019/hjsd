@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
-import { useFinancePageController } from "./useFinancePageController";
+import { useFinancePageController } from "./controller/useFinancePageController";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { OverviewTab } from "./overview/OverviewTab";
 import { CashflowTab } from "./cashflow/CashflowTab";

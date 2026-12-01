@@ -1585,3 +1585,21 @@ def test_release_failure_locations_ignore_unrelated_diagnostics():
     output = 'PASS tests/frontend/unit/other.test.ts:9\nwarning tests/backend/unit/test_other.py:12\ntests/backend/unit/test_real.py:45: AssertionError\n'
     result = module.safe_test_failures(output)
     assert result == 'tests/backend/unit/test_real.py:45'
+
+
+def test_release_audit_labels_allow_only_declared_system_updates():
+    from scripts.release_form_field_impact import verify_audit_action_options
+
+    before = [{"value": "POOL_CREATE", "label": "旧名称", "extra": "保留"},
+              {"value": "CUSTOM", "label": "未知动作"}]
+    labels = {"POOL_CREATE": "新建资金账户"}
+    expected = [{"value": "POOL_CREATE", "label": "新建资金账户", "extra": "保留"}, before[1]]
+    verify_audit_action_options(before, expected, labels, migration_applied=True)
+    for invalid in (expected[:1], [expected[1], expected[0]],
+                    [{**expected[0], "extra": "丢失"}, expected[1]],
+                    [expected[0], {**expected[1], "label": "被改写"}]):
+        with pytest.raises(ValueError):
+            verify_audit_action_options(before, invalid, labels, migration_applied=True)
+    with pytest.raises(ValueError):
+        verify_audit_action_options(before, expected, labels, migration_applied=False)
+    verify_audit_action_options(None, None, labels, migration_applied=True)

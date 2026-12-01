@@ -9,6 +9,23 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
+def verify_audit_action_options(before, after, labels, *, migration_applied):
+    """只允许已跨越迁移声明的系统动作文案变更，其他配置逐项保持。"""
+    if before is None:
+        if after is not None:
+            raise ValueError("审计动作字典被新增或改写")
+        return
+    if not isinstance(before, list) or any(not isinstance(item, dict) or not isinstance(item.get("value"), str) for item in before):
+        raise ValueError("审计动作字典格式异常")
+    expected = [
+        {**item, "label": labels[item["value"]]}
+        if migration_applied and item["value"] in labels else item
+        for item in before
+    ]
+    if after != expected:
+        raise ValueError("审计动作字典存在未声明的变更")
+
+
 def _snapshot(rows):
     if not isinstance(rows, (list, tuple)):
         raise ValueError("字段快照格式异常")

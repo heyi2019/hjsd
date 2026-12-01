@@ -173,7 +173,6 @@ def write_sheet(
     value_labels: dict[str, dict[str, str]] | None = None,
     header_groups: dict[str, str] | None = None,
     sub_header_groups: dict[str, str] | None = None,
-    freeze_key_column: bool = True,
 ) -> Worksheet:
     """按 Excel 的单表容量自动续表，返回首张工作表。"""
     header_rows = 1 + bool(header_groups) + bool(header_groups and sub_header_groups)
@@ -187,7 +186,7 @@ def write_sheet(
         sheet = _write_single_sheet(
             workbook, title=sheet_title, rows=rows[start:start + capacity], columns=columns,
             value_labels=value_labels, header_groups=header_groups,
-            sub_header_groups=sub_header_groups, freeze_key_column=freeze_key_column,
+            sub_header_groups=sub_header_groups,
         )
         if first_sheet is None:
             first_sheet = sheet
@@ -204,7 +203,6 @@ def _write_single_sheet(
     value_labels: dict[str, dict[str, str]] | None = None,
     header_groups: dict[str, str] | None = None,
     sub_header_groups: dict[str, str] | None = None,
-    freeze_key_column: bool = True,
 ) -> Worksheet:
     """往 workbook 里写一个 sheet：多级（可选）合并表头 + 数据行 + 列宽冻结。
 
@@ -213,13 +211,12 @@ def _write_single_sheet(
     - `sub_header_groups` 给了就再多一行二级分组（如「交付信息」下分「买号交付 / 卖号交付」），
       列名行随之下移到第 3 行；
     - `value_labels` 只翻译「字符串且命中字典」的值，与 CSV 同口径；
-    - 冻结窗格固定在表头下方（`freeze_key_column` 时同时冻结首列）。
+    - 冻结表头和首列。
     """
     if workbook.write_only:
         return _write_streaming_sheet(
             workbook, title=title, rows=rows, columns=columns, value_labels=value_labels,
             header_groups=header_groups, sub_header_groups=sub_header_groups,
-            freeze_key_column=freeze_key_column,
         )
     sheet = workbook.create_sheet(title=title)
     visible = [(key, label) for key, label, is_visible in columns if is_visible]
@@ -268,9 +265,7 @@ def _write_single_sheet(
     # 列宽按「表头 + 前 200 行样本」估算。
     _set_column_widths(sheet, visible, rows)
 
-    sheet.freeze_panes = (
-        f"{'B' if freeze_key_column else 'A'}{body_start}"
-    )
+    sheet.freeze_panes = f"B{body_start}"
     sheet.auto_filter.ref = (
         f"A{label_row}:{get_column_letter(len(visible))}{body_start + len(rows) - 1}"
         if rows
@@ -283,13 +278,12 @@ def _write_streaming_sheet(
     workbook: Workbook, *, title: str, rows: list[dict[str, Any]],
     columns: list[tuple[str, str, bool]], value_labels: dict[str, dict[str, str]] | None,
     header_groups: dict[str, str] | None, sub_header_groups: dict[str, str] | None,
-    freeze_key_column: bool,
 ) -> Worksheet:
     # 复用普通工作表的表头及合并规则，正文只顺序写入。
     layout = _write_single_sheet(
         new_workbook(), title=title, rows=[], columns=columns,
         value_labels=value_labels, header_groups=header_groups,
-        sub_header_groups=sub_header_groups, freeze_key_column=freeze_key_column,
+        sub_header_groups=sub_header_groups,
     )
     sheet = workbook.create_sheet(title=title)
     visible = [(key, label) for key, label, shown in columns if shown]

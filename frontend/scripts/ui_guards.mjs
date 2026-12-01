@@ -89,7 +89,7 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/operations/reports/OrderProfitReport.tsx", [
     '<Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button>',
   ]],
-  ["src/settings/panels/BusinessDictionaryPanel.tsx", [
+  ["src/settings/business_dictionary/BusinessDictionaryPanel.tsx", [
     '<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>',
     '<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>',
   ]],

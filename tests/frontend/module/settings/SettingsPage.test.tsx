@@ -4,7 +4,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
-import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/panels/businessDictionaryData";
+import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/business_dictionary/businessDictionaryData";
 import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({

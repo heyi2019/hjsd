@@ -13,7 +13,7 @@ from app.shared.game_references import game_reference_labels
 from app.business.shared.order_detail.view.execution import load_order_execution_detail as load_order_execution
 from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
-from app.business.inventory.export_rows import (
+from app.business.inventory.exporting.export_rows import (
     BUSINESS_MODE_LABEL, INVENTORY_EXPORT_HEADERS, INVENTORY_STATUS_LABEL, INVENTORY_TYPE_LABEL,
     _detail_text, _historical_label, _minute, _row,
 )

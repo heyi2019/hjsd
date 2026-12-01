@@ -391,7 +391,7 @@ GROUPS = {
         "tests/backend/integration/operations/test_list_export_csv.py",
         "tests/backend/unit/system/test_deploy_script_contract.py",
         "tests/backend/unit/system/test_backup_scripts.py",
-        "tests/backend/integration/business/inventory/test_inventory_ledger_export.py",
+        "tests/backend/integration/business/inventory/exporting/test_inventory_ledger_export.py",
     ],
     "auth": [
         "tests/backend/integration/settings/auth/test_auth_contract.py",
@@ -468,8 +468,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
         selected.add("reporting")
-    if path in (
-        "backend/app/business/inventory/export.py",
+    if path.startswith("backend/app/business/inventory/exporting/") or path in (
         "backend/app/business/inventory/router_output.py",
         "backend/app/business/shared/order_detail/view/derived.py",
         "backend/app/business/shared/order_detail/view/finance_rows.py",

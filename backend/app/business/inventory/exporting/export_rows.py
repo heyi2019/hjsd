@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .schemas import AccountOut
+from ..schemas import AccountOut
 
 
 INVENTORY_EXPORT_HEADERS = (

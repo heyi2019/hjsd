@@ -14,7 +14,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.shared.order_detail.view import execution, execution_export
 from app.business.inventory.account_create import create_account
-from app.business.inventory import export as inventory_export
+from app.business.inventory.exporting import export as inventory_export
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition

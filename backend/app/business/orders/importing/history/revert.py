@@ -18,8 +18,8 @@ from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.order_access import assert_orders_visible
 from app.shared.user_identity import actor_display_names
-from .history import _CREATE, _ENTITY, _REVERT, _view
-from .history_snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
+from .batches import _CREATE, _ENTITY, _REVERT, _view
+from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
 
 def _restore_value(column, value):

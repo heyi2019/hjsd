@@ -146,7 +146,7 @@ def test_lead_conversion_waits_for_order_removal(concurrent_customer_factory):
 
 def test_import_revert_waits_for_lead_conversion(concurrent_customer_factory):
     from app.business.orders.importing.execute import execute_order_import
-    from app.business.orders.importing.history_revert import revert_import
+    from app.business.orders.importing.history.revert import revert_import
     from app.business.orders.importing.parser import parse_order_import
     from app.core.security import CurrentUser
 

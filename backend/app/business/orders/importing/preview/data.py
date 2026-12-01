@@ -12,7 +12,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.game_references import game_reference_labels
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.scope import owner_scope_filter
-from .ledger_reference import ledger_reference_values
+from ..ledger_reference import ledger_reference_values
 
 
 @dataclass

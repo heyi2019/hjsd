@@ -18,7 +18,7 @@ from app.shared.game_references import game_reference_labels
 
 from .account_reference import account_reference_mismatches
 from .parser import ImportTable
-from .preview import preview_order_import
+from .preview.orders import preview_order_import
 from .custom_columns import configured_order_columns, read_custom_order_values
 from .cashflows import import_cashflows
 from .events import import_events
@@ -27,8 +27,8 @@ from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, stock_number
 from .number_reservations import reserve_order_numbers, reserve_stock_numbers
-from .history import record_import
-from .history_snapshot import capture_before
+from .history.batches import record_import
+from .history.snapshot import capture_before
 from app.shared.form_field_rules import validate_business_responsible
 from .details import read_details
 from .rebates import import_rebates

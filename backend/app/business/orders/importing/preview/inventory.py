@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
 
-from .ledger_finance import historical_finance
+from ..ledger_finance import historical_finance
 
 
 def validate_inventory_duplicates(

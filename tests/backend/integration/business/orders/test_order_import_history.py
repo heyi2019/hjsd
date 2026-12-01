@@ -99,7 +99,7 @@ def test_import_revert_rejects_later_business_changes_without_partial_deletion(s
 
 def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_db, headers):
     from sqlalchemy import event, select
-    from app.business.orders.importing.history_revert import revert_import
+    from app.business.orders.importing.history.revert import revert_import
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
 
@@ -129,7 +129,7 @@ def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_
 
 def test_import_revert_rejects_batch_with_invisible_order(seeded_client, seeded_db, headers):
     from sqlalchemy import select
-    from app.business.orders.importing.history_revert import revert_import
+    from app.business.orders.importing.history.revert import revert_import
     from app.core.errors import NotFound
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
@@ -185,7 +185,7 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
     from sqlalchemy import create_engine, event, select
     from sqlalchemy.orm import sessionmaker
     from app.business.orders.importing.execute import execute_order_import
-    from app.business.orders.importing.history_revert import revert_import
+    from app.business.orders.importing.history.revert import revert_import
     from app.core.security import CurrentUser
     from app.domain.base import Base
     from app.domain.trade_models.cashflow import BalanceSnapshot

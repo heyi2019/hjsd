@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.shared.audit import record_audit
-from .history_snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
+from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
 _ENTITY = "order_import_batch"
 _CREATE = AuditAction.ORDER_IMPORT.value

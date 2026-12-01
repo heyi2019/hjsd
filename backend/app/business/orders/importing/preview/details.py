@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 
-from .details import read_details
-from .parser import ImportTable
+from ..details import read_details
+from ..parser import ImportTable
 
 SECTION_LABELS = {"details": "详情信息", "events": "操作明细", "cashflows": "资金明细", "rebates": "返点明细"}
 

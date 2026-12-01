@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from app.core.errors import Validation
 
-from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
-from .date_values import parse_date_only, parse_optional_local_time
-from .detail_records import CSV_DETAIL_FIELDS, detail_records
-from .event_codes import EVENT_CODES
-from .parser import ImportTable
-from .preview_details import SECTION_LABELS
+from ..cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
+from ..date_values import parse_date_only, parse_optional_local_time
+from ..detail_records import CSV_DETAIL_FIELDS, detail_records
+from ..event_codes import EVENT_CODES
+from ..parser import ImportTable
+from .details import SECTION_LABELS
 
 def validate_financial_details(
     tables: dict[str, ImportTable],

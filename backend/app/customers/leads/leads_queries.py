@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import LeadStatus
 from app.domain.parties import Customer, CustomerLead
 from app.shared.scope import owner_scope_filter
-from ._common import apply_created_range
+from .._common import apply_created_range
 
 def get_lead(
     session: Session, lead_id: int, user: CurrentUser | None = None, *, for_update: bool = False

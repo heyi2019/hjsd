@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { customersApi, type CustomerOption } from "../shared/api/customers.api";
-import { normalizeError } from "../shared/api/client";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
+import { normalizeError } from "../../shared/api/client";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 
 /** 需求表单的客户搜索、失败重试和弹窗关闭时的请求失效。 */
 export function useLeadCustomerSearch() {

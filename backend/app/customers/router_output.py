@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.customers.counterparty_schemas import CounterpartyOut
-from app.customers.lead_schemas import LeadOperationOperatorOut, LeadOut
+from app.customers.leads.lead_schemas import LeadOperationOperatorOut, LeadOut
 from app.customers._common import to_counterparty_out
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer, CustomerLead

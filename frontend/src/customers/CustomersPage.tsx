@@ -1,6 +1,6 @@
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
-import { CustomerLeadPanel } from "./CustomerLeadPanel";
+import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
 import { CustomerPanel } from "./CustomerPanel";
 import { CounterpartyPanel } from "./CounterpartyPanel";

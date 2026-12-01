@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeError } from "../shared/api/client";
-import { leadsApi } from "../shared/api/customers.api";
-import type { Lead, LeadSummary } from "../shared/api/types/customers";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
+import { normalizeError } from "../../shared/api/client";
+import { leadsApi } from "../../shared/api/customers.api";
+import type { Lead, LeadSummary } from "../../shared/api/types/customers";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 
 export function useCustomerLeadList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [rows, setRows] = useState<Lead[]>([]);

@@ -183,7 +183,7 @@ def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, se
 
 def test_customer_center_lists_reuse_loaded_extra_values(seeded_client, seeded_db, headers):
     from sqlalchemy import event
-    from app.customers.leads_writes import create_lead
+    from app.customers.leads.leads_writes import create_lead
 
     customer = create_customer(seeded_db, display_name="字段客户", actor="pytest")
     counterparty = create_counterparty(seeded_db, display_name="字段合作方", type="PEER", actor="pytest")

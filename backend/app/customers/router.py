@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from .counterparties_router import router as counterparties_router
 from .customers_router import router as customers_router
-from .leads_router import router as leads_router
+from .leads.leads_router import router as leads_router
 
 router = APIRouter()
 router.include_router(customers_router)

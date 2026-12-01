@@ -16,8 +16,8 @@ from app.shared.audit import record_audit
 from app.shared.form_values import _validate_required_extras, set_extra_values
 from app.shared.numbering import allocate_number
 from app.shared.operation_operators import upsert_operation_operators
-from ._common import _UNSET, _normalize_extra_values, _validate_owner_id
-from .customer_merge import assert_customer_usable
+from .._common import _UNSET, _normalize_extra_values, _validate_owner_id
+from ..customer_merge import assert_customer_usable
 from .leads_queries import get_lead
 
 

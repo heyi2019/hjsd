@@ -18,8 +18,8 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.order import Order
 from app.customers.customer_ops.writes import create_customer
 from app.customers.counterparties import create_counterparty
-from app.customers.leads_lifecycle import close_lead, convert_lead
-from app.customers.leads_writes import create_lead
+from app.customers.leads.leads_lifecycle import close_lead, convert_lead
+from app.customers.leads.leads_writes import create_lead
 from app.core.errors import Conflict, NotFound, Validation
 from app.customers.customer_merge import merge_customers
 from app.customers.customer_ops.writes import set_customer_status, update_customer

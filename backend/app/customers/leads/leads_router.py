@@ -15,18 +15,18 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.customers.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
-from app.customers.leads_lifecycle import close_lead as parties_close_lead, convert_lead as parties_convert_lead
-from app.customers.leads_writes import (
+from app.customers.leads.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
+from app.customers.leads.leads_lifecycle import close_lead as parties_close_lead, convert_lead as parties_convert_lead
+from app.customers.leads.leads_writes import (
     create_lead as parties_create_lead,
     update_lead as parties_update_lead,
 )
-from app.customers.leads_queries import (
+from app.customers.leads.leads_queries import (
     get_lead as parties_get_lead, list_leads as parties_list_leads,
     summarize_leads as parties_summarize_leads,
 )
-from .router_output import _lead_output, _lead_outputs
-from ._filters import created_date_filter
+from ..router_output import _lead_output, _lead_outputs
+from .._filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 

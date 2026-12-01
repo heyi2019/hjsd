@@ -17,12 +17,14 @@ from app.customers.counterparty_schemas import CounterpartyCreate, CounterpartyO
 from app.customers._common import to_counterparty_out
 from app.customers.counterparties import (
     create_counterparty as parties_create_counterparty,
-    count_counterparties as parties_count_counterparties,
     get_counterparty as parties_get_counterparty,
-    list_counterparty_options as parties_list_counterparty_options,
-    list_counterparties as parties_list_counterparties,
     set_counterparty_status,
     update_counterparty as parties_update_counterparty,
+)
+from app.customers.counterparty_queries import (
+    count_counterparties as parties_count_counterparties,
+    list_counterparty_options as parties_list_counterparty_options,
+    list_counterparties as parties_list_counterparties,
 )
 from app.customers.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
 from .router_output import _counterparty_output

@@ -27,10 +27,10 @@ from app.business.orders.create import create_order
 from app.customers.counterparties import (
     create_counterparty,
     get_counterparty,
-    list_counterparties,
     set_counterparty_status,
     update_counterparty,
 )
+from app.customers.counterparty_queries import list_counterparties
 from app.customers.customer_ops.writes import create_customer
 
 CUSTOMERS = "/api/customers"

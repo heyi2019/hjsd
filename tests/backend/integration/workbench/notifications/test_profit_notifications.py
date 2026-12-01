@@ -257,7 +257,18 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     rows = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
     assert len(rows) == 2
     assert sum(row.read_at is None for row in rows) == 1
-    _set_person_allocations(seeded_db, order, changed)
+    from sqlalchemy import event
+    checks = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        if "FROM notifications" in statement and "notifications.recipient_user_id" in statement and "notifications.entity_id =" in statement:
+            checks.append(statement)
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        _set_person_allocations(seeded_db, order, changed)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert len(checks) == 1
     assert len(_notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 2
 
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))

@@ -16,6 +16,7 @@ from app.domain.enums import OrderStatus
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
+from app.domain.notifications import Notification
 from app.shared.user_identity import user_id_for_actor
 from app.shared.reminder_config import read_reminder_config
 from app.shared.profit_allocation import order_allocation_block_reason
@@ -76,14 +77,15 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
         if row.user_id is not None and (row.allocation_type or "").upper() != "COMPANY"
         and (row.allocation_rate != 0 or row.allocation_amount != 0)
     }
+    if recipient_ids and not new_revision:
+        existing = set(session.scalars(select(Notification.recipient_user_id).where(
+            Notification.recipient_user_id.in_(recipient_ids),
+            Notification.notification_type == notification_service.PROFIT_ALLOCATED,
+            Notification.entity_type == "order", Notification.entity_id == order.order_no,
+        )))
+        recipient_ids -= existing
     for recipient_id in sorted(recipient_ids):
-        if new_revision:
-            notification_service.create_notification(session, recipient_user_id=recipient_id, notification_type=notification_service.PROFIT_ALLOCATED,
-                title="订单分润已配置", message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。",
-                entity_type="order", entity_id=order.order_no, actor=actor)
-            created += 1
-            continue
-        _row, is_new = notification_service.ensure_notification(
+        notification_service.create_notification(
             session,
             recipient_user_id=recipient_id,
             notification_type=notification_service.PROFIT_ALLOCATED,
@@ -93,7 +95,7 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
             entity_id=order.order_no,
             actor=actor,
         )
-        created += int(is_new)
+        created += 1
     return created
 
 

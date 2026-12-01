@@ -39,15 +39,15 @@ def cashflow_totals_query(pool_ids):
     )
 
 
-def deposit_totals_query(pool_ids):
+def deposit_totals_query(pool_ids, *, in_stock_order_ids=None):
     """按账户汇总未退还、未损失的押金占用。"""
+    outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount
+    columns = [Deposit.pool_id.label("pool_id"), func.coalesce(func.sum(outstanding), 0).label("held")]
+    if in_stock_order_ids is not None:
+        held_in_stock = func.sum(outstanding).filter(Deposit.source_order_id.in_(in_stock_order_ids))
+        columns.append(func.coalesce(held_in_stock, 0).label("held_in_stock"))
     return (
-        select(
-            Deposit.pool_id.label("pool_id"),
-            func.coalesce(func.sum(
-                Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount
-            ), 0).label("held"),
-        )
+        select(*columns)
         .where(Deposit.pool_id.in_(pool_ids))
         .group_by(Deposit.pool_id)
     )

@@ -42,6 +42,16 @@ def _sum_report_field(items: list[dict[str, Any]], field: str) -> Decimal:
     return sum((item[field] for item in items), ZERO)
 
 
+def profit_report_filters(sale_date, from_date: date | None, to_date: date | None):
+    """售出或分期中的订单按本次售出日期核算，退款回库后等再售。"""
+    filters = [sale_date.is_not(None)]
+    if from_date is not None:
+        filters.append(sale_date >= from_date)
+    if to_date is not None:
+        filters.append(sale_date <= to_date)
+    return filters
+
+
 def cashflow_totals_by_order(
     session: Session,
     *,

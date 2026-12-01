@@ -5,8 +5,7 @@ from datetime import date
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
-from app.domain.enums import EventType
-from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.domain.enums import EventType, IN_STOCK_ORDER_TYPES, OrderStatus
 from app.domain.trade_models.order import Order, OrderEvent
 
 
@@ -28,6 +27,14 @@ def order_sale_date_expression():
         .correlate(Order)
         .scalar_subquery()
     )
+
+
+def recognized_sale_date_expression():
+    """利润在有效售出期间核算，回库后原售出日期仅用于历史记录。"""
+    return case((
+        Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value)),
+        order_sale_date_expression(),
+    ))
 
 
 def order_sale_dates(session: Session, order_ids: Iterable[int]) -> dict[int, date]:

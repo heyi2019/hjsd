@@ -378,26 +378,30 @@ class TestMonthlyPnl:
             reason="售出撤销",
         )
 
-        monthly = monthly_pnl_report(seeded_db)
-        oct_item = _month_item(monthly, "2026-10")
-        # 资金明细口径（11-05 裁决）：撤销售出产生一笔反向资金流水，
-        # 收入列仍是已入账的 800，冲销的 800 计入支出；净利仍为 -500。
-        assert oct_item["sales_income"] == 800
-        assert oct_item["cost"] == 1300
-        assert oct_item["operating_profit"] == -500
-
-        detail = order_profit_detail(seeded_db)["items"][0]
-        assert detail["income"] == 800
-        assert detail["cost"] == 1300
-        assert detail["net_profit"] == -500
-
-        # 售出后取消使账号回到库存，但售出及冲销的实际收支仍按售出日期计入利润。
         from app.operations.data_center import data_center_summary
 
-        summary = data_center_summary(seeded_db, from_date=D, to_date=D)
-        assert summary["account_sale_profit"] == detail["net_profit"]
+        assert order_profit_detail(seeded_db)["items"] == []
+        assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == 0
+        assert business_pnl_report(seeded_db)["total"]["main_profit"] == 0
+        summary = data_center_summary(seeded_db)
+        assert summary["account_sale_profit"] == 0
+        assert summary["in_transit_cost"] == 500
+        assert summary["sold_cost"] == 0
 
-        for day, expected in ((D, "-500.00"), (date(2026, 11, 2), "0.00")):
+        resale_day = date(2026, 12, 2)
+        post_event(seeded_db, order.id, event_type="SELL", amount="900.00",
+                   occurred_on=resale_day, actor="pytest")
+        monthly = monthly_pnl_report(seeded_db)
+        assert [item["month"] for item in monthly["items"]] == ["2026-12"]
+        assert monthly["total"]["operating_profit"] == 400
+        detail, = order_profit_detail(seeded_db)["items"]
+        assert detail["sale_date"] == resale_day.isoformat()
+        assert (detail["income"], detail["cost"], detail["net_profit"]) == (1700, 1300, 400)
+        summary = data_center_summary(seeded_db)
+        assert summary["in_transit_cost"] == 0
+        assert summary["sold_cost"] == 500
+
+        for day, expected in ((D, "0.00"), (resale_day, "400.00")):
             response = seeded_client.get(
                 "/api/reports/data-center",
                 params={"from": day.isoformat(), "to": day.isoformat()},

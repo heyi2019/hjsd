@@ -9,7 +9,6 @@ from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.domain.enums import OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -20,12 +19,13 @@ from app.core.money import to_money_or_zero
 from app.business.profit_allocation.calculation import calculate_distribution
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
-from app.shared.order_sale import order_sale_date_expression, order_sale_dates
+from app.shared.order_sale import recognized_sale_date_expression, order_sale_dates
 from .._shared import (
     ZERO,
     _apply_order_scope,
     _validate_date_range,
     cashflow_totals_by_order,
+    profit_report_filters,
 )
 
 
@@ -36,20 +36,12 @@ def _commission_rows_and_bases(
     _validate_date_range(from_date, to_date)
     personal_scope = mine and user is not None
     order_scope = None if all_people or personal_scope else user
-    sale_date = order_sale_date_expression()
+    sale_date = recognized_sale_date_expression()
     stmt = (
         select(OrderProfitAllocation, Order)
         .join(Order, Order.id == OrderProfitAllocation.order_id)
-        .where(Order.status.in_([
-            OrderStatus.COMPLETED.value,
-            OrderStatus.INSTALLMENT.value,
-            OrderStatus.ACTIVE.value,
-        ]), sale_date.is_not(None))
+        .where(*profit_report_filters(sale_date, from_date, to_date))
     )
-    if from_date is not None:
-        stmt = stmt.where(sale_date >= from_date)
-    if to_date is not None:
-        stmt = stmt.where(sale_date <= to_date)
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     if personal_scope:

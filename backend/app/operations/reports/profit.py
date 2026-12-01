@@ -15,7 +15,7 @@ from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.order_extra_values import merged_order_extra_values
-from app.shared.order_sale import order_sale_date_expression
+from app.shared.order_sale import recognized_sale_date_expression
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
@@ -27,6 +27,7 @@ from .._shared import (
     _apply_order_scope,
     _validate_date_range,
     cashflow_totals_by_order,
+    profit_report_filters,
 )
 
 def order_profit_detail(
@@ -36,7 +37,7 @@ def order_profit_detail(
 ) -> dict[str, Any]:
     """订单利润明细：按售出日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
-    sale_date = order_sale_date_expression()
+    sale_date = recognized_sale_date_expression()
     orders_stmt = _apply_order_scope(
         select(
             Order.id.label("id"),
@@ -54,11 +55,7 @@ def order_profit_detail(
         user,
         session,
     )
-    orders_stmt = orders_stmt.where(sale_date.is_not(None))
-    if from_date is not None:
-        orders_stmt = orders_stmt.where(sale_date >= from_date)
-    if to_date is not None:
-        orders_stmt = orders_stmt.where(sale_date <= to_date)
+    orders_stmt = orders_stmt.where(*profit_report_filters(sale_date, from_date, to_date))
     if limit is None:
         orders = session.execute(orders_stmt).all()
         order_ids = [row.id for row in orders]

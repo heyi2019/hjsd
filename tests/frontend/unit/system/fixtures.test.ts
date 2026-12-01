@@ -108,7 +108,7 @@ describe("测试夹具隔离", () => {
       facet_total: 1,
       type_counts: {},
       game_types: [],
-      stats: { account_count: 0, occupied_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
+      stats: { account_count: 0, in_transit_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
     });
     expect(poolBalancesResponse([{ pool_id: 1 } as never], { pool_count: 1, cash_balance: "10.00", available: "8.00", deposit_held: "2.00" })).toEqual({
       items: [{ pool_id: 1 }],

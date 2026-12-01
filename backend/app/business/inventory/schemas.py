@@ -83,7 +83,7 @@ class InventoryStatsOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     account_count: int
-    occupied_cost: Decimal
+    in_transit_cost: Decimal
     over_7d_count: int
     over_30d_count: int
 

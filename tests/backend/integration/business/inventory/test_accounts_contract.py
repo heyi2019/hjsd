@@ -21,7 +21,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.business.inventory.inventory import inventory_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
+from app.business.inventory.inventory import in_transit_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
 from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.account_create import create_account
 from app.business.inventory.profile import get_account, update_account_profile
@@ -288,7 +288,7 @@ class TestCreateAccountGuards:
         statements = []
 
         def record_sql(_conn, _cursor, statement, _params, _context, _many):
-            if statement.lstrip().lower().startswith("select"):
+            if statement.lstrip().lower().startswith(("select", "with")):
                 statements.append(statement)
 
         connection = seeded_db.connection()
@@ -668,7 +668,7 @@ class TestAccountQueries:
         inv_rows = list_accounts(seeded_db, inventory_status="IN_STOCK")
         assert [row.id for row in inv_rows] == [stocked.id]
         assert inv_rows[0].cost_amount == Decimal("500.00")
-        assert inventory_cost_by_entry_date(seeded_db) == Decimal("500.00")
+        assert in_transit_cost_by_entry_date(seeded_db) == Decimal("500.00")
 
     def test_inventory_rejects_removed_for_sale_status(self, seeded_db):
         account = _account(seeded_db, "removed-for-sale-acc")
@@ -693,7 +693,8 @@ class TestAccountQueries:
 
         assert pickup in list_accounts(seeded_db)
         assert pickup.id in {row.id for row in list_accounts(seeded_db, inventory_status="IN_STOCK")}
-        assert inventory_cost_by_entry_date(seeded_db) == Decimal("300.00")
+        assert pickup.cost_amount == Decimal("300.00")
+        assert in_transit_cost_by_entry_date(seeded_db) == 0
 
     def test_inventory_cost_does_not_load_every_account(self, seeded_db):
         account = _account(seeded_db, "aggregate-only")
@@ -706,7 +707,7 @@ class TestAccountQueries:
         connection = seeded_db.connection()
         event.listen(connection, "before_cursor_execute", track)
         try:
-            assert inventory_cost_by_entry_date(seeded_db) == Decimal("42.00")
+            assert in_transit_cost_by_entry_date(seeded_db) == Decimal("42.00")
         finally:
             event.remove(connection, "before_cursor_execute", track)
         assert len(statements) == 1 and "sum(" in statements[0]

@@ -28,7 +28,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import order_sale_date_expression
+from app.shared.order_sale import recognized_sale_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
@@ -37,6 +37,7 @@ from .._shared import (
     ZERO,
     _apply_order_scope,
     cashflow_totals_by_order,
+    profit_report_filters,
     _month_key,
     _sum_report_field,
     _validate_date_range,
@@ -53,14 +54,10 @@ def monthly_pnl_report(
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
 
     # 按售出日期选单和归月；该订单全部收入、支出和非现金成本同订单利润明细同源。
-    sale_date = order_sale_date_expression()
+    sale_date = recognized_sale_date_expression()
     orders_stmt = _apply_order_scope(
-        select(Order.id, sale_date.label("sale_date")).where(sale_date.is_not(None)), user, session,
+        select(Order.id, sale_date.label("sale_date")).where(*profit_report_filters(sale_date, from_date, to_date)), user, session,
     )
-    if from_date is not None:
-        orders_stmt = orders_stmt.where(sale_date >= from_date)
-    if to_date is not None:
-        orders_stmt = orders_stmt.where(sale_date <= to_date)
     sale_dates = {order_id: sold_on for order_id, sold_on in session.execute(orders_stmt)}
     totals = cashflow_totals_by_order(session, order_ids=sale_dates)
     for order_id, (income, expense, _account_cost) in totals.items():

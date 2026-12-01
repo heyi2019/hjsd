@@ -18,6 +18,7 @@ from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.order_sale import recognized_sale_date_expression
 from app.shared.installment_amounts import remaining_receivable, total_receivable
 
 from app.customers.customer_ops.queries import get_customer
@@ -96,6 +97,7 @@ def get_customer_detail(
         Order.status,
         Order.trade_date,
         Order.owner_id,
+        recognized_sale_date_expression(),
     ).join(
         Order, Order.id == OrderCustomerRole.order_id
     ).where(OrderCustomerRole.customer_id == customer.id)
@@ -107,7 +109,10 @@ def get_customer_detail(
     ).all()
 
     business_by_order: dict[int, dict[str, Any]] = {}
-    for role, order_id, order_no, order_type, status, trade_date, owner_id in role_rows:
+    sold_ids: set[int] = set()
+    for role, order_id, order_no, order_type, status, trade_date, owner_id, sale_date in role_rows:
+        if sale_date is not None:
+            sold_ids.add(order_id)
         item = business_by_order.setdefault(
             order_id,
             {
@@ -203,7 +208,7 @@ def get_customer_detail(
         (item["trade_date"] for item in orders), default=None
     )
     cumulative_profit = sum(
-        order_cashflow_profit_by_order(session, order_ids=order_ids).values(),
+        order_cashflow_profit_by_order(session, order_ids=sold_ids).values(),
         Decimal("0.00"),
     )
     return {

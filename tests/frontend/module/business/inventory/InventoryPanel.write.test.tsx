@@ -686,7 +686,7 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(stocksApi.inventoryLedger).mockReturnValueOnce(oldRequest).mockResolvedValueOnce(inventoryLedgerResponse([{
       account: { ...accounts[0], game_account: "新结果" },
       order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
-    }], { stats: { account_count: 1, occupied_cost: "100", over_7d_count: 0, over_30d_count: 0 } }) as never);
+    }], { stats: { account_count: 1, in_transit_cost: "100", over_7d_count: 0, over_30d_count: 0 } }) as never);
     function ListProbe() {
       const list = useInventoryList({});
       return <><button onClick={() => list.setKeyword("新条件")}>筛选</button>
@@ -793,7 +793,7 @@ describe("InventoryPanel：写入与长路径", () => {
     }], {
       type_counts: { CONSIGNMENT: 1 },
       game_types: ["王者荣耀"],
-      stats: { account_count: 1, occupied_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
+      stats: { account_count: 1, in_transit_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
     }) as never);
 
     renderLight(<InventoryPanel />, { user: "admin" });

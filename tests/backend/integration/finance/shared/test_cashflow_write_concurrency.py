@@ -1654,6 +1654,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
     import time
     from decimal import Decimal
     from sqlalchemy import text
+    from app.business.orders.events import post_event
     from app.core.security import DEV_USERS
     from app.operations.finance_overview import finance_overview_summary
 
@@ -1668,8 +1669,10 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
             seed_foundation(session, actor="pytest", include_example_data=True)
             pool = session.scalar(select(Pool).order_by(Pool.id))
             stock = create_account(session, game_account="overview-race", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
-            stock.inventory_status = "IN_STOCK"
-            stock.cost_amount = Decimal("300.00")
+            day = date(2026, 10, 4)
+            order = create_order(session, order_type="HS", trade_date=day, account_id=stock.id, actor="pytest")
+            create_cashflow(session, pool_id=pool.id, occurred_on=day, direction="IN", category="OTHER", amount="300", actor="pytest")
+            post_event(session, order.id, event_type="BUY", amount="300", occurred_on=day, actor="pytest", pool_id=pool.id)
             stock_id, pool_id = stock.id, pool.id
             session.commit()
 

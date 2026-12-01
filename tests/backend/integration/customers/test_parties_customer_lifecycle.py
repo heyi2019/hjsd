@@ -329,6 +329,7 @@ class TestListAndGetCustomers:
         post_event(seeded_db, profitable.id, event_type="BUY", amount=100, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, profitable.id, event_type="SELL", amount=400, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, loss.id, event_type="BUY", amount=200, occurred_on=date(2026, 10, 11), actor="pytest", pool_id=1)
+        assert get_customer_detail(seeded_db, customer.id)["overview"]["cumulative_profit"] == 300
         post_event(seeded_db, loss.id, event_type="SELL", amount=150, occurred_on=date(2026, 10, 11), actor="pytest", pool_id=1)
 
         detail = get_customer_detail(seeded_db, customer.id)
@@ -382,7 +383,7 @@ class TestListAndGetCustomers:
             detail = get_counterparty_detail(seeded_db, counterparty["id"])
         finally:
             event.remove(connection, "after_cursor_execute", record_query)
-        assert detail["overview"]["cumulative_profit"] == Decimal("330.00")
+        assert detail["overview"]["cumulative_profit"] == Decimal("350.00")
         assert len(order_queries) == 1
         assert "orders.account_snapshot" not in order_queries[0]
         assert "orders.form_extra" not in order_queries[0]
@@ -396,7 +397,7 @@ class TestListAndGetCustomers:
         assert body["overview"]["order_count"] == 2
         assert body["overview"]["active_order_count"] == 1
         assert body["overview"]["completed_order_count"] == 1
-        assert body["overview"]["cumulative_profit"] == "330.00"
+        assert body["overview"]["cumulative_profit"] == "350.00"
         assert body["orders"][0]["order_no"] == order.order_no
         assert body["orders"][1]["order_no"] == older_order.order_no
         assert body["orders"][0]["roles"] == ["PEER"]

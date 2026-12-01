@@ -135,6 +135,11 @@ def test_plain_cancel_with_posted_event_is_blocked_and_account_untouched(seeded_
 
 def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
     """代挂「平台下架」只终止本系统订单，账号仍在平台挂出，不退出库存。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.data_center import data_center_summary
+    from app.operations.finance_overview import finance_overview_summary
+    from app.core.security import DEV_USERS
+
     order = create_order(
         seeded_db,
         order_type="DG",
@@ -144,6 +149,8 @@ def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
     )
     account = seeded_db.get(Account, order.account_id)
 
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=D, actor="pytest",
+                    direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="25.50")
     cancel_order(
         seeded_db,
         order.id,
@@ -156,6 +163,12 @@ def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
 
     assert account.status == AccountStatus.WAITING.value
     assert account.inventory_status == "IN_STOCK"
+    ledger = inventory_service.inventory_ledger(seeded_db, keyword=account.game_account)
+    assert ledger["total"] == 0
+    assert ledger["stats"]["in_transit_cost"] == Decimal("25.50")
+    assert data_center_summary(seeded_db)["in_transit_cost"] == Decimal("25.50")
+    assert finance_overview_summary(seeded_db, user=DEV_USERS["admin"])["in_transit_cost"] == Decimal("25.50")
+    assert inventory_service.inventory_ledger(seeded_db, inventory_type="PICKUP")["stats"]["in_transit_cost"] == 0
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH"])

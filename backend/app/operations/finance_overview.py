@@ -4,7 +4,7 @@ from decimal import Decimal
 from sqlalchemy import literal, select, true
 from sqlalchemy.orm import Session
 
-from app.business.inventory.inventory import inventory_cost_query
+from app.business.inventory.inventory import in_stock_order_ids_query, in_transit_cost_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
@@ -23,8 +23,10 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
 
     pool_ids = select(pools.c.id)
     flows = cashflow_totals_query(pool_ids).cte("pool_flows")
-    deposits = deposit_totals_query(pool_ids).cte("pool_deposits")
-    inventory = inventory_cost_query(session, user=user)
+    stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")
+    stock_order_ids = select(stock_orders.c.id)
+    deposits = deposit_totals_query(pool_ids, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
+    inventory = in_transit_cost_query(stock_order_ids)
 
     # 即使没有可见资金账户，也要返回一行，以保留可见库存成本。
     anchor = select(literal(1).label("id")).subquery()
@@ -33,7 +35,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
             pools.c.id, pools.c.code, pools.c.name, pools.c.pool_type,
             pools.c.status, pools.c.is_default, pools.c.note,
             flows.c.income, flows.c.expense, flows.c.transfer_in,
-            flows.c.transfer_out, deposits.c.held,
+            flows.c.transfer_out, deposits.c.held, deposits.c.held_in_stock,
             inventory.scalar_subquery().label("in_transit_cost"),
         )
         .select_from(
@@ -69,11 +71,13 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     zero = Decimal("0.00")
     available = sum((item["available"] for item in items), zero)
     held = sum((item["deposit_held"] for item in items), zero)
+    # 关联在库订单的在押余额已经包含在 OUT − IN 中。
+    overlap = sum((row.held_in_stock or zero for row in rows), zero)
     cost = to_money(rows[0].in_transit_cost)
     return {
         "items": items,
         "available": available,
         "deposit_held": held,
         "in_transit_cost": cost,
-        "total_funds": available + held + cost,
+        "total_funds": available + held + cost - overlap,
     }

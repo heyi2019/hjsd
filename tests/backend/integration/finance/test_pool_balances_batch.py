@@ -15,6 +15,8 @@ from decimal import Decimal
 
 from sqlalchemy import event, select
 
+from app.business.orders.create import create_order
+from app.business.orders.events import post_event
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import pool_balances
@@ -128,9 +130,9 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="不可见账户")
     visible = create_account(seeded_db, game_account="visible-overview", actor="viewer", business_mode="SELF", inventory_type="RECOVERY")
     hidden = create_account(seeded_db, game_account="hidden-overview", actor="admin", business_mode="SELF", inventory_type="RECOVERY")
-    visible.inventory_status = hidden.inventory_status = "IN_STOCK"
-    visible.cost_amount = Decimal("50.25")
-    hidden.cost_amount = Decimal("90.75")
+    for stock, amount in ((visible, "50.25"), (hidden, "90.75")):
+        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="admin")
+        post_event(seeded_db, order.id, event_type="BUY", amount=amount, pool_id=pool.id, occurred_on=TODAY, actor="admin")
     seeded_db.commit()
 
     response = seeded_client.get("/api/finance/overview", headers=viewer_headers)
@@ -165,8 +167,8 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
     _flow(seeded_db, pool.id, direction="IN", amount="1000.00", note="初始资金")
     deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest")
     stock = create_account(seeded_db, game_account="overview-stock", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
-    stock.inventory_status = "IN_STOCK"
-    stock.cost_amount = Decimal("300.00")
+    order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, event_type="BUY", amount="300", occurred_on=TODAY, actor="pytest", pool_id=pool.id)
     seeded_db.commit()
 
     def amounts():
@@ -181,18 +183,21 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
                 assert item[key] == old_rows[item["pool_id"]][key]
         return tuple(Decimal(data[key]) for key in ("available", "deposit_held", "in_transit_cost", "total_funds"))
 
-    assert amounts() == (Decimal("800.00"), Decimal("200.00"), Decimal("300.00"), Decimal("1300.00"))
+    assert amounts() == (Decimal("500.00"), Decimal("200.00"), Decimal("300.00"), Decimal("1000.00"))
+    from _deposit_test_data import deposit_counterparty
+    linked = create_deposit(seeded_db, source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db),
+                            pool_id=pool.id, amount="40", paid_on=TODAY, actor="pytest")
+    assert amounts() == (Decimal("460"), Decimal("240"), Decimal("340"), Decimal("1000"))
+    return_deposit(seeded_db, linked.id, amount="40", released_on=TODAY, actor="pytest")
     return_deposit(seeded_db, deposit.id, amount="50.00", released_on=TODAY, actor="pytest")
     lose_deposit(seeded_db, deposit.id, amount="30.00", lost_on=TODAY, category="OTHER", reason="损失", actor="pytest")
-    stock.inventory_status = "OUT_OF_STOCK"
+    post_event(seeded_db, order.id, event_type="SELL", amount="300", occurred_on=TODAY, actor="pytest", pool_id=pool.id)
     seeded_db.commit()
     assert amounts() == (Decimal("850.00"), Decimal("120.00"), Decimal("0.00"), Decimal("970.00"))
 
 
 def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db, headers):
     from app.business.inventory.account_create import create_account
-    from app.business.orders.create import create_order
-    from app.business.orders.events import post_event
 
     stock = create_account(seeded_db, game_account="overview-sale", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="pytest")
@@ -206,6 +211,37 @@ def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db
     after = seeded_client.get("/api/finance/overview", headers=headers).json()
     assert (after["available"], after["in_transit_cost"], after["total_funds"]) == ("90.00", "0.00", "90.00")
     assert seeded_client.get("/api/reports/data-center", headers=headers).json()["in_transit_cost"] == "0.00"
+
+
+def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, seeded_client, headers):
+    from app.business.inventory.account_create import create_account
+    from app.finance.rebate_create import create_rebate
+
+    stock = create_account(seeded_db, game_account="pickup-refund", business_mode="DISTRIBUTION",
+                           inventory_type="PICKUP", actor="pytest")
+    order = create_order(seeded_db, order_type="TH", account_id=stock.id, trade_date=TODAY, actor="pytest")
+    def event(kind, amount, **kwargs):
+        return post_event(seeded_db, order.id, event_type=kind, amount=amount,
+                          occurred_on=TODAY, actor="pytest", **kwargs)[0]
+
+    def check(in_transit, profit):
+        seeded_db.flush()
+        overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+        report = seeded_client.get("/api/reports/data-center", headers=headers).json()
+        assert Decimal(overview["in_transit_cost"]) == Decimal(report["in_transit_cost"]) == Decimal(in_transit)
+        assert Decimal(overview["total_funds"]) == Decimal(report["profit"]) == Decimal(profit)
+
+    event("BUY", "9500")
+    sale = event("SELL", "9999")
+    create_rebate(seeded_db, source_order_id=order.id, amount="499.95", collected_on=TODAY,
+                  rebate_type="SELL", actor="pytest", pool_id=sale.pool_id)
+    event("CANCEL", "9999", offset_event_id=sale.id, reason="原路退款")
+    check("9000.05", "0")
+    create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=TODAY, actor="pytest",
+                    direction="OUT", amount="200", accounting_attribute="TH_DIRECT_COST", category="OTHER")
+    check("9200.05", "0")
+    event("SELL", "10000")
+    check("0", "799.95")
 
 
 def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, headers):

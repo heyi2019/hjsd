@@ -99,7 +99,7 @@ async function openPanel(rows: Account[]) {
     })), {
       type_counts: { RECOVERY: rows.length },
       game_types: ["王者荣耀"],
-      stats: { account_count: rows.length, occupied_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
+      stats: { account_count: rows.length, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
     }) as never);
   renderLight(<InventoryPanel />, { user: "admin" });
   await waitFor(() => expect(document.querySelector("tbody tr")).toBeTruthy());
@@ -287,11 +287,12 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
         facet_total: 2,
         type_counts: { RECOVERY: 2 },
         game_types: ["王者荣耀"],
-        stats: { account_count: 1, occupied_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
+        stats: { account_count: 1, in_transit_cost: "-12.34", over_7d_count: 0, over_30d_count: 0 },
       }) as never);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
     const card = screen.getByText("在库账号").closest(".ui-stat");
+    expect(screen.getByText("在途成本").closest(".ui-stat")).toHaveTextContent("-12.34");
     expect(card).not.toBeNull();
     expect(within(card as HTMLElement).getByText("1")).toBeInTheDocument();
   });

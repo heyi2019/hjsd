@@ -12,6 +12,7 @@ from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCounterpartyRole
 from app.domain.trade_models.order import Order
 from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.order_sale import recognized_sale_date_expression
 from app.shared.scope import owner_scope_filter
 
 from .counterparties import get_counterparty
@@ -28,6 +29,7 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
             Order.order_type,
             Order.status,
             Order.trade_date,
+            recognized_sale_date_expression(),
         )
         .join(Order, Order.id == OrderCounterpartyRole.order_id)
         .where(OrderCounterpartyRole.counterparty_id == counterparty.id)
@@ -38,7 +40,10 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
     rows = session.execute(stmt.order_by(Order.trade_date.desc(), Order.id.desc())).all()
 
     orders_by_id: OrderedDict[int, dict[str, Any]] = OrderedDict()
-    for role, order_id, order_no, order_type, status, trade_date in rows:
+    sold_ids: set[int] = set()
+    for role, order_id, order_no, order_type, status, trade_date, sale_date in rows:
+        if sale_date is not None:
+            sold_ids.add(order_id)
         item = orders_by_id.setdefault(
             order_id,
             {
@@ -54,7 +59,7 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
             item["roles"].append(role)
 
     orders = list(orders_by_id.values())
-    profits = order_cashflow_profit_by_order(session, order_ids=list(orders_by_id))
+    profits = order_cashflow_profit_by_order(session, order_ids=sold_ids)
     for item in orders:
         item["profit"] = profits.get(item["order_id"], 0)
 

@@ -15,7 +15,7 @@
 ## 1. 业务口径铁律（违反 = 口径错，CI 不一定拦得住）
 
 - **利润** = 单订单全部收入 − 全部支出（可正 / 负 / 0）。权威实现 `app/shared/order_amounts.py::order_cashflow_profit`。收入包含流水 IN，返点是其中项，历史未过账返点按记录补入，分期回收估值作为原订单非现金收入；支出 = 流水 OUT + 分期回收的非现金库存成本；分期未收款未计入收入，坏账不重复扣减利润。**禁 SELL−BUY−COST 推分润**；`total` ≠ `principal + profit`。
-- **报表同源**：`operations/_shared.py::cashflow_totals_by_order` + `shared/order_amounts.py`。返点是收入的「其中项」，禁重复相加；冲销呈毛额。
+- **报表同源**：`operations/_shared.py::cashflow_totals_by_order` + `shared/order_amounts.py`。返点是收入的「其中项」，禁重复相加；冲销呈毛额。利润按有效售出日期归期，退款回库后整单暂缓核算，在途成本按当前在库订单累计已入账 OUT − IN 汇总，再售时按再售日期核算整单收支。
 - **分润规则**：按售出日期匹配互不重叠的有效期，订单保留适用规则；规则一公司比例逐单填写，规则二按当期盈利/亏损公司比例执行，余数归最后实际配置人员。利润变化导致前序人员份额超额或固定金额方向不符时显示待调整，不自动缩减，不计入已确认分润合计。分期须已结清、已交付或已结案才能分润。未匹配规则允许售出但不能分润；新增有效期不得改写历史订单的公司比例。
 - **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。
 - **押金一套逻辑**：净额 = 收入 − 支出，+ 利润 / − 损失（**损失 = −利润，不是第二笔现金流出**）。交押金 OUT(DEPOSIT_HOLD)、退回/取消 IN；判定用 `shared/order_amounts.py::business_cashflow_filter()`。

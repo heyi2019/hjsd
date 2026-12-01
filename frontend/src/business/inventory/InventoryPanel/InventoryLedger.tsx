@@ -156,7 +156,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       </Space>
       <StatRow items={[
         { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—" },
-        { label: "占用成本合计", amount: list.listLoading ? "—" : list.inventoryStats?.occupied_cost ?? "—" },
+        { label: "在途成本", amount: list.listLoading ? "—" : list.inventoryStats?.in_transit_cost ?? "—" },
         { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—" },
         { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—" },
       ]} />

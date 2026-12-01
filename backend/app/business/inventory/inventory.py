@@ -13,8 +13,10 @@ from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.amount_search import amount_keyword
+from app.shared.order_amounts import business_cashflow_filter
 from app.shared.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from ._common import (
@@ -43,13 +45,21 @@ def list_accounts(
     return list(session.scalars(stmt).all())
 
 
-def inventory_ledger_query(session: Session, user: CurrentUser | None):
-    """可见在库账号及其进行中订单，供台账与库存提醒共用。"""
+def _in_stock_orders(session: Session, user: CurrentUser | None):
     stmt = select(Account, Order).join(Order, Order.account_id == Account.id).where(
-        Account.status == "WAITING", Order.status.in_(("ACTIVE", "INSTALLMENT")),
+        Account.inventory_status.in_(INVENTORY_STATUSES),
     )
     scope = account_visibility_filter(session, user)
     return stmt.where(scope) if scope is not None else stmt
+
+
+def _open_inventory_order():
+    return (Account.status == "WAITING") & Order.status.in_(("ACTIVE", "INSTALLMENT"))
+
+
+def inventory_ledger_query(session: Session, user: CurrentUser | None):
+    """可见在库账号及其进行中订单，供台账与库存提醒共用。"""
+    return _in_stock_orders(session, user).where(_open_inventory_order())
 
 
 def inventory_ledger(
@@ -79,7 +89,8 @@ def inventory_ledger(
         func.date(func.coalesce(Account.inventory_entry_at, Order.trade_date, Account.created_at)),
         Date,
     )
-    base_scope = inventory_ledger_query(session, user)
+    base_scope = _in_stock_orders(session, user)
+    open_order = _open_inventory_order()
     search_keyword = keyword.strip() if keyword else ""
     matching_games, matching_channels = (
         matching_game_references(session, search_keyword) if search_keyword else ([], [])
@@ -126,7 +137,8 @@ def inventory_ledger(
                 query = query.where(entry_day <= date_to)
         return query
 
-    filtered = stmt()
+    matching_stock = stmt()
+    filtered = matching_stock.where(open_order)
     total = int(session.scalar(select(func.count()).select_from(filtered.subquery())) or 0)
     order_by = Order.id.desc() if sort_desc else Order.id.asc()
     item_query = filtered.order_by(order_by).limit(limit).offset(offset)
@@ -135,36 +147,32 @@ def inventory_ledger(
             defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
         )
     items = list(session.execute(item_query).all())
-    facet_query = stmt(include_type=False, include_search_date=False).with_only_columns(
+    facet_query = stmt(include_type=False, include_search_date=False).where(open_order).with_only_columns(
         type_expr, func.count(Account.id), maintain_column_froms=True,
     ).group_by(type_expr)
     facets = session.execute(facet_query).all()
     type_counts = {str(kind): int(count) for kind, count in facets if kind}
     facet_total = sum(int(count) for _kind, count in facets)
     # options remain available across the current business/game filters, like the prior UI.
-    game_type_query = base_scope.with_only_columns(
+    game_type_query = base_scope.where(open_order).with_only_columns(
         game_type_expr, maintain_column_froms=True,
     ).where(game_type_expr.is_not(None))
     game_type_query = game_type_query.distinct().order_by(game_type_expr)
     game_types = list(session.scalars(game_type_query).all())
-    account_id_query = filtered.with_only_columns(Account.id, maintain_column_froms=True).distinct()
-    # account_id_query 已包含相同账号权限范围，无需在汇总外层重复解析团队成员。
-    stats = _inventory_stats_for_filter(session, account_id_query)
+    stats = _inventory_stats_for_filter(session, matching_stock)
     return {"items": items, "total": total, "facet_total": facet_total, "type_counts": type_counts,
             "game_types": game_types, "stats": stats}
 
 
-def inventory_cost_query(
+def in_stock_order_ids_query(
     session: Session,
     *,
     date_from: date | None = None,
     date_to: date | None = None,
     user: CurrentUser | None = None,
 ):
-    """构造可嵌入其他汇总的在库成本查询，统一日期与权限口径。"""
-    stmt = select(func.coalesce(func.sum(Account.cost_amount), 0)).where(
-        Account.inventory_status.in_(INVENTORY_STATUSES)
-    )
+    """按库存可见范围和入库日期选出当前在库订单。"""
+    stmt = _in_stock_orders(session, user).with_only_columns(Order.id, maintain_column_froms=True)
     if date_from is not None:
         stmt = stmt.where(
             Account.inventory_entry_at >= datetime.combine(date_from, time.min)
@@ -173,13 +181,18 @@ def inventory_cost_query(
         stmt = stmt.where(
             Account.inventory_entry_at < datetime.combine(date_to + timedelta(days=1), time.min)
         )
-    scope = account_visibility_filter(session, user)
-    if scope is not None:
-        stmt = stmt.where(scope)
     return stmt
 
 
-def inventory_cost_by_entry_date(
+def in_transit_cost_query(order_ids):
+    """在库订单所有日期的已入账支出减收入，押金损失重分类不重复扣款。"""
+    signed_amount = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
+    return select(func.coalesce(func.sum(signed_amount), 0)).where(
+        Cashflow.order_id.in_(order_ids), business_cashflow_filter(),
+    )
+
+
+def in_transit_cost_by_entry_date(
     session: Session,
     *,
     date_from: date | None = None,
@@ -187,28 +200,32 @@ def inventory_cost_by_entry_date(
     user: CurrentUser | None = None,
 ) -> Decimal:
     """按入库日期汇总仍在库账号成本，不加载库存明细。"""
-    stmt = inventory_cost_query(session, date_from=date_from, date_to=date_to, user=user)
-    return to_money(session.scalar(stmt) or 0)
+    order_ids = in_stock_order_ids_query(session, date_from=date_from, date_to=date_to, user=user)
+    return to_money(session.scalar(in_transit_cost_query(order_ids)) or 0)
 
 
 def _inventory_stats_for_filter(
     session: Session,
-    account_filter: Any,
+    filtered_orders: Any,
 ) -> dict[str, Any]:
-    """在数据库中聚合账号数、成本与库龄，不加载账号实体行。"""
+    """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
     reference = date.today()
     cutoff_7 = datetime.combine(reference - timedelta(days=7), time.min)
     cutoff_30 = datetime.combine(reference - timedelta(days=30), time.min)
+    stocks = filtered_orders.with_only_columns(
+        Order.id.label("order_id"), Account.inventory_entry_at,
+        _open_inventory_order().label("on_ledger"), maintain_column_froms=True,
+    ).cte("filtered_stocks")
+    cost = in_transit_cost_query(select(stocks.c.order_id)).scalar_subquery()
     stmt = select(
-        func.count(Account.id),
-        func.coalesce(func.sum(Account.cost_amount), Decimal("0")),
-        func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_7, 1), else_=0)), 0),
-        func.coalesce(func.sum(case((Account.inventory_entry_at < cutoff_30, 1), else_=0)), 0),
-    ).where(Account.id.in_(account_filter), Account.inventory_status.in_(INVENTORY_STATUSES))
-    account_count, occupied_cost, over_7d, over_30d = session.execute(stmt).one()
+        func.count(), cost,
+        func.count().filter(stocks.c.inventory_entry_at < cutoff_7),
+        func.count().filter(stocks.c.inventory_entry_at < cutoff_30),
+    ).select_from(stocks).where(stocks.c.on_ledger)
+    account_count, in_transit_cost, over_7d, over_30d = session.execute(stmt).one()
     return {
         "account_count": int(account_count or 0),
-        "occupied_cost": to_money(occupied_cost or Decimal("0")),
+        "in_transit_cost": to_money(in_transit_cost or Decimal("0")),
         "over_7d_count": int(over_7d or 0),
         "over_30d_count": int(over_30d or 0),
     }
@@ -251,8 +268,9 @@ def dashboard_inventory_summary(
 
 __all__ = [
     "dashboard_inventory_summary",
-    "inventory_cost_by_entry_date",
-    "inventory_cost_query",
+    "in_transit_cost_by_entry_date",
+    "in_stock_order_ids_query",
+    "in_transit_cost_query",
     "inventory_ledger",
     "list_accounts",
 ]

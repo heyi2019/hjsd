@@ -39,7 +39,7 @@ export function setupInventoryWrite() {
     }], {
       type_counts: { RECOVERY: 1 },
       game_types: ["王者荣耀"],
-      stats: { account_count: 1, occupied_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
+      stats: { account_count: 1, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
     }) as never);
   resolveMock(vi.mocked(ordersApi.create), { id: 21 });
   resolveMock(vi.mocked(ordersApi.postEvent), {});

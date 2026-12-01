@@ -141,7 +141,7 @@ export function inventoryLedgerResponse<T>(
     facet_total: items.length,
     type_counts: {},
     game_types: [],
-    stats: { account_count: 0, occupied_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
+    stats: { account_count: 0, in_transit_cost: "0.00", over_7d_count: 0, over_30d_count: 0 },
     ...overrides,
   };
 }

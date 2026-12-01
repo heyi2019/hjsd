@@ -49,7 +49,7 @@ export interface Account {
  */
 export interface InventoryStats {
   account_count: number;
-  occupied_cost: string;
+  in_transit_cost: string;
   over_7d_count: number;
   over_30d_count: number;
 }

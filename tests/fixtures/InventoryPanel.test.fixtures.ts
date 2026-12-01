@@ -42,7 +42,7 @@ export const resetInventoryPanelMocks = () => {
     facet_total: 1,
     type_counts: { RECOVERY: 1 },
     game_types: ["王者荣耀"],
-    stats: { account_count: 1, occupied_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
+    stats: { account_count: 1, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
   } as never);
   // T19/T20：建单表单字段与选项词典改为从配置读取，测试需默认种子，否则下拉无选项。
   seedOrderFormFields();

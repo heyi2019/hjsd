@@ -21,7 +21,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import order_sale_date_expression
+from app.shared.order_sale import recognized_sale_date_expression
 
 from .._shared import (
     ZERO,
@@ -29,6 +29,7 @@ from .._shared import (
     _sum_report_field,
     _validate_date_range,
     cashflow_totals_by_order,
+    profit_report_filters,
 )
 
 def business_pnl_report(
@@ -40,12 +41,8 @@ def business_pnl_report(
     orders_stmt = _apply_order_scope(
         select(Order.id, Order.order_type), user, session
     )
-    sale_date = order_sale_date_expression()
-    orders_stmt = orders_stmt.where(sale_date.is_not(None))
-    if from_date is not None:
-        orders_stmt = orders_stmt.where(sale_date >= from_date)
-    if to_date is not None:
-        orders_stmt = orders_stmt.where(sale_date <= to_date)
+    sale_date = recognized_sale_date_expression()
+    orders_stmt = orders_stmt.where(*profit_report_filters(sale_date, from_date, to_date))
     order_rows = session.execute(orders_stmt).all()
     cashflow_by_order = cashflow_totals_by_order(
         session,

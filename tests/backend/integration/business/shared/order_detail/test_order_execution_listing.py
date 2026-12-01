@@ -291,6 +291,21 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
 
 
 
+def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="batch-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    pairs = []
+    for old in ("旧甲", "旧乙"):
+        listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": [old]})
+        unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": [old], "platform_unlist_scope": "PLATFORM"})
+        pairs.append((listing, unlisting))
+    drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [new]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for (listing, _), new in zip(pairs, ("新甲", "新乙"))]
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert [seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] for _, unlisting in pairs] == [["新甲"], ["新乙"]]
+
+
 def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, seeded_db, headers):
     from app.business.shared.operations.consignment import platform_unlist_consignment
     from app.business.shared.listing_state import active_listings

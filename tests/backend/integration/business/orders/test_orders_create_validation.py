@@ -32,6 +32,16 @@ D = date(2026, 10, 4)
 
 
 
+def test_unsupported_existing_business_type_cannot_create_orders(seeded_db):
+    from app.domain.foundation import OrderTypeDef
+
+    seeded_db.add(OrderTypeDef(code="TB", name="旧类型", sequence_prefix="TB", sequence_key="ORDER_TB",
+                               is_active=True, is_zero_principal=False, sort_order=1, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    with pytest.raises(Validation, match="仅支持回收、提号和代挂"):
+        create_order(seeded_db, order_type="TB", trade_date=D, actor="pytest")
+
+
 class TestCreateOrderValidation:
 
     def test_order_owner_must_be_active(self, seeded_db):

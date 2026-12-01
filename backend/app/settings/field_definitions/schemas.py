@@ -59,17 +59,6 @@ class PoolOut(BaseModel):
     updated_at: datetime
 
 
-class OrderTypeCreate(RequestModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    code: str = Field(min_length=2, max_length=10, description="2-10 位大写字母数字，创建后不可修改")
-    name: str = Field(min_length=1, max_length=64)
-    is_zero_principal: bool = False
-    sequence_prefix: str | None = Field(default=None, max_length=16, description="默认等于 code")
-    sort_order: int = 0
-    description: str | None = None
-
-
 class OrderTypeUpdate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -162,7 +151,6 @@ class SequenceOut(BaseModel):
 
 
 __all__ = [
-    "OrderTypeCreate",
     "OrderTypeOut",
     "OrderTypeUpdate",
     "GameTypeCreate",

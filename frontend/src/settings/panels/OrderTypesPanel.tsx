@@ -13,12 +13,9 @@ import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable
 
 export function OrderTypesPanel() {
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
-  const createAction = useAsyncAction();
   const editAction = useAsyncAction();
   const [editTarget, setEditTarget] = useState<OrderType | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
   const [editForm] = Form.useForm();
-  const [createForm] = Form.useForm();
   const load = useCallback(() => orderTypesApi.list(), []);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
   const rows = loadedRows ?? [];
@@ -31,24 +28,6 @@ export function OrderTypesPanel() {
   const toggleActive = async (row: OrderType) => {
     try { await orderTypesApi.setActive(row.id, !row.is_active); setMutationError(null); await reload(); }
     catch (err) { setMutationError(normalizeError(err)); }
-  };
-
-  const create = async (values: Record<string, unknown>) => {
-    await createAction.run(async () => {
-      await orderTypesApi.create({
-        code: String(values.code).trim().toUpperCase(),
-        name: String(values.name).trim(),
-        is_zero_principal: Boolean(values.is_zero_principal),
-        sequence_prefix: values.sequence_prefix ? String(values.sequence_prefix).trim().toUpperCase() : undefined,
-        sort_order: Number(values.sort_order ?? 0),
-        description: values.description ? String(values.description) : null,
-      });
-      appMessage.success("业务类型已创建");
-      setCreateOpen(false);
-      createForm.resetFields();
-      setMutationError(null);
-      await reload();
-    });
   };
 
   const update = async (values: Record<string, unknown>) => {
@@ -101,11 +80,6 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
-      <div className="order-types-panel__actions">
-        <PermissionButton permission="order-type.manage" type="primary" disabled={Boolean(error)} onClick={() => { createAction.clearError(); createForm.resetFields(); setCreateOpen(true); }}>
-          新建类型
-        </PermissionButton>
-      </div>
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
         columns={columns}
@@ -122,48 +96,9 @@ export function OrderTypesPanel() {
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
       >
         <Typography.Paragraph type="secondary">
-          业务类型由后端主数据接口控制；代码创建后不可修改。「零本金」表示该业务不垫付本金（如 DG 代挂），登记本金支出会被拒绝。
+          业务类型固定为回收、提号和代挂；代码不可修改。「零本金」表示该业务不垫付本金（如 DG 代挂），登记本金支出会被拒绝。
         </Typography.Paragraph>
       </PermissionGate>
-      <BusinessActionModal
-        title="新建业务类型"
-        fieldCount={6}
-        open={createOpen}
-        onCancel={() => { if (!createAction.isPending()) setCreateOpen(false); }}
-        okText="创建"
-        onOk={() => void createForm.submit()}
-        confirmLoading={createAction.pending}
-        okButtonProps={{ disabled: createAction.pending }}
-      >
-        <ErrorBanner error={createAction.error} />
-        <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={createForm} onFinish={create} disabled={createAction.pending} initialValues={{ sort_order: 0 }}>
-          <CfgItem name="code" label="代码" rules={[
-            { required: true, message: "请输入类型代码" },
-            { pattern: /^[A-Z0-9]{2,10}$/, message: "2-10 位大写字母或数字，创建后不可修改" },
-          ]}>
-            <Input placeholder="请输入类型代码" maxLength={10} />
-          </CfgItem>
-          <CfgItem name="name" label="名称" rules={[{ required: true, message: "请输入类型名称" }]}>
-            <Input placeholder="例如 新业务" maxLength={64} />
-          </CfgItem>
-          <CfgItem name="is_zero_principal" label="零本金" valuePropName="checked" extra="勾选后该业务不垫付本金，登记本金支出会被拒绝">
-            <Switch checkedChildren="是" unCheckedChildren="否" />
-          </CfgItem>
-          <CfgItem name="sequence_prefix" label="编号前缀" extra="选填，默认等于代码；订单编号 = 前缀 + 日期 + 序号">
-            <Input placeholder="默认同代码" maxLength={16} />
-          </CfgItem>
-          <CfgItem name="sort_order" label="排序">
-            <InputNumber min={0} precision={0} className="ui-control-full" />
-          </CfgItem>
-          <CfgItem name="description" label="说明">
-            <Input.TextArea rows={3} placeholder="选填" />
-          </CfgItem>
-        </BusinessRegistrationForm></FieldConfigScope>
-      </BusinessActionModal>
       <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.code}` : "编辑业务类型"} fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
         <ErrorBanner error={editAction.error} />
         <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm

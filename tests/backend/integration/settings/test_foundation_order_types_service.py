@@ -75,15 +75,6 @@ class TestOrderTypes:
         labels = NESTED_VALUE_LABELS["action"]
         assert all(item["label"] == labels[item["value"]] for item in audit_actions.options if item["value"] in labels)
 
-    def test_new_business_needs_no_code_change(self, db):
-        order_type = create_order_type(
-            db, code="TB", name="同行代收", actor="pytest"
-        )
-        db.commit()
-        assert order_type.is_active is True
-        assert order_type.sequence_key == "ORDER_TB"
-        assert order_type.sequence_prefix == "TB"
-
     def test_duplicate_business_code_rejected(self, seeded_db):
         with pytest.raises(AppError) as exc:
             create_order_type(
@@ -99,7 +90,7 @@ class TestOrderTypeValidationGuards:
         with pytest.raises(AppError):
             create_order_type(
                 db,
-                code="QX",
+                code="HS",
                 name="非串前缀",
                 sequence_prefix=123,
                 actor="pytest",
@@ -113,10 +104,10 @@ class TestLookupAndZeroPrincipal:
         from app.settings.field_definitions.order_types import require_order_type_by_code
 
         created = create_order_type(
-            db, code="LKT", name="查找类型", sequence_prefix="LKT", actor="pytest"
+            db, code="HS", name="查找类型", sequence_prefix="HS", actor="pytest"
         )
         db.commit()
-        assert require_order_type_by_code(db, "LKT").id == created.id
+        assert require_order_type_by_code(db, "HS").id == created.id
 
         with pytest.raises(AppError) as exc:
             require_order_type_by_code(db, "NOPE")

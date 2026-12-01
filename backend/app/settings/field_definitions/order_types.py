@@ -7,7 +7,7 @@ from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
-from app.domain.enums import AuditAction
+from app.domain.enums import AuditAction, OrderType
 from app.domain.foundation import OrderTypeDef
 from ._common import SEQUENCE_PREFIX_PATTERN, _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot
 # ------------------------------------------------------------------ 业务类型
@@ -34,10 +34,12 @@ def create_order_type(
     sort_order: int = 0,
     description: str | None = None,
 ) -> OrderTypeDef:
-    """BAS-02-02：新增业务只需建一行主数据，不改代码、不改表。"""
+    """初始化固定的业务类型，已有配置不会由种子覆盖。"""
     normalized = _normalize_code(code)
     if normalized == "DFQ":
         raise Validation("该业务类型已下线，不能重新创建", details={"code": normalized})
+    if normalized not in OrderType.values():
+        raise Validation("仅支持回收、提号和代挂", details={"code": normalized})
     normalized_name = _required_name(name, field="name")
     is_zero_principal = required_bool(is_zero_principal, field="is_zero_principal")
     sort_order = _non_negative_int(sort_order, field="sort_order")

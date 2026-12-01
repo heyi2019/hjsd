@@ -40,7 +40,7 @@ def test_master_data_names_reject_null_characters_before_writing(seeded_db):
 
     operations = (
         lambda: create_pool(seeded_db, name="账户\x00名称", actor="pytest"),
-        lambda: create_order_type(seeded_db, code="TB", name="类型\x00名称", actor="pytest"),
+        lambda: create_order_type(seeded_db, code="HS", name="类型\x00名称", actor="pytest"),
         lambda: create_game_type(seeded_db, name="游戏\x00名称", actor="pytest"),
         lambda: create_game_type(seeded_db, name="游戏名称", actor="pytest", channel_regions=[{"label": "渠道\x00名称"}]),
     )
@@ -147,12 +147,7 @@ class TestPoolGuards:
 
 class TestOrderTypeGuards:
     def test_active_flags_must_be_boolean_in_service(self, seeded_db):
-        order_type = create_order_type(
-            seeded_db,
-            code="TBOOL",
-            name="布尔状态校验",
-            actor="pytest",
-        )
+        order_type = get_order_type_by_code(seeded_db, "HS")
         with pytest.raises(Validation, match="is_active 必须为布尔值"):
             set_order_type_active(
                 seeded_db, order_type.id, "false", actor="pytest"
@@ -162,14 +157,14 @@ class TestOrderTypeGuards:
         with pytest.raises(Validation):
             create_order_type(
                 seeded_db,
-                code="TBN",
+                code="HS",
                 name="   ",
                     actor="pytest",
             )
         with pytest.raises(Validation):
             create_order_type(
                 seeded_db,
-                code="TBP",
+                code="HS",
                 name="同行代收",
                     sequence_prefix="TB-",
                 actor="pytest",
@@ -179,7 +174,7 @@ class TestOrderTypeGuards:
         with pytest.raises(Validation) as exc:
             create_order_type(
                 seeded_db,
-                code="TB",
+                code="HS",
                 name="同行代收",
                     sort_order=-1,
                 actor="pytest",
@@ -190,17 +185,18 @@ class TestOrderTypeGuards:
         with pytest.raises(Validation, match="排序值必须为非负整数"):
             create_order_type(
                 seeded_db,
-                code="TBT",
+                code="HS",
                 name="类型值校验",
                     sort_order=True,
                 actor="pytest",
             )
 
-    def test_duplicate_sequence_prefix_rejected(self, seeded_db):
+    def test_duplicate_sequence_prefix_rejected(self, db):
+        create_order_type(db, code="HS", name="回收", actor="pytest")
         with pytest.raises(Validation) as exc:
             create_order_type(
-                seeded_db,
-                code="TB",
+                db,
+                code="TH",
                 name="同行代收",
                     sequence_prefix="HS",
                 actor="pytest",
@@ -219,7 +215,7 @@ class TestOrderTypeGuards:
         with pytest.raises(IntegrityError):
             seeded_db.execute(
                 OrderTypeDef.__table__.insert().values(
-                    code="TB",
+                    code="HS",
                     name="同行代收",
                             sequence_prefix="TB",
                     sequence_key="ORDER_TB",
@@ -234,7 +230,7 @@ class TestOrderTypeGuards:
         with pytest.raises(IntegrityError):
             seeded_db.execute(
                 OrderTypeDef.__table__.insert().values(
-                    code="TB",
+                    code="HS",
                     name="同行代收",
                             sequence_prefix="HS",
                     sequence_key="ORDER_TB",

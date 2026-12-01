@@ -45,19 +45,6 @@ beforeEach(() => {
 });
 
 describe("OrderTypesPanel 业务类型主数据", () => {
-  it("新建类型提交期间锁定输入", async () => {
-    vi.mocked(orderTypesApi.create).mockReturnValueOnce(new Promise(() => {}));
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "新建类型" }));
-    const modal = (await screen.findByText("新建业务类型")).closest(".ant-modal-content") as HTMLElement;
-    await ui.type(await within(modal).findByLabelText("代码"), "TB");
-    const name = within(modal).getByLabelText("名称");
-    await ui.type(name, "测试类型");
-    await ui.click(within(modal).getByRole("button", { name: "创建" }));
-    await waitFor(() => expect(orderTypesApi.create).toHaveBeenCalledTimes(1));
-    expect(name).toBeDisabled();
-  });
-
   it("编辑类型提交期间锁定输入", async () => {
     vi.mocked(orderTypesApi.update).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<OrderTypesPanel />, { user: "admin" });
@@ -83,12 +70,10 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     expect(await screen.findByText("暂无业务类型")).toBeInTheDocument();
   });
 
-  // FE-211 / FE-238：同一失败态应同时显示错误空态并锁定新建入口。
-  it("FE-211：业务类型主数据失败显示错误空态并禁用新建", async () => {
+  it("FE-211：业务类型主数据失败显示错误空态", async () => {
     vi.mocked(orderTypesApi.list).mockRejectedValue(new Error("types down"));
     renderLight(<OrderTypesPanel />, { user: "admin" });
     expect(await screen.findByText(/types down/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新建类型/ })).toBeDisabled();
     expect(screen.getByText("业务类型数据不可用，请点击重新加载")).toBeInTheDocument();
   });
 
@@ -143,18 +128,6 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     const modal = (await screen.findByText(/编辑业务类型 · HS/)).closest(".ant-modal-content") as HTMLElement;
     await ui.click(within(modal).getByRole("button", { name: /保存/ }));
     expect(await within(modal).findByText(/update fail/)).toBeInTheDocument();
-  });
-
-  it("新建失败时在弹窗内显示错误并保留输入", async () => {
-    vi.mocked(orderTypesApi.create).mockRejectedValue(new Error("创建失败"));
-    renderLight(<OrderTypesPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "新建类型" }));
-    const modal = (await screen.findByText("新建业务类型")).closest(".ant-modal-content") as HTMLElement;
-    await ui.type(await within(modal).findByLabelText("代码"), "TB");
-    await ui.type(within(modal).getByLabelText("名称"), "测试类型");
-    await ui.click(within(modal).getByRole("button", { name: "创建" }));
-    expect(await within(modal).findByText("创建失败")).toBeInTheDocument();
-    expect(within(modal).getByLabelText("名称")).toHaveValue("测试类型");
   });
 
   it("无主数据维护权限时隐藏操作按钮并给出提示", async () => {

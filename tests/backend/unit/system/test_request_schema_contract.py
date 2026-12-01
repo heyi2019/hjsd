@@ -21,7 +21,6 @@ from app.finance.reconciliation_schemas import ReconciliationCreate, Reconciliat
 from app.finance.transfer_schemas import TransferCreate, TransferRepair
 from app.finance.rebate_schemas import RebateCreate
 from app.settings.field_definitions.schemas import (
-    OrderTypeCreate,
     OrderTypeUpdate,
     PoolCreate,
     PoolStatusUpdate,
@@ -109,7 +108,6 @@ def test_execution_edit_does_not_limit_batch_record_count(field, item, count):
         (PoolCreate, {"name": "资金账户"}),
         (PoolUpdate, {}),
         (PoolStatusUpdate, {"status": "ACTIVE"}),
-        (OrderTypeCreate, {"code": "TB", "name": "测试业务"}),
         (OrderTypeUpdate, {}),
         (EventCreate, {"event_type": "SELL", "occurred_on": date(2026, 10, 1)}),
     ],

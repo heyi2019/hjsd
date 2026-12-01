@@ -21,7 +21,7 @@ from app.settings.field_definitions.sequences import next_order_no
 from app.customers.counterparties import assert_counterparty_usable
 from app.customers.customer_merge import assert_customer_usable
 from app.business.inventory.profile import get_account
-from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
+from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES, OrderType
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import ErrorCode, Validation
@@ -71,6 +71,8 @@ def create_order(
         raise Validation(
             f"业务类型 {order_type} 不存在", details={"order_type": order_type}
         )
+    if definition.code not in OrderType.values():
+        raise Validation("仅支持回收、提号和代挂", details={"order_type": order_type})
     if not definition.is_active:
         raise Validation(
             f"业务类型 {order_type} 已停用，禁止新建单",

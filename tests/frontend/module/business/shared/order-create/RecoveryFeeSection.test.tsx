@@ -1,8 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Button, Form } from "antd";
 import { vi } from "vitest";
-import type { ReactElement } from "react";
 import type { Pool } from "@/shared/api/types/finance";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { renderLight } from "@fixtures/render";

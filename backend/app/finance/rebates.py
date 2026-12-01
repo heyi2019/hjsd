@@ -20,7 +20,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.form_field_rules import validate_form_extra
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
-from app.finance.rebate_access import LockedRebate, lock_rebate_links
+from app.finance.rebate_lock import LockedRebate, lock_rebate_links
 
 
 def _restore_rebate_links(locked: LockedRebate) -> bool:

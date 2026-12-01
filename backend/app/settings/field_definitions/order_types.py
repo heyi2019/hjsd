@@ -64,7 +64,6 @@ def create_order_type(
         select(OrderTypeDef.id).where(OrderTypeDef.sequence_prefix == prefix)
     ) is not None:
         raise Validation(f"编号前缀 {prefix} 已存在", details={"sequence_prefix": prefix})
-    # 编号域随业务动态生成（如 TB -> ORDER_TB），不要求进入封闭枚举
     sequence_key = f"ORDER_{normalized}"
     order_type = OrderTypeDef(
         code=normalized,
@@ -72,7 +71,7 @@ def create_order_type(
         is_zero_principal=is_zero_principal,
         sequence_prefix=prefix,
         sequence_key=sequence_key,
-        is_active=True,  # 2026-11-17 删除路由后，新建业务即可用（不再需要先配路由）
+        is_active=True,
         sort_order=sort_order,
         description=description,
         created_by=actor,
@@ -130,7 +129,7 @@ def update_order_type(
 def set_order_type_active(
     session: Session, order_type_id: int, is_active: bool, *, actor: str
 ) -> OrderTypeDef:
-    """启用/停用业务类型；新建业务无需额外配置资金账户路由。"""
+    """启用或停用业务类型。"""
     is_active = required_bool(is_active, field="is_active")
     order_type = _get_order_type_or_404(session, order_type_id)
     before = _snapshot(order_type, ("is_active",))

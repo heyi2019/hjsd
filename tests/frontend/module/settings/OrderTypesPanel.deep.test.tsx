@@ -4,6 +4,7 @@ import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { OrderTypesPanel } from "@/settings/panels/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
+import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -31,6 +32,14 @@ beforeEach(() => {
 });
 
 describe("OrderTypesPanel.deep", () => {
+  it.each([true, false])("启停请求通过查询参数传递 %s", async (active) => {
+    const actual = await vi.importActual<typeof import("@/shared/api/orders-api/order-types")>("@/shared/api/orders-api/order-types");
+    const patch = vi.spyOn(api, "patch").mockResolvedValueOnce({ data: { is_active: active } });
+    await expect(actual.orderTypesApi.setActive(1, active)).resolves.toEqual({ is_active: active });
+    expect(patch).toHaveBeenCalledWith("/order-types/1/active", undefined, { params: { is_active: active } });
+    patch.mockRestore();
+  });
+
   it("管理员可查看已有业务类型，但不能新建类型", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
     expect(await screen.findByText("HS")).toBeInTheDocument();

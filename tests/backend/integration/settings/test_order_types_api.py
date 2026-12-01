@@ -50,3 +50,11 @@ def test_seeded_business_visible(client, seeded_db, headers):
     assert by_code["HS"]["business_mode"] == "SELF"
     assert by_code["TH"]["business_mode"] == "DISTRIBUTION"
     assert by_code["DG"]["business_type"] == "CONSIGNMENT"
+
+
+def test_existing_business_type_can_be_disabled_and_enabled(client, headers, seeded_db):
+    order_type = next(item for item in client.get(ORDER_TYPES, headers=headers).json() if item["code"] == "HS")
+    for active in (False, True):
+        response = client.patch(f"{ORDER_TYPES}/{order_type['id']}/active", params={"is_active": active}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["is_active"] is active

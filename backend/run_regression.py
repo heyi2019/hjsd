@@ -363,7 +363,7 @@ GROUPS = {
         "tests/backend/integration/operations/reports/test_reporting_consistency.py",
         "tests/backend/integration/operations/reports/test_profit_cashflow_basis.py",
         "tests/backend/integration/operations/reports/test_profit_monthly_accounting.py",
-        "tests/backend/integration/operations/test_data_center_summary.py",
+        "tests/backend/integration/operations/reports/test_data_center_summary.py",
         "tests/backend/integration/operations/test_list_export_csv.py",
         "tests/backend/unit/settings/lists/test_list_scope_ui_parity.py",
     ],

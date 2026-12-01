@@ -291,7 +291,14 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
 
 
 
-def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, headers):
+def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, headers, monkeypatch):
+    from app.business.shared.order_detail.editing import events as editing_events
+    active_calls = []
+    original_active = editing_events.active_listings
+    def counted_active(db, order_id):
+        active_calls.append(order_id)
+        return original_active(db, order_id)
+    monkeypatch.setattr(editing_events, "active_listings", counted_active)
     account = create_account(seeded_db, game_account="batch-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     pairs = []
@@ -302,6 +309,7 @@ def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, 
     drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [new]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for (listing, _), new in zip(pairs, ("新甲", "新乙"))]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
     assert response.status_code == 200, response.text
+    assert active_calls == [order.id]
     seeded_db.expire_all()
     assert [seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] for _, unlisting in pairs] == [["新甲"], ["新乙"]]
 

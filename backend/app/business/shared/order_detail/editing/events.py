@@ -68,6 +68,7 @@ def validate_event_edits(
 ) -> tuple[list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], Decimal]:
     changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]] = []
     cost_delta = Decimal("0")
+    active_listing_snapshot = None
     requested_event_ids = {item.id for item in payload.events}
     draft_ids_by_platform: dict[str, set[int]] = {}
     for item in payload.events:
@@ -134,7 +135,9 @@ def validate_event_edits(
             new_platforms = item.form_extra.get("consignment_platforms") or []
             validate_unique_platforms(new_platforms)
             if old_platforms != new_platforms:
-                active = active_listings(db, order_id)
+                if active_listing_snapshot is None:
+                    active_listing_snapshot = active_listings(db, order_id)
+                active = active_listing_snapshot
                 other_active = {platform for listing_id, platform in active if listing_id != event.id}
                 active_ids = {listing_id for listing_id, _ in active if listing_id != event.id}
                 if isinstance(new_platforms, list) and any(

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
-from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
+from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event

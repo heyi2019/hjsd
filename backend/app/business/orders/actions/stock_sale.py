@@ -5,7 +5,7 @@ from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
-from app.business.orders.stock_sale_schema import StockSaleIn
+from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.operations.sale import apply_sale_details, sale_form_context
 

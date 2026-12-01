@@ -473,7 +473,7 @@ def test_stock_sale_retry_returns_same_event(seeded_db, seeded_client, headers):
 
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers, explicit_pool):
-    from app.business.orders.stock_sale_schema import StockSaleIn
+    from app.business.orders.actions.stock_sale_schema import StockSaleIn
     from app.business.orders.routers.order_events_router import stock_sale
     from app.core.errors import NotFound
 

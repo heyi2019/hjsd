@@ -23,9 +23,9 @@ from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.business.orders.participant_schema import CustomerRoleInput
 from app.business.orders.router_outputs.output_schema import OrderOut
 from app.business.orders.event_processing.event_schema import EventCreate, EventPostResult
-from app.business.orders.stock_sale_schema import StockSaleIn
+from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.event_registration import register_order_event
-from app.business.orders.stock_sale import execute_stock_sale
+from app.business.orders.actions.stock_sale import execute_stock_sale
 from app.shared.order_access import get_order as orders_get_order
 from app.business.orders.creation.create_roles.roles import add_customer_role
 

@@ -757,6 +757,12 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     from app.domain.users import User
 
     pool_calls = []
+    operator_calls = []
+    original_operator_lookup = rebates.resolve_operators
+    def track_operator(*args):
+        operator_calls.append(args[1])
+        return original_operator_lookup(*args)
+    monkeypatch.setattr(rebates, "resolve_operators", track_operator)
     original_pool_lookup = rebates.resolve_pool_code
     def track_pool(*args):
         pool_calls.append(args[1])
@@ -768,6 +774,9 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
     columns = ("订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码")
     rows = tuple(ImportRow("返点明细", i + 2, (order.order_no, f"{order.order_no}-RB01", "卖号返点", "1", "2026-10-17", pool.code)) for i, order in enumerate(orders))
+    event_columns = ("订单号", "来源类型", "来源编号", "操作人")
+    event_rows = tuple(ImportRow("操作明细", i + 2, (order.order_no, "REBATE", f"{order.order_no}-RB01", "admin")) for i, order in enumerate(orders))
+    tables = {"rebates": ImportTable(columns, rows), "events": ImportTable(event_columns, event_rows)}
     lookups = []
     rebate_lookups = []
     status_lookups = []
@@ -785,8 +794,8 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     connection = seeded_db.connection()
     event.listen(connection, "before_cursor_execute", capture)
     try:
-        assert import_rebates(seeded_db, {"rebates": ImportTable(columns, rows)}, [], {order.order_no: "create" for order in orders}, user) == (3, 0)
-        assert import_rebates(seeded_db, {"rebates": ImportTable(columns, rows)}, [], {order.order_no: "update" for order in orders}, user) == (0, 3)
+        assert import_rebates(seeded_db, tables, [], {order.order_no: "create" for order in orders}, user, include_events=True) == (3, 0)
+        assert import_rebates(seeded_db, tables, [], {order.order_no: "update" for order in orders}, user, include_events=True) == (0, 3)
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert not lookups
@@ -794,6 +803,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     assert not rebate_lookups
     assert not status_lookups
     assert not flow_lookups
+    assert operator_calls == ["admin"]
 
 
 def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):

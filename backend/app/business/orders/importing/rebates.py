@@ -73,6 +73,7 @@ def import_rebates(
             existing_flows[(order_id, rebate_no)].append(flow)
     seen: set[str] = set()
     pools_by_code: dict[str, Pool | None] = {}
+    operators_by_name: dict[str, list[int] | None] = {}
     created = updated = 0
     for sheet, row_number, row in rows:
         order_no = row.get("订单号", "").strip().upper()
@@ -161,7 +162,10 @@ def import_rebates(
                     raise Validation("返点事件详情格式无效", details=location) from exc
                 if extra.pop("rebate_type", rebate_type) != rebate_type:
                     raise Validation("返点事件与返点类型不一致", details=location)
-                operators = resolve_operators(session, event.get("操作人", ""), location)
+                operator_name = event.get("操作人", "").strip()
+                if operator_name not in operators_by_name:
+                    operators_by_name[operator_name] = resolve_operators(session, operator_name, location)
+                operators = operators_by_name[operator_name]
             added = create_rebate(session, source_order_id=order.id, amount=amount, collected_on=collected,
                                   rebate_type=rebate_type, channel=channel, note=note, pool_id=pool.id,
                                   actor=user.username, user=user, operator_user_ids=operators, form_extra=extra)

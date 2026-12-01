@@ -206,6 +206,34 @@ def test_company_only_allocation_requires_full_company_rate():
     assert distribution_needs_adjustment(rows, Decimal("100"), Decimal("40")) is True
 
 
+def test_allocation_candidates_reuses_loaded_events(seeded_db):
+    from sqlalchemy import event
+    from app.business.profit_allocation.candidates import allocation_candidates
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {}
+    for item in seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)):
+        if item.event_type in {"BUY", "SELL"}:
+            item.operator_user_ids = [1]
+    seeded_db.add(OrderEvent(order_id=order_id, event_no="OLDER-DATE-NEWER-BUY", event_type="BUY", amount=0,
+                             occurred_on=date(2026, 1, 1), is_posted=True, operator_user_ids=[2],
+                             created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    statements = []
+    connection = seeded_db.connection()
+    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if "from order_events" in statement.lower():
+            statements.append(statement)
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        candidates = allocation_candidates(seeded_db, order)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert candidates["BUY"] == [2] and candidates["SELL"] == [1]
+    assert len(statements) == 1
+
+
 def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db):
     from sqlalchemy import event
     from app.business.profit_allocation.candidates import resolve_action_actor_ids

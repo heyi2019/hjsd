@@ -1,6 +1,7 @@
 """根据订单事实计算分润人员候选。"""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -18,7 +19,7 @@ def _ids(value: object) -> list[int]:
     return list(dict.fromkeys(item for item in value if isinstance(item, int) and not isinstance(item, bool) and item > 0))
 
 def resolve_action_actor_ids(
-    session: Session, order: Order, *, strict: bool = True
+    session: Session, order: Order, *, strict: bool = True, posted_events: Sequence[OrderEvent] | None = None
 ) -> dict[str, list[int]]:
     """动作执行人候选：建单/卖出表单中的业务负责人是业务事实来源；
     没有表单负责人时，再回退到事件 operator_user_ids / created_by。"""
@@ -38,7 +39,7 @@ def resolve_action_actor_ids(
     ).all()) if configured_ids else set()
     missing_actions = [kind for kind, ids in configured_by_action.items() if not ids]
     latest_events = {}
-    if missing_actions:
+    if missing_actions and posted_events is None:
         latest_ids = select(func.max(OrderEvent.id)).where(
             OrderEvent.order_id == order.id,
             OrderEvent.event_type.in_(missing_actions),
@@ -47,6 +48,13 @@ def resolve_action_actor_ids(
         latest_events = {item.event_type: item for item in session.scalars(
             select(OrderEvent).where(OrderEvent.id.in_(latest_ids))
         )}
+    elif missing_actions:
+        for item in posted_events or ():
+            if item.order_id != order.id or not item.is_posted or item.event_type not in missing_actions:
+                continue
+            current = latest_events.get(item.event_type)
+            if current is None or item.id > current.id:
+                latest_events[item.event_type] = item
     event_actors = {kind: _ids(event.operator_user_ids) for kind, event in latest_events.items()}
     event_actor_ids = {uid for values in event_actors.values() for uid in values}
     existing_event_actors = set(session.scalars(
@@ -102,7 +110,7 @@ def allocation_candidates(session: Session, order: Order) -> dict[str, list[int]
     ).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
     extra = order.form_extra or {}
 
-    actors = resolve_action_actor_ids(session, order, strict=False)
+    actors = resolve_action_actor_ids(session, order, strict=False, posted_events=events)
     buy = actors.get("BUY", [])
     sell = actors.get("SELL", [])
     operation = (_ids(extra.get("operation_responsible_ids"))

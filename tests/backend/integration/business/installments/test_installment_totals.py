@@ -135,6 +135,22 @@ def test_totals_remaining_never_negative(seeded_client, seeded_db, headers):
     assert remaining >= Decimal("0")
 
 
+def test_totals_match_list_for_bad_debt_waiver_and_cancelled(seeded_client, seeded_db, headers):
+    active = _contract(seeded_db, trade_date=D1, paid="300.00")
+    active.bad_debt_amount = Decimal("100.00")
+    active.waived_amount = Decimal("50.00")
+    cancelled = _contract(seeded_db, trade_date=D2, paid="200.00")
+    cancelled.status = "CANCELLED"
+    seeded_db.commit()
+
+    response = seeded_client.get("/api/installments", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()["items"]}
+    assert Decimal(rows[active.id]["remaining_receivable"]) == Decimal("750.00")
+    assert Decimal(rows[cancelled.id]["remaining_receivable"]) == Decimal("0.00")
+    assert _totals(seeded_client, headers) == (Decimal("1150.00"), Decimal("300.00"), Decimal("750.00"))
+
+
 def test_totals_follow_status_filter(seeded_client, seeded_db, headers):
     _contract(seeded_db, trade_date=D1, paid="100.00")
 

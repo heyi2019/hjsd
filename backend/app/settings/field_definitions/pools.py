@@ -144,10 +144,16 @@ def update_pool(
         after=_snapshot(pool, ("name", "note", "pool_type", "is_default")),
     )
     return pool
+def _validate_pool_id(pool_id: int) -> None:
+    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID:
+        raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
+
+
 def set_pool_status(session: Session, pool_id: int, status: str, *, actor: str) -> Pool:
     """启用/停用；停用后禁止新业务登记，历史押金按原流程处理。"""
     if status not in PoolStatus.values():
         raise Validation("资金账户状态取值非法", details={"status": status})
+    _validate_pool_id(pool_id)
     # 与落账共享同一事务锁：等待未提交的写入结束，再读取最新状态。
     session.execute(select(func.pg_advisory_xact_lock(1212831573, pool_id)))
     pool = session.get(Pool, pool_id, populate_existing=True)
@@ -172,6 +178,7 @@ def _has_cashflow(session: Session, pool_id: int) -> bool:
     return bool(session.scalar(select(select(Cashflow.id).where(Cashflow.pool_id == pool_id).exists())))
 def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     """V17：有流水的池禁止物理删除，只能停用。"""
+    _validate_pool_id(pool_id)
     # 与账户编辑和默认切换先取得同一全局锁，再按账户锁等待记账。
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
     session.execute(select(func.pg_advisory_xact_lock(1212831573, pool_id)))
@@ -207,8 +214,7 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     )
 def assert_pool_usable(session: Session, pool_id: int) -> Pool:
     """新业务登记前的池校验：存在且启用。"""
-    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID:
-        raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
+    _validate_pool_id(pool_id)
     # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
     session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
     pool = session.get(Pool, pool_id, populate_existing=True)

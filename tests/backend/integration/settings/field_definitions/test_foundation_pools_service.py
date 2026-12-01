@@ -140,6 +140,18 @@ class TestPools:
             assert_pool_usable(db, pool_id)
         assert db.scalar(select(1)) == 1
 
+    @pytest.mark.parametrize("operation", ["status", "delete"])
+    @pytest.mark.parametrize("pool_id", [True, 0, 2147483648])
+    def test_pool_management_rejects_invalid_id_before_lock(self, db, operation, pool_id):
+        from app.core.errors import Validation
+
+        with pytest.raises(Validation, match="pool_id"):
+            if operation == "status":
+                set_pool_status(db, pool_id, PoolStatus.DISABLED.value, actor="pytest")
+            else:
+                delete_pool(db, pool_id, actor="pytest")
+        assert db.scalar(select(1)) == 1
+
 
 class TestDefaultPoolAndLookup:
     """Task #5 补口：默认资金账户语义（2026-11-17 路由下线后）与代码查找分支。"""

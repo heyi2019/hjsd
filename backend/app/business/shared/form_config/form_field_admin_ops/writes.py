@@ -140,6 +140,8 @@ def create_order_form_field(
             "label": definition.label,
             "is_active": definition.is_active,
             "required_when": definition.required_when,
+            "section": definition.section,
+            "flow_direction": definition.flow_direction,
         },
     )
     return definition
@@ -226,6 +228,8 @@ def update_order_form_field(
         "required_when": definition.required_when,
         "sort_order": definition.sort_order,
         "note": definition.note,
+        "section": definition.section,
+        "flow_direction": definition.flow_direction,
     }
     definition.label = next_label
     if section is not None:
@@ -283,6 +287,8 @@ def update_order_form_field(
             "required_when": definition.required_when,
             "sort_order": definition.sort_order,
             "note": definition.note,
+            "section": definition.section,
+            "flow_direction": definition.flow_direction,
         },
     )
     return definition

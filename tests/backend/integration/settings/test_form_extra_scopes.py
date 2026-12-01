@@ -29,6 +29,27 @@ from app.business.inventory.profile import update_account_profile
 D = "2026-10-27"
 
 
+def test_form_field_audit_records_section_and_flow_direction_changes(seeded_db):
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field, update_order_form_field
+    from app.domain.foundation import AuditLog
+
+    field = create_order_form_field(seeded_db, order_type_code="HS", field_key="audit_section_test",
+                                    label="审计字段", section="EXTRA", actor="pytest")
+    created = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_section_test",
+    ).order_by(AuditLog.id.desc()))
+    assert created.after_json["section"] == "EXTRA"
+    assert created.after_json["flow_direction"] is None
+    update_order_form_field(seeded_db, field.id, section="BUSINESS", flow_direction="OUT", actor="pytest")
+    audit = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.entity_id == "HS.audit_section_test",
+    ).order_by(AuditLog.id.desc()))
+    assert audit.before_json["section"] == "EXTRA"
+    assert audit.after_json["section"] == "BUSINESS"
+    assert audit.before_json["flow_direction"] is None
+    assert audit.after_json["flow_direction"] == "OUT"
+
+
 @pytest.mark.parametrize(("value", "present"), [(None, False), ("  ", False), ([], False), (0, True), (False, True), (" 有值 ", True)])
 def test_shared_form_value_presence_preserves_non_text_values(value, present):
     assert has_field_value(value) is present

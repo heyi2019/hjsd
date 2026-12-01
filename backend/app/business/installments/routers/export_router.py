@@ -46,6 +46,7 @@ def export_installments_csv(
         sort_desc=sort_desc,
         user=_user,
     )
+    is_workbook = request.url.path.endswith(".xlsx")
     outputs = _installment_outputs(db, items, include_details=True)
     rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")
@@ -72,15 +73,15 @@ def export_installments_csv(
         row["installment_delivered_on"] = row.get("delivered_on")
         row["installment_first_due_on"] = row.get("first_due_on")
         row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, extra_labels)
-        row["installment_schedule"] = detail_json(
-            [item.model_copy(update={"available_actions": []}).model_dump(mode="json") for item in output.schedules],
-            value_labels,
-        )
-        row["installment_dispositions"] = detail_json(
-            [item.model_dump(mode="json") for item in output.dispositions],
-            value_labels,
-        )
-    is_workbook = request.url.path.endswith(".xlsx")
+        if not is_workbook:
+            row["installment_schedule"] = detail_json(
+                [item.model_copy(update={"available_actions": []}).model_dump(mode="json") for item in output.schedules],
+                value_labels,
+            )
+            row["installment_dispositions"] = detail_json(
+                [item.model_dump(mode="json") for item in output.dispositions],
+                value_labels,
+            )
     if is_workbook:
         config = configs.get_config(db, "INSTALLMENT")
         main_columns = [(col["key"], col["label"], col["is_visible"]) for col in config["columns"] if col["key"] not in UI_ONLY_KEYS]

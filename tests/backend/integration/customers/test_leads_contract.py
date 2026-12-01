@@ -341,11 +341,13 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert create_audit.after_json["owner_id"] == created.json()["owner_id"]
     assert create_audit.after_json["note"] == "初始备注"
     assert create_audit.after_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
-    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"extra_values": {"request_note": "更新凭据", "optional_note": None}}, headers=headers)
+    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"budget": "250.50", "target": "新目标", "extra_values": {"request_note": "更新凭据", "optional_note": None}}, headers=headers)
     assert edited.status_code == 200, edited.text
     edit_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc())).first()
     assert edit_audit.before_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
     assert edit_audit.after_json["extra_values"] == {"request_note": "更新凭据", "optional_note": None}
+    assert (edit_audit.before_json["budget"], edit_audit.after_json["budget"]) == ("123.45", "250.50")
+    assert (edit_audit.before_json["target"], edit_audit.after_json["target"]) == ("测试", "新目标")
     assert "optional_note" not in edited.json()["extra_values"]
     url = f"/api/leads/{lead_id}/{action}"
     action_payload = {"reason": "结束"} if action == "close" else {"order_no": order.order_no}

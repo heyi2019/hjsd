@@ -20,6 +20,13 @@ from ._common import _UNSET, _normalize_extra_values, _validate_owner_id
 from .customer_merge import assert_customer_usable
 from .leads_queries import get_lead
 
+
+def _audit_fields(lead: CustomerLead, fields: Mapping[str, Any]) -> dict[str, Any]:
+    """记录修改字段，金额转为审计 JSON 可保存的文本。"""
+    values = {name: getattr(lead, name) for name in fields}
+    return {name: str(value) if isinstance(value, Decimal) else value for name, value in values.items()}
+
+
 def create_lead(
     session: Session,
     *,
@@ -110,14 +117,7 @@ def update_lead(
     unknown = set(fields) - allowed
     if unknown:
         raise Validation("需求更新字段不受支持", details={"fields": sorted(unknown)})
-    before = {
-        name: (
-            str(getattr(lead, name))
-            if isinstance(getattr(lead, name), Decimal)
-            else getattr(lead, name)
-        )
-        for name in fields
-    }
+    before = _audit_fields(lead, fields)
     if "target" in fields:
         fields["target"] = required_text(
             fields["target"], message="需求目标必填", field="target"
@@ -159,12 +159,7 @@ def update_lead(
         actor=actor,
         before=before,
         after={
-            **{name: (
-                str(getattr(lead, name))
-                if isinstance(getattr(lead, name), Decimal)
-                else getattr(lead, name)
-            )
-            for name in fields},
+            **_audit_fields(lead, fields),
             **({"extra_values": saved_extras} if saved_extras else {}),
         },
     )

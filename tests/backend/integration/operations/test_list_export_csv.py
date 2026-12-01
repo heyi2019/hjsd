@@ -26,12 +26,12 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.users import User
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json
-from app.business.orders.export_columns import (
+from app.business.orders.exporting.columns import (
     CASHFLOW_EXPORT_COLUMNS,
     ORDER_EVENT_EXPORT_COLUMNS,
     REBATE_EXPORT_COLUMNS,
 )
-from app.business.orders.export_fields import (
+from app.business.orders.exporting.fields import (
     _delivery_export_fields,
     _event_platform,
     _order_detail_export_fields,
@@ -634,7 +634,7 @@ def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
 
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, headers, seeded_db, monkeypatch, extension):
-    from app.business.orders import export_references as orders_export
+    from app.business.orders.exporting import references as orders_export
 
     for index in range(3):
         _seed_order(seeded_db, order_no=f"HS-BATCH-XLSX-{index}")
@@ -871,7 +871,7 @@ def test_order_exports_have_no_total_limit(seeded_client, headers, monkeypatch):
     def spy(db, **kwargs):
         seen.append(kwargs.get("limit"))
         return list_orders(db, **kwargs)
-    monkeypatch.setattr("app.business.orders.export_router.orders_list_orders", spy)
+    monkeypatch.setattr("app.business.orders.exporting.router.orders_list_orders", spy)
     for suffix in ("csv", "xlsx"):
         response = seeded_client.get(f"/api/orders/export.{suffix}", headers=headers, params={"mode": "full"})
         assert response.status_code == 200, response.text
@@ -885,7 +885,7 @@ def test_order_list_and_exports_forward_the_same_filters(seeded_client, headers,
     def spy(db, **kwargs):
         seen.append({key: value for key, value in kwargs.items() if key not in {"user", "limit", "offset"}})
         return list_orders(db, **kwargs)
-    monkeypatch.setattr("app.business.orders.export_router.orders_list_orders", spy)
+    monkeypatch.setattr("app.business.orders.exporting.router.orders_list_orders", spy)
     monkeypatch.setattr("app.business.orders.routers.orders_router.orders_list_orders", spy)
     params = {
         "order_type": "HS", "status": "ACTIVE", "trade_date_from": "2026-01-01",

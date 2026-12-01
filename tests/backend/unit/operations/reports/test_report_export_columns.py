@@ -115,7 +115,7 @@ def test_report_csv_includes_visible_columns_when_values_are_missing():
 
 
 def test_readable_order_supplement_follows_detail_column_order():
-    from app.business.orders.export_readable import prepare_readable_rows
+    from app.business.orders.exporting.readable import prepare_readable_rows
 
     detail = {"order_no": "HS0001", "detail_audit": '{"记录":"审计"}',
               "detail_installment": '{"金额":"100"}', "detail_order_extra": '{"备注":"内容"}',

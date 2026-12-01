@@ -572,7 +572,7 @@ def test_operational_events_import_with_stable_unlisting_reference(seeded_client
 
 
 def test_export_system_unlisting_uses_its_own_scope():
-    from app.business.orders.export_fields import _order_event_export_rows
+    from app.business.orders.exporting.fields import _order_event_export_rows
 
     rows = _order_event_export_rows("DG0001", {"form_extra": {"platform_unlist_scope": "PLATFORM"}, "events": [
         {"event_type": "OPERATE", "operation_type": "UNLIST", "form_extra": {

@@ -7,7 +7,7 @@ from functools import lru_cache
 
 from sqlalchemy.orm import Session
 
-from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
+from app.business.orders.exporting.columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE

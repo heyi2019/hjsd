@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
+from app.business.orders.exporting.columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.domain.enums import OrderType
 from app.domain.lists import ListCustomColumn
 from app.domain.trade_models.order import Order

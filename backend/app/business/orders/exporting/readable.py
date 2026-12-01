@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
+from .columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.settings.lists.export_values import readable_details, readable_value
 
 

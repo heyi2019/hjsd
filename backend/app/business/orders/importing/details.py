@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.business.inventory._common import validate_account_profile_scope
-from app.business.orders.export_columns import ORDER_DETAIL_EXPORT_COLUMNS
+from app.business.orders.exporting.columns import ORDER_DETAIL_EXPORT_COLUMNS
 
 from .detail_reference import detail_reference_values, same_readonly_detail
 from .parser import ImportTable

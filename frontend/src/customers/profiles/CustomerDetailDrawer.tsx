@@ -1,16 +1,16 @@
-import { operatorDisplayName } from "../shared/lib/operatorDisplay";
+import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
-import { customersApi } from "../shared/api/customers.api";
-import { normalizeError, type NormalizedError } from "../shared/api/client";
-import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../shared/api/types/customers";
-import type { OrderFormField } from "../shared/api/types/forms";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
-import { money } from "../shared/lib/format";
-import { orderTypeLabel } from "../shared/lib/labels";
-import { configurableLabel } from "../shared/lib/optionSets";
-import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../shared/ui";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
+import { customersApi } from "../../shared/api/customers.api";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../../shared/api/types/customers";
+import type { OrderFormField } from "../../shared/api/types/forms";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { money } from "../../shared/lib/format";
+import { orderTypeLabel } from "../../shared/lib/labels";
+import { configurableLabel } from "../../shared/lib/optionSets";
+import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 
 export type CustomerDetailSelection = { id: number; row?: Customer };
 

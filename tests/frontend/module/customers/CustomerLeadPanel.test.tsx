@@ -7,7 +7,7 @@ import { CustomerLeadPanel } from "@/customers/leads/CustomerLeadPanel";
 import { CounterpartyPanel } from "@/customers/counterparty/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyList";
 import { useCustomerLeadList } from "@/customers/leads/useCustomerLeadList";
-import { useCustomerList } from "@/customers/useCustomerList";
+import { useCustomerList } from "@/customers/profiles/useCustomerList";
 import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";

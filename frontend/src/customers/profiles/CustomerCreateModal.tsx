@@ -1,10 +1,10 @@
 import { Input, Typography } from "antd";
 import type { FormInstance } from "antd";
-import { CfgItem } from "../shared/forms/configurable-field/items";
-import { CustomFormField } from "../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, type useOrderFormConfig } from "../shared/forms/configurable-field/context";
-import type { OrderFormField } from "../shared/api/types/forms";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../shared/ui";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
+import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import type { OrderFormField } from "../../shared/api/types/forms";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";
 

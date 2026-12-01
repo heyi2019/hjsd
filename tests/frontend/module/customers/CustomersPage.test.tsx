@@ -1,5 +1,5 @@
-import { CustomerEditModal } from "@/customers/CustomerEditModal";
-import { CustomerCreateModal } from "@/customers/CustomerCreateModal";
+import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
+import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Form } from "antd";
 import { act, screen, waitFor, within } from "@testing-library/react";

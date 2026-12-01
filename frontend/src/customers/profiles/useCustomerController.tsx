@@ -1,19 +1,19 @@
-import { operatorDisplayName } from "../shared/lib/operatorDisplay";
+import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Form, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../shared/forms/configurable-field/display";
-import { useOrderFormConfig } from "../shared/forms/configurable-field/context";
-import { customersApi } from "../shared/api/customers.api";
-import { useEmployeeOptions } from "../shared/hooks/useEmployeeOptions";
-import type { Customer } from "../shared/api/types/customers";
-import { formatDateTimeMinute } from "../shared/lib/format";
-import { useListViewColumns } from "../shared/lib/listColumns";
-import { useOptionSet } from "../shared/lib/optionSets";
-import { ConfirmButton, PermissionButton, StatusTag } from "../shared/ui";
-import { appMessage } from "../shared/ui/appFeedback";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { collectExtras } from "./CustomersPage.fragments";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
+import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { customersApi } from "../../shared/api/customers.api";
+import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import type { Customer } from "../../shared/api/types/customers";
+import { formatDateTimeMinute } from "../../shared/lib/format";
+import { useListViewColumns } from "../../shared/lib/listColumns";
+import { useOptionSet } from "../../shared/lib/optionSets";
+import { ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { collectExtras } from "../CustomersPage.fragments";
 import type { CustomerDetailSelection } from "./CustomerDetailDrawer";
 
 export function useCustomerController({ active = true, focusId, load }: {

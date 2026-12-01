@@ -1,13 +1,13 @@
 import { Form, Input } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { customersApi } from "../shared/api/customers.api";
-import { normalizeError, type NormalizedError } from "../shared/api/client";
-import type { Customer } from "../shared/api/types/customers";
-import type { CustomerOption } from "../shared/api/customers.api";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
-import { BusinessActionModal, BusinessRegistrationForm, CompactActions, InlineError, PermissionButton, Select } from "../shared/ui";
-import { appMessage } from "../shared/ui/appFeedback";
+import { customersApi } from "../../shared/api/customers.api";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import type { Customer } from "../../shared/api/types/customers";
+import type { CustomerOption } from "../../shared/api/customers.api";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { BusinessActionModal, BusinessRegistrationForm, CompactActions, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
 
 export function CustomerMergeModal({
   mergeTarget,

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { customersApi } from "../shared/api/customers.api";
-import { normalizeError } from "../shared/api/client";
-import { downloadBlob } from "../shared/api/download";
-import type { Customer } from "../shared/api/types/customers";
-import { useLatestRequest } from "../shared/hooks/useLatestRequest";
-import { useAsyncAction } from "../shared/hooks/useAsyncAction";
-import { today } from "../shared/lib/format";
-import { appMessage } from "../shared/ui/appFeedback";
+import { customersApi } from "../../shared/api/customers.api";
+import { normalizeError } from "../../shared/api/client";
+import { downloadBlob } from "../../shared/api/download";
+import type { Customer } from "../../shared/api/types/customers";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { today } from "../../shared/lib/format";
+import { appMessage } from "../../shared/ui/appFeedback";
 
 export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   active?: boolean;

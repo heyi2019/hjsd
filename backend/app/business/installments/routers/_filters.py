@@ -3,10 +3,12 @@ from datetime import date
 
 from fastapi import Query
 
+from app.core.schemas import MAX_DATABASE_ID
+
 
 def installment_filters(
     status: str | None = Query(default=None),
-    order_id: int | None = Query(default=None),
+    order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     contract_type: str | None = Query(default=None),
     trade_date_from: date | None = Query(default=None),
     trade_date_to: date | None = Query(default=None),

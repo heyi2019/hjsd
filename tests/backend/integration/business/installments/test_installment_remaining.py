@@ -13,6 +13,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import csv
+import pytest
 import importlib
 from io import BytesIO
 from openpyxl import load_workbook
@@ -234,3 +235,10 @@ def test_workbench_installment_cards_match_visible_contract_type(seeded_client, 
     totals = seeded_client.get("/api/installments/totals", params={"contract_type": "STOCK_SALE"}, headers=headers)
     assert dashboard.status_code == totals.status_code == 200
     assert dashboard.json()["installments"] == {"total_count": totals.json()["total_count"], "overdue_count": totals.json()["overdue_count"]} == {"total_count": 1, "overdue_count": 1}
+
+
+@pytest.mark.parametrize("path", ["/api/installments", "/api/installments/totals", "/api/installments/export.csv", "/api/installments/export.xlsx"])
+@pytest.mark.parametrize("order_id", [0, -1, 2147483648])
+def test_installment_order_filter_rejects_invalid_database_id(seeded_client, headers, path, order_id):
+    response = seeded_client.get(path, headers=headers, params={"order_id": order_id})
+    assert response.status_code == 422

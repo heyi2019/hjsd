@@ -10,7 +10,7 @@ FEATURE,B06,B,库存售出/出库,backend/app/business/inventory; backend/app/bu
 FEATURE,B07,B,分销(提号/代挂)资金结算,backend/app/business/orders; backend/app/finance,提号及代挂的订单与资金结算,中,,,,,,,,,,
 FEATURE,B08,B,分期与回款,backend/app/business/installments,分期合约、收款、处置与交付,高,,,,,,,,,,
 FEATURE,B09,B,配置驱动业务,backend/app/business/shared/form_config,字段配置驱动业务表单及校验,中,,,,,,,,,,
-FEATURE,B10,B,利润核算与分配,backend/app/shared/order_amounts.py; backend/app/business/profit_allocation,订单利润与分润配置,中,,,,,,,,,,
+FEATURE,B10,B,利润核算与分配,backend/app/shared/order_amounts.py; backend/app/shared/order_noncash.py; backend/app/business/profit_allocation,订单利润与分润配置,中,,,,,,,,,,
 FEATURE,C01,C,客户/线索档案,backend/app/customers,客户、合作方与需求档案,中,,,,,,,,,,
 FEATURE,C02,C,客户联系方式原值展示,backend/app/customers,客户与合作方联系方式按权限返回,中,,,,,,,,,,
 FEATURE,C03,C,订单客户角色(按单判定),backend/app/business/orders/_shared.py; backend/app/domain/parties.py,订单参与方角色按单判定,中,,,,,,,,,,
@@ -93,7 +93,7 @@ PROMISE,,,,,,,,TESTING-05,L2,后端,"快速通道（pytest -m ""not db""）内�
 PROMISE,,,,,,,,TESTING-06,L2,双端,磁盘上的测试文件集合、区域归属与分层归属必须与 tests/manifest.json 一致；任一端少收、多收或归错层即失败,测试文件搬走后扫描仍只认旧目录，用例整批从用例库与报告消失却不报错（已在 workspace 扫描、GROUPS 反查、record 落键三处各发生过一次）,test_manifest_parity.py;tests/frontend/unit/system/manifest-parity.test.ts,已覆盖,,manifest 只存「应该收到多少」，不存文件名清单；文件集合永远扫磁盘，避免第二份清单腐烂
 PROMISE,,,,,,,,INVENTORY-03,L1,后端,订单与库存核心凭证不得物理删除；取消及冲销保留历史单据和核算记录,关联单据被连带删除导致历史核算与对账不可逆失真,test_account_delete.py;test_orders_api.py,已覆盖,,现行口径见数据字典
 PROMISE,,,,,,,,INVENTORY-04,L1,后端,库存下架及关联平台事件原子提交并防止并发重复操作,下架失败后留下部分事件或并发产生重复资金流水,test_inventory_offsale_atomic.py;test_inventory_offsale_concurrency.py,已覆盖,,
-PROMISE,,,,,,,,PROFIT-02,L0,后端,分润基数为单订单全部收入减全部支出；收入含返点，支出含分期坏账与回收非现金成本；返点派生流水不得重复计入,利润虚高/虚低，分润与报表同源代码不同数，经营数据失真,test_profit_cashflow_basis.py,已覆盖,,唯一权威 app/shared/order_amounts.py::order_cashflow_profit
+PROMISE,,,,,,,,PROFIT-02,L0,后端,分润基数为单订单全部收入减全部支出；收入含返点和回收估值，支出含回收非现金成本；分期坏账不重复扣减利润，返点不得重复计入,利润虚高/虚低，分润与报表同源代码不同数，经营数据失真,test_profit_cashflow_basis.py,已覆盖,,唯一权威 app/shared/order_amounts.py::order_cashflow_profit
 PROMISE,,,,,,,,NOTIFY-01,L2,后端,分润两段式通知闭环：售出完成通知本次SELL执行人去录分润；分润保存完成通知利润接收人，两次均须幂等去重,分润无人认领或重复提醒导致执行链断裂,test_profit_notifications.py,已覆盖,,2026-11-12 用户裁决
 PROMISE,,,,,,,,NOTIFY-02,L2,后端,逾期合约提醒遵守开关和数据权限并按期去重,产生不应查看或重复的消息,test_overdue_notifications.py;test_contract_message_visibility.py,已覆盖,,2026-11-22 工作台通知整理
 PROMISE,,,,,,,,ORDERIMPORT-01,L1,后端,订单导入文件应识别导出表头并拒绝含公式、重复列名或超限文件,错误读取或不安全文件导致订单及资金明细失真,test_order_import_template.py,已覆盖,,

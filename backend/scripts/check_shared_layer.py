@@ -38,6 +38,7 @@ REGISTRY: dict[str, str] = {
     "installment_amounts": "分期应收款口径，business/customers 共用",
     "numbering": "通用编号序列发放，business/customers/finance/settings/workbench 共用",
     "operation_operators": "操作人归并，business/customers/finance 共用",
+    "operator_display": "批量读取并展示操作人姓名，订单明细与资金流水、返点共用",
     "option_archive": "保留历史字典项，供字典管理及订单展示与导出共用",
     "option_codes": "可配置选项和主数据的并发安全编码分配，business/settings 共用",
     "option_snapshots": "字典编码与历史名称解析，订单及设置导出共用",

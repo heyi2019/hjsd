@@ -32,6 +32,25 @@ pytestmark = pytest.mark.db
 TODAY = date(2026, 10, 4)
 
 
+def test_cashflow_shared_filter_never_exposes_unauthorized_pool(seeded_db):
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.order import Order
+    from app.finance.cashflow.reads._shared import _apply_cashflow_filters
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    flow = Cashflow(flow_no="SR99990", pool_id=pool.id, occurred_on=TODAY, direction="IN", category="OTHER",
+                    accounting_attribute="OTHER_INCOME", source_type="MANUAL", amount=Decimal("10"),
+                    created_by="pytest", updated_by="pytest")
+    seeded_db.add(flow)
+    seeded_db.flush()
+    user = CurrentUser.build(id=1, username="scope-test", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset())
+    stmt = select(Cashflow).outerjoin(Order, Order.id == Cashflow.order_id)
+    assert seeded_db.scalars(_apply_cashflow_filters(stmt, session=seeded_db, pool_id=pool.id, user=user)).all() == []
+    assert seeded_db.scalars(_apply_cashflow_filters(stmt, session=seeded_db, pool_ids=[pool.id], user=user)).all() == []
+    allowed = CurrentUser.build(id=1, username="scope-test", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({pool.id}))
+    assert flow in seeded_db.scalars(_apply_cashflow_filters(stmt, session=seeded_db, pool_id=pool.id, user=allowed)).all()
+
+
 def test_postgresql_cashflow_retains_cents_at_decimal_precision_limit(seeded_db):
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     amount = Decimal("9007199254740991.99")

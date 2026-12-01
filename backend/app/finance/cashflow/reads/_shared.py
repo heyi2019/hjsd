@@ -49,11 +49,8 @@ def _apply_cashflow_filters(
     if pool_id is not None:
         stmt = stmt.where(Cashflow.pool_id == pool_id)
     elif pool_ids is not None:
-        visible_pool_ids = list(pool_ids)
-        if user is not None and not (user.is_admin or user.owner_scope == "ALL"):
-            visible_pool_ids = [pool for pool in visible_pool_ids if user.can_see_pool(pool)]
-        stmt = stmt.where(Cashflow.pool_id.in_(visible_pool_ids))
-    elif user is not None and not (user.is_admin or user.owner_scope == "ALL"):
+        stmt = stmt.where(Cashflow.pool_id.in_(list(pool_ids)))
+    if user is not None and not (user.is_admin or user.owner_scope == "ALL"):
         stmt = stmt.where(Cashflow.pool_id.in_(sorted(user.pool_ids)))
     if order_id is not None:
         stmt = stmt.where(Cashflow.order_id == order_id)

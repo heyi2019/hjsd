@@ -1,6 +1,10 @@
 """导入订单手工资金明细；来源业务流水须与来源凭证一起处理。"""
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
+from typing import NamedTuple
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,7 +12,7 @@ from app.business.collaboration import create_cashflow, delete_rebate, reverse_c
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.enums import SequenceKey
-from app.domain.foundation import DocumentSequence
+from app.domain.foundation import DocumentSequence, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
@@ -21,6 +25,24 @@ from .parser import ImportTable
 from .detail_records import detail_records
 from .operator_reference import resolve_operators
 from .reference_codes import resolve_pool_code
+
+
+class PreparedCashflow(NamedTuple):
+    details: dict[str, object]
+    order: Order
+    pool: Pool
+    number: str
+    direction: str
+    category: str
+    attribute: str
+    amount: Decimal
+    occurred: date
+    note: str | None
+    source: str
+    source_id: str
+    operators: list[int] | None
+    created_at: datetime | None
+    reason: str
 
 
 def import_cashflows(
@@ -39,7 +61,7 @@ def import_cashflows(
     orders = {order.order_no: order for order in session.scalars(select(Order).where(
         Order.order_no.in_(order_numbers)
     ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)).all()}
-    prepared = []
+    prepared: list[PreparedCashflow] = []
     seen: set[str] = set()
     entry_sources: dict[str, str | None] = {}
     for sheet, row_number, row in rows:
@@ -78,20 +100,24 @@ def import_cashflows(
         if pool is None or not user.can_see_pool(pool.id):
             raise Validation("资金账户不存在或无权使用", details=details)
         operators = resolve_operators(session, row.get("操作人", ""), details)
-        prepared.append((details, order, pool, number, direction, category, attribute, amount, occurred,
-                         row.get("备注", "").strip() or None, source, source_id, operators, created_at, row.get("冲销原因", "").strip()))
+        prepared.append(PreparedCashflow(
+            details=details, order=order, pool=pool, number=number, direction=direction,
+            category=category, attribute=attribute, amount=amount, occurred=occurred,
+            note=row.get("备注", "").strip() or None, source=source, source_id=source_id,
+            operators=operators, created_at=created_at, reason=row.get("冲销原因", "").strip(),
+        ))
 
     # 保持订单 → 资金账户 → 编号的锁序，避免与普通资金操作互相等待。
-    for pool_id in sorted({item[2].id for item in prepared}):
+    for pool_id in sorted({item.pool.id for item in prepared}):
         assert_pool_usable(session, pool_id)
     existing_by_no = {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
-        Cashflow.flow_no.in_([item[3] for item in prepared])
+        Cashflow.flow_no.in_([item.number for item in prepared])
     ).with_for_update().execution_options(populate_existing=True)).all()}
     grouped: dict[str, list[int]] = {}
-    for _details, _order, _pool, number, direction, _category, _attribute, _amount, _occurred, _note, source, _source_id, _operators_value, _created_at, _reason in prepared:
-        if source == "MANUAL" and number not in existing_by_no:
-            key = SequenceKey.CASHFLOW_IN.value if direction == "IN" else SequenceKey.CASHFLOW_OUT.value
-            grouped.setdefault(key, []).append(int(number[2:]))
+    for item in prepared:
+        if item.source == "MANUAL" and item.number not in existing_by_no:
+            key = SequenceKey.CASHFLOW_IN.value if item.direction == "IN" else SequenceKey.CASHFLOW_OUT.value
+            grouped.setdefault(key, []).append(int(item.number[2:]))
     for key in sorted(grouped):
         sequence = session.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == key).with_for_update().execution_options(populate_existing=True))
         if sequence is None:
@@ -100,14 +126,14 @@ def import_cashflows(
     session.flush()
     # 发号器和导入持有同一序列锁；等待之后再次确认编号未被并发占用。
     existing_by_no = {flow.flow_no: flow for flow in session.scalars(select(Cashflow).where(
-        Cashflow.flow_no.in_([item[3] for item in prepared])
+        Cashflow.flow_no.in_([item.number for item in prepared])
     ).with_for_update().execution_options(populate_existing=True)).all()}
     created = matched = 0
     renumbered: list[dict[str, str]] = []
     claimed: set[int] = set()
     source_flows: dict[str, Cashflow] = {}
     # 冲销依赖原流水；文件行顺序不应影响恢复。
-    prepared.sort(key=lambda item: item[10] == "REVERSAL")
+    prepared.sort(key=lambda item: item.source == "REVERSAL")
     for details, order, pool, number, direction, category, attribute, amount, occurred, note, source, source_id, operators, created_at, reason in prepared:
         existing = existing_by_no.get(number)
         if source == "ORDER_EVENT":

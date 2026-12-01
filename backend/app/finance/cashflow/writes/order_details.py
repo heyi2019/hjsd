@@ -34,7 +34,7 @@ def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) ->
         if flow.id != flow_id or flow.order_id != order_id:
             raise Conflict("资金明细关联已变化，请刷新后重试")
         return flow, locked
-    flow = _get_cashflow(session, flow_id, user, for_update=True)
+    flow = _get_cashflow(session, flow_id, user)
     if flow.order_id != order_id or flow.source_type != "MANUAL":
         raise Conflict("资金明细关联已变化，请刷新后重试")
     if session.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)):

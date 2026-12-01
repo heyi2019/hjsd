@@ -33,7 +33,7 @@ def _assert_editable_studio_cashflow(
     cashflow_id: int,
     user: CurrentUser | None = None,
 ) -> Cashflow:
-    flow = _get_cashflow(session, cashflow_id, user, for_update=True)
+    flow = _get_cashflow(session, cashflow_id, user)
     if (
         flow.ledger_type != CashflowLedgerType.STUDIO.value
         or flow.order_id is not None
@@ -185,5 +185,5 @@ def delete_cashflow(
     actor: str,
     user: CurrentUser | None = None,
 ) -> None:
-    _get_cashflow(session, cashflow_id, user, for_update=True)
+    _get_cashflow(session, cashflow_id, user)
     raise Validation("资金流水不能删除，请使用冲销或原业务处理", details={"cashflow_id": cashflow_id})

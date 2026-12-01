@@ -302,6 +302,23 @@ def test_get_cashflow_rejects_unknown(seeded_db):
     with pytest.raises(NotFound):
         _get_cashflow(seeded_db, 999999)
 
+
+def test_write_cashflow_lookup_locks_the_row(seeded_db):
+    from sqlalchemy import event
+
+    flow = _make_flow(seeded_db, direction="OUT")
+    statements = []
+    connection = seeded_db.connection()
+    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert _get_cashflow(seeded_db, flow.id).id == flow.id
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert any("FOR UPDATE" in statement.upper() and "cashflow" in statement.lower() for statement in statements)
+
+
 def test_get_cashflow_rejects_user_not_visible(seeded_db):
     flow = _make_flow(seeded_db, direction="OUT")
     with pytest.raises(NotFound):

@@ -1,6 +1,5 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { Form } from "antd";
-import { useRef, useState, type Key } from "react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -9,17 +8,9 @@ import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
 import { collectFullPayment, collectInstallmentPayment } from "@/business/shared/sale/receiver";
 import * as format from "@/shared/lib/format";
-import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
 import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
 import { OrderDetailDeliverySection } from "@/business/shared/order_detail/OrderDetailDeliverySection";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
-import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
-import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
-import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
-import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
-import type { InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
-import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
-import { BusinessRegistrationForm } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 
@@ -32,7 +23,6 @@ import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { rebatesApi } from "@/shared/api/rebates.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { resolveMock } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
@@ -52,12 +42,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
-
-async function loadStandaloneActionExecution(account: Account, isActive: () => boolean) {
-  if (account.source_order_id == null) return null;
-  const detail = await ordersApi.executionDetail(account.source_order_id);
-  return isActive() ? { detail, isCurrent: isActive } : null;
-}
 
 let ui: ReturnType<typeof userEvent.setup>;
 

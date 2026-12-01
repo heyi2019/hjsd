@@ -20,7 +20,7 @@ from app.finance.rebate.rebate_create import create_rebate
 from app.finance.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowCreate, CashflowUpdate
 from app.finance.reconciliation_schemas import ReconciliationCreate
-from app.finance.transfer_schemas import TransferRepair
+from app.finance.transfers.transfer_schemas import TransferRepair
 from app.finance.rebate.rebate_schemas import RebateUpdate
 from app.finance.routers.cashflows_read_router import list_cashflows
 from app.finance.routers.deposits_router import cancel_deposit, lose_deposit, return_deposit

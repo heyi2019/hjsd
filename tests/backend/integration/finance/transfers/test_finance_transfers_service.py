@@ -13,8 +13,8 @@ from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
-from app.finance import transfer_create
-from app.finance import transfer_repair
+from app.finance.transfers import transfer_create
+from app.finance.transfers import transfer_repair
 from app.finance.balances import pool_balance
 
 

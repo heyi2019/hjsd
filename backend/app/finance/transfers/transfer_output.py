@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.finance.transfer_schemas import TransferOut
+from app.finance.transfers.transfer_schemas import TransferOut
 from app.finance.cashflow.output import cashflow_models_out
 from app.shared.operation_operators import list_operation_operators
 

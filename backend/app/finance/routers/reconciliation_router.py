@@ -15,21 +15,21 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.finance.reconciliation_schemas import BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationResolve
-from app.finance.transfer_schemas import TransferCreate, TransferOut, TransferRepair
+from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
     list_reconciliations as finance_list_reconciliations,
 )
 from app.finance.reconciliation.create import create_reconciliation as finance_create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation as finance_resolve_reconciliation
-from app.finance.transfer_create import create_transfer as finance_create_transfer
-from app.finance.transfer_repair import repair_transfer as finance_repair_transfer
+from app.finance.transfers.transfer_create import create_transfer as finance_create_transfer
+from app.finance.transfers.transfer_repair import repair_transfer as finance_repair_transfer
 from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.reconciliation.output import _reconciliation_out
-from app.finance.transfer_output import _transfer_out
+from app.finance.transfers.transfer_output import _transfer_out
 
 router = APIRouter(tags=["资金对账与划转"])
 read_access = require_permissions(PERM_FINANCE_READ)

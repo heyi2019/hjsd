@@ -26,7 +26,7 @@ def test_finance_models_live_with_their_business_responsibilities() -> None:
         ("deposit_schemas", "DepositOut"),
         ("cashflow_schemas", "CashflowOut"),
         ("reconciliation_schemas", "ReconciliationOut"),
-        ("transfer_schemas", "TransferOut"),
+        ("transfers.transfer_schemas", "TransferOut"),
         ("rebate.rebate_schemas", "RebateOut"),
         ("balance_schemas", "PoolBalanceOut"),
     ):

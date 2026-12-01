@@ -333,7 +333,7 @@ GROUPS = {
         "tests/backend/unit/finance/rebates/test_rebate_rules_contract.py",
         "tests/backend/unit/system/test_money.py",
         "tests/backend/integration/finance/reconciliation/test_finance_reconciliation_service.py",
-        "tests/backend/integration/finance/test_finance_transfers_service.py",
+        "tests/backend/integration/finance/transfers/test_finance_transfers_service.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
         "tests/backend/integration/finance/cashflow/test_finance_reversal_service.py",
         "tests/backend/integration/business/shared/test_flow_distribution.py",

@@ -20,7 +20,7 @@ from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
-from app.finance import transfer_create
+from app.finance.transfers import transfer_create
 
 
 TODAY = date(2026, 10, 17)

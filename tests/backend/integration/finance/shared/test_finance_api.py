@@ -26,8 +26,8 @@ from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
 from app.finance.rebate.rebate_create import create_rebate
-from app.finance.transfer_create import create_transfer
-from app.finance.transfer_repair import repair_transfer
+from app.finance.transfers.transfer_create import create_transfer
+from app.finance.transfers.transfer_repair import repair_transfer
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
@@ -74,7 +74,7 @@ def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
     from app.business.orders.stock_sale_schema import StockSaleIn
     from app.business.shared.order_detail.editing.schemas import ExecutionCashflowEditItem
     from app.finance.cashflow_schemas import CashflowUpdate, OrderCashflowDetailSnapshot
-    from app.finance.transfer_schemas import TransferRepair
+    from app.finance.transfers.transfer_schemas import TransferRepair
 
     cases = [
         (PaymentIn, {"amount": "1", "paid_on": TODAY, "pool_id": True}, "pool_id"),

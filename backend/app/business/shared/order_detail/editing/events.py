@@ -63,6 +63,7 @@ def validate_event_edits(
     order_id: int,
     payload: ExecutionEditRequest,
     user: CurrentUser,
+    linked_unlistings: dict[int, list[OrderEvent]],
     shifted_days: int = 0,
 ) -> tuple[list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], Decimal]:
     changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]] = []
@@ -144,6 +145,7 @@ def validate_event_edits(
                 ):
                     raise Validation("该平台已上架，请先下架后再重新上架")
                 linked = _linked_unlistings(db, event)
+                linked_unlistings[event.id] = linked
                 if linked and (len(old_platforms) != 1 or len(new_platforms) != 1):
                     raise Validation("已有下架记录的多平台上架不能直接修改平台，请先核对历史记录")
                 if linked and any(item.id in requested_event_ids for item in linked):
@@ -211,7 +213,7 @@ def validate_event_edits(
     return changes, cost_delta
 
 
-def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], actor: str) -> None:
+def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]], actor: str, linked_unlistings: dict[int, list[OrderEvent]]) -> None:
     for event, flow, item, rebate in changes:
         rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                           "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
@@ -252,7 +254,7 @@ def apply_event_edits(db: Session, changes: list[tuple[OrderEvent, Cashflow | No
             old_platforms = old_extra.get("consignment_platforms") or []
             new_platforms = item.form_extra.get("consignment_platforms") or []
             if event.event_type == "OPERATE" and old_extra.get("operation_type") == "CONSIGNMENT" and old_platforms != new_platforms and len(old_platforms) == len(new_platforms) == 1:
-                for linked in _linked_unlistings(db, event):
+                for linked in linked_unlistings[event.id]:
                     linked_extra = linked.form_extra or {}
                     platforms = linked_extra.get("consignment_platforms") or []
                     old_platform = old_platforms[0].strip() if isinstance(old_platforms[0], str) else old_platforms[0]

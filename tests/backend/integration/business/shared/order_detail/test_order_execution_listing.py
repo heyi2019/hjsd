@@ -271,13 +271,21 @@ def test_order_detail_edit_keeps_new_time_when_platform_and_time_change_together
 
 
 
-def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded_db, headers):
+def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded_db, headers, monkeypatch):
+    from app.business.shared.order_detail.editing import events as editing_events
+    calls = []
+    original = editing_events._linked_unlistings
+    def counted(db, listing):
+        calls.append(listing.id)
+        return original(db, listing)
+    monkeypatch.setattr(editing_events, "_linked_unlistings", counted)
     account = create_account(seeded_db, game_account="edit-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["旧平台"]})
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"], "platform_unlist_scope": "PLATFORM"})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 200, response.text
+    assert calls == [listing.id]
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
 

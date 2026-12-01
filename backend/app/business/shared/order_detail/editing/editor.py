@@ -88,7 +88,8 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_order_edits(db, account.id, order_id, payload.orders, user)
     if payload.orders:
         db.flush()
-    event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user, shifted_days)
+    linked_unlistings = {}
+    event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user, linked_unlistings, shifted_days)
     checked_flows = check_linked_cashflow_snapshots(payload.cashflows, event_changes, shifted_days)
     if payload.profile is not None:
         profile = payload.profile.model_dump(exclude_unset=True)
@@ -108,7 +109,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         )
     elif payload.expected_profile is not None:
         raise Validation("账号资料的并发检查缺少修改内容")
-    apply_event_edits(db, event_changes, user.username)
+    apply_event_edits(db, event_changes, user.username, linked_unlistings)
     if any(event.event_type == "SELL" and item.occurred_at is not None for event, _flow, item, _rebate in event_changes):
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.order_sale import order_sale_dates

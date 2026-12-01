@@ -93,9 +93,11 @@ def _execute_order_import(
     auto_events = auto_flows = 0
     finance_pool_id: int | None = None
     update_numbers = [row["order_no"] for row in preview["rows"] if row["action"] in {"update", "inventory"}]
+    locked_orders = {}
     if update_numbers:
-        session.scalars(select(Order).where(Order.order_no.in_(update_numbers)).order_by(Order.id).with_for_update()
-                        .execution_options(populate_existing=True)).all()
+        orders = session.scalars(select(Order).where(Order.order_no.in_(update_numbers)).order_by(Order.id).with_for_update()
+                                 .execution_options(populate_existing=True)).all()
+        locked_orders = {order.order_no: order for order in orders}
         locked_preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
         if (locked_preview["detail_errors"] or any(row["errors"] for row in locked_preview["rows"])
                 or [row["action"] for row in locked_preview["rows"]] != [row["action"] for row in preview["rows"]]):
@@ -111,7 +113,7 @@ def _execute_order_import(
             skipped += 1
             continue
         if result["action"] == "inventory":
-            order = session.scalar(select(Order).where(Order.order_no == number))
+            order = locked_orders.get(number)
             if order is None:
                 raise Validation("订单状态已变化，请重新预检", details={"order_no": number})
             create_order_inventory(session, order, record, actor=user.username,
@@ -126,7 +128,7 @@ def _execute_order_import(
         note = main_note or detail_note
         operators = resolve_operators(session, record.get("入库操作人", "").strip(),
                                {"sheet": result["sheet"], "row": result["row"]})
-        order = session.scalar(select(Order).where(Order.order_no == number)) if result["action"] == "update" else None
+        order = locked_orders.get(number) if result["action"] == "update" else None
         custom_values, account_fields = read_custom_order_values(record, number[:2], custom_columns, existing_order=order)
         if operators is not None and result["action"] == "update":
             validate_business_responsible(session, order_type_code=number[:2], values={"business_responsible_ids": operators})

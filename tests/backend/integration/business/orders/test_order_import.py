@@ -9,6 +9,35 @@ from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
 
 
+def test_batch_import_reuses_locked_orders(seeded_db):
+    from datetime import date
+    from sqlalchemy import event, select
+    from app.business.orders.create import create_order
+    from app.business.orders.importing.execute import execute_order_import
+    from app.core.security import CurrentUser
+    from app.domain.users import User
+
+    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    seeded_db.commit()
+    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
+    user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    content = ("订单号,业务类型,订单备注\n" + "".join(f"{order.order_no},代挂,批量备注\n" for order in orders)).encode()
+    single_order_queries = []
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        sql = " ".join(statement.lower().split())
+        if "from orders where orders.order_no = " in sql:
+            single_order_queries.append(sql)
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        result = execute_order_import(seeded_db, parse_order_import("订单.csv", content), existing="update", sections=set(), user=user)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert result["updated"] == 3
+    assert all(order.note == "批量备注" for order in orders)
+    assert not single_order_queries
+
+
 def test_import_result_requires_inventory_count():
     from pydantic import ValidationError
     from app.business.orders.importing.schemas import ImportResultOut

@@ -4,8 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from app.core.money import to_money
-from app.shared.installment_amounts import total_receivable
+from app.shared.installment_amounts import remaining_receivable, total_receivable
 
 
 class InstallmentTotalsOut(BaseModel):
@@ -123,14 +122,7 @@ class InstallmentOut(BaseModel):
         口径唯一来源在后端：前端原先自己相减，先收后减免时会出现负的「剩余」。
         已收 + 坏账超过总应收（减免把应收降到已收之下）时按 0 计，不显示负数。
         """
-        if self.status == "CANCELLED":
-            return Decimal("0.00")
-        remaining = (
-            self.total_receivable
-            - to_money(self.paid_amount)
-            - to_money(self.bad_debt_amount or 0)
-        )
-        return remaining if remaining > 0 else Decimal("0.00")
+        return remaining_receivable(self)
 
 
 class PaymentResult(BaseModel):

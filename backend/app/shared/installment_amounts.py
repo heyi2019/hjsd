@@ -1,4 +1,4 @@
-"""shared.installment_amounts：分期总应收口径（全站唯一公式）。
+"""shared.installment_amounts：分期总应收与剩余应收口径。
 
 原在 `app/installments/_shared.py::total_receivable`，被 installments
 与 customer_center 两个域直接引用。放在 installments 下导致 customer_center 反向依赖 installments
@@ -31,6 +31,12 @@ class ReceivableLike(Protocol):
     waived_amount: Any
 
 
+class RemainingReceivableLike(ReceivableLike, Protocol):
+    paid_amount: Any
+    bad_debt_amount: Any
+    status: str
+
+
 def total_receivable(installment: ReceivableLike) -> Decimal:
     """总应收 = 首付 + 每期 × 期数 + 末期调整 − 减免（全站唯一口径）。"""
     return (
@@ -41,4 +47,14 @@ def total_receivable(installment: ReceivableLike) -> Decimal:
     )
 
 
-__all__ = ["ReceivableLike", "total_receivable"]
+def remaining_receivable(installment: RemainingReceivableLike) -> Decimal:
+    """取消合约为零；其他合约扣除已收和坏账，最低为零。"""
+    if installment.status == "CANCELLED":
+        return Decimal("0.00")
+    return max(
+        total_receivable(installment) - to_money(installment.paid_amount) - to_money(installment.bad_debt_amount or 0),
+        Decimal("0.00"),
+    )
+
+
+__all__ = ["ReceivableLike", "RemainingReceivableLike", "total_receivable", "remaining_receivable"]

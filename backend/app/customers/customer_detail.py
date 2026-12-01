@@ -18,7 +18,7 @@ from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.installment_amounts import total_receivable
+from app.shared.installment_amounts import remaining_receivable, total_receivable
 
 from app.customers.customer_ops.queries import get_customer
 
@@ -151,12 +151,8 @@ def get_customer_detail(
     for item in installments:
         receivable = total_receivable(item)
         paid = to_money(item.paid_amount)
-        # 与分期域 InstallmentOut.remaining_receivable 同源：减坏账、夹底 0
         cancelled = item.status == "CANCELLED"
-        remaining = Decimal("0.00") if cancelled else max(
-            receivable - paid - to_money(item.bad_debt_amount or 0),
-            Decimal("0.00"),
-        )
+        remaining = remaining_receivable(item)
         overdue_periods = 0 if cancelled else overdue_by_installment.get(item.id, 0)
         if not cancelled:
             paid_total += paid

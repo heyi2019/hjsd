@@ -30,6 +30,21 @@ from app.business.installments import create as inst_create
 TODAY = date(2026, 10, 12)
 
 
+@pytest.mark.parametrize(("paid", "bad_debt", "status", "expected"), [
+    ("300", "100", "ACTIVE", "800.00"),
+    ("1100", "200", "ACTIVE", "0.00"),
+    ("0", "0", "CANCELLED", "0.00"),
+])
+def test_shared_remaining_receivable(seeded_db, paid, bad_debt, status, expected):
+    from app.shared.installment_amounts import remaining_receivable
+
+    contract = _contract(seeded_db)
+    contract.paid_amount = Decimal(paid)
+    contract.bad_debt_amount = Decimal(bad_debt)
+    contract.status = status
+    assert remaining_receivable(contract) == Decimal(expected)
+
+
 def test_installment_models_follow_business_responsibilities():
     for module, name in (("create_schema", "StockSaleIn"),
                          ("operation_schema", "PaymentIn"),

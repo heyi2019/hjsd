@@ -6,10 +6,8 @@
 JWT 和密码摘要实现位于 `core.tokens`；本模块负责角色权限矩阵与令牌载荷校验。
 开发/测试环境允许 `X-Dev-User` 直通，生产环境一律拒绝。
 
-**2026-11-18 架构归位**：需要查库的三段（`get_current_user`、
-`owner_scope_ids`、`owner_scope_filter`）已上移到 `app/auth/session.py`——
-它们依赖 `User` / `RevokedToken` ORM，留在 core 会形成 `core → domain`
-反向边（core ↔ domain 环）。本模块现在只依赖 core 自身，零 ORM 依赖。
+需要查库的认证依赖位于 `app/settings/auth/session.py`，负责人范围查询位于
+`app/shared/scope.py`。本模块只依赖 core 自身，不依赖 ORM。
 """
 from __future__ import annotations
 

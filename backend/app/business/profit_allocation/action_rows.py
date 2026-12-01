@@ -1,6 +1,6 @@
 """按动作分润：表单分组行 → 按人分配记录的展开与校验（纯函数，无 DB 访问）。
 
-从 service.py 拆出（2026-11-18）。两种录入口径见 service.set_allocations 文档。
+两种录入口径见 write.set_allocations 文档。
 """
 from __future__ import annotations
 

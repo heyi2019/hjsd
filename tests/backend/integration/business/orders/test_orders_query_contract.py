@@ -138,7 +138,7 @@ class TestGetAndListOrders:
         app = seeded_client.app
         app.dependency_overrides[get_current_user] = lambda: restricted
         try:
-            response = seeded_client.get("/api/orders/export.xlsx", params={"keyword": order.order_no})
+            response = seeded_client.get("/api/orders/export.xlsx", params={"mode": "full", **{"keyword": order.order_no}})
             assert response.status_code == 200, response.text
             # write_only 生成的 xlsx 不写 sheet dimension，read_only 模式下
             # max_row 会是 None；用实际迭代行数判定，兼容流式导出且不误判。

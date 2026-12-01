@@ -147,7 +147,7 @@ def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_c
     assert listed.json()["items"][0]["extra_values"]["priority_level"] == "LOW"
     assert "form_extra" not in listed.json()["items"][0]
     for extension in ("csv", "xlsx"):
-        exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": "DG0950"})
+        exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": "DG0950"}})
         assert exported.status_code == 200, exported.text
         table = parse_order_import(f"订单.{extension}", exported.content)["main"]
         row = dict(zip(table.headers, table.rows[0].values))
@@ -184,7 +184,7 @@ def test_ledger_custom_account_field_uses_current_inventory_value(seeded_client,
     inventory = seeded_client.get("/api/stocks/inventory/ledger", headers=headers, params={"keyword": "库存自定义字段", "include_images": False})
     assert inventory.status_code == 200, inventory.text
     assert inventory.json()["items"][0]["order"]["extra_values"]["account_tag"] == "库存当前标签"
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert exported.status_code == 200, exported.text
     table = parse_order_import("订单.csv", exported.content)["main"]
     assert dict(zip(table.headers, table.rows[0].values))["账号标签"] == "库存当前标签"
@@ -772,7 +772,7 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     assert execution.json()["detail_view"]["lifecycle"]["sold_at"] == next(
         event["occurred_at"] for event in events if event["id"] == latest.id
     )
-    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     source = load_workbook(BytesIO(export.content))
     target = f"{order_type}0984"
     book = Workbook()

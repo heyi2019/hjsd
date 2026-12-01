@@ -81,7 +81,7 @@ def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client
     assert response.status_code == 200, response.text
     row = next(item for item in response.json()["items"] if item["id"] == order.id)
     assert row.get("account_game_type_label") == "历史游戏"
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers)
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     assert "历史游戏" in exported.text
     assert "历史渠道" in exported.text
@@ -102,7 +102,7 @@ def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, 
     update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, actor="pytest", name="新游戏名",
                      channel_regions=[{"value": channel, "label": "新渠道名"}])
     seeded_db.commit()
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers)
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     assert "原游戏名" in exported.text
     assert "原渠道名" in exported.text
@@ -124,7 +124,7 @@ def test_order_keeps_original_delivery_option_labels_after_rename(seeded_client,
     dictionary.options = [{**item, "label": "保障交易"} if item["value"] == "intermediary_type_02" else item
                           for item in dictionary.options]
     seeded_db.commit()
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers)
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     assert "包赔" in exported.text
     assert "保障交易" not in exported.text
@@ -161,7 +161,7 @@ def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded
     assert rows[old_order.order_no]["option_label_snapshot"]["custom_quality"] == "原名称"
     assert rows[middle_order.order_no]["option_label_snapshot"]["custom_quality"] == "中间名称"
     assert rows[new_order.order_no]["option_label_snapshot"]["custom_quality"] == "新名称"
-    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers)
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     table = parse_order_import(f"订单.{extension}", exported.content)["main"]
     records = {row.values[table.headers.index("订单号")]: dict(zip(table.headers, row.values)) for row in table.rows}
@@ -170,7 +170,7 @@ def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded
     assert records[new_order.order_no]["自定义质量"] == "新名称"
     mime = "text/csv" if extension == "csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     for order in (middle_order, new_order):
-        single = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+        single = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
         imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
                                       files={"file": (f"订单.{extension}", single.content, mime)})
         assert imported.status_code == 200, imported.text
@@ -205,7 +205,7 @@ def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(s
     seeded_db.commit()
     assert order.option_label_snapshot["custom_features"] == {"custom_features_01": "原甲", "custom_features_02": "新乙"}
     for extension in ("csv", "xlsx"):
-        exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+        exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
         assert exported.status_code == 200, exported.text
         table = parse_order_import(f"订单.{extension}", exported.content)["main"]
         row = dict(zip(table.headers, table.rows[0].values))
@@ -237,7 +237,7 @@ def test_custom_option_label_equal_to_another_code_is_not_translated_twice(seede
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest",
                          form_extra={"custom_alias": "custom_alias_01"})
     seeded_db.commit()
-    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"keyword": order.order_no})
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert response.status_code == 200, response.text
     table = parse_order_import(f"订单.{extension}", response.content)["main"]
     record = dict(zip(table.headers, table.rows[0].values))
@@ -260,7 +260,7 @@ def test_deleted_custom_choice_remains_visible_and_can_round_trip_for_existing_o
                          form_extra={"custom_discontinued": "custom_discontinued_01"})
     field.options = [{"value": "custom_discontinued_02", "label": "现有选项"}]
     seeded_db.commit()
-    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"keyword": order.order_no})
+    exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert exported.status_code == 200 and "历史选项" in exported.text
     imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
                                   files={"file": ("订单.csv", exported.content, "text/csv")})
@@ -350,7 +350,7 @@ def _headers(text: str) -> list[str]:
 
 def test_orders_export_uses_chinese_visible_columns(seeded_client, headers, seeded_db):
     _seed_order(seeded_db, order_no="HS9801")
-    response = seeded_client.get("/api/orders/export.csv", headers=headers)
+    response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/csv")
     body = response.text
@@ -374,7 +374,7 @@ def test_orders_export_follows_ledger_sort(seeded_client, headers, seeded_db, de
     params = {"sort_desc": str(descending).lower()}
     listing = seeded_client.get("/api/orders", params=params, headers=headers)
     expected = [item["order_no"] for item in listing.json()["items"]]
-    response = seeded_client.get(f"/api/orders/export.{extension}", params=params, headers=headers)
+    response = seeded_client.get(f"/api/orders/export.{extension}", params={"mode": "full", **params}, headers=headers)
     assert response.status_code == 200
     if extension == "csv":
         rows = csv.DictReader(io.StringIO(response.text.lstrip("\ufeff")))
@@ -407,13 +407,13 @@ def test_orders_export_batches_detail_queries(seeded_client, headers, seeded_db,
 
     sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
-        first = seeded_client.get(f"/api/orders/export.{extension}", headers=headers)
+        first = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
         assert first.status_code == 200, first.text
         first_count = len(statements)
         statements.clear()
         for i in range(1, 5):
             seed_with_rebate(i)
-        response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers)
+        response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
     finally:
         sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
     assert response.status_code == 200, response.text
@@ -437,19 +437,19 @@ def test_orders_export_mine_only_includes_my_orders(seeded_client, headers, seed
     other_game.account_snapshot = {"game_type": "原神"}
     seeded_db.flush()
 
-    full = seeded_client.get("/api/orders/export.csv", headers=headers).text
+    full = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"}).text
     assert "HSMINE01" in full
     assert "HSFOREIGN01" in full  # 不带 mine 仍是全量
 
     scoped = seeded_client.get(
-        "/api/orders/export.csv", headers=headers, params={"mine": True}
+        "/api/orders/export.csv", headers=headers, params={"mode": "full", **{"mine": True}}
     ).text
     assert "HSMINE01" in scoped
     assert "HSFOREIGN01" not in scoped
 
     # XLSX 与 CSV 同口径
     xlsx = seeded_client.get(
-        "/api/orders/export.xlsx", headers=headers, params={"mine": True}
+        "/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"mine": True}}
     )
     assert xlsx.status_code == 200
     workbook = openpyxl.load_workbook(io.BytesIO(xlsx.content))
@@ -466,12 +466,12 @@ def test_orders_export_mine_only_includes_my_orders(seeded_client, headers, seed
         "mine": True, "status": "IN_PROGRESS", "trade_date_from": "2026-01-01",
         "trade_date_to": "2026-01-01", "game_type": "王者荣耀", "inventory_operator_ids": [1],
     }
-    filtered_csv = seeded_client.get("/api/orders/export.csv", headers=headers, params=filters)
+    filtered_csv = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **filters})
     assert filtered_csv.status_code == 200, filtered_csv.text
     assert "HSMINE01" in filtered_csv.text
     assert "HSMINE02" not in filtered_csv.text
     assert "HSFOREIGN01" not in filtered_csv.text
-    filtered_xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params=filters)
+    filtered_xlsx = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **filters})
     assert filtered_xlsx.status_code == 200
     workbook = openpyxl.load_workbook(io.BytesIO(filtered_xlsx.content))
     cells = [str(cell.value) for row in workbook.worksheets[0].iter_rows() for cell in row if cell.value is not None]
@@ -483,14 +483,14 @@ def test_orders_export_mine_only_includes_my_orders(seeded_client, headers, seed
 def test_orders_export_keeps_single_row_header(seeded_client, headers, seeded_db):
     """CSV 必须单行表头：导入解析以首个非空行为表头，多行表头会让回流导入错位。"""
     _seed_order(seeded_db, order_no="HS9804")
-    body = seeded_client.get("/api/orders/export.csv", headers=headers).text
+    body = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"}).text
     first = body.splitlines()[0].lstrip("\ufeff").split(",")
 
     assert first[0] == "行类型"
     assert "订单号" in first
     row = next(csv.DictReader(io.StringIO(body.lstrip("\ufeff"))))
     assert row["订单状态"] == "进行中"
-    workbook = openpyxl.load_workbook(io.BytesIO(seeded_client.get("/api/orders/export.xlsx", headers=headers).content), data_only=True)
+    workbook = openpyxl.load_workbook(io.BytesIO(seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"}).content), data_only=True)
     sheet_rows = list(workbook["主订单信息"].values)
     assert sheet_rows[1][sheet_rows[0].index("订单状态")] == "进行中"
     for report in ("monthly-pnl", "order-profit"):
@@ -503,7 +503,7 @@ def test_orders_export_keeps_single_row_header(seeded_client, headers, seeded_db
 
 def test_orders_export_appends_full_detail_in_the_same_csv_table(seeded_client, headers, seeded_db):
     _seed_order(seeded_db, order_no="HS9803", form_extra={"delivery_note": "已交付"})
-    body = seeded_client.get("/api/orders/export.csv", headers=headers).text
+    body = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"}).text
     header = _headers(body)
     assert "详情" not in header
     assert "账号密码" not in header
@@ -553,7 +553,7 @@ def test_orders_export_respects_hidden_column(seeded_client, headers, seeded_db)
         "/api/list-columns/LEDGER", json={"items": items}, headers=headers
     ).status_code == 200
 
-    body = seeded_client.get("/api/orders/export.csv", headers=headers).text
+    body = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"}).text
     header = _headers(body)
     assert "状态" not in header
     assert "订单号" in header  # 其余可见列仍在
@@ -572,7 +572,7 @@ def test_orders_export_includes_custom_column_with_translated_value(
         headers=headers,
     ).status_code == 200
 
-    body = seeded_client.get("/api/orders/export.csv", headers=headers).text
+    body = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"}).text
     header = _headers(body)
     assert "交易角色" in header
     assert "买家" in body  # SELECT 码值翻译成中文
@@ -588,7 +588,7 @@ def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
         created_by="tester", updated_by="tester",
     ))
     seeded_db.flush()
-    response = seeded_client.get("/api/orders/export.xlsx", headers=headers)
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith(
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -635,7 +635,7 @@ def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, h
 
     monkeypatch.setattr(orders_export, "_DETAIL_BATCH_SIZE", 2, raising=False)
     monkeypatch.setattr(orders_export, "_order_details_output", collect_batch)
-    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers)
+    response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     if extension == "csv":
         order_numbers = {row["订单号"] for row in csv.DictReader(io.StringIO(response.content.decode("utf-8-sig")))}
@@ -677,7 +677,7 @@ def test_orders_export_xlsx_splits_delivery_into_buy_and_sell_groups(seeded_clie
         form_extra={"sell_bound_phone": "13800000002", "sell_intermediary_platform": "intermediary_platform_06", "sell_intermediary_platform_other": "分期平台"},
     )
 
-    response = seeded_client.get("/api/orders/export.xlsx", headers=headers)
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
     workbook = openpyxl.load_workbook(io.BytesIO(response.content))
     sheet = workbook["详情信息"]
 
@@ -729,7 +729,7 @@ def test_orders_export_xlsx_splits_detail_json_into_columns(seeded_client, heade
     """操作 / 资金 / 返点明细拆成独立 sheet 的列，不再塞成单个 JSON 单元格。"""
     _seed_order(seeded_db, order_no="HS9807")
 
-    response = seeded_client.get("/api/orders/export.xlsx", headers=headers)
+    response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
     workbook = openpyxl.load_workbook(io.BytesIO(response.content))
 
     # 详情 sheet 不再承载这三类 JSON 列
@@ -786,7 +786,7 @@ def test_event_platform_follows_unlist_scope():
 
 
 def test_orders_export_xlsx_writes_list_export_audit(seeded_client, headers, seeded_db):
-    seeded_client.get("/api/orders/export.xlsx", headers=headers)
+    seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full"})
     audits = seeded_db.scalars(
         select(AuditLog).where(AuditLog.entity_type == "list_export")
     ).all()
@@ -828,7 +828,7 @@ def test_rebates_export_csv_route_is_retired(app, seeded_client, headers):
 
 
 def test_export_writes_list_export_audit(seeded_client, headers, seeded_db):
-    seeded_client.get("/api/orders/export.csv", headers=headers)
+    seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
     actions = [
         row.action
         for row in seeded_db.scalars(
@@ -861,7 +861,7 @@ def test_order_exports_have_no_total_limit(seeded_client, headers, monkeypatch):
         return list_orders(db, **kwargs)
     monkeypatch.setattr("app.business.orders.export_router.orders_list_orders", spy)
     for suffix in ("csv", "xlsx"):
-        response = seeded_client.get(f"/api/orders/export.{suffix}", headers=headers)
+        response = seeded_client.get(f"/api/orders/export.{suffix}", headers=headers, params={"mode": "full"})
         assert response.status_code == 200, response.text
     assert seen == [None, None]
 
@@ -883,7 +883,7 @@ def test_order_list_and_exports_forward_the_same_filters(seeded_client, headers,
         "sale_operator_ids": [2, 3], "sort_desc": False, "mine": True,
     }
     for path in ("/api/orders", "/api/orders/export.csv", "/api/orders/export.xlsx"):
-        response = seeded_client.get(path, headers=headers, params=params)
+        response = seeded_client.get(path, headers=headers, params={"mode": "full", **params})
         assert response.status_code == 200, response.text
     assert len(seen) == 3
     assert seen[0] == seen[1] == seen[2]

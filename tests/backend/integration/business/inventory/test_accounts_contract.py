@@ -112,7 +112,7 @@ def test_inventory_ledger_filters_and_exports_order_mode(seeded_client, seeded_d
     assert exported.status_code == 200, exported.text
     row = next(csv.DictReader(StringIO(exported.content.decode("utf-8-sig"))))
     assert row["业务模式"] == "自营"
-    order_export = seeded_client.get("/api/orders/export.csv", params={"keyword": "order-mode-stock"}, headers=headers)
+    order_export = seeded_client.get("/api/orders/export.csv", params={"mode": "full", **{"keyword": "order-mode-stock"}}, headers=headers)
     assert order_export.status_code == 200, order_export.text
     order_row = next(csv.DictReader(StringIO(order_export.content.decode("utf-8-sig"))))
     assert order_row["业务模式"] == "自营"

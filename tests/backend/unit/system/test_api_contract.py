@@ -76,3 +76,13 @@ def test_every_json_api_route_declares_response_model(app):
             )
 
     assert public_routes > 0
+
+
+def test_ledger_export_requires_explicit_mode(app):
+    schema = app.openapi()
+    for path in (
+        "/api/orders/export.csv", "/api/orders/export.xlsx",
+        "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx",
+    ):
+        mode = next(param for param in schema["paths"][path]["get"]["parameters"] if param["name"] == "mode")
+        assert mode["required"], path

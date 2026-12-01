@@ -591,7 +591,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
                     category="SELL", accounting_attribute=first.accounting_attribute, amount="40", actor="pytest",
                     order_id=original.id, source_type="ORDER_EVENT", source_id=event.event_no, operator_user_ids=[12])
     seeded_db.commit()
-    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": original.order_no})
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     source = load_workbook(BytesIO(export.content))
     book = Workbook()
     book.active.title = "主订单信息"

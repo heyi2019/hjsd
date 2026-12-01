@@ -119,7 +119,7 @@ def inventory_ledger(
 def export_inventory_ledger_csv(
     request: Request,
     filters: dict = Depends(inventory_ledger_filters),
-    mode: Literal["full", "visible"] = Query(default="full"),
+    mode: Literal["full", "visible"] = Query(...),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
     _exporter: CurrentUser = export_access,

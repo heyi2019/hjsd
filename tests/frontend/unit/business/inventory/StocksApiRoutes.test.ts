@@ -39,6 +39,7 @@ describe("stocksApi 路由", () => {
     const result = await stocksApi.inventoryLedgerExport({
       business_mode: "SELF",
       sort_desc: false,
+      mode: "full",
     });
 
     expect(apiMock.get).toHaveBeenCalledWith(

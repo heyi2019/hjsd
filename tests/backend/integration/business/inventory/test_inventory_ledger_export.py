@@ -38,7 +38,7 @@ def test_inventory_export_uses_latest_sale_after_resale_and_cancellation(seeded_
     assert sold_at.startswith("2026-10-04T")
     for extension in ("csv", "xlsx"):
         result = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", headers=headers,
-                                   params={"keyword": "resale-export"})
+                                   params={"mode": "full", **{"keyword": "resale-export"}})
         assert result.status_code == 200, result.text
         if extension == "csv":
             rows = list(csv.DictReader(io.StringIO(result.text.lstrip("\ufeff"))))
@@ -63,7 +63,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
     response = seeded_client.get("/api/stocks/inventory/ledger", headers=headers, params={"keyword": "原神"})
     assert response.status_code == 200, response.text
     assert response.json()["total"] == 1
-    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     assert "原神" in exported.text
     assert "安卓QQ" in exported.text
@@ -116,7 +116,7 @@ def test_visible_inventory_export_uses_configured_columns_and_no_detail_reads(se
 @pytest.mark.parametrize("role,allowed", [("admin", True), ("operator", True), ("finance", True), ("auditor", True), ("viewer", False), ("employee", False)])
 def test_inventory_and_order_exports_require_export_permission(seeded_client, role, allowed):
     for path in ("/api/orders/export.csv", "/api/orders/export.xlsx", "/api/stocks/export.csv", "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx"):
-        response = seeded_client.get(path, headers={"X-Dev-User": role})
+        response = seeded_client.get(path, headers={"X-Dev-User": role}, params={"mode": "full"})
         assert response.status_code == (200 if allowed else 403), (role, path, response.text[:200])
 
 
@@ -128,12 +128,12 @@ def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded
         raise RuntimeError("批量加载失败")
     monkeypatch.setattr(inventory_export, "load_order_execution_batch", fail_batch)
 
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "0"
     rows = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert next(row for row in rows if row["订单号"] == order.order_no)["支出笔数"] == "1"
-    workbook_response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    workbook_response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "full"})
     assert workbook_response.status_code == 200
     workbook = load_workbook(io.BytesIO(workbook_response.content), data_only=True)
     assert workbook.sheetnames == ["库存台账", "执行明细", "资金明细"]
@@ -166,12 +166,12 @@ def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, 
     assert lost.flow_no not in [row["flow_no"] for row in rows]
     assert sorted((row["direction"], Decimal(row["amount"])) for row in rows) == [("支出", Decimal("1000")), ("收入", Decimal("700"))]
     assert Decimal(detail.json()["finance_summary"]["net_amount"]) == Decimal("-300")
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     row = next(item for item in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))) if item["订单号"] == order.order_no)
     assert row["支出笔数"] == "1" and row["收入笔数"] == "1"
     assert Decimal(row["总支出"]) == Decimal("1000") and Decimal(row["总收入"]) == Decimal("700")
-    xlsx = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    xlsx = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "full"})
     assert xlsx.status_code == 200, xlsx.text
     records = list(load_workbook(io.BytesIO(xlsx.content), data_only=True)["资金明细"].values)
     flows = [dict(zip(records[0], record)) for record in records[1:]]
@@ -189,7 +189,7 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
     create_rebate(seeded_db, source_order_id=order.id, rebate_type="BUY", amount="30", collected_on=day, actor="pytest")
     seeded_db.commit()
 
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     workbook = load_workbook(io.BytesIO(response.content), data_only=True)
     execution = list(workbook["执行明细"].values)
@@ -318,7 +318,7 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
 
     sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
     try:
-        response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+        response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     finally:
         sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
     assert response.status_code == 200, response.text
@@ -339,7 +339,7 @@ def test_inventory_full_export_reuses_account_outputs(seeded_client, headers, se
         calls.append(1)
         return original(*args, **kwargs)
     monkeypatch.setattr(execution_export, "_account_outputs", capture)
-    response = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", headers=headers)
+    response = seeded_client.get(f"/api/stocks/inventory/ledger/export.{extension}", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "0"
     if extension == "csv":
@@ -544,7 +544,7 @@ def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_cl
         return original(db, order_ids)
 
     monkeypatch.setattr(execution_export, "load_event_context", fail_once)
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "0"
     assert order.order_no in response.text
@@ -566,7 +566,7 @@ def test_inventory_export_preserves_single_row_failure(seeded_client, headers, s
 
     monkeypatch.setattr(execution, "assemble_order_execution_detail", fail_one)
     monkeypatch.setattr(execution_export, "assemble_order_execution_detail", fail_one)
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert response.headers["X-Inventory-Detail-Failures"] == "1"
     assert all(order.order_no in response.text for order in orders)
@@ -633,7 +633,7 @@ def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkey
 def test_inventory_ledger_export_is_server_owned(seeded_client, headers):
     response = seeded_client.get(
         "/api/stocks/inventory/ledger/export.csv",
-        params={
+        params={"mode": "full", **{
             "business_mode": "SELF",
             "inventory_type": "RECOVERY",
             "game_type": "王者荣耀",
@@ -641,7 +641,7 @@ def test_inventory_ledger_export_is_server_owned(seeded_client, headers):
             "date_from": "2026-01-01",
             "date_to": "2026-12-31",
             "sort_desc": "false",
-        },
+        }},
         headers=headers,
     )
 
@@ -658,7 +658,7 @@ def test_inventory_ledger_export_has_no_total_limit(seeded_client, headers, monk
         seen.append(kwargs.get("limit"))
         return inventory_ledger(db, **kwargs)
     monkeypatch.setattr("app.business.inventory.router.query_inventory_ledger", spy)
-    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert seen == [None]
 
@@ -677,9 +677,18 @@ def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, head
         "inventory_operator_ids": [1, 2], "age_gt_days": 30, "sort_desc": False,
     }
     for path in ("/api/stocks/inventory/ledger", "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx"):
-        response = seeded_client.get(path, headers=headers, params=params)
+        response = seeded_client.get(path, headers=headers, params={"mode": "full", **params})
         assert response.status_code == 200, response.text
     assert [item["limit"] for item in seen] == [10, None, None]
     comparable = [{key: value for key, value in item.items() if key not in {"limit", "offset", "user", "include_images"}} for item in seen]
     assert comparable[0] == comparable[1] == comparable[2]
     assert comparable[0]["inventory_operator_ids"] == [1, 2]
+
+
+@pytest.mark.parametrize("path", [
+    "/api/orders/export.csv", "/api/orders/export.xlsx",
+    "/api/stocks/inventory/ledger/export.csv", "/api/stocks/inventory/ledger/export.xlsx",
+])
+def test_ledger_export_requires_mode(seeded_client, headers, path):
+    response = seeded_client.get(path, headers=headers)
+    assert response.status_code == 422

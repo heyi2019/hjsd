@@ -184,7 +184,7 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
     assert response.json()["detail_view"]["lifecycle"]["removed_at"] == unlisted_at
     import csv
     import io
-    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     record = next(row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["订单号"] == order.order_no)
     assert record["下架时间"] == unlisted_at[:16].replace("T", " ")
@@ -239,7 +239,7 @@ def test_historical_system_unlisting_has_consistent_execution_and_export_platfor
     assert set(detail.json()["detail_view"]["lifecycle"]) == {"sold_at", "removed_at"}
     execution_row = next(row for row in detail.json()["detail_view"]["execution_rows"] if row["event_id"] == unlisting.id)
     assert execution_row["platform"] == "本系统"
-    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"keyword": order.order_no})
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert exported.status_code == 200, exported.text
     sheet = list(load_workbook(BytesIO(exported.content), data_only=True)["操作明细"].values)
     rows = [dict(zip(sheet[0], row)) for row in sheet[1:]]
@@ -270,7 +270,7 @@ def test_consignment_platform_code_keeps_original_name_after_rename(seeded_db, s
     assert active["platform"] == "intermediary_platform_02"
     assert active["platform_label"] == "盼之"
     assert any("盼之" in row["content"] for row in detail["detail_view"]["operation_rows"])
-    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers)
+    exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert exported.status_code == 200, exported.text
     assert "盼之" in exported.text
     assert "平台新名" not in exported.text

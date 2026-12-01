@@ -9,7 +9,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 export function useLedgerExport(filters: OrderListParams, sortDesc: boolean) {
   const action = useAsyncAction();
 
-  async function exportLedger(mode: "full" | "visible" = "full") {
+  async function exportLedger(mode: "full" | "visible") {
     await action.run(async () => {
       try {
         const blob = await ordersApi.exportCsv({ ...filters, sort_desc: sortDesc, mode });
@@ -20,7 +20,7 @@ export function useLedgerExport(filters: OrderListParams, sortDesc: boolean) {
     });
   }
 
-  async function exportLedgerXlsx(mode: "full" | "readable" = "full") {
+  async function exportLedgerXlsx(mode: "full" | "readable") {
     await action.run(async () => {
       try {
         const blob = await ordersApi.exportXlsx({ ...filters, sort_desc: sortDesc, mode });

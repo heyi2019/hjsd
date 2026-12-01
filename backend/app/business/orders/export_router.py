@@ -38,7 +38,7 @@ export_access = require_permissions(PERM_REPORT_EXPORT)
 
 @export_router.get("/orders/export.csv")
 def export_orders_csv(
-    mode: Literal["full", "visible"] = Query(default="full"),
+    mode: Literal["full", "visible"] = Query(...),
     filters: dict = Depends(order_list_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
@@ -76,7 +76,7 @@ def export_orders_csv(
 
 @export_router.get("/orders/export.xlsx")
 def export_orders_xlsx(
-    mode: Literal["full", "readable"] = Query(default="full"),
+    mode: Literal["full", "readable"] = Query(...),
     filters: dict = Depends(order_list_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,

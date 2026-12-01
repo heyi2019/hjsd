@@ -397,8 +397,8 @@ describe("OrdersPage：四类订单台账", () => {
     vi.mocked(ordersApi.exportXlsx).mockResolvedValue(new Blob(["xlsx"]));
     function Probe() {
       const ledger = useLedgerList({ active: true, initialMine: false });
-      return <><button onClick={() => { void ledger.exportLedger(); void ledger.exportLedgerXlsx(); }}>同时导出</button>
-        <button onClick={() => void ledger.exportLedgerXlsx()}>导出工作簿</button>
+      return <><button onClick={() => { void ledger.exportLedger("full"); void ledger.exportLedgerXlsx("full"); }}>同时导出</button>
+        <button onClick={() => void ledger.exportLedgerXlsx("full")}>导出工作簿</button>
         <span>{ledger.ledgerExporting ? "导出中" : "空闲"}</span></>;
     }
     renderLight(<Probe />, { user: "admin" });

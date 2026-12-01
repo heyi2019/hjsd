@@ -23,7 +23,7 @@ export interface OrderListParams {
   offset?: number;
 }
 
-type OrderExportParams = Omit<OrderListParams, "limit" | "offset"> & { mode?: "full" | "visible" | "readable" };
+type OrderExportParams<Mode extends string> = Omit<OrderListParams, "limit" | "offset"> & { mode: Mode };
 
 export type OrderExecutionEditPayload = {
   profile: object;
@@ -76,12 +76,12 @@ export const ordersApi = {
   listPage: (params?: OrderListParams) =>
     api.get<PageResponse<Order>>("/orders", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */
-  exportCsv: (params?: OrderExportParams) =>
+  exportCsv: (params: OrderExportParams<"full" | "visible">) =>
     api
       .get<Blob>("/orders/export.csv", { params: { ...params, _t: Date.now() }, paramsSerializer: { indexes: null }, responseType: "blob" })
       .then((r) => r.data),
   /** 订单台账 Excel：两个 sheet —— 主订单信息（列表可见列）+ 详情信息（订单详情全字段）。 */
-  exportXlsx: (params?: OrderExportParams) =>
+  exportXlsx: (params: OrderExportParams<"full" | "readable">) =>
     api
       .get<Blob>("/orders/export.xlsx", { params: { ...params, _t: Date.now() }, paramsSerializer: { indexes: null }, responseType: "blob" })
       .then((r) => r.data),

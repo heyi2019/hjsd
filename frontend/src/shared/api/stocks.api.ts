@@ -34,9 +34,7 @@ export const stocksApi = {
     inventory_operator_ids?: number[];
     age_gt_days?: number;
     sort_desc?: boolean;
-    mode: "full" | "visible";
-    format?: "csv" | "xlsx";
-  }): Promise<{ blob: Blob; failedDetailCount: number | null }> => {
+  } & ({ mode: "full" | "visible"; format?: "csv" } | { mode: "full"; format: "xlsx" })): Promise<{ blob: Blob; failedDetailCount: number | null }> => {
     const { format = "csv", ...filters } = params;
     const config: CacheAwareRequestConfig = {
       params: filters,

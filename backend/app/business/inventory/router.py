@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import Validation
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -125,11 +126,13 @@ def export_inventory_ledger_csv(
     _exporter: CurrentUser = export_access,
 ) -> Response:
     """按库存中心当前筛选口径导出；明细读取与 CSV 拼装不再由浏览器承担。"""
+    is_workbook = request.url.path.endswith(".xlsx")
+    if is_workbook and mode != "full":
+        raise Validation("库存 Excel 仅支持完整导出", details={"field": "mode"})
     result = query_inventory_ledger(db, **filters, limit=None, offset=0, user=user)
     pairs = result["items"]
     accounts = _account_outputs(db, [account for account, _order in pairs], user,
                                 loaded_orders=[order for _account, order in pairs], include_images=mode == "full")
-    is_workbook = request.url.path.endswith(".xlsx")
     if is_workbook:
         content, failed_details = build_inventory_workbook(pairs, accounts, db=db, user=user)
     elif mode == "visible":

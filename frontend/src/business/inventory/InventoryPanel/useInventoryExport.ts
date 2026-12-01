@@ -12,7 +12,9 @@ export function useInventoryExport(filters: ExportFilters) {
   async function handleExport(mode: "full" | "visible" | "xlsx") {
     await action.run(async () => {
       try {
-        const result = await stocksApi.inventoryLedgerExport({ ...filters, mode: mode === "xlsx" ? "full" : mode, format: mode === "xlsx" ? "xlsx" : "csv" });
+        const result = await stocksApi.inventoryLedgerExport(mode === "xlsx"
+          ? { ...filters, mode: "full", format: "xlsx" }
+          : { ...filters, mode, format: "csv" });
         downloadBlob(result.blob, `库存中心_${today()}.${mode === "xlsx" ? "xlsx" : "csv"}`);
         if (result.failedDetailCount === null && mode !== "visible") appMessage.warning("导出已完成，明细完整性无法确认，请核对文件");
         else if (result.failedDetailCount != null && result.failedDetailCount > 0) appMessage.warning(`${result.failedDetailCount} 条明细读取失败，已导出其余可用字段`);

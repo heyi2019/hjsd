@@ -692,3 +692,10 @@ def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, head
 def test_ledger_export_requires_mode(seeded_client, headers, path):
     response = seeded_client.get(path, headers=headers)
     assert response.status_code == 422
+
+
+def test_inventory_workbook_rejects_visible_mode(seeded_client, headers):
+    response = seeded_client.get(
+        "/api/stocks/inventory/ledger/export.xlsx", headers=headers, params={"mode": "visible"},
+    )
+    assert response.status_code == 422

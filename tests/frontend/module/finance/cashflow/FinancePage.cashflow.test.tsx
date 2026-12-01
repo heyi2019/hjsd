@@ -5,6 +5,7 @@ import { cashflowPage } from "@fixtures/api-responses";
 import { cashflows, PeriodReadyProbe, ui } from "@fixtures/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/useFinanceResources";
+import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 
@@ -190,6 +191,19 @@ describe("FinancePage：资金流水", () => {
     vi.mocked(cashflowsApi.list).mockClear();
     await ui.click(screen.getByRole("button", { name: "搜索流水" }));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledWith(expect.objectContaining({ keyword: "SELL" })));
+  });
+
+  it("资金流水导出同帧触发只发送一次请求", async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(cashflowsApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    const { result } = renderHook(() => useCashflowResources(false, { period: null } as never));
+    let first!: Promise<void>;
+    act(() => { first = result.current.exportCashflows(); void result.current.exportCashflows(); });
+    expect(cashflowsApi.exportCsv).toHaveBeenCalledTimes(1);
+    await act(async () => { reject(new Error("导出失败")); await first; });
+    vi.mocked(cashflowsApi.exportCsv).mockRejectedValueOnce(new Error("再次失败"));
+    await act(async () => { await result.current.exportCashflows(); });
+    expect(cashflowsApi.exportCsv).toHaveBeenCalledTimes(2);
   });
 
   it("资金流水导出使用当前日期和搜索条件", async () => {

@@ -5,6 +5,7 @@ import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { ACCOUNTING_ATTRIBUTE_LABEL } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import type { PeriodState } from "../../shared/state/businessPeriod";
@@ -34,7 +35,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
   const [cashflowLedgerType, setCashflowLedgerType] = useState("");
   const [cashflowAttribute, setCashflowAttribute] = useState("");
   const [cashflowCategory, setCashflowCategory] = useState("");
-  const [cashflowExporting, setCashflowExporting] = useState(false);
+  const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
   const [paging, setPaging] = useState({ filterKey, page: 1, pageSize: 10 });
   const cashflowPage = paging.filterKey === filterKey ? paging.page : 1;
@@ -140,17 +141,16 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
   ]);
 
   const exportCashflows = async () => {
-    setCashflowExporting(true);
-    try {
-      downloadBlob(
-        await cashflowsApi.exportCsv(filtersRef.current),
-        `资金流水-${today()}.csv`,
-      );
-    } catch (err) {
-      appMessage.error(normalizeError(err).message);
-    } finally {
-      setCashflowExporting(false);
-    }
+    await exportAction.run(async () => {
+      try {
+        downloadBlob(
+          await cashflowsApi.exportCsv(filtersRef.current),
+          `资金流水-${today()}.csv`,
+        );
+      } catch (err) {
+        appMessage.error(normalizeError(err).message);
+      }
+    });
   };
 
   return {
@@ -186,6 +186,6 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
     ),
     fetchCashflows,
     exportCashflows,
-    cashflowExporting,
+    cashflowExporting: exportAction.pending,
   };
 }

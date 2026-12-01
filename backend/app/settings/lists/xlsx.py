@@ -51,8 +51,11 @@ def _cell_value(value: Any, value_labels: dict[str, str] | None) -> Any:
     if value is None:
         return None
     if isinstance(value, Decimal):
-        # 金额保持数值型，Excel 里可直接求和；二维小数足够，避免 float 尾差
-        return float(round(value, 2))
+        amount = round(value, 2)
+        # 大额金额的分位无法安全保存在 Excel 数值中，使用原文保证导出可回流。
+        if abs(amount) >= Decimal("10000000000000"):
+            return format(amount, ".2f")
+        return float(amount)
     if isinstance(value, (datetime, date)):
         return value
     if isinstance(value, (dict, list, tuple)):

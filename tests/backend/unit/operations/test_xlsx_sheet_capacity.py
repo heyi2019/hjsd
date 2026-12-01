@@ -51,6 +51,27 @@ def test_xlsx_writes_formula_like_headers_and_values_as_literal_text():
 
 
 @pytest.mark.parametrize("write_only", [False, True])
+@pytest.mark.parametrize("value", ["9999999999999999.98", "-10000000000000.01"])
+def test_large_money_preserves_exact_value_in_xlsx(write_only, value):
+    workbook = xlsx.new_workbook(write_only=write_only)
+    xlsx.write_sheet(workbook, title="金额", rows=[{"amount": Decimal(value)}],
+                     columns=[("amount", "金额", True)])
+    cell = load_workbook(BytesIO(xlsx.xlsx_bytes(workbook)), data_only=False)["金额"]["A2"]
+    assert cell.value == value
+    assert cell.data_type == "s"
+
+
+def test_large_money_survives_order_import_parsing():
+    from app.business.orders.importing.parser import parse_order_import
+
+    workbook = xlsx.new_workbook(write_only=True)
+    xlsx.write_sheet(workbook, title="主订单信息", rows=[{"number": "HS0001", "amount": Decimal("9999999999999999.98")}],
+                     columns=[("number", "订单号", True), ("amount", "售出金额", True)])
+    table = parse_order_import("订单.xlsx", xlsx.xlsx_bytes(workbook))["main"]
+    assert dict(zip(table.headers, table.rows[0].values))["售出金额"] == "9999999999999999.98"
+
+
+@pytest.mark.parametrize("write_only", [False, True])
 def test_xlsx_rejects_oversized_values_instead_of_truncating(write_only):
     workbook = xlsx.new_workbook(write_only=write_only)
     with pytest.raises(Validation, match="Excel.*长度"):

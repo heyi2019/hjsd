@@ -22,6 +22,7 @@ from app.domain.enums import (
     DepositStatus,
     Direction,
 )
+from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.settings.field_definitions.pools import assert_pool_usable
@@ -48,6 +49,26 @@ def _validate_counterparty(session: Session, ledger_type: str, counterparty_id: 
         assert_counterparty_usable(session, counterparty_id)
 
 
+def _validate_deposit_input(
+    session: Session, *, pool_id: int, amount: Any, ledger_type: str,
+    counterparty_id: int | None, source_order_id: int | None, user: CurrentUser | None,
+) -> tuple[Decimal, str, Pool]:
+    money = positive_amount(amount, field="amount")
+    normalized_ledger_type = _normalize_ledger_type(
+        ledger_type, source_order_id=source_order_id
+    )
+    if not _can_see_pool(user, pool_id):
+        raise _out_of_scope_error(pool_id)
+    pool = assert_pool_usable(session, pool_id)
+    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
+    if source_order_id is not None:
+        try:
+            get_order(session, source_order_id, user)
+        except NotFound as exc:
+            raise _source_order_not_found(source_order_id) from exc
+    return money, normalized_ledger_type, pool
+
+
 def create_deposit(
     session: Session,
     *,
@@ -64,19 +85,10 @@ def create_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> Deposit:
-    money = positive_amount(amount, field="amount")
-    normalized_ledger_type = _normalize_ledger_type(
-        ledger_type, source_order_id=source_order_id
+    money, normalized_ledger_type, pool = _validate_deposit_input(
+        session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
+        counterparty_id=counterparty_id, source_order_id=source_order_id, user=user,
     )
-    if not _can_see_pool(user, pool_id):
-        raise _out_of_scope_error(pool_id)
-    pool = assert_pool_usable(session, pool_id)
-    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
-    if source_order_id is not None:
-        try:
-            get_order(session, source_order_id, user)
-        except NotFound as exc:
-            raise _source_order_not_found(source_order_id) from exc
     deposit = Deposit(
         pool_id=pool.id,
         ledger_type=normalized_ledger_type,
@@ -167,19 +179,10 @@ def update_deposit(
     user: CurrentUser | None = None,
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
-    money = positive_amount(amount, field="amount")
-    normalized_ledger_type = _normalize_ledger_type(
-        ledger_type, source_order_id=source_order_id
+    money, normalized_ledger_type, pool = _validate_deposit_input(
+        session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
+        counterparty_id=counterparty_id, source_order_id=source_order_id, user=user,
     )
-    if not _can_see_pool(user, pool_id):
-        raise _out_of_scope_error(pool_id)
-    pool = assert_pool_usable(session, pool_id)
-    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
-    if source_order_id is not None:
-        try:
-            get_order(session, source_order_id, user)
-        except NotFound as exc:
-            raise _source_order_not_found(source_order_id) from exc
 
     hold = session.scalar(
         select(Cashflow).where(

@@ -16,15 +16,15 @@ from app.business.inventory.account_create import create_account
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate.rebate_create import create_rebate
 from app.finance.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowCreate, CashflowUpdate
 from app.finance.reconciliation_schemas import ReconciliationCreate
 from app.finance.transfer_schemas import TransferRepair
-from app.finance.rebate_schemas import RebateUpdate
+from app.finance.rebate.rebate_schemas import RebateUpdate
 from app.finance.routers.cashflows_read_router import list_cashflows
 from app.finance.routers.deposits_router import cancel_deposit, lose_deposit, return_deposit
-from app.finance.routers.rebates_router import get_rebate
+from app.finance.rebate.rebates_router import get_rebate
 from app.finance.routers.reconciliation_router import (
     create_reconciliation,
     page_reconciliations,
@@ -342,7 +342,7 @@ from app.finance.routers.deposits_router import (  # noqa: E402
     delete_deposit as delete_deposit_endpoint,
     update_deposit as update_deposit_endpoint,
 )
-from app.finance.routers.rebates_router import (  # noqa: E402
+from app.finance.rebate.rebates_router import (  # noqa: E402
     update_rebate as update_rebate_endpoint,
 )
 from app.finance.reconciliation.resolve import resolve_reconciliation  # noqa: E402

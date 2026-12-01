@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate.rebate_create import create_rebate
 from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event

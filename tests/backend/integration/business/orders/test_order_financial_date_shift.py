@@ -46,7 +46,7 @@ from app.business.inventory.account_create import create_account
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.create import create_reconciliation
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate.rebate_create import create_rebate
 
 D1 = date(2026, 9, 10)
 D2 = date(2026, 10, 10)

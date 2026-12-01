@@ -112,7 +112,7 @@ class TestGetAndListOrders:
         from app.business.orders.router_outputs.detail import _order_details_output
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
         from app.domain.foundation import Pool
-        from app.finance.rebate_create import create_rebate
+        from app.finance.rebate.rebate_create import create_rebate
         from app.settings.auth.session import get_current_user
 
         default = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
@@ -154,8 +154,8 @@ class TestGetAndListOrders:
 
     def test_execution_summary_counts_only_active_rebates_as_income_component(self, seeded_db):
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
-        from app.finance.rebate_create import create_rebate
-        from app.finance.rebates import delete_rebate
+        from app.finance.rebate.rebate_create import create_rebate
+        from app.finance.rebate.rebates import delete_rebate
 
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
                              account_snapshot={"game_account": "rebate-summary"})

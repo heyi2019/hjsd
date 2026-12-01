@@ -8,7 +8,7 @@ from app.business.inventory.inventory import inventory_ledger
 from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate.rebate_create import create_rebate
 
 
 def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: int | None = None):

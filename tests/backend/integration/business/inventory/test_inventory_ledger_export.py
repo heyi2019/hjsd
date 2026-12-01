@@ -180,7 +180,7 @@ def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, 
 
 
 def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, seeded_db):
-    from app.finance.rebate_create import create_rebate
+    from app.finance.rebate.rebate_create import create_rebate
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="rebate-finance-export", business_mode="SELF",

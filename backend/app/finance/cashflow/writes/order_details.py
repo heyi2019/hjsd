@@ -17,8 +17,8 @@ from app.finance.cashflow.reads.order_details import detail_outputs
 from app.finance.cashflow.reads.order_editable import editable_rows
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
-from app.finance.rebate_lock import LockedRebate, lock_rebate_links
-from app.finance.rebates import delete_locked_rebate, update_locked_rebate
+from app.finance.rebate.rebate_lock import LockedRebate, lock_rebate_links
+from app.finance.rebate.rebates import delete_locked_rebate, update_locked_rebate
 from app.shared.audit import record_audit
 from app.shared.operation_operators import validate_optional_operator_ids
 

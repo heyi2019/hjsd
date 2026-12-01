@@ -6,7 +6,7 @@ from .routers.cashflows_read_router import router as cashflows_read_router
 from .routers.cashflows_write_router import router as cashflows_write_router
 from .routers.order_cashflow_details_router import router as order_cashflow_details_router
 from .routers.deposits_router import router as deposits_router
-from .routers.rebates_router import router as rebates_router
+from .rebate.rebates_router import router as rebates_router
 from .routers.reconciliation_router import router as reconciliation_router
 
 router = APIRouter()

@@ -25,7 +25,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate.rebate_create import create_rebate
 from app.finance.transfer_create import create_transfer
 from app.finance.transfer_repair import repair_transfer
 from app.finance.reconciliation.create import create_reconciliation

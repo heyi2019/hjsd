@@ -215,7 +215,7 @@ def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db
 
 def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, seeded_client, headers):
     from app.business.inventory.account_create import create_account
-    from app.finance.rebate_create import create_rebate
+    from app.finance.rebate.rebate_create import create_rebate
 
     stock = create_account(seeded_db, game_account="pickup-refund", business_mode="DISTRIBUTION",
                            inventory_type="PICKUP", actor="pytest")

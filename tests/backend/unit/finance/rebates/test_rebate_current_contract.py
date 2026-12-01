@@ -8,8 +8,8 @@ import importlib.util
 from app.shared import business_numbering
 from app.domain.base import Base
 from app.domain.trade_models import deposit_rebate
-from app.finance import rebate_schemas, rebates
-from app.finance.routers import rebates_router
+from app.finance.rebate import rebate_schemas, rebates
+from app.finance.rebate import rebates_router
 
 
 def test_rebate_has_only_register_and_edit_lifecycle():

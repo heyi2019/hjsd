@@ -27,7 +27,7 @@ def test_finance_models_live_with_their_business_responsibilities() -> None:
         ("cashflow_schemas", "CashflowOut"),
         ("reconciliation_schemas", "ReconciliationOut"),
         ("transfer_schemas", "TransferOut"),
-        ("rebate_schemas", "RebateOut"),
+        ("rebate.rebate_schemas", "RebateOut"),
         ("balance_schemas", "PoolBalanceOut"),
     ):
         cls = getattr(importlib.import_module(f"app.finance.{module}"), model)
@@ -125,8 +125,8 @@ def test_application_factory_registers_finance_operations(monkeypatch) -> None:
     from app.business import collaboration
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.cashflow.writes.reverse import reverse_cashflow
-    from app.finance.rebate_create import create_rebate
-    from app.finance.rebates import delete_rebate, update_rebate
+    from app.finance.rebate.rebate_create import create_rebate
+    from app.finance.rebate.rebates import delete_rebate, update_rebate
 
     monkeypatch.setattr(collaboration, "_cashflow_creator", None)
     monkeypatch.setattr(collaboration, "_cashflow_reverser", None)

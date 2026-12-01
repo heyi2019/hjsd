@@ -464,8 +464,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         or path.startswith("backend/app/business/orders/importing/")
         or path.startswith("backend/app/business/shared/order_detail/editing/")):
         selected.add("finance")
-    if (path.startswith(("backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/"))
-        or path in ("backend/app/finance/rebates.py", "backend/app/finance/rebate_access.py")):
+    if (path.startswith(("backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/"))):
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
         selected.add("reporting")

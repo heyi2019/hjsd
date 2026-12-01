@@ -918,7 +918,7 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
     if valid:
         assert import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True) == (1, 0)
         from app.domain.trade_models.deposit_rebate import RebateRecord
-        from app.finance.rebates import delete_rebate
+        from app.finance.rebate.rebates import delete_rebate
         stored = seeded_db.scalar(select(RebateRecord).where(RebateRecord.rebate_no == number))
         delete_rebate(seeded_db, stored.id, actor="pytest", user=user, reversed_on=date(2026, 10, 18))
         assert import_rebates(seeded_db, tables, [], {order.order_no: "update"}, user, include_events=True, include_cashflows=True) == (0, 1)

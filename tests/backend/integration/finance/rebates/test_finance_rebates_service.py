@@ -12,8 +12,8 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
 from app.core.tokens import hash_password
 from app.domain.users import User
-from app.finance import rebate_access, rebates
-from app.finance.rebate_create import create_rebate
+from app.finance.rebate import rebate_access, rebates
+from app.finance.rebate.rebate_create import create_rebate
 from app.finance.cashflow.writes.create import create_cashflow
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event

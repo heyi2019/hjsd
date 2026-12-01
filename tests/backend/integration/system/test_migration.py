@@ -616,7 +616,7 @@ def test_audit_action_labels_upgrade_preserves_unknown_codes(migration_db):
 
 
 def test_rebate_idempotency_upgrade_preserves_business_time(migration_db):
-    from app.finance.rebate_schemas import RebateOut
+    from app.finance.rebate.rebate_schemas import RebateOut
     engine, _target, env = migration_db
     response = {"id": 9, "rebate_no": "RB001", "source_order_id": 3, "rebate_type": "SELL", "operator": "pytest", "collected_on": "2026-10-17", "created_at": "2026-10-19T14:30:12", "amount": "100.00"}
     with engine.begin() as connection:

@@ -82,10 +82,9 @@
           "unit": {
             "business": 9,
             "finance": 1,
-            "settings": 1,
+            "settings": 2,
             "shared": 10,
-            "system": 8,
-            "workbench": 1
+            "system": 8
           },
           "module": {
             "business": 22,

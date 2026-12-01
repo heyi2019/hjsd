@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { BusinessReminderSettingsPanel } from "@/settings/panels/BusinessReminderSettingsPanel";
+import { BusinessReminderSettingsPanel } from "@/settings/business_reminders/BusinessReminderSettingsPanel";
 import { CompanyProfitSettingsPanel } from "@/settings/panels/CompanyProfitSettingsPanel";
 import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 

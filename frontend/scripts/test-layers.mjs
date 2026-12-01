@@ -38,7 +38,7 @@ export const fastTests = [
   "tests/frontend/module/finance/AccountingAttributeLabels.test.ts",
   "tests/frontend/unit/settings/field_definitions/formScopes.test.ts",
   "tests/frontend/unit/shared/antdTheme.test.ts",
-  "tests/frontend/unit/workbench/businessReminderConfig.test.ts",
+  "tests/frontend/unit/settings/business_reminders/businessReminderConfig.test.ts",
   // 共享层 API 客户端与工具函数
   "tests/frontend/unit/shared/catalog.orders.test.ts",
   "tests/frontend/unit/shared/catalog.test.ts",

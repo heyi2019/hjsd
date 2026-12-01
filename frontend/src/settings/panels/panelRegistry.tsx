@@ -21,7 +21,7 @@ import { PoolsAndRoutesPanel } from "../field_definitions/PoolsAndRoutesPanel";
 import { SequencesPanel } from "../field_definitions/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
 import { AppearancePanel } from "../../app/AppearancePanel";
-import { BusinessReminderSettingsPanel } from "./BusinessReminderSettingsPanel";
+import { BusinessReminderSettingsPanel } from "../business_reminders/BusinessReminderSettingsPanel";
 import { BusinessPeriodSettingsPanel } from "../options/BusinessPeriodSettingsPanel";
 import { CompanyProfitSettingsPanel } from "./CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";

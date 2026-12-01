@@ -77,18 +77,19 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const token = session.current();
+    setPools([]);
+    setEmployees([]);
     void Promise.all([poolsApi.list(), employeesApi.list()])
       .then(([poolList, employeeList]) => {
-        if (cancelled) return;
+        if (!session.isCurrent(token)) return;
         setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
         setEmployees(employeeList);
       })
       .catch((cause) => {
-        if (!cancelled) setError(normalizeError(cause));
+        if (session.isCurrent(token)) setError(normalizeError(cause));
       });
-    return () => { cancelled = true; };
-  }, [open]);
+  }, [accountKey, open, session]);
 
   useEffect(() => {
     if (!open || !props.account) return;

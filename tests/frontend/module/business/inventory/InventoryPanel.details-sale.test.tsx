@@ -712,6 +712,22 @@ it("上一单售出完成后，不清空或关闭新订单的表单", async () =
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }));
 });
 
+it("切换账号后旧资金账户加载失败不污染新表单", async () => {
+  let rejectOld!: (reason: Error) => void;
+  vi.mocked(poolsApi.list).mockReset()
+    .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectOld = reject; }))
+    .mockResolvedValue([{ id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" }] as never);
+  const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(1));
+  rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+  await screen.findByText("acc-2");
+  await act(async () => rejectOld(new Error("旧账户加载失败")));
+  expect(screen.queryByText("旧账户加载失败")).not.toBeInTheDocument();
+  await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
+  await ui.click(screen.getByLabelText("资金账户"));
+  expect(await screen.findByText(/利润池/)).toBeInTheDocument();
+});
+
 it("切换账号后旧售出人员重查失败不污染新表单", async () => {
   const messageError = vi.spyOn(appMessage, "error").mockImplementation((() => undefined) as never);
   const fields = allFormFields();

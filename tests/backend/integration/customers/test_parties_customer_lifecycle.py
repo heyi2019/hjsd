@@ -35,10 +35,10 @@ from app.business.inventory.account_create import create_account
 from app.customers.counterparty.counterparties import (
     create_counterparty,
     update_counterparty)
-from app.customers.customer_detail import get_customer_activity_summary, get_customer_detail
-from app.customers.customer_merge import duplicate_candidates, merge_customers
-from app.customers.customer_ops.queries import get_customer, list_customers
-from app.customers.customer_ops.writes import create_customer, set_customer_status, update_customer
+from app.customers.profiles.customer_detail import get_customer_activity_summary, get_customer_detail
+from app.customers.profiles.customer_merge import duplicate_candidates, merge_customers
+from app.customers.profiles.customer_ops.queries import get_customer, list_customers
+from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status, update_customer
 from app.shared.form_values import set_extra_values
 
 CUSTOMERS = "/api/customers"

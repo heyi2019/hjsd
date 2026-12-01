@@ -114,7 +114,7 @@ def test_installment_export_reuses_detail_queries_and_preserves_schedule_content
 def test_installment_order_context_reads_only_display_fields(seeded_db):
     from sqlalchemy import event
     from app.customers.counterparty.counterparties import create_counterparty
-    from app.customers.customer_ops.writes import create_customer
+    from app.customers.profiles.customer_ops.writes import create_customer
 
     account = _account(seeded_db, "installment-context-account")
     account.business_mode = "DISTRIBUTION"
@@ -327,8 +327,8 @@ def test_cancelling_new_installment_only_refunds_its_own_payments(seeded_db):
 
 def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client, seeded_db, headers):
     from app.business.orders.create_roles.roles import add_customer_role
-    from app.customers.customer_detail import get_customer_detail
-    from app.customers.customer_ops.writes import create_customer
+    from app.customers.profiles.customer_detail import get_customer_detail
+    from app.customers.profiles.customer_ops.writes import create_customer
     account = _account(seeded_db, "cancelled-installment-totals")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     customer = create_customer(seeded_db, display_name="分期统计客户", actor="pytest")

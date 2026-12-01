@@ -15,7 +15,7 @@ from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 
 
-from app.customers.customer_ops.queries import get_customer
+from app.customers.profiles.customer_ops.queries import get_customer
 
 def duplicate_candidates(
     session: Session,

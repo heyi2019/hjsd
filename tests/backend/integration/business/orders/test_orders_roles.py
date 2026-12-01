@@ -15,7 +15,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.create import create_order
 from app.business.orders.create_roles.roles import add_counterparty_role, add_customer_role
 from app.business.orders.events import post_event
-from app.customers.customer_ops.writes import create_customer, set_customer_status
+from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status
 from app.customers.counterparty.counterparties import create_counterparty
 
 TODAY = date(2026, 10, 4)

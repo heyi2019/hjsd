@@ -19,7 +19,7 @@ from app.domain.enums import (
     CustomerStatus)
 from app.business.inventory.account_create import create_account
 from app.customers.counterparty.counterparties import create_counterparty
-from app.customers.customer_ops.writes import create_customer, set_customer_status
+from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User

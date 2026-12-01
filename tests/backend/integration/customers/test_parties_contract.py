@@ -16,7 +16,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import (
     AuditAction)
 from app.domain.foundation import AuditLog
-from app.customers.customer_ops.writes import create_customer
+from app.customers.profiles.customer_ops.writes import create_customer
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"
@@ -92,7 +92,7 @@ def test_customer_list_query_filters_by_created_by(seeded_client, seeded_db):
 
 
 def test_customer_list_summary_and_export_use_same_filters(seeded_client, headers, monkeypatch):
-    from app.customers import customers_router
+    from app.customers.profiles import customers_router
 
     seen = []
     original_list = customers_router.parties_list_customers
@@ -169,13 +169,13 @@ def test_customer_options_can_find_exact_name(seeded_client, seeded_db, headers)
 
 
 def test_customer_export_applies_rate_limit(seeded_client, headers):
-    with mock.patch("app.customers.customers_router.customer_access_limiter.is_allowed", return_value=False):
+    with mock.patch("app.customers.profiles.customers_router.customer_access_limiter.is_allowed", return_value=False):
         response = seeded_client.get("/api/customers/export.csv", headers=headers)
     assert response.status_code == 429
 
 
 def test_customer_list_applies_rate_limit(seeded_client, headers):
-    with mock.patch("app.customers.customers_router.customer_access_limiter.is_allowed", return_value=False):
+    with mock.patch("app.customers.profiles.customers_router.customer_access_limiter.is_allowed", return_value=False):
         response = seeded_client.get("/api/customers", headers=headers)
     assert response.status_code == 429
 

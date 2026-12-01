@@ -276,7 +276,7 @@ def test_deleted_custom_choice_remains_visible_and_can_round_trip_for_existing_o
 
 def test_order_party_source_keeps_original_option_label(seeded_client, headers, seeded_db):
     from app.business.orders.create import create_order
-    from app.customers.customer_ops.writes import create_customer
+    from app.customers.profiles.customer_ops.writes import create_customer
     from app.domain.options import OptionSet
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from scripts.test_example_seed import seed_example_catalog
@@ -921,7 +921,7 @@ def test_stocks_export_has_no_total_limit(seeded_client, headers, monkeypatch):
 
 def test_customers_export_has_no_total_limit(seeded_client, headers, monkeypatch):
     """客户导出不截断结果。"""
-    from app.customers.customer_ops.queries import list_customers
+    from app.customers.profiles.customer_ops.queries import list_customers
 
     seen: dict[str, object] = {}
     original = list_customers
@@ -930,7 +930,7 @@ def test_customers_export_has_no_total_limit(seeded_client, headers, monkeypatch
         seen.update(kwargs)
         return original(db, **kwargs)
 
-    monkeypatch.setattr("app.customers.customers_router.parties_list_customers", spy)
+    monkeypatch.setattr("app.customers.profiles.customers_router.parties_list_customers", spy)
     resp = seeded_client.get("/api/customers/export.csv", headers=headers)
     assert resp.status_code == 200, resp.text
     assert "limit" in seen and seen["limit"] is None

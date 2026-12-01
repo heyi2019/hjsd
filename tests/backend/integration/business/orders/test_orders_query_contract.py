@@ -14,8 +14,8 @@ from app.core.security import CurrentUser, DEV_USERS
 from app.domain.enums import (
     AccountStatus,
     OrderStatus)
-from app.customers.customer_ops.queries import list_customers, count_customers
-from app.customers.customer_ops.writes import create_customer
+from app.customers.profiles.customer_ops.queries import list_customers, count_customers
+from app.customers.profiles.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow

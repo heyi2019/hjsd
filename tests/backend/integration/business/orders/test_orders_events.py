@@ -19,7 +19,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.business.installments import delivery as inst_delivery
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.customers.customer_ops.writes import set_customer_status
+from app.customers.profiles.customer_ops.writes import set_customer_status
 
 TODAY = date(2026, 10, 4)
 TODAY2 = date(2026, 10, 18)

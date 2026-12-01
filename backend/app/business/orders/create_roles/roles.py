@@ -8,7 +8,7 @@ from app.core.security import CurrentUser
 from app.shared.order_access import get_order
 from app.shared.audit import record_audit
 from app.customers.counterparty.counterparties import assert_counterparty_usable
-from app.customers.customer_merge import assert_customer_usable
+from app.customers.profiles.customer_merge import assert_customer_usable
 from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.business.orders._shared import _validate_participant_roles

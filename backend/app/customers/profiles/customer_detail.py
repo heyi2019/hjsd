@@ -21,7 +21,7 @@ from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.order_sale import recognized_sale_date_expression
 from app.shared.installment_amounts import remaining_receivable, total_receivable
 
-from app.customers.customer_ops.queries import get_customer
+from app.customers.profiles.customer_ops.queries import get_customer
 
 def get_customer_activity_summary(
     session: Session,

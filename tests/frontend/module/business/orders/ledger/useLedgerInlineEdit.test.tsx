@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useLedgerInlineEdit } from "@/business/orders/useLedgerInlineEdit";
+import { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import type { Order } from "@/shared/api/types/orders";

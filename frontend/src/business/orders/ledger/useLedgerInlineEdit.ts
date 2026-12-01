@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import { ordersApi } from "../../shared/api/orders-api/orders";
-import type { AccountExecutionDetail } from "../../shared/api/types/account-execution";
-import type { Order } from "../../shared/api/types/orders";
-import { normalizeError } from "../../shared/api/client";
-import { appMessage } from "../../shared/ui/appFeedback";
-import { useOrderDetailEditor } from "../shared/order_detail/editing/use-order-detail-editor";
-import { useKeyedLatestRequest, useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
-import { assertExecutionAccount } from "../shared/order_detail/execution-account";
+import { ordersApi } from "../../../shared/api/orders-api/orders";
+import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
+import type { Order } from "../../../shared/api/types/orders";
+import { normalizeError } from "../../../shared/api/client";
+import { appMessage } from "../../../shared/ui/appFeedback";
+import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
+import { useKeyedLatestRequest, useLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
 export function mergeLedgerOrderWithDetail(order: Order, detail: Pick<AccountExecutionDetail, "account">): Order {
   const { account } = detail;

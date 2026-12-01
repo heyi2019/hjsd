@@ -9,12 +9,12 @@ import type { BusinessOrderType } from "../shared/api/types/orders";
 import { BUSINESS_CREATE_ITEMS } from "./orders/helpers";
 import { OrderModals } from "./orders/OrdersPage.modals";
 import { useOrdersPageController } from "./orders/useOrdersPageController";
-import type { InitialLedgerFilters } from "./orders/useLedgerList";
+import type { InitialLedgerFilters } from "./orders/ledger/useLedgerList";
 import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter";
 
 const InventoryPanel = lazy(() => import("./inventory/InventoryPanel")
   .then(({ InventoryPanel }) => ({ default: InventoryPanel })));
-const OrdersLedgerPanel = lazy(() => import("./orders/OrdersLedgerPanel")
+const OrdersLedgerPanel = lazy(() => import("./orders/ledger/OrdersLedgerPanel")
   .then(({ OrdersLedgerPanel }) => ({ default: OrdersLedgerPanel })));
 const InstallmentsPanel = lazy(() => import("./installments/InstallmentsPanel")
   .then(({ InstallmentsPanel }) => ({ default: InstallmentsPanel })));

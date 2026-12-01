@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
-import { useLedgerList } from "@/business/orders/useLedgerList";
+import { useLedgerList } from "@/business/orders/ledger/useLedgerList";
 
 import { installmentsApi } from "@/shared/api/installments.api";
 const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();

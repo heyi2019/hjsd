@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { OrdersLedgerExpandedRow } from "./OrdersLedgerExpandedRow";
 import { OrdersLedgerFilters } from "./OrdersLedgerFilters";
 import { OrdersLedgerTable } from "./OrdersLedgerTable";
-import "../shared/BusinessLedger.css";
+import "../../shared/BusinessLedger.css";
 import "./OrdersLedgerPanel.css";
 
 type FiltersProps = ComponentProps<typeof OrdersLedgerFilters>;

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { navigation } from "./navigation";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
-import type { InitialLedgerFilters } from "../business/orders/useLedgerList";
+import type { InitialLedgerFilters } from "../business/orders/ledger/useLedgerList";
 
 /** 将当前 URL 解析为页面所需的深链参数。 */
 export function useAppRoute(pathname: string, search: string) {

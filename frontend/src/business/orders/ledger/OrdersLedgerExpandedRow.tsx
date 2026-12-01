@@ -1,10 +1,10 @@
 import { Spin } from "antd";
-import type { Order } from "../../shared/api/types/orders";
-import type { BusinessCenterEntryTab } from "../businessCenter";
-import { OrderDetail } from "../shared/order_detail/OrderDetail";
-import type { OrderPartyLink } from "../shared/order_detail/OrderDetail.shared";
-import { ReferenceDataErrors } from "../shared/order_detail/editing/ReferenceDataErrors";
-import { UnboundOrderDetail } from "./UnboundOrderDetail";
+import type { Order } from "../../../shared/api/types/orders";
+import type { BusinessCenterEntryTab } from "../../businessCenter";
+import { OrderDetail } from "../../shared/order_detail/OrderDetail";
+import type { OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
+import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
+import { UnboundOrderDetail } from "../UnboundOrderDetail";
 import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 
 type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,

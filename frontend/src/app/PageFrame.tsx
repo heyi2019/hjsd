@@ -4,7 +4,7 @@ import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
-import type { InitialLedgerFilters } from "../business/orders/useLedgerList";
+import type { InitialLedgerFilters } from "../business/orders/ledger/useLedgerList";
 
 const OrdersPage = lazy(() => import("../business/OrdersPage").then(({ OrdersPage }) => ({ default: OrdersPage })));
 const CustomersPage = lazy(() => import("../customers/CustomersPage").then(({ CustomersPage }) => ({ default: CustomersPage })));

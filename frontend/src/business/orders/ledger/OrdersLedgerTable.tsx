@@ -1,7 +1,7 @@
 import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
-import type { Order } from "../../shared/api/types/orders";
-import { DataTable } from "../../shared/ui";
+import type { Order } from "../../../shared/api/types/orders";
+import { DataTable } from "../../../shared/ui";
 import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import type { useLedgerList } from "./useLedgerList";
 

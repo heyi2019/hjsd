@@ -206,6 +206,8 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
     )
 def assert_pool_usable(session: Session, pool_id: int) -> Pool:
     """新业务登记前的池校验：存在且启用。"""
+    if isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= 2147483647:
+        raise Validation("pool_id 必须为有效的正整数", details={"field": "pool_id"})
     # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
     session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
     pool = session.get(Pool, pool_id, populate_existing=True)

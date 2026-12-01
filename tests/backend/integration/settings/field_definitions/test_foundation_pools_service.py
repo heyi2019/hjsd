@@ -132,6 +132,14 @@ class TestPools:
         assert result.id == pool.id
         assert result.status == PoolStatus.ACTIVE.value
 
+    @pytest.mark.parametrize("pool_id", [True, False, 0, -1, "1", 2147483648])
+    def test_assert_pool_usable_rejects_invalid_id_without_breaking_transaction(self, db, pool_id):
+        from app.core.errors import Validation
+
+        with pytest.raises(Validation, match="pool_id"):
+            assert_pool_usable(db, pool_id)
+        assert db.scalar(select(1)) == 1
+
 
 class TestDefaultPoolAndLookup:
     """Task #5 补口：默认资金账户语义（2026-11-17 路由下线后）与代码查找分支。"""

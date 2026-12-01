@@ -275,9 +275,9 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
     from app.business.shared.order_detail.editing import events as editing_events
     calls = []
     original = editing_events._linked_unlistings
-    def counted(db, listing):
-        calls.append(listing.id)
-        return original(db, listing)
+    def counted(db, order_id):
+        calls.append(order_id)
+        return original(db, order_id)
     monkeypatch.setattr(editing_events, "_linked_unlistings", counted)
     account = create_account(seeded_db, game_account="edit-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -285,7 +285,7 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
     unlisting, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST", occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["旧平台"], "platform_unlist_scope": "PLATFORM"})
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [" 新平台 "]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]})
     assert response.status_code == 200, response.text
-    assert calls == [listing.id]
+    assert calls == [order.id]
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] == ["新平台"]
 
@@ -299,6 +299,12 @@ def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, 
         active_calls.append(order_id)
         return original_active(db, order_id)
     monkeypatch.setattr(editing_events, "active_listings", counted_active)
+    from sqlalchemy import event as sqlalchemy_event
+    locked_queries = []
+    def count_locked(_conn, _cursor, statement, _params, _context, _many):
+        if "order_events.event_type =" in statement and "order_events.is_posted IS true FOR UPDATE" in statement:
+            locked_queries.append(statement)
+    sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", count_locked)
     account = create_account(seeded_db, game_account="batch-linked-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     pairs = []
@@ -308,8 +314,10 @@ def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, 
         pairs.append((listing, unlisting))
     drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": [new]}, "expected": event_original(seeded_db, listing.id, 'form_extra')} for (listing, _), new in zip(pairs, ("新甲", "新乙"))]
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": drafts})
+    sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", count_locked)
     assert response.status_code == 200, response.text
     assert active_calls == [order.id]
+    assert len(locked_queries) == 1
     seeded_db.expire_all()
     assert [seeded_db.get(OrderEvent, unlisting.id).form_extra["consignment_platforms"] for _, unlisting in pairs] == [["新甲"], ["新乙"]]
 
@@ -422,7 +430,7 @@ def test_batch_linked_unlisting_conflict_matches_in_linear_time(seeded_client, s
             return self.event_id
 
     linked = [LinkedEvent(10000 + index) for index in range(200)]
-    monkeypatch.setattr(editing_events, "_linked_unlistings", lambda _db, _event: linked)
+    monkeypatch.setattr(editing_events, "_linked_unlistings", lambda _db, _order_id: {str(listing.id): linked})
     drafts = [{"id": listing.id, "expected_amount": "0", "amount": "0", "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台乙"]}, "expected": event_original(seeded_db, listing.id, 'form_extra')}]
     drafts.extend({"id": 20000 + index, "expected_amount": "0", "amount": "0"} for index in range(200))
     drafts.append({"id": 10199, "expected_amount": "0", "amount": "0"})

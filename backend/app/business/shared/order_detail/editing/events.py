@@ -47,14 +47,18 @@ def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> d
     return result
 
 
-def _linked_unlistings(db: Session, listing: OrderEvent) -> list[OrderEvent]:
+def _linked_unlistings(db: Session, order_id: int) -> dict[str, list[OrderEvent]]:
     events = db.scalars(select(OrderEvent).where(
-        OrderEvent.order_id == listing.order_id,
+        OrderEvent.order_id == order_id,
         OrderEvent.event_type == "OPERATE",
         OrderEvent.is_posted.is_(True),
     ).with_for_update()).all()
-    return [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"
-        and str((event.form_extra or {}).get("consignment_event_id") or "") == str(listing.id)]
+    result: dict[str, list[OrderEvent]] = {}
+    for event in events:
+        extra = event.form_extra or {}
+        if extra.get("operation_type") == "UNLIST":
+            result.setdefault(str(extra.get("consignment_event_id") or ""), []).append(event)
+    return result
 
 
 def validate_event_edits(
@@ -69,6 +73,7 @@ def validate_event_edits(
     changes: list[tuple[OrderEvent, Cashflow | None, ExecutionEditItem, RebateRecord | None]] = []
     cost_delta = Decimal("0")
     active_listing_snapshot = None
+    unlisting_snapshot = None
     requested_event_ids = {item.id for item in payload.events}
     draft_ids_by_platform: dict[str, set[int]] = {}
     for item in payload.events:
@@ -147,7 +152,9 @@ def validate_event_edits(
                     ) for platform in new_platforms
                 ):
                     raise Validation("该平台已上架，请先下架后再重新上架")
-                linked = _linked_unlistings(db, event)
+                if unlisting_snapshot is None:
+                    unlisting_snapshot = _linked_unlistings(db, order_id)
+                linked = unlisting_snapshot.get(str(event.id), [])
                 linked_unlistings[event.id] = linked
                 if linked and (len(old_platforms) != 1 or len(new_platforms) != 1):
                     raise Validation("已有下架记录的多平台上架不能直接修改平台，请先核对历史记录")

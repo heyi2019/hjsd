@@ -13,17 +13,16 @@ from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
 
 
-def order_customer_count(
+def personal_order_customer_count(
     session: Session, *, trade_date_from: date | None = None, trade_date_to: date | None = None,
-    user: CurrentUser | None = None, mine: bool = False,
+    user: CurrentUser,
 ) -> int:
     stmt = select(func.count(Customer.id)).where(Customer.id.in_(order_customer_ids(
-        session, trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user, mine=mine,
+        session, trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user, mine=True,
     )))
-    if user is not None:
-        scope = owner_scope_filter(Customer.owner_id, user, session)
-        if scope is not None:
-            stmt = stmt.where(scope)
+    scope = owner_scope_filter(Customer.owner_id, user, session)
+    if scope is not None:
+        stmt = stmt.where(scope)
     return int(session.scalar(stmt) or 0)
 
 

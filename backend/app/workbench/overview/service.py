@@ -14,7 +14,7 @@ from app.core.security import (
 )
 from app.domain.enums import InstallmentContractType
 from app.shared.reminder_config import read_reminder_config
-from app.business.orders.query_summaries import order_customer_count, workbench_order_counts
+from app.business.orders.query_summaries import personal_order_customer_count, workbench_order_counts
 from app.operations.reports.commission import personal_commission_total
 from app.business.inventory.inventory import dashboard_inventory_summary
 from app.business.installments import queries as installment_queries
@@ -43,12 +43,11 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
             user=user,
         )
         orders = {"total_count": total_orders}
-        personal_customers = order_customer_count(
+        personal_customers = personal_order_customer_count(
             session,
             trade_date_from=period_from,
             trade_date_to=period_to,
             user=user,
-            mine=True,
         )
         inventory = dashboard_inventory_summary(
             session,

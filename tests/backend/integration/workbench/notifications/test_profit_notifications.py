@@ -152,7 +152,8 @@ def test_each_sale_notifies_seller_after_previous_notice_is_read(seeded_db):
     assert sum(row.read_at is None for row in rows) == 1
 
 
-def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app):
+@pytest.mark.parametrize(("current_number", "operator_ids"), [(9999, [1]), (9998, [1, 2])])
+def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app, current_number, operator_ids):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -182,18 +183,19 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app)
         with Session(engine, autoflush=False) as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             session.add(User(id=1, username="admin", display_name="管理员", password_hash="unused", role="ADMIN", owner_scope="ALL"))
+            session.add(User(id=2, username="operator", display_name="操作人", password_hash="unused", role="OPERATOR", owner_scope="ALL"))
             session.flush()
             order = _order(session, "number-limit")
             _buy(session, order)
             sequence = session.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == SequenceKey.NOTIFICATION.value))
-            sequence.current_value = 9999
+            sequence.current_value = current_number
             session.commit()
             order_id = order.id
             before_flows = len(session.scalars(select(Cashflow.id).where(Cashflow.order_id == order_id)).all())
         app.dependency_overrides[get_db] = request_session
         with TestClient(app) as client:
             result = client.post(f"/api/orders/{order_id}/events", headers={**{"X-Dev-User": "admin"}, "Idempotency-Key": uuid4().hex}, json={
-                "event_type": "SELL", "amount": "800", "occurred_on": TODAY2.isoformat(), "operator_user_ids": [1],
+                "event_type": "SELL", "amount": "800", "occurred_on": TODAY2.isoformat(), "operator_user_ids": operator_ids,
             })
         assert result.status_code == 422, result.text
         assert "通知编号已用尽" in result.json()["message"]
@@ -201,6 +203,9 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app)
             assert session.get(Order, order_id).status == "ACTIVE"
             assert not session.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")).all()
             assert len(session.scalars(select(Cashflow.id).where(Cashflow.order_id == order_id)).all()) == before_flows
+            assert not session.scalars(select(Notification.id)).all()
+            sequence = session.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == SequenceKey.NOTIFICATION.value))
+            assert sequence.current_value == current_number
     finally:
         app.dependency_overrides.pop(get_db, None)
         engine.dispose()

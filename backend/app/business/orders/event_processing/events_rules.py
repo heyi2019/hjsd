@@ -1,6 +1,6 @@
-"""business.orders.events_rules：事件准入规则、冲销配对与账号状态派生（ORD-02）。
+"""business.orders.event_processing.events_rules：事件准入规则、冲销配对与账号状态派生（ORD-02）。
 
-由 `orders.events.post_event` 调用；本模块不负责事件落库与流水生成。
+由 `orders.event_processing.events.post_event` 调用；本模块不负责事件落库与流水生成。
 """
 
 from __future__ import annotations

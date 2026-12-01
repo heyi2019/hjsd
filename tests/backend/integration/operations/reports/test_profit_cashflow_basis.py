@@ -91,7 +91,7 @@ def _add_flow(seeded_db, order_id: int, direction: str, amount: str) -> None:
 
 
 def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
-    """返点登记即收入确认（见 finance/rebates.py），不生成资金流水。"""
+    """返点登记即收入确认（见 finance/rebate/rebate_create.py），不生成资金流水。"""
     seeded_db.add(
         RebateRecord(
             rebate_no=f"REB-{uuid4().hex[:10]}",

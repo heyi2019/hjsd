@@ -204,8 +204,8 @@ def test_external_in_updates_income(seeded_db):
 def test_sale_and_rebate_are_income_subtypes_not_separate_columns(seeded_db):
     """售出(SELL)/返点(REBATE)流水源头都是 IN，进收入方向不单列。
 
-    返点流水源头见 finance/rebates.py（IN/category=REBATE）；
-    售出见 orders/events.py（IN/"SELL"）。
+    返点流水源头见 finance/rebate/rebate_create.py（IN/category=REBATE）；
+    售出见 orders/event_processing/events.py（IN/"SELL"）。
     """
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)
@@ -220,7 +220,7 @@ def test_sale_and_rebate_are_income_subtypes_not_separate_columns(seeded_db):
 def test_buy_amounts_are_expense_subtypes_not_separate_columns(seeded_db):
     """回收(HS)/提号(TH)买入流水源头都是 OUT，进支出方向不单列。
 
-    BUY 源头见 orders/events.py（OUT/"BUY"）。
+    BUY 源头见 orders/event_processing/events.py（OUT/"BUY"）。
     """
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)

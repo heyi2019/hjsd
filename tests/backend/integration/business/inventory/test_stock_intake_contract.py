@@ -3,7 +3,7 @@
 业务背景
 --------
 本 ERP 没有独立的「入库」接口：库存账号（Account）由订单建档时**内联创建**
-（orders.create._create_inline_inventory_account）。HS/TH/DG 订单携带 account_snapshot
+（orders.creation.create_inventory._create_inline_inventory_account）。HS/TH/DG 订单携带 account_snapshot
 建单即生成库存编号并写入 inventory_entry_at（入库时间）。因此「账号入库」的真实入口是
 ``POST /api/orders``（HS/TH/DG + account_snapshot）。
 

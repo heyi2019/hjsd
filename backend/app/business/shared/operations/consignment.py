@@ -2,7 +2,7 @@
 
 寄售属于原订单上的运营动作，不负责建单、建库存或资金处理。
 本模块对外只暴露三个业务入口：寄售上架、平台下架、系统下架；
-底层事件事务统一复用 ``orders.events``。
+底层事件事务统一复用 ``orders.event_processing.events``。
 """
 
 from __future__ import annotations

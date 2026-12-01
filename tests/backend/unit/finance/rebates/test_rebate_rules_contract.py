@@ -65,7 +65,7 @@ def test_rebate_legacy_action_routes_removed(app):
     assert "/api/rebates/{rebate_id}/settlements/{settlement_id}/reverse" not in paths
     # 2026-11-12 裁决废的是「作废（void）」与「物理删除」；返点登记即确认收入。
     # 但「误登记撤销」是保留路径：DELETE /rebates/{id} 保留原凭证并生成等额冲销流水
-    # （finance/rebates.py::delete_rebate + REBATE_DELETE 审计），不是作废入口。
+    # （finance/rebate/rebates.py::delete_rebate + REBATE_DELETE 审计），不是作废入口。
     detail = paths.get("/api/rebates/{rebate_id}", {})
     assert "delete" in detail  # 误登记撤销入口保留
     assert detail["delete"]["responses"].get("204") is not None  # 撤销成功无响应体

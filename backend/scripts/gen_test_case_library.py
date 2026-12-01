@@ -774,8 +774,12 @@ def _write_md(cases: list[dict], reg: dict) -> None:
             name = c["测试名称"].replace("|", "/")
             lines.append(f"| {c['测试编号']} | {name} | {c['测试层级']} | {c['优先级']} | {crit} |")
         lines.append("")
+    updated = prefix + begin + "\n".join(lines) + "\n" + end + suffix
+    timestamp = r"(?m)^> 生成时间：[^\n]*? ｜ "
+    if re.sub(timestamp, "> 生成时间： ｜ ", existing) == re.sub(timestamp, "> 生成时间： ｜ ", updated):
+        return
     with open(OUT_MD, "w", encoding="utf-8") as f:
-        f.write(prefix + begin + "\n".join(lines) + "\n" + end + suffix)
+        f.write(updated)
 
 
 if __name__ == "__main__":

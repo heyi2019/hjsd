@@ -381,3 +381,29 @@ def test_guards_declare_area() -> None:
     for fname in GUARD_AREA:
         assert fname in on_disk, f"守卫文件丢失：{fname}"
         _area_of(on_disk[fname])  # 无区域登记会 AssertionError
+
+
+def test_case_library_does_not_change_timestamp_without_content_changes(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from scripts import gen_test_case_library as generator
+
+    path = tmp_path / "cases.md"
+    path.write_text("<!-- CASE_LIBRARY_AUTO_BEGIN -->\nold\n<!-- CASE_LIBRARY_AUTO_END -->\n", encoding="utf-8")
+    monkeypatch.setattr(generator, "OUT_MD", str(path))
+
+    class FirstTime:
+        @classmethod
+        def now(cls, tz):
+            return datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    class LaterTime:
+        @classmethod
+        def now(cls, tz):
+            return datetime(2026, 1, 2, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(generator, "datetime", FirstTime)
+    generator._write_md([], {})
+    first = path.read_text(encoding="utf-8")
+    monkeypatch.setattr(generator, "datetime", LaterTime)
+    generator._write_md([], {})
+    assert path.read_text(encoding="utf-8") == first

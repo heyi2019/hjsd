@@ -39,7 +39,7 @@ from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from sqlalchemy import select
 
 D = date(2026, 10, 17)

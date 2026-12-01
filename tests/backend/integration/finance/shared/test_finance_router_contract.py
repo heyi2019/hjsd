@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit

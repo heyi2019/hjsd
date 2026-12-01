@@ -17,7 +17,7 @@ from app.core.tokens import build_access_token
 from app.domain.enums import (
     AccountStatus,
     CustomerStatus)
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.customers.counterparties import create_counterparty
 from app.customers.customer_ops.writes import create_customer, set_customer_status
 from app.domain.trade_models.account import Account

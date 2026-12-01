@@ -13,7 +13,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
 from app.business.orders import events
 from app.business.orders.create import create_order
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 
 
 TODAY = date(2026, 10, 6)

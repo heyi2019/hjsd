@@ -592,7 +592,7 @@ def test_inventory_import_rejects_duplicate_unsold_game_accounts(seeded_client, 
 
 
 def test_inventory_import_rejects_an_account_already_in_stock(seeded_client, seeded_db, headers):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.settings.field_definitions.pools import create_pool
 
     create_pool(seeded_db, name="已有库存测试账户", actor="pytest", is_default=True)

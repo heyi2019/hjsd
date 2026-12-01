@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from app.business.inventory.inventory import inventory_ledger
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
 
 

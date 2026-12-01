@@ -88,7 +88,7 @@ def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client
 
 
 def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, headers, seeded_db):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.business.orders.create import create_order
     from app.settings.field_definitions.game_types import create_game_type, update_game_type
 

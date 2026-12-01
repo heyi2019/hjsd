@@ -35,7 +35,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 
 from ._shared import _merge_form_extra, get_installment
 from app.shared.installment_amounts import total_receivable
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.settings.field_definitions.order_types import require_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no
 from app.shared.business_numbering import event_no as next_event_no

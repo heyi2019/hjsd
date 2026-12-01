@@ -912,7 +912,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     from datetime import date
     from sqlalchemy import select
     from sqlalchemy.orm import Session
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.business.orders.create import create_order
     from app.domain.foundation import GameTypeOption, Pool
     from app.domain.options import OptionSet
@@ -1111,7 +1111,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
 
 def test_upgrade_0002_rolls_back_when_legacy_reference_is_invalid(migration_0001_db):
     from sqlalchemy.orm import Session
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
 
     engine, env = migration_0001_db
     with Session(engine) as session:

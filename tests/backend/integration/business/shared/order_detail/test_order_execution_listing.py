@@ -8,7 +8,7 @@ import pytest
 from _execution_snapshot import event_original
 from sqlalchemy import select
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.domain.trade_models.order import OrderEvent

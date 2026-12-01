@@ -10,7 +10,7 @@ from _execution_snapshot import event_original
 from sqlalchemy import event as sqlalchemy_event, select
 from sqlalchemy.orm import Session
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.domain.foundation import AuditLog
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account

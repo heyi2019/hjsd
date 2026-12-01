@@ -19,7 +19,7 @@ from decimal import Decimal
 from app.domain.trade_models.account import Account
 from app.business.orders.create import create_order
 from app.business.inventory.inventory import dashboard_inventory_summary
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.business.inventory.schemas import AccountOut
 
 

@@ -13,6 +13,7 @@ from app.domain.enums import (
     InventoryAgeLevel,
     InventoryStatus,
     InventoryType,
+    OrderType,
     WalletRealName,
 )
 from app.domain.trade_models.account import Account
@@ -21,6 +22,11 @@ from .visibility import account_visibility_filter
 # 只按独立库存状态统计；分期状态属于 installments，不再占用库存口径。
 INVENTORY_STATUSES = (InventoryStatus.IN_STOCK.value,)
 _UNSET = object()
+ACCOUNT_FORM_SCOPE = {
+    InventoryType.RECOVERY.value: OrderType.HS.value,
+    InventoryType.PICKUP.value: OrderType.TH.value,
+    InventoryType.CONSIGNMENT.value: OrderType.DG.value,
+}
 
 # 库龄档位阈值：7 天内正常、8–30 天预警、超过 30 天超期。
 # 与 InventoryAgeLevel 一一对应，前后端不得各写一份。

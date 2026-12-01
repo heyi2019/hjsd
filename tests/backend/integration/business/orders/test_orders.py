@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from datetime import date
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.core.errors import ErrorCode
 from app.domain.trade_models.order import OrderEvent
 

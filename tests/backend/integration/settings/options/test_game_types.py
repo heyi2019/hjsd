@@ -113,7 +113,7 @@ def test_removed_game_and_channel_keep_historical_labels(seeded_db):
 def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
     from datetime import date
     from app.domain.options import OptionSet
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.business.orders.create import create_order
     from app.settings.field_definitions.catalog_seed import seed_catalog
     from scripts.test_example_seed import seed_example_catalog
@@ -145,7 +145,7 @@ def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
 
 
 def test_encoding_migration_rolls_back_if_game_cannot_be_matched(seeded_db):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     migration = _dictionary_migration()
     account = create_account(seeded_db, game_account="ambiguous-migration", game_type="未配置的游戏",
                              business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -162,7 +162,7 @@ def test_encoding_migration_rolls_back_if_game_cannot_be_matched(seeded_db):
 
 def test_encoding_migration_archives_unconfigured_channel_and_preserves_financial_ids(seeded_db):
     from datetime import date
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.business.orders.create import create_order
     from app.domain.foundation import Pool
     from app.domain.users import Team

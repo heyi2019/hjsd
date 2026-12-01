@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.errors import Validation
 from app.domain.enums import (
     OrderStatus)
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent

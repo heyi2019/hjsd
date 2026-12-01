@@ -31,7 +31,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.business.installments import create as inst_create
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.customers.counterparties import (
     create_counterparty,
     update_counterparty)

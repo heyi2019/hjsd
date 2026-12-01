@@ -42,7 +42,7 @@ from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.orders.mutations import update_order
 from app.operations.reports.monthly_pnl import monthly_pnl_report
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.create import create_reconciliation

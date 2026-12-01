@@ -13,7 +13,7 @@ from sqlalchemy import event as sqlalchemy_event, text
 from app.business.orders.create import create_order
 from app.business.orders.events import post_event
 from app.business.shared.order_detail.view import execution, execution_export
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.business.inventory import export as inventory_export
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow

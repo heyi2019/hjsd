@@ -122,7 +122,7 @@ def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, head
 
 
 def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
 
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="不可见账户")
@@ -157,7 +157,7 @@ def test_finance_overview_includes_account_rows_from_same_aggregation(seeded_cli
 
 
 def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, seeded_db, headers):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit
     from app.finance.deposits.writes import create_deposit
 
@@ -190,7 +190,7 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
 
 
 def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db, headers):
-    from app.business.inventory.profile import create_account
+    from app.business.inventory.account_create import create_account
     from app.business.orders.create import create_order
     from app.business.orders.events import post_event
 

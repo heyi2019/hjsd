@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import EventType
 from app.domain.trade_models.account import Account

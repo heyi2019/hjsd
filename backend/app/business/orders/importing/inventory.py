@@ -8,7 +8,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.inventory.profile import create_account
+from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
 from app.domain.enums import AccountStatus, AuditAction, SequenceKey
 from app.domain.foundation import DocumentSequence

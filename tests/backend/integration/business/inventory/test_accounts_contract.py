@@ -23,7 +23,8 @@ from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.business.inventory.inventory import inventory_cost_by_entry_date, inventory_ledger, inventory_ledger_query, list_accounts
 from app.business.inventory.visibility import account_visibility_filter
-from app.business.inventory.profile import create_account, get_account, update_account_profile
+from app.business.inventory.account_create import create_account
+from app.business.inventory.profile import get_account, update_account_profile
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebate_create import create_rebate
 from app.business.orders.create import create_order

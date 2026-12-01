@@ -13,7 +13,7 @@ export function buildCustomerOptions(existing: Pick<AccountExecutionCustomer, "i
   return [...oldOptions, ...customers.map((item) => ({ value: item.id, label: `${item.customer_no} · ${item.display_name}` }))];
 }
 
-export function mergeCustomerSearch(current: CustomerOption[], rows: CustomerOption[], selected: Set<number>) {
+export function mergePartySearch<T extends { id: number }>(current: T[], rows: T[], selected: Set<number>) {
   const rowIds = new Set(rows.map((row) => row.id).filter((id) => !Number.isNaN(id)));
   return [...current.filter((item) => selected.has(item.id) && !rowIds.has(item.id)), ...rows];
 }

@@ -10,7 +10,7 @@ import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderD
 import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
 import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
 import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
-import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergeCustomerSearch } from "@/business/shared/order_detail/party-selection";
+import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergePartySearch } from "@/business/shared/order_detail/party-selection";
 import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -133,7 +133,7 @@ describe("OrderDetail", () => {
     let reads = 0;
     const current = Array.from({ length: 200 }, (_, i) => ({ id: i, customer_no: `C${i}`, display_name: `旧${i}` }));
     const rows = Array.from({ length: 200 }, (_, i) => ({ get id() { reads += 1; return i + 100; }, customer_no: `C${i + 100}`, display_name: `新${i + 100}` }));
-    const result = mergeCustomerSearch(current, rows, new Set(current.map((item) => item.id)));
+    const result = mergePartySearch(current, rows, new Set(current.map((item) => item.id)));
     expect(result.length).toBe(300);
     expect(result[0].id).toBe(0);
     expect(result[100].id).toBe(100);

@@ -3,7 +3,7 @@ import type { MutableRefObject } from "react";
 import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
 import type { CounterpartyOption, CustomerOption } from "../../../shared/api/customers.api";
 import { normalizeError } from "../../../shared/api/client";
-import { mergeCustomerSearch } from "./party-selection";
+import { mergePartySearch } from "./party-selection";
 
 /** 参与方候选项的加载、搜索及旧请求失效。 */
 export function usePartyOptions(
@@ -43,7 +43,7 @@ export function usePartyOptions(
       void customersApi.options(keyword).then((rows) => {
         if (request !== customerSearchToken.current) return;
         const selected = new Set(Object.values(selectedCustomersRef.current).flat());
-        setCustomers((current) => mergeCustomerSearch(current, rows, selected));
+        setCustomers((current) => mergePartySearch(current, rows, selected));
         setCustomersError(null);
       }).catch((error) => { if (request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
     }, 300);
@@ -69,8 +69,7 @@ export function usePartyOptions(
       void counterpartiesApi.options(counterpartyRole, keyword).then((rows) => {
         if (request !== counterpartySearchToken.current) return;
         const selected = new Set(selectedCounterpartyRef.current);
-        const received = new Set(rows.map((item) => item.id));
-        setCounterparties((current) => [...current.filter((item) => selected.has(item.id) && !received.has(item.id)), ...rows]);
+        setCounterparties((current) => mergePartySearch(current, rows, selected));
         setCounterpartiesError(null);
       }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
     }, 300);

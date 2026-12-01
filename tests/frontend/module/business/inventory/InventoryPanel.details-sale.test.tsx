@@ -1021,8 +1021,10 @@ describe("库存售出三表单分支", () => {
     await ui.click(screen.getByText("分期付款"));
     await waitFor(() => expect(installmentsApi.previewSalePlan).toHaveBeenCalled());
     rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+    await ui.click(screen.getByText("分期付款"));
     await act(async () => resolvePreview({ per_period: "50.00", per_period_service_fee: "0.00", last_period: "49.99" } as never));
     expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("每期金额")).not.toHaveValue("50.00");
   });
 
   it("提号库存售出可选择分期出售，确立时收首付", async () => {

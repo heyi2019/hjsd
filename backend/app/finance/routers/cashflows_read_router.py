@@ -168,10 +168,7 @@ def export_cashflows_csv(
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> Response:
-    can_read = (
-        user.can_see_pool(pool_id) if pool_id is not None
-        else user.is_admin or user.owner_scope == "ALL" or bool(user.pool_ids)
-    )
+    can_read = visible_pool_ids(user, pool_id=pool_id) != []
     filters = _cashflow_filters(locals())
     output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
     offset = 0

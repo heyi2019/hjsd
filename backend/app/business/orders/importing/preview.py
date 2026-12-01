@@ -24,7 +24,8 @@ from .inventory import imports_inventory, inventory_entry_time, stock_number, ve
 from .ledger_reference import reference_errors, reference_labels
 from .parser import ImportTable
 from .preview_data import load_preview_data
-from .preview_details import SECTION_LABELS, detail_import_warnings, preview_details, validate_financial_details
+from .preview_details import SECTION_LABELS, detail_import_warnings, preview_details
+from .preview_financial import validate_financial_details
 from .preview_inventory import validate_inventory_duplicates
 from .reference_codes import resolve_new_account_references
 from app.settings.field_definitions.pools import require_default_pool

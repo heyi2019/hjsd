@@ -80,7 +80,7 @@ export const ordersApi = {
     api
       .get<Blob>("/orders/export.csv", { params: { ...params, _t: Date.now() }, paramsSerializer: { indexes: null }, responseType: "blob" })
       .then((r) => r.data),
-  /** 订单台账 Excel：两个 sheet —— 主订单信息（列表可见列）+ 详情信息（订单详情全字段）。 */
+  /** 订单台账 Excel：完整回流含主订单、详情、操作、资金和返点明细；日常查看另含补充明细。 */
   exportXlsx: (params: OrderExportParams<"full" | "readable">) =>
     api
       .get<Blob>("/orders/export.xlsx", { params: { ...params, _t: Date.now() }, paramsSerializer: { indexes: null }, responseType: "blob" })

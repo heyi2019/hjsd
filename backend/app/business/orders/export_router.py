@@ -82,10 +82,10 @@ def export_orders_xlsx(
     _user: CurrentUser = read_orders,
     _exporter: CurrentUser = export_access,
 ) -> Response:
-    """订单台账导出 Excel：Sheet「主订单信息」= 列表可见列，Sheet「详情信息」= 订单详情全字段。
+    """按当前筛选导出订单工作簿。
 
-    与 /orders/export.csv 同筛选口径、同全量不分页口径；两个 sheet 靠「订单号」关联，
-    故详情 sheet 首列固定带订单号。详情 sheet 用两级表头，一级板块为真合并单元格。
+    完整回流包含主订单、详情、操作、资金和返点五张表；日常查看另含补充明细。
+    明细以订单号关联，详情表使用分组表头。
     """
     orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     rows = order_list_payload(db, orders)

@@ -38,15 +38,19 @@ def report_csv(
     include_row_type: bool = True,
 ) -> str:
     """将报表 items 与 total 统一导出为 UTF-8 CSV，嵌套字段保留为 JSON。"""
-    items = report.get("items") if isinstance(report.get("items"), list) else []
-    total = report.get("total") if isinstance(report.get("total"), dict) else None
+    items = report["items"]
+    total = report.get("total")
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise TypeError("report items must be a list of dictionaries")
+    if total is not None and not isinstance(total, dict):
+        raise TypeError("report total must be a dictionary or None")
     rows: list[dict[str, Any]] = [
-        {ROW_TYPE_KEY: "ITEM", **item} for item in items if isinstance(item, dict)
+        {ROW_TYPE_KEY: "ITEM", **item} for item in items
     ]
     if total is not None:
         rows.append({ROW_TYPE_KEY: "TOTAL", **total})
     item_keys: set[str] = {
-        key for item in items if isinstance(item, dict) for key in item
+        key for item in items for key in item
     }
     # 只认「合计行独有」的键：明细里也出现过的未登记字段不算，
     # 否则界面没登记的明细字段会从合计行漏回导出表。

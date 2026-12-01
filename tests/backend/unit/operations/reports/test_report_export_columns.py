@@ -89,6 +89,17 @@ def test_report_csv_requires_explicit_columns():
         report_csv({"items": [{"order_no": "HS-1", "internal_id": 7}]})
 
 
+@pytest.mark.parametrize("report", [
+    {},
+    {"items": None},
+    {"items": [{"order_no": "HS-1"}, None]},
+    {"items": [], "total": "invalid"},
+])
+def test_report_csv_rejects_invalid_rows_instead_of_silently_losing_data(report):
+    with pytest.raises((KeyError, TypeError)):
+        report_csv(report, columns=[("order_no", "订单号", True)])
+
+
 def test_report_csv_includes_visible_columns_when_values_are_missing():
     text = report_csv({"items": [{"order_no": "HS-1"}]}, columns=[("order_no", "订单号", True), ("note", "备注", True), ("internal", "内部", False)])
     assert _header(text) == ["row_type", "订单号", "备注"]

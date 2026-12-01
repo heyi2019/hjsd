@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,6 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { optionSetList } from "@fixtures/api-responses";
 import { renderApp, renderLight } from "@fixtures/render";
-import { appMessage } from "@/shared/ui/appFeedback";
 
 const account = {
   id: 1,

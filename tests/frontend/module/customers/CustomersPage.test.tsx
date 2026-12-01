@@ -1,4 +1,3 @@
-import { CustomerPanel } from "@/customers/CustomerPanel";
 import { CustomerEditModal } from "@/customers/CustomerEditModal";
 import { CustomerCreateModal } from "@/customers/CustomerCreateModal";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -13,7 +12,6 @@ import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import type { OrderFormField } from "@/shared/api/types/forms";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";

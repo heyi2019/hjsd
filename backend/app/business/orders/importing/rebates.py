@@ -61,6 +61,16 @@ def import_rebates(
     existing_rebates = {rebate.rebate_no: (rebate, active) for rebate, active in session.execute(
         select(RebateRecord, active_rebate_filter()).where(RebateRecord.rebate_no.in_(rebate_numbers))
     ).all()} if rebate_numbers else {}
+    existing_flows: dict[tuple[int, str], list[Cashflow]] = defaultdict(list)
+    if existing_rebates:
+        for order_id, rebate_no, flow in session.execute(
+            select(OrderEvent.order_id, OrderEvent.source_id, Cashflow)
+            .join(Cashflow, OrderEvent.event_no == Cashflow.source_id)
+            .where(OrderEvent.order_id.in_([order.id for order in orders.values()]),
+                   OrderEvent.source_type == "REBATE", OrderEvent.source_id.in_(existing_rebates),
+                   Cashflow.source_type == "ORDER_EVENT")
+        ):
+            existing_flows[(order_id, rebate_no)].append(flow)
     seen: set[str] = set()
     pools_by_code: dict[str, Pool | None] = {}
     created = updated = 0
@@ -113,10 +123,7 @@ def import_rebates(
         if existing is not None:
             if existing.source_order_id != order.id or existing.rebate_type != rebate_type or (channel and channel != existing.channel):
                 raise Validation("返点单号对应的订单、类型或渠道不一致", details={"sheet": sheet, "row": row_number})
-            flows = session.scalars(select(Cashflow).join(OrderEvent, OrderEvent.event_no == Cashflow.source_id).where(
-                OrderEvent.order_id == order.id, OrderEvent.source_type == "REBATE", OrderEvent.source_id == number,
-                Cashflow.source_type == "ORDER_EVENT",
-            )).all()
+            flows = existing_flows.get((order.id, number), [])
             if len(flows) != 1 or not user.can_see_pool(flows[0].pool_id) or (pool is not None and pool.id != flows[0].pool_id):
                 raise Validation("返点关联资金账户不明确或无权修改", details={"sheet": sheet, "row": row_number})
             if not active:

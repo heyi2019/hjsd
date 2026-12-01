@@ -771,6 +771,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     lookups = []
     rebate_lookups = []
     status_lookups = []
+    flow_lookups = []
     def capture(_conn, _cursor, statement, _params, _context, _many):
         sql = " ".join(statement.lower().split())
         if "from orders where orders.order_no = " in sql:
@@ -779,6 +780,8 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
             rebate_lookups.append(sql)
         if "select rebate_records.id from rebate_records where rebate_records.id = " in sql:
             status_lookups.append(sql)
+        if "join order_events" in sql and "order_events.source_id = " in sql:
+            flow_lookups.append(sql)
     connection = seeded_db.connection()
     event.listen(connection, "before_cursor_execute", capture)
     try:
@@ -790,6 +793,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     assert pool_calls == [pool.code, pool.code]
     assert not rebate_lookups
     assert not status_lookups
+    assert not flow_lookups
 
 
 def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):

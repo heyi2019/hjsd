@@ -327,7 +327,7 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
     ))
     seeded_db.flush()
 
-    from app.shared.order_amounts import recovery_valuation_income_rows
+    from app.shared.order_noncash import recovery_valuation_income_rows
     assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], from_date=date(2026, 11, 1)) == [
         (original_id, date(2026, 11, 1), Decimal("40.00")),
     ]

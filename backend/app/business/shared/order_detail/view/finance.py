@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.shared.order_amounts import order_profit_flow_by_order, recovery_valuation_income_rows
+from app.shared.order_amounts import order_profit_flow_by_order
+from app.shared.order_noncash import recovery_valuation_income_rows
 
 from .execution_schemas import (
     ExecutionCashflowOut,

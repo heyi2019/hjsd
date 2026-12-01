@@ -12,7 +12,8 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.order_amounts import order_profit_flow_by_order, recovery_valuation_income_rows
+from app.shared.order_amounts import order_profit_flow_by_order
+from app.shared.order_noncash import recovery_valuation_income_rows
 from app.shared.scope import owner_scope_filter
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut

@@ -1013,6 +1013,18 @@ describe("库存售出三表单分支", () => {
     await waitFor(() => expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument());
   });
 
+  it("切换账号后不应用旧账号的分期预览", async () => {
+    let resolvePreview!: (value: never) => void;
+    vi.mocked(installmentsApi.previewSalePlan).mockReset().mockReturnValue(new Promise((resolve) => { resolvePreview = resolve; }));
+    const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "100" } });
+    await ui.click(screen.getByText("分期付款"));
+    await waitFor(() => expect(installmentsApi.previewSalePlan).toHaveBeenCalled());
+    rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+    await act(async () => resolvePreview({ per_period: "50.00", per_period_service_fee: "0.00", last_period: "49.99" } as never));
+    expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument();
+  });
+
   it("提号库存售出可选择分期出售，确立时收首付", async () => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
       ...allFormFields().filter((field) => field.order_type_code === scope),

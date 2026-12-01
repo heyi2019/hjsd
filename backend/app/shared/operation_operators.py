@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import String, any_, cast, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -148,7 +149,7 @@ def list_operation_operators_bulk(
         select(BusinessOperationOperator)
         .where(
             BusinessOperationOperator.entity_type == entity_type,
-            BusinessOperationOperator.entity_id.in_(normalized_ids),
+            BusinessOperationOperator.entity_id == any_(cast(normalized_ids, ARRAY(String))),
         )
         .order_by(BusinessOperationOperator.entity_id, BusinessOperationOperator.occurred_at, BusinessOperationOperator.id)
     ).all()

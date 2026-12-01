@@ -9,7 +9,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, case, func, select
+from sqlalchemy import Integer, Select, any_, case, cast, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -109,7 +110,7 @@ def installment_order_context(
         account.id: account
         for account in session.execute(
             select(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone)
-            .where(Account.id.in_(account_ids))
+            .where(Account.id == any_(cast(account_ids, ARRAY(Integer))))
         ).all()
     } if account_ids else {}
 
@@ -117,13 +118,13 @@ def installment_order_context(
     for order_id, name in session.execute(
         select(OrderCustomerRole.order_id, Customer.display_name)
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
-        .where(OrderCustomerRole.order_id.in_(order_ids))
+        .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))))
     ).all():
         parties.setdefault(order_id, name)
     for order_id, name in session.execute(
         select(OrderCounterpartyRole.order_id, Counterparty.display_name)
         .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
-        .where(OrderCounterpartyRole.order_id.in_(order_ids))
+        .where(OrderCounterpartyRole.order_id == any_(cast(order_ids, ARRAY(Integer))))
     ).all():
         parties.setdefault(order_id, name)
 
@@ -164,7 +165,7 @@ def list_installment_export_details(
     schedules_by_installment: dict[int, list[InstallmentSchedule]] = defaultdict(list)
     schedules = session.scalars(
         select(InstallmentSchedule)
-        .where(InstallmentSchedule.installment_id.in_(installment_ids))
+        .where(InstallmentSchedule.installment_id == any_(cast(installment_ids, ARRAY(Integer))))
         .order_by(InstallmentSchedule.installment_id, InstallmentSchedule.period_no)
     ).all()
     for schedule in schedules:
@@ -173,7 +174,7 @@ def list_installment_export_details(
     dispositions_by_installment: dict[int, list[InstallmentDisposition]] = defaultdict(list)
     dispositions = session.scalars(
         select(InstallmentDisposition)
-        .where(InstallmentDisposition.installment_id.in_(installment_ids))
+        .where(InstallmentDisposition.installment_id == any_(cast(installment_ids, ARRAY(Integer))))
         .order_by(
             InstallmentDisposition.installment_id,
             InstallmentDisposition.occurred_on,

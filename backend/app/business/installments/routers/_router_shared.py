@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Integer, any_, cast, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -64,7 +65,7 @@ def _installment_outputs(
     order_ids = {item.order_id for item in items}
     orders = {
         order.id: order
-        for order in db.scalars(select(Order).where(Order.id.in_(order_ids))).all()
+        for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
     }
     order_context = inst_queries.installment_order_context(db, list(orders.values()))
     schedules_by_installment: dict[int, list] = {}
@@ -88,7 +89,7 @@ def _installment_outputs(
         (installment_id, schedule_id): period_no
         for installment_id, schedule_id, period_no in db.execute(
             select(InstallmentSchedule.installment_id, InstallmentSchedule.id, InstallmentSchedule.period_no)
-            .where(InstallmentSchedule.id.in_(historical_schedule_ids))
+            .where(InstallmentSchedule.id == any_(cast(list(historical_schedule_ids), ARRAY(Integer))))
         ).all()
     } if historical_schedule_ids else {}
     return [

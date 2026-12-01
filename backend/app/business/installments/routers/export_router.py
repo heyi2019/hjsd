@@ -5,7 +5,8 @@ from datetime import date
 import json
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import Integer, any_, cast, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -91,7 +92,7 @@ def export_installments_csv(
         schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python")} for output in outputs for schedule in output.schedules]
         disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
         related_ids = {row["related_order_id"] for row in disposition_rows if row["related_order_id"] is not None}
-        related_query = select(Order.id, Order.order_no).where(Order.id.in_(related_ids))
+        related_query = select(Order.id, Order.order_no).where(Order.id == any_(cast(list(related_ids), ARRAY(Integer))))
         scope = owner_scope_filter(Order.owner_id, _user, db)
         if scope is not None:
             related_query = related_query.where(scope)

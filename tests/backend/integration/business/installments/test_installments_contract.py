@@ -588,3 +588,28 @@ def test_recovered_installment_schedules_cannot_be_waived_or_extended(seeded_cli
     seeded_db.refresh(contract)
     assert contract.waived_amount == 0 and contract.bad_debt_amount == 200
 
+
+
+def test_installment_export_details_support_large_id_sets(seeded_db):
+    schedules, dispositions = inst_queries.list_installment_export_details(seeded_db, list(range(1, 65537)))
+    assert schedules == {}
+    assert dispositions == {}
+
+
+def test_bulk_operation_operators_support_large_id_sets(seeded_db):
+    from app.shared.operation_operators import list_operation_operators_bulk
+
+    result = list_operation_operators_bulk(seeded_db, entity_type="installment", entity_ids=list(range(1, 65537)))
+    assert len(result) == 65536
+    assert result["65536"] == []
+
+
+def test_installment_order_context_supports_large_id_sets(seeded_db):
+    from types import SimpleNamespace
+
+    orders = [SimpleNamespace(id=i, account_id=None, order_no=f"O{i}", order_type="HS",
+                              trade_date=date(2026, 1, 1), account_snapshot={}, form_extra={})
+              for i in range(1, 65537)]
+    result = inst_queries.installment_order_context(seeded_db, orders)
+    assert len(result) == 65536
+    assert result[65536]["order_no"] == "O65536"

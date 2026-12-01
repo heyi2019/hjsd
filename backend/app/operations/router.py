@@ -179,8 +179,10 @@ def export_report(
     # REPORT_NAMES 四个报表的列作用域在 lists.scopes 全部注册（RPT_*），
     # report_scope 对合法报表名恒非空，无降级分支。
     scope = report_scope(report_name)
-    total = report.get("total") if isinstance(report.get("total"), dict) else None
-    rows = report.get("items") or []
+    total = report["total"]
+    rows = report["items"]
+    if not isinstance(rows, list) or not isinstance(total, dict):
+        raise TypeError("report export requires a list of items and a total dictionary")
     if scope.code == "RPT_ORDER_PROFIT":
         # 沿用原列表列键，保留用户显示配置；页面和导出都显示售出日期。
         rows = [{**row, "trade_date": row["sale_date"]} for row in rows]
@@ -196,7 +198,7 @@ def export_report(
         actor=user.username,
         after={
             "report_name": report_name,
-            "item_count": len(report.get("items") or []) if isinstance(report.get("items"), list) else 0,
+            "item_count": len(rows),
             "from": from_date.isoformat() if from_date else None,
             "to": to_date.isoformat() if to_date else None,
             "on": on.isoformat() if on else None,

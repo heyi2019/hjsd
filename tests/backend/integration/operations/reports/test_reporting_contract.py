@@ -39,6 +39,21 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.shared.order_amounts import order_amounts
 
 
+@pytest.mark.parametrize("report", [
+    {"items": [], "total": "invalid"},
+    {"items": None, "total": {}},
+    {"total": {}},
+    {"items": []},
+])
+def test_report_export_rejects_invalid_internal_report(seeded_client, headers, monkeypatch, report):
+    from importlib import import_module
+
+    router = import_module("app.operations.router")
+    monkeypatch.setattr(router, "report_for_export", lambda *args, **kwargs: report)
+    with pytest.raises((KeyError, TypeError)):
+        seeded_client.get("/api/reports/monthly-pnl/export.csv", headers=headers)
+
+
 def test_report_viewer_can_read_employee_options_for_operations_filter(
     seeded_client, viewer_headers
 ):

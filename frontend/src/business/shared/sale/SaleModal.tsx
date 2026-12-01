@@ -2,10 +2,9 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { poolsApi } from "../../../shared/api/pools.api";
-import { installmentsApi, type SaleInstallmentPlan } from "../../../shared/api/installments.api";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -14,16 +13,15 @@ import { useSession } from "../../../shared/state/session";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
-import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { collectFullPayment, collectInstallmentPayment } from "./receiver";
 import { SaleFinanceCard } from "./SaleFinanceCard";
+import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
-import { compareMoney } from "../../../shared/lib/money";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
 import "./SaleModal.css";
 
@@ -75,73 +73,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const { username } = useSession();
   const open = Boolean(props.account);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
-  const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
-  const saleAmount = Form.useWatch("amount", form);
-  const downPayment = Form.useWatch("down_payment", form);
-  const serviceFee = Form.useWatch("service_fee", form);
-  const periodServiceFee = Form.useWatch("per_period_service_fee", form);
-  const perPeriod = Form.useWatch("per_period", form);
-  const periods = Form.useWatch("periods", form);
-  const lastAutoPeriodFee = useRef<string | undefined>();
-  const lastAutoPeriodAmount = useRef<string | undefined>();
-  const [plan, setPlan] = useState<SaleInstallmentPlan | null>(null);
-
-  useEffect(() => {
-    setPlan(null);
-    const count = Number(periods);
-    const sale = String(saleAmount ?? "");
-    const down = String(downPayment || "0");
-    const saleValid = compareMoney(sale, "0");
-    const downValid = compareMoney(down, sale);
-    const fee = Number(serviceFee ?? 0);
-    if (!Number.isInteger(count) || count <= 0 || saleValid === null
-      || downValid === null || downValid > 0 || !Number.isFinite(fee) || fee < 0) {
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void installmentsApi.previewSalePlan({
-        sale_amount: String(saleAmount),
-        down_payment: String(downPayment ?? 0),
-        service_fee: String(serviceFee ?? 0),
-        periods: count,
-        ...(perPeriod == null || perPeriod === "" ? {} : { per_period: String(perPeriod) }),
-      }).then((result) => {
-        if (cancelled) return;
-        setPlan(result);
-        const nextFee = result.per_period_service_fee;
-        const isAutoFee = periodServiceFee === undefined || (lastAutoPeriodFee.current !== undefined && compareMoney(String(periodServiceFee), lastAutoPeriodFee.current) === 0);
-        if (isAutoFee) {
-          form.setFieldValue("per_period_service_fee", nextFee);
-          lastAutoPeriodFee.current = nextFee;
-        }
-        const nextAmount = result.per_period;
-        const isAutoAmount = perPeriod === undefined || (lastAutoPeriodAmount.current !== undefined && compareMoney(String(perPeriod), lastAutoPeriodAmount.current) === 0);
-        if (isAutoAmount) {
-          form.setFieldValue("per_period", nextAmount);
-          lastAutoPeriodAmount.current = nextAmount;
-        }
-      }).catch(() => {
-        if (!cancelled) setPlan(null);
-      });
-    }, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [downPayment, form, periodServiceFee, perPeriod, periods, saleAmount, serviceFee]);
-
-  useEffect(() => {
-    if (paymentMethod !== "INSTALLMENT") return;
-    const count = Number(periods);
-    if (!Number.isInteger(count) || count <= 0) return;
-    const current = form.getFieldValue("installment_schedule") as Array<{ due_on?: unknown }> | undefined;
-    const next = resizeInstallmentSchedule(current, count, (index) => ({ due_on: dayjs().add(index + 1, "month") })).map((item, index) => ({
-      ...item,
-      due_on: item.due_on ?? dayjs().add(index + 1, "month"),
-    }));
-    if (current?.length !== next.length || current.some((item) => !item?.due_on)) form.setFieldValue("installment_schedule", next);
-  }, [form, paymentMethod, periods]);
+  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan } = useSaleInstallmentPlan(form);
 
   useEffect(() => {
     if (!open) return;
@@ -162,10 +94,8 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     if (!open || !props.account) return;
     form.resetFields();
     setError(null);
-    lastAutoPeriodFee.current = undefined;
-    lastAutoPeriodAmount.current = undefined;
-    setPlan(null);
-  }, [form, open, props.account?.id, props.account?.source_order_id]);
+    resetPlan();
+  }, [form, open, props.account?.id, props.account?.source_order_id, resetPlan]);
 
   useEffect(() => {
     if (!open || !props.account) return;

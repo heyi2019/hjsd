@@ -1,0 +1,84 @@
+import { Form } from "antd";
+import type { FormInstance } from "antd";
+import dayjs from "dayjs";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { installmentsApi, type SaleInstallmentPlan } from "../../../shared/api/installments.api";
+import { compareMoney } from "../../../shared/lib/money";
+import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
+
+export function useSaleInstallmentPlan(form: FormInstance) {
+  const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
+  const saleAmount = Form.useWatch("amount", form);
+  const downPayment = Form.useWatch("down_payment", form);
+  const serviceFee = Form.useWatch("service_fee", form);
+  const periodServiceFee = Form.useWatch("per_period_service_fee", form);
+  const perPeriod = Form.useWatch("per_period", form);
+  const periods = Form.useWatch("periods", form);
+  const lastAutoPeriodFee = useRef<string | undefined>();
+  const lastAutoPeriodAmount = useRef<string | undefined>();
+  const [plan, setPlan] = useState<SaleInstallmentPlan | null>(null);
+
+  useEffect(() => {
+    setPlan(null);
+    const count = Number(periods);
+    const sale = String(saleAmount ?? "");
+    const down = String(downPayment || "0");
+    const saleValid = compareMoney(sale, "0");
+    const downValid = compareMoney(down, sale);
+    const fee = Number(serviceFee ?? 0);
+    if (!Number.isInteger(count) || count <= 0 || saleValid === null
+      || downValid === null || downValid > 0 || !Number.isFinite(fee) || fee < 0) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void installmentsApi.previewSalePlan({
+        sale_amount: String(saleAmount),
+        down_payment: String(downPayment ?? 0),
+        service_fee: String(serviceFee ?? 0),
+        periods: count,
+        ...(perPeriod == null || perPeriod === "" ? {} : { per_period: String(perPeriod) }),
+      }).then((result) => {
+        if (cancelled) return;
+        setPlan(result);
+        const nextFee = result.per_period_service_fee;
+        const isAutoFee = periodServiceFee === undefined || (lastAutoPeriodFee.current !== undefined && compareMoney(String(periodServiceFee), lastAutoPeriodFee.current) === 0);
+        if (isAutoFee) {
+          form.setFieldValue("per_period_service_fee", nextFee);
+          lastAutoPeriodFee.current = nextFee;
+        }
+        const nextAmount = result.per_period;
+        const isAutoAmount = perPeriod === undefined || (lastAutoPeriodAmount.current !== undefined && compareMoney(String(perPeriod), lastAutoPeriodAmount.current) === 0);
+        if (isAutoAmount) {
+          form.setFieldValue("per_period", nextAmount);
+          lastAutoPeriodAmount.current = nextAmount;
+        }
+      }).catch(() => {
+        if (!cancelled) setPlan(null);
+      });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [downPayment, form, periodServiceFee, perPeriod, periods, saleAmount, serviceFee]);
+
+  useEffect(() => {
+    if (paymentMethod !== "INSTALLMENT") return;
+    const count = Number(periods);
+    if (!Number.isInteger(count) || count <= 0) return;
+    const current = form.getFieldValue("installment_schedule") as Array<{ due_on?: unknown }> | undefined;
+    const next = resizeInstallmentSchedule(current, count, (index) => ({ due_on: dayjs().add(index + 1, "month") })).map((item, index) => ({
+      ...item,
+      due_on: item.due_on ?? dayjs().add(index + 1, "month"),
+    }));
+    if (current?.length !== next.length || current.some((item) => !item?.due_on)) form.setFieldValue("installment_schedule", next);
+  }, [form, paymentMethod, periods]);
+
+  const resetPlan = useCallback(() => {
+    lastAutoPeriodFee.current = undefined;
+    lastAutoPeriodAmount.current = undefined;
+    setPlan(null);
+  }, []);
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan };
+}

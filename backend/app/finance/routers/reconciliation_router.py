@@ -56,8 +56,6 @@ def list_balance_snapshots(
     user: CurrentUser = read_access,
 ) -> list[BalanceSnapshotOut]:
     """FIN-01-05：查询对账时即时固化的余额快照（只读历史台账）。"""
-    if pool_id is not None and not user.can_see_pool(pool_id):
-        return []
     items = finance_list_balance_snapshots(db, pool_id=pool_id, user=user)
     return [BalanceSnapshotOut.model_validate(item) for item in items]
 

@@ -1,7 +1,6 @@
 """对账记录和余额快照的可见范围查询。"""
 from __future__ import annotations
 
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -38,17 +37,14 @@ def list_balance_snapshots(
     user: CurrentUser | None = None,
 ) -> list[BalanceSnapshot]:
     """查询随对账即时固化的余额快照（FIN-01-05），按日期倒序。"""
+    visible = visible_pool_ids(user, pool_id=pool_id)
+    if visible == []:
+        return []
     stmt = select(BalanceSnapshot)
-    if pool_id is not None:
-        if user is not None and not user.can_see_pool(pool_id):
-            return []
-        stmt = stmt.where(BalanceSnapshot.pool_id == pool_id)
-    elif user is not None and not (user.is_admin or user.owner_scope == "ALL"):
-        stmt = stmt.where(BalanceSnapshot.pool_id.in_(sorted(user.pool_ids)))
+    if visible is not None:
+        stmt = stmt.where(BalanceSnapshot.pool_id.in_(visible))
     return list(
         session.scalars(
             stmt.order_by(BalanceSnapshot.snapshot_on.desc(), BalanceSnapshot.id.desc())
         ).all()
     )
-
-

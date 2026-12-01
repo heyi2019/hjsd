@@ -401,3 +401,18 @@ def test_balance_snapshot_excludes_deposit_loss(seeded_db):
         select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)
     )
     assert snapshot.balance == Decimal("1000.00")
+
+
+def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):
+    from app.finance.reconciliation.queries import list_balance_snapshots
+
+    for pool_id, day in ((1, 15), (2, 16), (1, 17)):
+        create_reconciliation(seeded_db, pool_id=pool_id, reconciled_on=date(2026, 10, day),
+                              account_label=f"账户{day}", statement_balance=Decimal("0"), actor="pytest")
+    user = CurrentUser(id=42, username="scoped", roles=(), permissions=frozenset(),
+                       pool_ids=frozenset({1}), owner_scope="SELF")
+    rows = list_balance_snapshots(seeded_db, user=user)
+    assert [(row.pool_id, row.snapshot_on.day) for row in rows] == [(1, 17), (1, 15)]
+    assert list_balance_snapshots(seeded_db, user=user, pool_id=2) == []
+    assert list_balance_snapshots(seeded_db, user=_restricted_user()) == []
+    assert len(list_balance_snapshots(seeded_db, pool_id=2)) == 1

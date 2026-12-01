@@ -20,7 +20,6 @@ from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATIO
 from ._common import (
     AGE_WARNING_MAX_DAYS,
     INVENTORY_STATUSES,
-    inventory_age_days as age_days,
 )
 from .visibility import account_visibility_filter
 
@@ -250,14 +249,8 @@ def dashboard_inventory_summary(
     }
 
 
-def inventory_age_days(row: Account, *, today: date | None = None) -> int | None:
-    """库龄（自然日）只以入库存时间为准。"""
-    return age_days(row.inventory_entry_at, today=today)
-
-
 __all__ = [
     "dashboard_inventory_summary",
-    "inventory_age_days",
     "inventory_cost_by_entry_date",
     "inventory_cost_query",
     "inventory_ledger",

@@ -62,7 +62,7 @@ class CashflowTotalsOut(BaseModel):
 
 
 class CashflowCreate(RequestModel):
-    pool_id: int
+    pool_id: int = Field(gt=0, strict=True)
     occurred_on: date
     direction: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -79,7 +79,7 @@ class CashflowCreate(RequestModel):
 class CashflowUpdate(RequestModel):
     """工作室手工收支直接编辑，不进入审批态。"""
 
-    pool_id: int
+    pool_id: int = Field(gt=0, strict=True)
     occurred_on: date
     direction: str
     ledger_type: Literal["STUDIO"] = "STUDIO"
@@ -100,7 +100,7 @@ class CashflowReverse(RequestModel):
 
 
 class OrderCashflowDetailSnapshot(RequestModel):
-    pool_id: int | None = None
+    pool_id: int | None = Field(default=None, gt=0, strict=True)
     direction: str | None = None
     amount: Decimal
     created_at: datetime

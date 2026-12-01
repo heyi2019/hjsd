@@ -37,6 +37,61 @@ from app.finance.balances import pool_balance
 TODAY = date(2026, 10, 4)
 
 
+@pytest.mark.parametrize("endpoint, field", [
+    ("/api/cashflows", "pool_id"),
+    ("/api/transfers", "source_pool_id"),
+    ("/api/transfers", "target_pool_id"),
+    ("/api/deposits", "pool_id"),
+    ("/api/reconciliations", "pool_id"),
+])
+def test_finance_writes_reject_boolean_pool_without_ledger_changes(seeded_client, seeded_db, headers, endpoint, field):
+    from sqlalchemy import func
+    from app.domain.trade_models.cashflow import BalanceSnapshot, Reconciliation
+    from app.domain.trade_models.deposit_rebate import Deposit
+
+    create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", category="OTHER", amount="200", actor="pytest")
+    payloads = {
+        "/api/cashflows": {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "category": "OTHER", "amount": "10"},
+        "/api/transfers": {"source_pool_id": 1, "target_pool_id": 2, "occurred_on": TODAY.isoformat(), "amount": "10"},
+        "/api/deposits": {"pool_id": 1, "amount": "10", "paid_on": TODAY.isoformat(), "counterparty_id": deposit_counterparty(seeded_db)},
+        "/api/reconciliations": {"pool_id": 1, "reconciled_on": TODAY.isoformat(), "account_label": "核对", "statement_balance": "200"},
+    }
+    payload = payloads[endpoint]
+    payload[field] = True
+    before = {model: seeded_db.scalar(select(func.count()).select_from(model)) for model in (Cashflow, Deposit, Reconciliation, BalanceSnapshot)}
+    response = seeded_client.post(endpoint, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert response.status_code == 422, response.text
+    assert field in response.text
+    assert {model: seeded_db.scalar(select(func.count()).select_from(model)) for model in before} == before
+
+
+def test_related_funding_requests_reject_boolean_account_ids():
+    from pydantic import ValidationError
+    from app.business.installments.create_schema import StockSaleIn as InstallmentSaleIn
+    from app.business.installments.operation_schema import EarlySettlementIn, PaymentIn
+    from app.business.orders.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.stock_sale_schema import StockSaleIn
+    from app.business.shared.order_detail.editing.schemas import ExecutionCashflowEditItem
+    from app.finance.cashflow_schemas import CashflowUpdate, OrderCashflowDetailSnapshot
+    from app.finance.transfer_schemas import TransferRepair
+
+    cases = [
+        (PaymentIn, {"amount": "1", "paid_on": TODAY, "pool_id": True}, "pool_id"),
+        (EarlySettlementIn, {"paid_on": TODAY, "pool_id": True}, "pool_id"),
+        (StockSaleIn, {"amount": "1", "occurred_on": TODAY, "pool_id": True}, "pool_id"),
+        (InstallmentSaleIn, {"order_id": 1, "periods": 1, "first_due_on": TODAY, "paid_on": TODAY, "pool_id": True}, "pool_id"),
+        (InventoryOffsaleIn, {"reason": "测试", "occurred_on": TODAY, "unlisted_at": "2026-10-04T12:00:00", "pool_id": True}, "pool_id"),
+        (ExecutionCashflowEditItem, {"flow_no": "SR00001", "expected": {}, "pool_id": True}, "pool_id"),
+        (CashflowUpdate, {"pool_id": True, "occurred_on": TODAY, "direction": "OUT", "category": "OTHER", "amount": "1"}, "pool_id"),
+        (OrderCashflowDetailSnapshot, {"pool_id": True, "amount": "1", "created_at": "2026-10-04T12:00:00", "operator_user_ids": [], "note": ""}, "pool_id"),
+        (TransferRepair, {"counterpart_pool_id": True, "reason": "测试"}, "counterpart_pool_id"),
+    ]
+    for model, payload, field in cases:
+        with pytest.raises(ValidationError) as exc:
+            model.model_validate(payload)
+        assert any(error["loc"] == (field,) for error in exc.value.errors()), model.__name__
+
+
 def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, headers):
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
 

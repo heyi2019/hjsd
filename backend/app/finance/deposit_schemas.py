@@ -12,7 +12,7 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
 class DepositCreate(RequestModel):
-    pool_id: int
+    pool_id: int = Field(gt=0, strict=True)
     amount: Decimal
     paid_on: date
     ledger_type: str = CashflowLedgerType.BUSINESS.value

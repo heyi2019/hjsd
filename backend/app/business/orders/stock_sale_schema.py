@@ -12,7 +12,7 @@ class StockSaleIn(BaseModel):
 
     amount: Decimal = Field(ge=0)
     occurred_on: date
-    pool_id: int | None = Field(default=None, gt=0)
+    pool_id: int | None = Field(default=None, gt=0, strict=True)
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     note: str | None = None
     bound_phone: str | None = Field(default=None, max_length=64)

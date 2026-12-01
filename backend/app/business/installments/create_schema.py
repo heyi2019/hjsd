@@ -58,6 +58,6 @@ class StockSaleIn(InstallmentCreate):
     contract_type: Literal["STOCK_SALE"] = "STOCK_SALE"
     form_extra: dict[str, Any] | None = None
     paid_on: date
-    pool_id: int | None = Field(default=None, gt=0)
+    pool_id: int | None = Field(default=None, gt=0, strict=True)
     customer_input: CustomerDraftInput | None = None
     delivery_form_extra: dict[str, object] | None = None

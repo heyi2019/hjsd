@@ -10,8 +10,8 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
 class TransferCreate(RequestModel):
-    source_pool_id: int
-    target_pool_id: int
+    source_pool_id: int = Field(gt=0, strict=True)
+    target_pool_id: int = Field(gt=0, strict=True)
     amount: Decimal
     occurred_on: date
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -20,7 +20,7 @@ class TransferCreate(RequestModel):
 
 
 class TransferRepair(RequestModel):
-    counterpart_pool_id: int
+    counterpart_pool_id: int = Field(gt=0, strict=True)
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 

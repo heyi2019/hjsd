@@ -9,7 +9,7 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 
 
 class ReconciliationCreate(RequestModel):
-    pool_id: int
+    pool_id: int = Field(gt=0, strict=True)
     reconciled_on: date
     account_label: str
     statement_balance: Decimal

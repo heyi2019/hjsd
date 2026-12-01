@@ -560,3 +560,9 @@ class TestPolicyAllocationGuards:
         items[2]["allocation_rate"] = "70"  # OPERATION 70% > 可分配 60%
         with pytest.raises(Validation, match="人员分润比例不能超过扣除公司比例后的可分配比例"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
+
+
+def test_customer_activity_summary_accepts_large_customer_sets(seeded_db):
+    summary = get_customer_activity_summary(seeded_db, list(range(1, 65537)))
+    assert len(summary) == 65536
+    assert summary[65536]["active_order_count"] == 0

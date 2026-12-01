@@ -5,7 +5,8 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, any_, cast, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -38,6 +39,7 @@ def get_customer_activity_summary(
     }
     if not ids:
         return summary
+    customer_id_array = cast(list(ids), ARRAY(Integer))
     stmt = select(
         OrderCustomerRole.customer_id,
         func.array_agg(OrderCustomerRole.role.distinct()),
@@ -47,7 +49,7 @@ def get_customer_activity_summary(
         func.max(Order.created_at),
     ).join(
         Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id.in_(ids)).group_by(OrderCustomerRole.customer_id)
+    ).where(OrderCustomerRole.customer_id == any_(customer_id_array)).group_by(OrderCustomerRole.customer_id)
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.where(scope)
@@ -61,7 +63,7 @@ def get_customer_activity_summary(
     event_stmt = select(OrderCustomerRole.customer_id, func.max(OrderEvent.created_at)).join(
         OrderEvent, OrderEvent.order_id == OrderCustomerRole.order_id
     ).join(Order, Order.id == OrderCustomerRole.order_id).where(
-        OrderCustomerRole.customer_id.in_(ids)
+        OrderCustomerRole.customer_id == any_(customer_id_array)
     )
     if scope is not None:
         event_stmt = event_stmt.where(scope)

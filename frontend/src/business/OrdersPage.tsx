@@ -49,6 +49,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   const [markingOverdue, setMarkingOverdue] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
     setActiveTab(key);
+    if (mobile) onNavigate?.("business", key);
   };
   const markOverdue = async () => {
     setMarkingOverdue(true);
@@ -107,7 +108,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "订单台账",
             children: (
               <Suspense fallback={loadingTab}>
-                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} />
+                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobileEditFooter={mobile && active} />
               </Suspense>
             ),
           },

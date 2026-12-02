@@ -1,6 +1,7 @@
-import { FilterOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { Button, Segmented, Space, Tooltip } from "antd";
-import { useId, useState, type ReactNode } from "react";
+import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
+import { QuestionCircleOutlined } from "@ant-design/icons";
+import { Segmented, Tooltip } from "antd";
+import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
@@ -9,14 +10,14 @@ import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
 import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
 import type { InventoryController } from "./useInventoryController";
 
-export function InventoryToolbar({ list, employees, mobile, exportAction }: {
+export function InventoryToolbar({ list, employees, mobile, exportAction, expanded, onToggle }: {
   list: InventoryController["list"];
   employees: InventoryController["detail"]["employees"];
   mobile: boolean;
   exportAction: ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const filterId = useId();
   const {
     businessMode,
     businessOptions,
@@ -46,7 +47,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction }: {
       searchButtonLabel="搜索库存账号"
       onSearch={(_value, _event, info) => { if (info?.source !== "clear") list.submitSearch(); }}
       value={keyword}
-      placeholder="搜索账号 / 产品 / 游戏类型 / 区服 / 成本"
+      placeholder={mobile ? "搜账号、产品、订单号或库存编号" : "搜索账号 / 产品 / 游戏类型 / 区服 / 成本"}
       aria-label="搜索库存账号"
       className="ui-ledger-search ui-filter-search"
       onChange={(event) => { list.setKeyword(event.target.value); setPage(1); }}
@@ -105,26 +106,6 @@ export function InventoryToolbar({ list, employees, mobile, exportAction }: {
     </>
   );
 
-  if (!mobile) {
-    return <Space wrap className="ui-filter-bar ui-filter-bar--spaced business-ledger-filters">
-      {search}
-      {filters}
-      {exportAction}
-    </Space>;
-  }
-
-  const activeCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, ageGtDays, inventoryType, businessMode].filter(Boolean).length;
-  return (
-    <>
-      <div className="inventory-mobile-search">
-        {search}
-        <Button icon={<FilterOutlined aria-hidden />} aria-expanded={expanded} aria-controls={expanded ? filterId : undefined} onClick={() => setExpanded(!expanded)}>
-          {activeCount ? `筛选 · ${activeCount}` : "筛选"}
-        </Button>
-      </div>
-      {expanded && <Space id={filterId} wrap className="ui-filter-bar ui-filter-bar--spaced business-ledger-filters">
-        {filters}
-      </Space>}
-    </>
-  );
+  return <ListFilterBar primaryControl={search} filters={filters} activeFilterCount={list.activeFilterCount}
+    filterClassName="business-ledger-filters" exportAction={exportAction} mobile={mobile} expanded={expanded} onToggle={onToggle} />;
 }

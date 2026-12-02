@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 
 /** 侧栏可见时根据滚动位置更新顶部和底部渐隐。 */
-export function useNavigationScrollEdges(visible: boolean) {
+export function useNavigationScrollEdges() {
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = navRef.current;
-    if (!visible || !nav) return undefined;
+    if (!nav) return undefined;
     const EDGE = 18;
     let frame = 0;
     const apply = () => {
@@ -25,6 +25,6 @@ export function useNavigationScrollEdges(visible: boolean) {
       window.removeEventListener("resize", schedule);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [visible]);
+  }, []);
   return navRef;
 }

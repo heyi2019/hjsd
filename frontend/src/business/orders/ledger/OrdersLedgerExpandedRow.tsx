@@ -15,12 +15,13 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
 
-export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate }: {
+export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, mobileEditFooter }: {
   order: Order;
   editor: LedgerDetailEditor;
   load: () => Promise<void>;
   operatorUsername: string;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
+  mobileEditFooter?: boolean;
 }) {
   if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} />;
   const detail = editor.ledgerOrderDetails[order.id];
@@ -54,6 +55,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       onSave={editor.saveInline}
       onCancel={editor.cancelInlineEdit}
       saving={editor.savingAccount}
+      mobileEditFooter={mobileEditFooter}
     />
   </>);
 }

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 export function InventoryView({ list, detail, actions, createAction }: InventoryController & { createAction?: ReactNode }) {
   return (
     <section className="ui-stack">
-      <ErrorBanner error={list.error} onRetry={() => void list.load()} />
+      {!list.mobile && <ErrorBanner error={list.error} onRetry={() => void list.load()} />}
       <InventoryLedger list={list} detail={detail} actions={actions} createAction={createAction} />
       <InventoryModals list={list} detail={detail} actions={actions} />
     </section>

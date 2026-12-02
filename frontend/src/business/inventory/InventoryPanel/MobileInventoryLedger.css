@@ -1,0 +1,58 @@
+.inventory-mobile-ledger .ui-stat-row {
+  margin-block-end: var(--space-3);
+}
+
+.inventory-mobile-list {
+  min-width: 0;
+}
+
+.inventory-mobile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "identity age arrow" "ids cost arrow";
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  width: 100%;
+  min-height: var(--sz-48);
+  padding: var(--space-3) 0;
+  color: var(--color-text-primary);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--border-w) solid var(--color-border);
+  text-align: start;
+  font: var(--font-body-s);
+  cursor: pointer;
+}
+
+.inventory-mobile-row:active { background: var(--brand-soft); }
+.inventory-mobile-row__identity { grid-area: identity; font-weight: 650; }
+.inventory-mobile-row__ids { grid-area: ids; font: var(--font-caption); color: var(--color-text-secondary); }
+.inventory-mobile-row__identity, .inventory-mobile-row__ids {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.inventory-mobile-row__age, .inventory-mobile-row__cost {
+  text-align: end;
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+.inventory-mobile-row__age { grid-area: age; color: var(--color-text-secondary); }
+.inventory-mobile-row__cost { grid-area: cost; }
+.inventory-mobile-row__arrow { grid-area: arrow; align-self: center; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
+.inventory-mobile-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
+.inventory-mobile-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
+.inventory-mobile-detail__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.inventory-mobile-detail__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  background: var(--glass);
+  border-radius: var(--radius-md);
+}
+.inventory-mobile-detail__summary dt { font: var(--font-caption); color: var(--color-text-secondary); }
+.inventory-mobile-detail__summary dd { margin: 0; font: var(--font-body-s); overflow-wrap: anywhere; }
+.orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .inventory-mobile-detail) > .ant-tabs-nav { display: none; }

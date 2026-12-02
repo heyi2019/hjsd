@@ -41,24 +41,20 @@
   .workbench-page .ui-entry-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 640px) {
-  /* iOS 聚焦小于 16px 的输入框时会自动放大页面。 */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
-    font-size: 16px !important;
-  }
+/* 手机横竖屏共用底部导航，与 useMobileViewport 的判定一致。 */
+@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   .app-shell { display: block; }
-  /* 杜绝页面级横向平移：宽内容在各自容器内滚动，而非撑破视口（实测 375px 下 scrollWidth 445）。 */
-  html, body { overflow-x: hidden; }
-  .page-content { overflow-x: auto; max-width: 100%; }
-  .sidebar {
+  .sidebar.glass {
     position: fixed;
     inset-inline: 0;
     inset-block-start: auto;
     inset-block-end: 0;
     z-index: 20;
     width: 100%;
+    height: auto;
     min-height: calc(60px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 max(var(--space-3), env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(var(--space-3), env(safe-area-inset-left));
     border-top: var(--border-w) solid var(--glass-border);
     border-bottom: 0;
     border-radius: 0;
@@ -69,33 +65,19 @@
   .sidebar .app-brand, .sidebar-foot { display: none; }
   .nav-list {
     width: 100%;
+    flex-direction: row;
     margin: 0;
     justify-content: space-around;
     overflow: hidden;
   }
   .sidebar .nav-item--secondary { display: none; }
+  .sidebar .nav-item--profile { display: flex; }
   .nav-list .nav-item[data-mobile-order="1"] { order: 1; }
   .nav-list .nav-item[data-mobile-order="2"] { order: 2; }
   .nav-list .nav-item[data-mobile-order="3"] { order: 3; }
   .nav-list .nav-item[data-mobile-order="4"] { order: 4; }
-  .nav-list .mobile-more-button { order: 5; }
-  .mobile-more-button {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 60px;
-    padding: var(--space-1);
-    border: 0;
-    background: transparent;
-    color: var(--color-text-secondary);
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-half);
-    font: var(--font-caption-2);
-  }
-  .mobile-more-button:focus-visible { outline: var(--border-w-2) solid var(--color-primary); outline-offset: -3px; }
-  .nav-item {
+  .nav-list .nav-item[data-mobile-order="5"] { order: 5; }
+  .sidebar .nav-item {
     flex: 1 1 0;
     min-width: 0;
     min-height: 60px;
@@ -107,28 +89,42 @@
     line-height: 1.2;
   }
   .nav-item__icon { font-size: var(--fs-body); }
+  .sidebar .nav-item[data-nav-key="workbench"] {
+    padding-block-end: var(--space-2);
+    font-size: var(--fs-footnote);
+    font-weight: 650;
+  }
+  .nav-item[data-nav-key="workbench"] .nav-item__icon { font-size: var(--sz-24); }
   .nav-item--active { box-shadow: inset 0 3px 0 var(--color-primary) !important; }
   .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .page-content { padding-bottom: calc(var(--space-5) + 68px + env(safe-area-inset-bottom)); }
-  /* iOS 导航栏：移动端顶栏玻璃 + 吸顶 + 安全区，与底部 Tab 栏玻璃（blur(18px)）呼应。
-     仅 ≤640px 生效（此区间侧栏已 fixed 到底部，无顶部横栏冲突）；641–960px 侧栏为顶部横栏，顶栏保持常规流。 */
   .topbar {
     position: sticky;
+    min-height: 0;
     top: 0;
     z-index: 15;
-    align-content: flex-start;
-    padding: calc(var(--space-3) + env(safe-area-inset-top))
-      max(var(--space-3), env(safe-area-inset-right)) var(--space-3)
+    gap: var(--space-1) var(--space-2);
+    padding: calc(var(--space-2) + env(safe-area-inset-top))
+      max(var(--space-3), env(safe-area-inset-right)) var(--space-2)
       max(var(--space-3), env(safe-area-inset-left));
-    overflow: visible;
+    overflow: clip;
     background: var(--glass-tint);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
     border-bottom: var(--border-w) solid var(--glass-border);
   }
-  .topbar__title { flex: 0 0 100%; gap: 0; }
-  .topbar__brand { display: flex; font-size: var(--fs-title-2); }
-  .topbar-actions { width: 100%; justify-content: flex-start; overflow-x: auto; }
+  .topbar__brand { display: flex; padding: 0; font-size: var(--fs-title-2); }
+  .topbar .topbar-actions { display: none; }
+}
+
+@media (max-width: 640px) {
+  /* iOS 聚焦小于 16px 的输入框时会自动放大页面。 */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
+    font-size: 16px !important;
+  }
+  /* 宽内容在各自容器内滚动，避免页面级横向平移。 */
+  html, body { overflow-x: hidden; }
+  .page-content { overflow-x: auto; max-width: 100%; }
   .ui-filter-bar > * { flex: 1 1 100%; min-width: 0; }
   .ui-filter-bar.ant-space > * { flex: 0 1 auto; max-width: 100%; }
   .ui-filter-bar > .ant-space-item:has(> .ui-filter-search),
@@ -231,20 +227,11 @@
 }
 
 @media (max-width: 640px) {
-  /* 移动顶栏的账号操作集中在用户中心和退出登录。 */
-  .topbar .theme-switch,
-  .topbar .topbar-role { display: none; }
-  .topbar .topbar-actions { justify-content: flex-end; }
-
-  /* 移动端账户与管理入口使用底部 Sheet 语义，减少遮挡并贴合单手操作区域。 */
-  .user-center-modal,
-  .mobile-more-modal { top: auto; margin: 0; padding-bottom: 0; }
-  .user-center-modal .ant-modal-content,
-  .mobile-more-modal .ant-modal-content {
+  .user-center-modal { top: auto; margin: 0; padding-bottom: 0; }
+  .user-center-modal .ant-modal-content {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   }
-  .user-center-modal .ant-modal-header,
-  .mobile-more-modal .ant-modal-header { margin-bottom: var(--space-3); }
+  .user-center-modal .ant-modal-header { margin-bottom: var(--space-3); }
 }
 

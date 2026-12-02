@@ -16,6 +16,7 @@ import { transfersApi } from "@/shared/api/transfers.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { auditApi, reportsApi } from "@/shared/api/reports.api";
 import { stocksApi } from "@/shared/api/stocks.api";
+import * as authClient from "@/shared/api/client";
 import { screen, waitFor, within, fireEvent, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
@@ -89,10 +90,6 @@ const { deepStub, OBJECT_SHAPED } = vi.hoisted(() => {
   const OBJECT_SHAPED = new Set(["workbenchApi", "reportsApi", "auditApi", "profitAllocationApi"]);
   return { deepStub, OBJECT_SHAPED };
 });
-
-vi.mock("@/settings/auth/UserCenterPage", () => ({
-  UserCenterPage: () => <div>用户中心内容</div>,
-}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -178,28 +175,78 @@ describe("AppShell：⌘/Ctrl+K 快捷键", () => {
   });
 });
 
-describe("AppShell：「管理」Modal（窄屏二级导航）", () => {
-  it("打开后含经营中心/设置/用户中心菜单项，点经营中心关闭并切换激活", async () => {
+describe("AppShell：「我的」账户与导航", () => {
+  it("手机从我的页面进入经营中心和设置时保持底栏选中", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({
+      ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
+    }));
     await renderShell({ user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "更多导航" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("menuitem", { name: /经营中心/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole("menuitem", { name: /设置/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole("menuitem", { name: /用户中心/ })).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "主导航" }));
+    const profile = nav.getByRole("button", { name: "我的" });
+    await ui.click(profile);
+    const main = within(screen.getByRole("main"));
+    expect(await main.findByRole("link", { name: "用户中心" })).toBeVisible();
+    expect(main.queryByRole("heading", { name: "我的" })).toBeNull();
+    expect(profile).toHaveAttribute("aria-current", "page");
+    expect(main.getByRole("link", { name: "设置" })).toBeVisible();
 
-    await ui.click(within(dialog).getByRole("menuitem", { name: /经营中心/ }));
-    // 点击后应导航到经营中心（Modal 关闭由 antd 处理，其标题文本关闭后仍留 DOM，故断言导航切换）
-    await waitFor(() =>
-      expect(document.querySelector(".nav-item--active")?.textContent).toContain("经营中心"),
-    );
+    await ui.click(main.getByRole("link", { name: "经营中心" }));
+    expect(await main.findByRole("tab", { name: "经营损益" })).toBeVisible();
+    expect(profile).toHaveAttribute("aria-current", "page");
+
+    await ui.click(profile);
+    await ui.click(await main.findByRole("link", { name: "设置" }));
+    expect(await main.findByRole("navigation", { name: "设置项目" })).toBeVisible();
+    expect(profile).toHaveAttribute("aria-current", "page");
   });
 
-  it("从「管理」Modal 点用户中心可打开用户中心弹窗", async () => {
-    await renderShell({ user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "更多导航" }));
-    const dialog = await screen.findByRole("dialog");
-    await ui.click(within(dialog).getByRole("menuitem", { name: /用户中心/ }));
-    expect(await screen.findByText("用户中心内容")).toBeInTheDocument();
+  it("员工从我的进入用户中心后才看到账号信息和修改入口", async () => {
+    await renderShell({ user: "employee", initialPath: "/me" });
+    const main = within(screen.getByRole("main"));
+    const account = await main.findByRole("link", { name: "用户中心" });
+    expect(main.queryByRole("link", { name: "经营中心" })).toBeNull();
+    expect(main.getByRole("link", { name: "设置" })).toBeVisible();
+    expect(main.queryByText("当前角色")).toBeNull();
+    expect(main.queryByLabelText("新密码")).toBeNull();
+
+    await ui.click(account);
+    expect(await main.findByText("当前角色")).toBeVisible();
+    expect(main.getByRole("link", { name: "修改密码" })).toBeVisible();
+    expect(main.queryByLabelText("更改用户名")).toBeNull();
+    await ui.click(main.getByRole("link", { name: "修改用户名" }));
+    expect(await main.findByLabelText("更改用户名")).toBeVisible();
+    expect(main.queryByLabelText("新密码")).toBeNull();
+  });
+
+  it("用户中心的修改密码入口只打开密码表单", async () => {
+    await renderShell({ user: "employee", initialPath: "/me/account" });
+    const main = within(screen.getByRole("main"));
+    await ui.click(await main.findByRole("link", { name: "修改密码" }));
+    expect(await main.findByLabelText("新密码")).toBeVisible();
+    expect(main.queryByLabelText("更改用户名")).toBeNull();
+  });
+
+  it("从「我的」取消退出可继续操作，确认退出再登录后进入工作台", async () => {
+    vi.spyOn(authClient, "login").mockResolvedValueOnce({ id: 6, username: "employee", role: "EMPLOYEE", display_name: "员工" });
+    vi.spyOn(authClient, "logout").mockResolvedValueOnce(undefined);
+    vi.spyOn(authClient, "checkBackendHealth").mockResolvedValueOnce(undefined);
+    await renderShell({ user: "employee" });
+    await ui.click(screen.getByRole("button", { name: "我的" }));
+    const profile = within(screen.getByRole("main"));
+    const logout = await profile.findByRole("button", { name: "退出登录" });
+    await ui.click(logout);
+    await ui.click(await screen.findByRole("button", { name: /取\s*消/ }));
+    expect(profile.getByRole("link", { name: "用户中心" })).toBeVisible();
+    await ui.click(logout);
+    await ui.click(await screen.findByRole("button", { name: /^退\s*出$/ }));
+    expect(await screen.findByText("登录工作台")).toBeInTheDocument();
+    await ui.type(screen.getByPlaceholderText("请输入用户名"), "employee");
+    await ui.type(screen.getByPlaceholderText("请输入密码"), "test-password");
+    await ui.click(screen.getByRole("button", { name: "登录" }));
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page"));
+    expect(await screen.findByTestId("workbench-personal-orders")).toBeVisible();
   });
 });
 

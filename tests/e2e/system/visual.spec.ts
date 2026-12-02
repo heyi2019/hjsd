@@ -79,8 +79,80 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
-  test.describe("手机列表布局", () => {
+  test.describe("手机导航", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+    test("手机三类新建订单铺满横竖屏，滚动表单时仍可提交或继续编辑", async ({ page }) => {
+      await page.goto("/");
+      const modal = page.locator(".business-registration-modal .ant-modal");
+      const body = modal.locator(".ant-modal-body");
+      const submit = modal.getByRole("button", { name: "创建订单" });
+      const confirm = page.locator(".heijin-fast-confirm");
+      for (const entry of ["自营·回收", "提号", "代挂"]) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole("button", { name: new RegExp(entry) }).tap();
+        const account = modal.locator("#game_account");
+        await modal.locator(".ant-modal-close").tap();
+        await expect(confirm.getByRole("button", { name: "继续编辑" })).toBeVisible();
+        await confirm.getByRole("button", { name: "继续编辑" }).tap();
+        await expect(account).toHaveValue("");
+        const draft = `未提交的${entry}草稿`;
+        await account.fill(draft);
+        for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+          await page.setViewportSize(viewport);
+          await waitStableGeometry(modal);
+          for (const surface of [modal, modal.locator(".ant-modal-content")]) {
+            const rect = (await surface.boundingBox())!;
+            const inset = Math.max(Math.abs(rect.x), Math.abs(rect.y),
+              Math.abs(rect.x + rect.width - viewport.width), Math.abs(rect.y + rect.height - viewport.height));
+            expect(inset, `${entry} ${viewport.width}px 弹窗与视口边缘间距`).toBeLessThanOrEqual(1);
+          }
+          await expect(account).toHaveValue(draft);
+          await expect(submit).toBeInViewport({ ratio: 1 });
+          const submitBefore = (await submit.boundingBox())!;
+          expect(Math.abs(submitBefore.x - 8)).toBeLessThanOrEqual(1);
+          expect(Math.abs(viewport.width - submitBefore.x - submitBefore.width - 8)).toBeLessThanOrEqual(1);
+          expect(Math.abs(viewport.height - submitBefore.y - submitBefore.height - 4)).toBeLessThanOrEqual(1);
+          await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+          await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+          const last = body.locator(".ant-form-item:visible").last();
+          await expect(last).toBeInViewport({ ratio: 0.95 });
+          const lastBox = (await last.boundingBox())!;
+          expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(submitBefore.y);
+          expect((await submit.boundingBox())!.y).toBeCloseTo(submitBefore.y, 0);
+        }
+        await modal.locator(".ant-modal-close").tap();
+        await confirm.getByRole("button", { name: "继续编辑" }).tap();
+        await expect(account).toHaveValue(draft);
+        await modal.locator(".ant-modal-close").tap();
+        await confirm.getByRole("button", { name: /放\s*弃/ }).tap();
+        await expect(modal).toBeHidden();
+      }
+    });
+
+    test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page }) => {
+      await page.goto("/#/customers");
+      await page.getByRole("button", { name: "新建客户" }).tap();
+      const modal = page.getByRole("dialog", { name: "新建客户" });
+      const submit = modal.getByRole("button", { name: "建档" });
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await waitStableGeometry(modal);
+        await expect(submit).toBeEnabled();
+        await expect(submit).toBeInViewport({ ratio: 1 });
+        const content = (await modal.locator(".ant-modal-content").boundingBox())!;
+        const before = (await submit.boundingBox())!;
+        expect(before.x - content.x).toBeLessThanOrEqual(10);
+        expect(content.x + content.width - before.x - before.width).toBeLessThanOrEqual(10);
+        expect(content.y + content.height - before.y - before.height).toBeLessThanOrEqual(6);
+        await modal.locator(".ant-modal-body").evaluate((node) => { node.scrollTop = node.scrollHeight; });
+        expect((await submit.boundingBox())!.y).toBeCloseTo(before.y, 0);
+      }
+      await submit.tap();
+      await expect(modal.locator(".ant-form-item-has-error").first()).toBeVisible();
+      await modal.locator(".ant-modal-close").tap();
+      await expect(modal).toBeHidden();
+    });
 
     test("窄屏可从日历跨月设置两张损益报表的周期", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
@@ -304,21 +376,107 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-  });
+    test("横竖屏都从我的访问账户操作", async ({ page }) => {
+      await page.goto("/");
+      const mine = page.getByRole("button", { name: "我的", exact: true });
+      const main = page.getByRole("main");
+      const header = page.locator(".topbar");
+      const backToAccount = main.getByRole("button", { name: "返回用户中心", exact: true });
+      const backToMine = main.getByRole("button", { name: "返回我的", exact: true });
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await expect(mine).toBeInViewport();
+        await expect(header.getByRole("button", { name: "用户中心" })).toBeHidden();
+        await expect(header.getByRole("button", { name: "退出登录" })).toBeHidden();
+        await mine.tap();
+        await expect(page).toHaveURL(/#\/me$/);
+        const userCenter = main.getByRole("link", { name: "用户中心", exact: true });
+        await expect(userCenter).toBeVisible();
+        await expect(mine).toHaveAttribute("aria-current", "page");
+        await expect(main.getByRole("heading", { name: "我的", exact: true })).toHaveCount(0);
+        await expect(main.getByText("账号信息", { exact: true })).toBeHidden();
+        await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await main.getByRole("button", { name: "退出登录" }).tap();
+        await expect(page.getByText("退出后需要重新登录才能继续操作。")).toBeVisible();
+        await page.getByRole("button", { name: /^取\s*消$/ }).tap();
+        await expect(page).toHaveURL(/#\/me$/);
+        await userCenter.tap();
+        await expect(page).toHaveURL(/#\/me\/account$/);
+        await expect(main.getByText("账号信息", { exact: true })).toBeVisible();
+        await expect(main.getByLabel("更改用户名", { exact: true })).toBeHidden();
+        await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
 
-  // 工作台 desktop/mobile 与登录页截图基线已移除；布局可用性由下列交互用例覆盖。
-  // 「移动端更多导航可达」与各响应式用例覆盖，不再维护纯视觉快照。
-  test("移动端更多导航可达", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-    await expect(page.locator(".topbar").getByRole("button", { name: "退出登录" })).toBeVisible();
-    await page.getByRole("button", { name: "更多导航" }).click();
-    await expect(page.getByRole("dialog", { name: "更多" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "经营中心" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "设置" })).toBeVisible();
-    await page.getByRole("menuitem", { name: "经营中心" }).click();
-    await expect(page).toHaveURL(/#\/operations/);
-    await expect(page.getByRole("dialog", { name: "更多" })).toBeHidden();
+        await main.getByRole("link", { name: "修改密码", exact: true }).tap();
+        await expect(page).toHaveURL(/#\/me\/account\/password$/);
+        await expect(main.getByLabel("新密码", { exact: true })).toBeVisible();
+        await expect(main.getByLabel("更改用户名", { exact: true })).toBeHidden();
+        await page.reload();
+        await expect(main.getByLabel("确认新密码", { exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(page).toHaveURL(/#\/me\/account$/);
+        await page.goForward();
+        await expect(main.getByLabel("新密码", { exact: true })).toBeVisible();
+        await backToAccount.tap();
+        await expect(page).toHaveURL(/#\/me\/account$/);
+        await main.getByRole("link", { name: "修改用户名", exact: true }).tap();
+        await expect(page).toHaveURL(/#\/me\/account\/username$/);
+        await expect(main.getByLabel("更改用户名", { exact: true })).toBeVisible();
+        await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
+        await page.goBack();
+        await backToMine.tap();
+        await expect(page).toHaveURL(/#\/me$/);
+      }
+      await expect(main.getByRole("link", { name: "设置", exact: true })).toBeVisible();
+      await main.getByRole("link", { name: "经营中心", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/operations/);
+      await page.goto("about:blank");
+      await page.goto("/#/me/account/password");
+      await expect(main.getByLabel("新密码", { exact: true })).toBeVisible();
+      await backToAccount.tap();
+      await expect(page).toHaveURL(/#\/me\/account$/);
+      await backToMine.tap();
+      await expect(page).toHaveURL(/#\/me$/);
+    });
+
+    test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", async ({ page }) => {
+      await page.goto("/#/me");
+      const main = page.getByRole("main");
+      const mine = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "我的", exact: true });
+      await main.getByRole("link", { name: "设置", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings$/);
+      await expect(mine).toHaveAttribute("aria-current", "page");
+      await main.getByRole("link", { name: "外观", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/appearance$/);
+      await expect(main.getByRole("radiogroup", { name: "界面主题" })).toBeVisible();
+      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings$/);
+
+      await main.getByRole("link", { name: "配置中心", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center$/);
+      await expect(main.getByRole("link", { name: "业务提醒", exact: true })).toBeHidden();
+      await main.getByRole("link", { name: "业务规则", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/business$/);
+      await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeHidden();
+      await main.getByRole("link", { name: "业务提醒", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/business\/business-reminders$/);
+      await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.reload();
+      await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
+      await expect(mine).toHaveAttribute("aria-current", "page");
+      await main.getByRole("button", { name: "返回业务规则", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/business$/);
+      await main.getByRole("button", { name: "返回配置中心", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center$/);
+      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings$/);
+      await main.getByRole("button", { name: "返回我的", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/me$/);
+      await main.getByRole("link", { name: "经营中心", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/operations$/);
+      await expect(mine).toHaveAttribute("aria-current", "page");
+    });
   });
 
   test("紧凑宽度下业务页内容不被导航行的剩余高度推下去", async ({ page }) => {
@@ -549,12 +707,20 @@ test.describe("UI visual baseline", () => {
   test("登录页 mobile", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    await page.getByRole("button", { name: "退出登录" }).click();
+    await page.getByRole("button", { name: "我的", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "退出登录" }).click();
     await page.getByRole("button", { name: /^退\s*出$/ }).click();
     await expect(page.getByRole("heading", { name: "登录工作台" })).toBeVisible();
     await expect(page.getByLabel("用户名")).toBeVisible();
     await expect(page.getByLabel("密码", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "登录", exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByLabel("用户名", { exact: true }).fill("admin");
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page).toHaveURL(/#\/workbench$/);
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await expect(nav.getByRole("button", { name: "工作台", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("button", { name: "业务", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "客户", exact: true })).toBeVisible();
   });
 });

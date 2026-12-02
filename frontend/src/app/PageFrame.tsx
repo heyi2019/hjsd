@@ -11,6 +11,7 @@ const CustomersPage = lazy(() => import("../customers/CustomersPage").then(({ Cu
 const FinancePage = lazy(() => import("../finance/FinancePage").then(({ FinancePage }) => ({ default: FinancePage })));
 const ReportsPage = lazy(() => import("../operations/ReportsPage").then(({ ReportsPage }) => ({ default: ReportsPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
+const MyPage = lazy(() => import("./MyPage").then(({ MyPage }) => ({ default: MyPage })));
 
 // 注：workbench 不入此映射——工作台是纯动作入口（无跳转需求），由下方三元单独渲染；
 // 其余页面统一收 onNavigate（ReportsPage 的数据中心入口卡跳业务中心用），无跳转需求的页面忽略该 prop。
@@ -42,9 +43,10 @@ export const PAGES: Record<string, ComponentType<PageProps>> = {
   funds: FinancePage,
   operations: ReportsPage,
   settings: SettingsPage,
+  me: MyPage,
 };
 
-/** keep-alive 页面槽位。memo 化后，AppShell 因 userCenterOpen / moreOpen / 主题等
+/** keep-alive 页面槽位。memo 化后，AppShell 因 userCenterOpen / 主题等
  *  无关 state 重渲染时，props 未变的隐藏页跳过整棵子树重渲染。
  *
  *  关键：传给各页面的 props 必须摊平为「原始值或稳定引用」——对象/回调若在

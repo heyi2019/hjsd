@@ -2,6 +2,7 @@ import { Modal, type ModalProps } from "antd";
 import {
   createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -9,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
+import { useMobileViewport } from "../hooks/useMobileViewport";
 
 /** Esc 时若这些浮层处于展开态，应先让它们自己处理（关浮层），不关闭弹窗。 */
 const NESTED_OVERLAY_SELECTOR =
@@ -34,10 +36,12 @@ if (typeof document !== "undefined") {
  * 否则每个紧凑弹窗都得把 onCancel 手动透传一遍——既冗余又易漏。
  */
 export const ModalCancelContext = createContext<(() => void) | undefined>(undefined);
+export const MobileActionFooterContext = createContext(false);
 
 export type BusinessActionModalProps = ModalProps & {
   size?: BusinessModalSize;
   fieldCount?: number;
+  mobileFooterAction?: ReactNode;
 };
 
 /**
@@ -82,9 +86,15 @@ export function BusinessActionModal({
   width,
   wrapClassName,
   modalRender,
+  mobileFooterAction,
+  footer,
   ...props
 }: BusinessActionModalProps) {
   const { children, onCancel, ...restProps } = props;
+  const mobile = useMobileViewport();
+  const styleExistingFooter = useContext(MobileActionFooterContext);
+  const resolvedFooter = mobile && mobileFooterAction != null ? mobileFooterAction : footer;
+  const hasMobileFooter = mobile && (mobileFooterAction != null || (styleExistingFooter && footer !== null));
   // 每个实例一个稳定标记类，用于在 Esc 处理器里定位「本弹窗自己的 .ant-modal-wrap」。
   // 不能用内容根 ref 反查：antd 的弹窗内容要等入场后才挂载，effect 首次执行时 ref 还是空的，
   // 反查会拿到 undefined，最上层判定整段失效（表现为 Esc 把下面那层也关掉）。
@@ -96,6 +106,7 @@ export function BusinessActionModal({
   const mergedWrapClassName = [
     "adaptive-business-modal",
     "business-registration-modal",
+    hasMobileFooter ? "mobile-action-footer" : null,
     instanceClass,
     fieldLayout ? `business-form-layout-${fieldLayout}` : null,
     size === "compact" ? "compact-form-modal" : null,
@@ -198,20 +209,21 @@ export function BusinessActionModal({
 
   return (
     // autoInsertSpace 已在 main.tsx 全局 ConfigProvider 统一关闭，此处不再局部重复包裹。
-    <Modal
-      {...restProps}
-      keyboard={false}
-      onCancel={onCancel}
-      title={titleNode}
-      width={resolvedWidth}
-      wrapClassName={mergedWrapClassName}
-      modalRender={renderModal}
-    >
-      <ModalCancelContext.Provider value={onCancel as (() => void) | undefined}>
+    <ModalCancelContext.Provider value={onCancel as (() => void) | undefined}>
+      <Modal
+        {...restProps}
+        keyboard={false}
+        footer={resolvedFooter}
+        onCancel={onCancel}
+        title={titleNode}
+        width={resolvedWidth}
+        wrapClassName={mergedWrapClassName}
+        modalRender={renderModal}
+      >
         <div ref={setContentRoot} className="business-action-modal__content">
           {children}
         </div>
-      </ModalCancelContext.Provider>
-    </Modal>
+      </Modal>
+    </ModalCancelContext.Provider>
   );
 }

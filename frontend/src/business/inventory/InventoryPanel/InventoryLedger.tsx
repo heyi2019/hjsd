@@ -1,10 +1,11 @@
-import { Card, Dropdown, Space } from "antd";
-import type { ReactNode } from "react";
+import { MobileInventoryLedger } from "./MobileInventoryLedger";
+import { Button, Card, Dropdown } from "antd";
+import { useState, type ReactNode } from "react";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
 import type { InventoryController } from "./useInventoryController";
-import { inventoryRowKey } from "./types";
+import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import { InventoryToolbar } from "./InventoryToolbar";
 import "../../shared/BusinessLedger.css";
 
@@ -15,6 +16,11 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   createAction?: ReactNode;
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  function clearQuery() {
+    setFiltersExpanded(false);
+    list.clearQuery();
+  }
   const {
     orderExecutionDetails,
     orderExecutionLoading,
@@ -64,12 +70,61 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—" },
     ]} />
   );
+  let emptyText: ReactNode = "暂无账号";
+  if (list.listError) {
+    emptyText = "库存数据不可用，请点击重新加载";
+  } else if (mobile && !list.listLoading && list.inventoryStats && list.totalCount === 0 && (list.activeFilterCount > 0 || list.keyword.trim())) {
+    emptyText = (
+      <div className="inventory-query-empty">
+        <span role="status">没有符合条件的库存</span>
+        <Button type="link" onClick={clearQuery}>清空查询条件</Button>
+      </div>
+    );
+  }
+  const renderDetail = (row: InventoryOrderRow) => (<>
+    {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={detail.employeeError} poolError={detail.poolError} retryEmployees={detail.retryEmployees} retryPools={detail.retryPools} /> : null}
+    <OrderDetail
+      row={row.account}
+      detail={orderExecutionDetails[row.id]}
+      contextOrderId={row.id}
+      loading={Boolean(orderExecutionLoading[row.id])}
+      onCashflowChanged={async () => { detail.refreshExecution(row.account, row.id); await list.load(); }}
+      onPartyClick={openPartyCard}
+      editing={inlineEditId === row.account.id ? editingAccount : undefined}
+      eventDrafts={eventDrafts}
+      operationDrafts={operationDrafts}
+      onEventEdit={updateEventDraft}
+      onOperationEdit={updateOperationDraft}
+      onAddOperationRow={addOperationDraft}
+      onRemoveOperationRow={removeOperationDraft}
+      onProfileChange={updateEditingAccount}
+      orderDrafts={orderDrafts}
+      onOrderEdit={updateOrderDraft}
+      onOrderExtraChange={updateOrderDraft && ((orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } }))}
+      partyDrafts={partyDrafts}
+      onPartyEdit={updatePartyDraft}
+      employees={employees}
+      operatorUsername={operatorUsername}
+      extraForm={invEditExtraForm}
+      onSave={saveInline}
+      onCancel={cancelInlineEdit}
+      saving={savingAccount}
+    />
+  </>);
+  const toolbar = (
+    <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction}
+      expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
+  );
+  if (mobile) return (
+    <MobileInventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText}
+      createAction={createAction} exportAction={exportAction} renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
+  );
   return (
-    <Card className="glass" title={mobile ? undefined : "库存中心"} extra={mobile ? undefined : createAction}>
-      <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction} />
+    <Card className="glass" title="库存中心" extra={createAction}>
+      {toolbar}
       {stats}
       <DataTable
-        className={`ui-datatable--expandable inventory-table${mobile ? " inventory-table--mobile" : ""}`}
+        className="ui-datatable--expandable inventory-table"
         columns={displayColumns}
         rows={rows}
         loading={list.listLoading}
@@ -80,46 +135,14 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         controlledPaging
         expandable={{
           expandedRowKeys: expandedOrderIds,
-          expandedRowRender: (row) => (<>
-            {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={detail.employeeError} poolError={detail.poolError} retryEmployees={detail.retryEmployees} retryPools={detail.retryPools} /> : null}
-            <OrderDetail
-              row={row.account}
-              detail={orderExecutionDetails[row.id]}
-              contextOrderId={row.id}
-              loading={Boolean(orderExecutionLoading[row.id])}
-              onCashflowChanged={async () => { detail.refreshExecution(row.account, row.id); await list.load(); }}
-              onPartyClick={openPartyCard}
-              editing={inlineEditId === row.account.id ? editingAccount : undefined}
-              eventDrafts={eventDrafts}
-              operationDrafts={operationDrafts}
-              onEventEdit={updateEventDraft}
-              onOperationEdit={updateOperationDraft}
-              onAddOperationRow={addOperationDraft}
-              onRemoveOperationRow={removeOperationDraft}
-              onProfileChange={updateEditingAccount}
-              orderDrafts={orderDrafts}
-              onOrderEdit={updateOrderDraft}
-              onOrderExtraChange={updateOrderDraft && ((orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } }))}
-              partyDrafts={partyDrafts}
-              onPartyEdit={updatePartyDraft}
-              employees={employees}
-              operatorUsername={operatorUsername}
-              extraForm={invEditExtraForm}
-              onSave={saveInline}
-              onCancel={cancelInlineEdit}
-              saving={savingAccount}
-            />
-          </>),
+          expandedRowRender: renderDetail,
           expandRowByClick: true,
           onExpand: (expanded, row) => void handleExpand(expanded, row),
         }}
-        emptyText={list.listError ? "库存数据不可用，请点击重新加载" : "暂无账号"}
+        emptyText={emptyText}
         pagination={list.listError ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
-      {mobile && <div className="inventory-mobile-footer">
-        <Space wrap>{createAction}{exportAction}</Space>
-      </div>}
     </Card>
   );
 }

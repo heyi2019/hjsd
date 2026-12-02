@@ -27,6 +27,11 @@ export function CustomerCreateModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
+  const createAction = (
+    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
+      建档
+    </PermissionButton>
+  );
   return (
       <BusinessActionModal
         title="新建客户"
@@ -36,11 +41,8 @@ export function CustomerCreateModal({
         onCancel={() => onCancel()}
         wrapClassName="customer-create-modal"
         fieldCount={5 + activeDefs.length}
-        footer={(
-          <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
-            建档
-          </PermissionButton>
-        )}
+        footer={createAction}
+        mobileFooterAction={createAction}
       >
         <InlineError error={error} />
         <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />

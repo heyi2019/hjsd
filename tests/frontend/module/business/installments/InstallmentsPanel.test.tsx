@@ -555,6 +555,10 @@ describe("InstallmentsPanel：动作与减免", () => {
 
   describe("InstallmentsPanel：登记收款 / 换绑交付", () => {
     it("收款显示其他板块字段，清空可选数字后提交剩余凭据", async () => {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...media, media: query, matches: query.includes("(max-width: 640px)"),
+      }));
       vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTPAY" ? [
         { id: 901, order_type_code: scope, field_key: "receipt", label: "收款凭据", field_type: "TEXT",
           required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
@@ -573,7 +577,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       const optionalNumber = within(modal).getByLabelText("可选数字");
       await ui.type(optionalNumber, "17");
       await ui.clear(optionalNumber);
-      await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
+      const confirmPayment = within(modal).getByRole("button", { name: /确认收款/ });
+      expect(confirmPayment.closest(".ant-modal-footer")).not.toBeNull();
+      await ui.click(confirmPayment);
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalledWith(1,
         expect.objectContaining({ form_extra: { receipt: "凭据A" } }), expect.any(String),
       ));

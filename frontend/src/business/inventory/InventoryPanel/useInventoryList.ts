@@ -38,6 +38,19 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
   const gameTypeOptions = useMemo(() => serverGameTypes.map((value) => ({ value, label: gameLabel(value) })), [serverGameTypes, gameLabel]);
+  const activeFilterCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, ageGtDays, inventoryType, businessMode].filter(Boolean).length;
+
+  function clearQuery() {
+    setDateRange(null);
+    setGameTypeFilter(undefined);
+    setInventoryOperatorIds([]);
+    setAgeGtDays(undefined);
+    setInventoryType(undefined);
+    setBusinessMode(undefined);
+    setKeyword("");
+    setPage(1);
+    submitSearch();
+  }
 
   const filters = useMemo(() => ({
     business_mode: businessMode,
@@ -149,7 +162,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     inventoryType, setInventoryType, gameTypeFilter, setGameTypeFilter,
     inventoryOperatorIds, setInventoryOperatorIds,
     ageGtDays, setAgeGtDays,
-    keyword, setKeyword, submitSearch, dateRange, setDateRange, sortDesc, setSortDesc,
+    keyword, setKeyword, submitSearch, activeFilterCount, clearQuery, dateRange, setDateRange, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, error, setError, listLoading, listError,
     businessOptions, inventoryTypeOptions, gameTypeOptions, load: reloadCurrent,
     countInventoryRows, totalCount, setTotalCount,

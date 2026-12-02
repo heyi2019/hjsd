@@ -298,7 +298,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(nav.querySelectorAll(".nav-item").length).toBe(navigation.length);
   });
 
-  it("移动端底部入口顺序为业务、客户、工作台、资金、管理", async () => {
+  it("移动端底部入口顺序为业务、客户、工作台、资金、我的", async () => {
     await renderShell();
     const nav = screen.getByRole("navigation", { name: "主导航" });
 
@@ -311,7 +311,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(nav.querySelector('[data-nav-key="customers"]')).toHaveAttribute("data-mobile-order", "2");
     expect(nav.querySelector('[data-nav-key="workbench"]')).toHaveAttribute("data-mobile-order", "3");
     expect(nav.querySelector('[data-nav-key="funds"]')).toHaveAttribute("data-mobile-order", "4");
-    expect(nav.querySelector(".mobile-more-button")).toHaveAttribute("data-mobile-order", "5");
+    expect(within(nav).getByRole("button", { name: "我的" })).toHaveAttribute("data-mobile-order", "5");
   });
 
   it("默认落工作台，顶栏不重复显示页面名称", async () => {

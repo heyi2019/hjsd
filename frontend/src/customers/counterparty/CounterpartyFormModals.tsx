@@ -1,5 +1,6 @@
+import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -24,6 +25,9 @@ export function CounterpartyFormModals({
   onCloseEdit: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const mobile = useMobileViewport();
+  const createFormId = useId();
+  const editFormId = useId();
   const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
   const { labels } = useOrderFormSectionLabels(open || editTarget ? "COUNTERPARTY" : undefined);
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
@@ -81,13 +85,25 @@ export function CounterpartyFormModals({
     });
   };
 
+  const createAction = (
+    <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
+      建档
+    </PermissionButton>
+  );
+
+  const saveAction = (
+    <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" form={editFormId} loading={write.pending} disabled={!fieldConfigReady}>
+      保存
+    </PermissionButton>
+  );
   return (
     <>
-      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null}>
+      <BusinessActionModal title="新建合作方" fieldCount={5} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} mobileFooterAction={createAction}>
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
+          id={createFormId}
           disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
@@ -109,9 +125,7 @@ export function CounterpartyFormModals({
             <Input />
           </CfgItem>
           <CustomFieldSection testIdSuffix="counterparty-create" />
-          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
-            建档
-          </PermissionButton>
+          {!mobile && createAction}
         </BusinessRegistrationForm>
         </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessActionModal>
@@ -129,12 +143,14 @@ export function CounterpartyFormModals({
           editForm.resetFields();
         }}
         footer={null}
+        mobileFooterAction={saveAction}
         destroyOnHidden
       >
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
         <BusinessRegistrationForm
+          id={editFormId}
           disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
@@ -180,9 +196,7 @@ export function CounterpartyFormModals({
             <Input.TextArea rows={3} />
           </Form.Item>
           <CustomFieldSection testIdSuffix="counterparty-edit" />
-          <PermissionButton permission="counterparty.manage" type="primary" htmlType="submit" loading={write.pending} disabled={!fieldConfigReady}>
-            保存
-          </PermissionButton>
+          {!mobile && saveAction}
         </BusinessRegistrationForm>
         </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessActionModal>

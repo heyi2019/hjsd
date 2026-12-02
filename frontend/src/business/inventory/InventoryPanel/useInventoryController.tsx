@@ -217,6 +217,11 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       setAgeGtDays,
       setKeyword,
       submitSearch: list.submitSearch,
+      activeFilterCount: list.activeFilterCount,
+      clearQuery: () => {
+        list.clearQuery();
+        if (initialAgeGtDays !== undefined) onNavigate?.("business", "inventory");
+      },
       setPage,
       setPageSize,
       setRows,
@@ -239,6 +244,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       executionLoading,
       orderExecutionDetails,
       orderExecutionLoading,
+      loadOrderExecution,
       operatorUsername: username,
       expandedOrderIds,
       inlineEditId,

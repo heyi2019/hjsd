@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
@@ -25,6 +27,13 @@ export function CustomerEditModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
+  const mobile = useMobileViewport();
+  const formId = useId();
+  const saveAction = (
+    <PermissionButton permission="customer.update" type="primary" htmlType="submit" form={formId} loading={pending} disabled={!fieldConfigResource.ready}>
+      保存
+    </PermissionButton>
+  );
   return (
       <BusinessActionModal
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
@@ -34,11 +43,13 @@ export function CustomerEditModal({
         maskClosable={!pending}
         onCancel={onCancel}
         footer={null}
+        mobileFooterAction={saveAction}
         destroyOnHidden
       >
         <InlineError error={error} />
         <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
         <BusinessRegistrationForm
+          id={formId}
           disabled={pending}
           layout="horizontal"
           labelAlign="left"
@@ -86,9 +97,7 @@ export function CustomerEditModal({
           {activeDefs.map((def) => (
             <CustomFormField key={def.field_key} def={def} flat />
           ))}
-          <PermissionButton permission="customer.update" type="primary" htmlType="submit" loading={pending} disabled={!fieldConfigResource.ready}>
-            保存
-          </PermissionButton>
+          {!mobile && saveAction}
         </BusinessRegistrationForm>
       </BusinessActionModal>
   );

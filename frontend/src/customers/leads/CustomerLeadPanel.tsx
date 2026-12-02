@@ -1,3 +1,4 @@
+import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -6,7 +7,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Checkbox, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead } from "../../shared/api/types/customers";
@@ -28,6 +29,10 @@ import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
 export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker }: { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+  const mobile = useMobileViewport();
+  const createFormId = useId();
+  const closeFormId = useId();
+  const convertFormId = useId();
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
   const customerSearch = useLeadCustomerSearch();
@@ -101,6 +106,21 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     { title: "操作", key: "actions", render: (_v, row) => row.status === "OPEN" ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null },
   ];
 
+  const createAction = (
+    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady}>创建需求</PermissionButton>
+  );
+
+  const closeActions = (
+    <CompactActions cancelDisabled={write.pending}>
+      <PermissionButton permission="customer.update" type="primary" htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
+    </CompactActions>
+  );
+
+  const convertActions = (
+    <CompactActions cancelDisabled={write.pending}>
+      <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
+    </CompactActions>
+  );
   return <section className="ui-stack">
     <ListPanelCard
       title="客户需求池"
@@ -153,12 +173,13 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
       footer={null}
+      mobileFooterAction={createAction}
     >
       <InlineError error={write.error} />
       {employeeBanner}
       <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
       <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
+        <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
           <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
           <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select /></CfgItem>
@@ -167,11 +188,17 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSection testIdSuffix="lead-create" />
-          <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady}>创建需求</PermissionButton>
+          {!mobile && createAction}
         </BusinessRegistrationForm>
       </FieldConfigContext.Provider>
     </BusinessActionModal> : null}
-    {closeTarget ? <BusinessActionModal size="compact" title="关闭客户需求" open closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }} footer={null}>
+    {closeTarget ? <BusinessActionModal
+      size="compact" title="关闭客户需求" open
+      closable={!write.pending} maskClosable={!write.pending}
+      onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
+      footer={null}
+      mobileFooterAction={closeActions}
+    >
       <InlineError error={write.error} />
       {employeeBanner}
       <FieldConfigScope scope="LEADCLOSE" active={Boolean(closeTarget)}>
@@ -180,17 +207,21 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="LEADCLOSE" form={closeForm} onFinish={closeLead}>
+          wrapperCol={{ flex: "auto" }} id={closeFormId} scope="LEADCLOSE" form={closeForm} onFinish={closeLead}>
           <CfgItem name="reason" label="关闭原因" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSection testIdSuffix="lead-close" />
-          <CompactActions cancelDisabled={write.pending}>
-            <PermissionButton permission="customer.update" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
-          </CompactActions>
+          {!mobile && closeActions}
         </BusinessRegistrationForm>
       </FieldConfigScope>
     </BusinessActionModal> : null}
-    {convertTarget ? <BusinessActionModal size="compact" title="需求转单" open closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }} footer={null}>
+    {convertTarget ? <BusinessActionModal
+      size="compact" title="需求转单" open
+      closable={!write.pending} maskClosable={!write.pending}
+      onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }}
+      footer={null}
+      mobileFooterAction={convertActions}
+    >
       <InlineError error={write.error} />
       {employeeBanner}
       <FieldConfigScope scope="LEADCONVERT" active={Boolean(convertTarget)}>
@@ -199,7 +230,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="LEADCONVERT" form={convertForm} onFinish={convertLead}
+          wrapperCol={{ flex: "auto" }} id={convertFormId} scope="LEADCONVERT" form={convertForm} onFinish={convertLead}
           onValuesChange={(changes) => {
             if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
           }}>
@@ -213,9 +244,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           </Form.Item>}
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSection testIdSuffix="lead-convert" />
-          <CompactActions cancelDisabled={write.pending}>
-            <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
-          </CompactActions>
+          {!mobile && convertActions}
         </BusinessRegistrationForm>
       </FieldConfigScope>
     </BusinessActionModal> : null}

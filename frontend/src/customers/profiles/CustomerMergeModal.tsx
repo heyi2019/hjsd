@@ -1,5 +1,6 @@
+import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import type { Customer } from "../../shared/api/types/customers";
@@ -20,6 +21,8 @@ export function CustomerMergeModal({
   onCancel: () => void;
   onMerged: () => Promise<void>;
 }) {
+  const mobile = useMobileViewport();
+  const formId = useId();
   const [mergeForm] = Form.useForm();
   const [candidates, setCandidates] = useState<CustomerOption[] | null>(null);
   const [candidateError, setCandidateError] = useState<NormalizedError | null>(null);
@@ -76,6 +79,13 @@ export function CustomerMergeModal({
       await onMerged();
     });
   };
+  const mergeActions = (
+    <CompactActions cancelDisabled={write.pending}>
+      <PermissionButton permission="customer.merge" type="primary" danger htmlType="submit" form={formId} loading={write.pending}>
+        确认合并
+      </PermissionButton>
+    </CompactActions>
+  );
   return (
       <BusinessActionModal size="compact"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
@@ -84,9 +94,11 @@ export function CustomerMergeModal({
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) cancel(); }}
         footer={null}
+        mobileFooterAction={mergeActions}
       >
         <InlineError error={write.error ?? candidateError} />
         <BusinessRegistrationForm
+          id={formId}
           disabled={write.pending}
           layout="horizontal"
           labelAlign="left"
@@ -106,11 +118,7 @@ export function CustomerMergeModal({
           <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <CompactActions cancelDisabled={write.pending}>
-            <PermissionButton permission="customer.merge" type="primary" danger htmlType="submit" loading={write.pending}>
-              确认合并
-            </PermissionButton>
-          </CompactActions>
+          {!mobile && mergeActions}
         </BusinessRegistrationForm>
       </BusinessActionModal>
   );

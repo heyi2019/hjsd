@@ -898,6 +898,27 @@ describe("CustomersPage：行内动作", () => {
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
       await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
     });
+    it("H5 新建合作方可以从底部建档按钮提交当前表单", async () => {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...media, media: query, matches: query.includes("(max-width: 640px)"),
+      }));
+      vi.mocked(counterpartiesApi.create).mockResolvedValueOnce(counterparties[0] as never);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await ui.click(await screen.findByRole("tab", { name: /合作方/ }));
+      const openForm = await screen.findByRole("button", { name: "新建合作方" });
+      await waitFor(() => expect(openForm).toBeEnabled());
+      await ui.click(openForm);
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名称"), "新建合作方草稿");
+      const footer = modal.querySelector<HTMLElement>(".ant-modal-footer");
+      expect(footer).toBeInTheDocument();
+      await ui.click(within(footer!).getByRole("button", { name: "建档" }));
+      await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ display_name: "新建合作方草稿" }),
+      ));
+    });
+
     it("客户建档请求未完成时不能重复提交", async () => {
       let finish!: (value: Awaited<ReturnType<typeof customersApi.create>>) => void;
       const pending = new Promise<Awaited<ReturnType<typeof customersApi.create>>>((resolve) => { finish = resolve; });

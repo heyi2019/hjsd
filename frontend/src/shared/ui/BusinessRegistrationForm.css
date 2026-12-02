@@ -50,6 +50,49 @@
   font-weight: 600;
   margin: 0;
 }
+
+/* 标题、字段沿用弹窗的正文边距，操作区独占可滚动正文下方的一行。 */
+.business-registration-modal.mobile-action-footer .ant-modal-content {
+  padding-inline: 0;
+  padding-bottom: max(var(--space-1), env(safe-area-inset-bottom));
+}
+.mobile-action-footer :is(.ant-modal-header, .ant-modal-body) {
+  margin-inline: var(--space-5);
+}
+.business-registration-modal.mobile-action-footer .ant-modal-body {
+  max-height: none;
+  padding-bottom: 0;
+}
+.business-registration-modal.mobile-action-footer .ant-modal-footer,
+.mobile-action-footer .ant-modal-footer .compact-form-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+.business-registration-modal.mobile-action-footer .ant-modal-footer {
+  margin-top: auto;
+  padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
+    0 max(var(--space-2), env(safe-area-inset-left));
+}
+.mobile-action-footer .ant-modal-content:not(:has(.ant-modal-body form)) .ant-modal-footer:has(button[form][type="submit"]) {
+  display: none;
+}
+.mobile-action-footer .ant-modal-footer .compact-form-actions {
+  width: 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.business-registration-modal.mobile-action-footer .ant-modal-footer .ant-btn {
+  width: auto;
+  min-width: 0;
+  min-height: var(--ui-control-height);
+  margin-inline: 0;
+}
+.mobile-action-footer .ant-modal-footer .ant-btn-primary {
+  flex: 1;
+}
 /* antd Modal 默认给相邻按钮加 margin-inline-start: 8px；footer 已改成上下两排
    的全宽操作区，这个偏移会让「取消」和「保存/确定」左右边缘不在同一条线上。
    用逻辑属性并加 !important，覆盖 antd 的动态样式注入顺序。 */

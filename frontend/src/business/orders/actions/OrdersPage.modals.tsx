@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { MobileActionFooterContext } from "../../../shared/ui/BusinessActionModal";
 import { CashflowModal } from "../../../finance/cashflow/cashflow-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
@@ -35,50 +36,52 @@ type OrderModalsController =
 export function OrderModals({ controller, onNavigate }: { controller: OrderModalsController; onNavigate?: (key: string) => void }) {
   return (
     <>
-      <SharedCancellationDialog controller={controller} />
-      <CancelTransactionModal controller={controller} />
-      <AllocationModal controller={controller} onNavigate={onNavigate} />
-      <CashflowModal
-        target={controller.cashflowTarget}
-        pools={controller.cashflowPools}
-        users={controller.cashflowUsers}
-        showOperator
-        showDetails
-        onClose={controller.closeCashflow}
-        onCreated={async (target) => {
-          await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(target.orderId)]);
-        }}
-      />
-      <OrderProfileModal
-        target={controller.profileTarget}
-        onClose={controller.closeOrderProfile}
-        onSaved={(updated, target) => {
-          const orderId = target.orderId ?? updated.source_order_id;
-          if (orderId != null) {
-            void controller.loadLedgerDetail({ id: orderId, account_id: updated.id }, true);
-          }
-          void controller.load();
-        }}
-        operationSource="订单台账"
-      />
-      <OrderPlatformOffsaleModal
-        account={controller.orderOffsaleTarget?.account ?? null}
-        records={controller.orderOffsaleTarget?.records ?? []}
-        onClose={controller.closeOrderOffsale}
-        onSystemOffsale={controller.handleOrderSystemOffsale}
-        onChanged={controller.handleOrderOffsaleChanged}
-      />
-      <InventoryRebateModal
-        account={controller.orderRebateTarget}
-        onClose={controller.closeOrderRebate}
-        onCreated={async (account) => {
-          await Promise.all([
-            controller.load(),
-            account.source_order_id == null ? undefined : controller.refreshCachedLedgerDetail(account.source_order_id, account.id),
-          ]);
-        }}
-      />
-      <OrderAccountActionModals controller={controller} />
+      <MobileActionFooterContext.Provider value>
+        <SharedCancellationDialog controller={controller} />
+        <CancelTransactionModal controller={controller} />
+        <AllocationModal controller={controller} onNavigate={onNavigate} />
+        <CashflowModal
+          target={controller.cashflowTarget}
+          pools={controller.cashflowPools}
+          users={controller.cashflowUsers}
+          showOperator
+          showDetails
+          onClose={controller.closeCashflow}
+          onCreated={async (target) => {
+            await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(target.orderId)]);
+          }}
+        />
+        <OrderProfileModal
+          target={controller.profileTarget}
+          onClose={controller.closeOrderProfile}
+          onSaved={(updated, target) => {
+            const orderId = target.orderId ?? updated.source_order_id;
+            if (orderId != null) {
+              void controller.loadLedgerDetail({ id: orderId, account_id: updated.id }, true);
+            }
+            void controller.load();
+          }}
+          operationSource="订单台账"
+        />
+        <OrderPlatformOffsaleModal
+          account={controller.orderOffsaleTarget?.account ?? null}
+          records={controller.orderOffsaleTarget?.records ?? []}
+          onClose={controller.closeOrderOffsale}
+          onSystemOffsale={controller.handleOrderSystemOffsale}
+          onChanged={controller.handleOrderOffsaleChanged}
+        />
+        <InventoryRebateModal
+          account={controller.orderRebateTarget}
+          onClose={controller.closeOrderRebate}
+          onCreated={async (account) => {
+            await Promise.all([
+              controller.load(),
+              account.source_order_id == null ? undefined : controller.refreshCachedLedgerDetail(account.source_order_id, account.id),
+            ]);
+          }}
+        />
+        <OrderAccountActionModals controller={controller} />
+      </MobileActionFooterContext.Provider>
       <CreateBusinessModalWrapper controller={controller} />
     </>
   );

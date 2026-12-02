@@ -1,6 +1,6 @@
 import { Modal, Space } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
 import { useTheme } from "../shared/state/theme";
@@ -11,19 +11,33 @@ import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
-import { ConfirmButton } from "../shared/ui";
+import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
+import { useMobileViewport } from "../shared/hooks/useMobileViewport";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
 const UserCenterPage = lazy(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 export function AppShell() {
+  const { authenticated, mustChangePassword } = useSession();
+  const { pathname, search, hash } = useLocation();
+  const atWorkbench = pathname === "/workbench" && !search && !hash;
+  if (!pathname || pathname === "/" || (!authenticated && !atWorkbench)) {
+    return <Navigate to="/workbench" replace />;
+  }
+  if (!authenticated) return <LoginPage />;
+  if (mustChangePassword) return <ChangePasswordPage />;
+  return <SignedInShell />;
+}
+
+function SignedInShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const mobile = useMobileViewport();
   // 选项词典预加载：让表格展示（StatusTag / labels.ts 映射）在首屏就能读到配置文案，
   // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
   useEffect(() => {
@@ -35,9 +49,9 @@ export function AppShell() {
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
+  const activeNavKey = mobile && (active === "operations" || active === "settings") ? "me" : active;
   const [userCenterOpen, setUserCenterOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const { displayName, username, dataOwnerKey, authenticated, mustChangePassword, logout, can } = useSession();
+  const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);
@@ -46,9 +60,9 @@ export function AppShell() {
     const first = initialTiming.current;
     initialTiming.current = false;
     const root = timingRootRef.current;
-    if (!authenticated || mustChangePassword || !root) return;
+    if (!root) return;
     return startPageLoadTiming(item?.label ?? "页面", root, first ? 0 : performance.now());
-  }, [active, authenticated, mustChangePassword, location.pathname, location.search, item?.label]);
+  }, [active, location.pathname, location.search, item?.label]);
   const startTabTiming = (target: EventTarget | null, keyboardNavigation = false) => {
     const tab = target instanceof Element ? target.closest('[role="tab"]') : null;
     const root = timingRootRef.current;
@@ -66,12 +80,6 @@ export function AppShell() {
   }, [navigate]);
   const navigateToWorkbenchPath = useCallback((path: string) => navigate(path), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
-  // 空路径 / 或 "" 统一重定向到工作台，保证默认落点稳定。
-  useEffect(() => {
-    if (location.pathname === "/" || location.pathname === "") {
-      navigate("/workbench", { replace: true });
-    }
-  }, [location.pathname, navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));
   useEffect(() => {
@@ -86,11 +94,7 @@ export function AppShell() {
     void el.offsetWidth; // 强制 reflow，使动画重新触发
     el.classList.add("page-enter");
   }, [active]);
-  const navRef = useNavigationScrollEdges(authenticated && !mustChangePassword);
-  // DEV 与生产同一套退出语义：DEV 初始即已登录（session 内默认 true，X-Dev-User 直通），
-  // 点「退出登录」后落登录页，刷新即恢复直通；生产态无 token 同样落登录页。
-  if (!authenticated) return <LoginPage />;
-  if (mustChangePassword) return <ChangePasswordPage />;
+  const navRef = useNavigationScrollEdges();
   return (
     <div className="app-shell">
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -115,33 +119,26 @@ export function AppShell() {
         <nav className="nav-list" aria-label="主导航" ref={navRef}>
           {navigation
             .filter((n) => !n.requiredPermission || can(n.requiredPermission))
-            .map((n) => (
-            <button
-              key={n.key}
-              type="button"
-              data-nav-key={n.key}
-              data-mobile-order={MOBILE_NAV_ORDER[n.key]}
-              className={`nav-item${n.key === "operations" || n.key === "settings" ? " nav-item--secondary" : ""}${active === n.key ? " nav-item--active" : ""}`}
-              onClick={() => navigateTo(n.key)}
-              aria-label={n.label}
-              title={n.label}
-              aria-current={active === n.key ? "page" : undefined}
-            >
-              <span className="nav-item__icon">{n.icon}</span>
-              <span className="nav-item__label">{n.label}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className="mobile-more-button"
-            data-mobile-order="5"
-            onClick={() => setMoreOpen(true)}
-            aria-label="更多导航"
-            aria-expanded={moreOpen}
-          >
-            <span className="nav-item__icon" aria-hidden="true">•••</span>
-            <span className="nav-item__label">管理</span>
-          </button>
+            .map((n) => {
+              const label = mobile ? n.mobileLabel ?? n.label : n.label;
+              const isCurrent = activeNavKey === n.key;
+              return (
+                <button
+                  key={n.key}
+                  type="button"
+                  data-nav-key={n.key}
+                  data-mobile-order={MOBILE_NAV_ORDER[n.key]}
+                  className={`nav-item${n.key === "me" ? " nav-item--profile" : ""}${n.key === "operations" || n.key === "settings" ? " nav-item--secondary" : ""}${isCurrent ? " nav-item--active" : ""}`}
+                  onClick={() => navigateTo(n.key)}
+                  aria-label={label}
+                  title={label}
+                  aria-current={isCurrent ? "page" : undefined}
+                >
+                  <span className="nav-item__icon">{n.icon}</span>
+                  <span className="nav-item__label">{label}</span>
+                </button>
+              );
+            })}
         </nav>
         <div className="sidebar-foot">V{projectVersion.trim()} @宜游轩技术团队</div>
       </aside>
@@ -194,17 +191,7 @@ export function AppShell() {
             <span className="topbar-role">
               <span className="topbar-role-name">{displayName?.trim() || username}</span>
             </span>
-            <ConfirmButton
-              className="topbar-action topbar-action--logout"
-              type="text"
-              title="退出登录"
-              description="退出后需要重新登录才能继续操作。"
-              okText="退出"
-              cancelText="取消"
-              onConfirm={async () => { void logout(); }}
-            >
-              退出登录
-            </ConfirmButton>
+            <LogoutButton className="topbar-action topbar-action--logout" />
           </Space>
         </header>
         <BusinessPeriodProvider key={dataOwnerKey}><main
@@ -265,37 +252,6 @@ export function AppShell() {
         className="user-center-modal"
       >
         <UserCenterPage />
-      </Modal>
-      <Modal
-        open={moreOpen}
-        title="更多"
-        footer={null}
-        onCancel={() => setMoreOpen(false)}
-        className="mobile-more-modal"
-      >
-        <div className="mobile-more-list" role="menu" aria-label="更多导航">
-          {navigation
-            .filter((entry) => entry.key === "operations" || entry.key === "settings")
-            .map((entry) => (
-              <button
-                key={entry.key}
-                type="button"
-                role="menuitem"
-                className={active === entry.key ? "is-active" : ""}
-                onClick={() => {
-                  navigateTo(entry.key);
-                  setMoreOpen(false);
-                }}
-              >
-                <span aria-hidden="true">{entry.icon}</span>
-                <span>{entry.label}</span>
-              </button>
-            ))}
-          <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setUserCenterOpen(true); }}>
-            <span aria-hidden="true">◉</span>
-            <span>用户中心</span>
-          </button>
-        </div>
       </Modal>
     </div>
   );

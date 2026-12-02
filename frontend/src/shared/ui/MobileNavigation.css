@@ -1,0 +1,50 @@
+.mobile-drilldown-page {
+  min-width: 0;
+}
+
+.mobile-drilldown-page__header,
+.mobile-page-menu__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--sz-48);
+}
+
+.mobile-drilldown-page__back {
+  display: grid;
+  place-items: center;
+  min-width: var(--ui-control-height);
+  min-height: var(--ui-control-height);
+  color: var(--color-primary-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.mobile-page-menu {
+  display: grid;
+  background: var(--glass);
+  border: var(--border-w) solid var(--glass-border);
+  border-radius: var(--radius-lg);
+}
+
+.mobile-page-menu__link {
+  justify-content: space-between;
+  padding-inline: var(--space-4);
+  font: var(--font-body-s);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.mobile-page-menu__link + .mobile-page-menu__link {
+  border-block-start: var(--border-w) solid var(--glass-border);
+}
+
+.mobile-page-menu__link .anticon {
+  color: var(--color-text-secondary);
+}
+
+.mobile-drilldown-page .profile-page__logout {
+  align-self: flex-start;
+}

@@ -69,7 +69,7 @@ export function BusinessOverview({
       <StatRow className="ui-stat-row--overview" items={mobile ? primary : items} />
       {mobile && <details className="workbench-disclosure">
         <summary>查看业务总览</summary>
-        <StatRow items={items.filter((item) => !primary.includes(item) && (showEarnings || item !== earningsStat))} />
+        <StatRow className="ui-stat-row--overview" items={items.filter((item) => !primary.includes(item) && (showEarnings || item !== earningsStat))} />
       </details>}
     </section>
   );

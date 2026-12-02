@@ -271,9 +271,7 @@ async function navTo(page, p) {
       responsive[vp.name] = await page.evaluate(() => ({
         hOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         navItemsVisible: Array.from(document.querySelectorAll(".nav-item")).filter((n) => n.getBoundingClientRect().width > 0).length,
-        // 窄屏侧栏折叠出「更多导航」触发器（实测 class=.mobile-more-button / aria-label=更多导航），
-        // 不再用模糊文本 includes("管理") 匹配，避免误报
-        moreBtn: Array.from(document.querySelectorAll(".mobile-more-button, [aria-label='更多导航']")).some((n) => n.getBoundingClientRect().width > 0),
+        moreBtn: Boolean(document.querySelector('.nav-list [data-nav-key="me"]')?.getBoundingClientRect().width),
       }));
       await page.screenshot({ path: `${OUT}/shots/${p.key}-${vp.name}.png` });
     }

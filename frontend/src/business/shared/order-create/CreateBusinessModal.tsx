@@ -21,6 +21,7 @@ import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
 
 const MODAL_TITLES: Record<string, string> = {
@@ -38,6 +39,7 @@ export function CreateBusinessModal(props: {
   initialOrderType: BusinessOrderType;
 }) {
   const orderType = props.initialOrderType;
+  const mobile = useMobileViewport();
   const modalTitle = MODAL_TITLES[orderType];
   const isRecovery = orderType === "HS";
   const isTh = orderType === "TH";
@@ -194,12 +196,13 @@ export function CreateBusinessModal(props: {
     <>
     <BusinessActionModal
       title={<span className="resizable-modal__drag-handle">{modalTitle}</span>}
+      wrapClassName="order-create-modal"
       fieldCount={21}
       open={props.open}
       onCancel={() => {
         const currentValues = form.getFieldsValue(true);
         const isDirty = userChangedFormRef.current && JSON.stringify(currentValues) !== JSON.stringify(initialValuesRef.current);
-        if (isDirty) {
+        if (mobile || isDirty) {
           setAbandonConfirmOpen(true);
         } else {
           close();
@@ -298,7 +301,7 @@ export function CreateBusinessModal(props: {
     <ConfirmDialog
       open={abandonConfirmOpen}
       title="放弃未保存的建单内容？"
-      description="表单已填写但未提交，关闭后将丢失本次输入。"
+      description="选择「放弃」将关闭表单，本次填写的内容不会保存。"
       okText="放弃"
       cancelText="继续编辑"
       danger

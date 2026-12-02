@@ -1,8 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
+import { optionSetsApi } from "@/shared/api/options.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { auditApi } from "@/shared/api/reports.api";
 vi.mock("@/shared/api/cashflows.api");
@@ -73,7 +75,36 @@ async function openConfigCenter() {
   await screen.findByTestId("center-nav-order-types");
 }
 
+function renderEmployeeSettings(path: string) {
+  const media = window.matchMedia("(max-width: 640px)");
+  vi.mocked(window.matchMedia).mockImplementation((query) => ({
+    ...media, media: query, matches: query.includes("(max-width: 640px)") || query === "(max-width: 960px)",
+  }));
+  vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [], available_fields: [] });
+  return renderApp(<MemoryRouter initialEntries={[path]}><SettingsPage /></MemoryRouter>, { user: "employee" });
+}
+
 describe("SettingsPage.deep", () => {
+  it("手机员工打开业务规则分组时仅看到有权进入的配置", async () => {
+    renderEmployeeSettings("/settings");
+    const config = await screen.findByRole("link", { name: "配置中心" });
+    expect(screen.getByRole("link", { name: "外观" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "人员与团队" })).toBeNull();
+    await ui.click(config);
+    await ui.click(await screen.findByRole("link", { name: "业务规则" }));
+    expect(await screen.findByRole("link", { name: "业务提醒" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "当期设置" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "分润规则设置" })).toBeNull();
+  });
+
+  it("手机员工直接访问受限当期设置地址时不加载面板或读取配置", async () => {
+    renderEmployeeSettings("/settings/config-center/business/business-period");
+    expect(await screen.findByRole("heading", { name: "业务规则" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "业务提醒" })).toBeVisible();
+    expect(screen.queryByText("统一业务周期")).toBeNull();
+    expect(optionSetsApi.get).not.toHaveBeenCalledWith("BUSINESS_PERIOD");
+  });
+
   it("管理员可在设置中找到订单导入入口，人员和团队合并", async () => {
     renderLight(<SettingsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "业务字典" });

@@ -2,62 +2,9 @@
   align-items: center;
 }
 
-.inventory-mobile-search {
+.inventory-query-empty {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-
-.inventory-mobile-search .ui-ledger-search {
-  width: 100%;
-}
-
-.inventory-mobile-account {
-  display: block;
-  width: 7rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inventory-mobile-footer {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-@media (orientation: landscape) {
-  .inventory-table--mobile .inventory-mobile-account {
-    width: max-content;
-    min-width: 7rem;
-    max-width: min(53vw, 19rem);
-  }
-  .inventory-table--mobile .ant-table-tbody > tr.ant-table-row > td {
-    vertical-align: top;
-  }
-}
-
-@media (max-width: 640px) and (orientation: landscape) and (pointer: coarse) {
-  .main:has(.page-enter .ant-tabs-tabpane-active .inventory-table--mobile) > .topbar {
-    flex-wrap: nowrap;
-    padding-block: env(safe-area-inset-top) 0;
-  }
-  .main:has(.page-enter .ant-tabs-tabpane-active .inventory-table--mobile) :is(.topbar__title, .topbar-actions) {
-    flex: 0 1 auto;
-    width: auto;
-  }
-  .orders-page:has(.ant-tabs-tabpane-active .inventory-table--mobile) > .ant-tabs > .ant-tabs-nav {
-    margin-bottom: var(--space-1);
-  }
-  .ant-card-body:has(> .inventory-mobile-search) {
-    padding-block-start: var(--space-1) !important;
-  }
-  .inventory-mobile-search {
-    margin-bottom: var(--space-1);
-  }
-  .inventory-table--mobile .inventory-row-actions {
-    flex-wrap: nowrap;
-  }
+  justify-items: center;
 }
 
 /* 由表格内容层承载横向溢出，避免外层宽度随数据或空态反复漂移。 */

@@ -10,20 +10,121 @@ test.describe("手机库存详情", () => {
     permissions: ["clipboard-read", "clipboard-write"],
   });
 
-  test("旋转手机后仍可查看并复制同一库存账号", async ({ page, request }) => {
-    const gameAccount = `rotate-${Date.now()}`;
-    const created = await request.post(`${base}/orders`, {
-      headers,
-      data: { order_type: "DG", trade_date: "2026-10-17",
-        account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
-        form_extra: { business_responsible_ids: [1] } },
-    });
+  test("编辑库存在手机横竖屏完整显示账号、交付和图片控件", async ({ page, request }) => {
+    const gameAccount = `edit-mobile-${Date.now()}`;
+    const created = await request.post(`${base}/orders`, { headers, data: {
+      order_type: "HS", trade_date: "2026-10-17",
+      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+      form_extra: { business_responsible_ids: [1] },
+    } });
     expect(created.status(), await created.text()).toBe(201);
+    const { order_no } = await created.json();
+    await page.goto("/#/business/inventory");
+    await page.getByRole("button", { name: new RegExp(order_no) }).tap();
+    async function edit() {
+      await page.getByRole("button", { name: "操作", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "编辑", exact: true }).tap();
+    }
+    await edit();
+    const account = page.getByRole("textbox", { name: /编辑游戏账号/ });
+    const owner = page.getByRole("textbox", { name: "编辑手机号绑定人" });
+    const upload = page.getByLabel("上传钱包实名图片", { exact: true });
+    const save = page.getByRole("button", { name: "保存修改" });
+    const cancel = page.getByRole("button", { name: /^取\s*消$/ });
+    const gameTypeCell = page.getByRole("cell").filter({ has: page.getByLabel("编辑游戏 / 产品类型") }).last();
+    const accountCell = page.getByRole("cell").filter({ has: account }).last();
+    for (const viewport of [
+      { width: 320, height: 568 }, { width: 390, height: 844 },
+      { width: 568, height: 320 }, { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect.poll(async () => {
+        const [typeBox, accountBox] = await Promise.all([gameTypeCell.boundingBox(), accountCell.boundingBox()]);
+        return typeBox && accountBox && Math.abs(typeBox.y - accountBox.y) < 2;
+      }, { message: "编辑时竖屏每行一组字段，横屏每行两组字段" }).toBe(viewport.width > viewport.height);
+      const operator = page.locator(".order-detail__delivery-responsible");
+      const controls = [account, owner, operator, page.locator("label").filter({ has: upload }), save, cancel];
+      for (const control of controls) {
+        await expect(control).toBeVisible();
+        const clipped = await control.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          let left = 0;
+          let right = innerWidth;
+          for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+            if (parent.tagName !== "TD" && getComputedStyle(parent).overflowX === "visible") continue;
+            const bounds = parent.getBoundingClientRect();
+            left = Math.max(left, bounds.left);
+            right = Math.min(right, bounds.right);
+          }
+          return Math.max(left - box.left, box.right - right, 0);
+        });
+        expect(clipped, `${viewport.width}px 下 ${control} 超出可见区域的宽度`).toBeLessThanOrEqual(1);
+      }
+    }
+    await owner.fill("取消的草稿");
+    await cancel.tap();
+    await edit();
+    await expect(owner).toHaveValue("");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await owner.fill("库存编辑人员");
+    await upload.setInputFiles({
+      name: "库存凭证.png", mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPIa/oPAANRAfDljC8uAAAAAElFTkSuQmCC", "base64"),
+    });
+    await expect(page.getByRole("img", { name: "钱包实名图片 1" })).toBeVisible();
+    await save.tap();
+    await expect(save).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("cell", { name: "库存编辑人员", exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: "钱包实名图片 1" })).toBeVisible();
+  });
+
+  test("旋转手机后仍可查看并复制同一库存账号", async ({ page, request }) => {
+    const prefix = `rotate-${Date.now()}`;
+    const gameAccount = `${prefix}-1`;
+    let orderNo = "";
+    for (let index = 1; index <= 8; index++) {
+      const created = await request.post(`${base}/orders`, {
+        headers,
+        data: { order_type: "DG", trade_date: "2026-10-17",
+          account_snapshot: { game_account: `${prefix}-${index}`, game_type: "王者荣耀" },
+          form_extra: { business_responsible_ids: [1] } },
+      });
+      expect(created.status(), await created.text()).toBe(201);
+      if (index === 1) orderNo = (await created.json()).order_no;
+    }
     await page.goto("/#/business/inventory");
     const search = page.getByRole("searchbox", { name: "搜索库存账号" });
-    await search.fill(gameAccount);
+    await search.fill(prefix);
     await search.press("Enter");
-    await page.getByRole("cell", { name: gameAccount, exact: true }).tap();
+    const summary = page.getByRole("button", { name: new RegExp(orderNo) });
+    await expect(summary).toContainText(gameAccount);
+    await expect(summary).toContainText(/KU_\d{5}/);
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      await expect(summary.getByText(/成本/)).toBeVisible();
+      await expect(summary).toContainText("0.00");
+      await expect.poll(() => summary.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+      })).toBe(true);
+    }
+    const firstSummary = page.getByRole("button").filter({ hasText: `${prefix}-8` });
+    await expect(firstSummary).toBeInViewport();
+    await summary.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(firstSummary).not.toBeInViewport();
+    const topBefore = (await summary.boundingBox())!.y;
+    await summary.tap();
+    await expect(page.getByRole("heading", { name: "库存详情" })).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue(prefix);
+    await expect.poll(async () => {
+      const box = await summary.boundingBox();
+      return box ? Math.abs(box.y - topBefore) : Infinity;
+    }, { message: "浏览器返回后保留所查库存的滚动位置" }).toBeLessThan(3);
+    await page.goForward();
+    await expect(page.getByRole("heading", { name: "库存详情" })).toBeVisible();
+    const detailUrl = page.url();
 
     const copy = page.getByRole("button", { name: /复制游戏账号/ });
     const profile = page.getByRole("table").filter({ has: copy }).last();
@@ -45,6 +146,65 @@ test.describe("手机库存详情", () => {
       await copy.tap();
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(gameAccount);
     }
+    await page.getByRole("button", { name: "返回库存列表" }).tap();
+    await expect(search).toHaveValue(prefix);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole("columnheader", { name: "入库操作人" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: gameAccount, exact: true })).toBeVisible();
+    const direct = await page.context().newPage();
+    await direct.goto(detailUrl);
+    await expect(direct.getByRole("cell").filter({ has: direct.getByRole("button", { name: /复制游戏账号/ }) })).toContainText(gameAccount);
+    await direct.getByRole("button", { name: "返回库存列表" }).tap();
+    await expect(direct.getByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
+  });
+});
+
+test.describe("手机订单台账", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("横竖屏滚动行内编辑时可直接保存订单", async ({ page, request }) => {
+    const created = await request.post(`${base}/orders`, { headers, data: {
+      order_type: "HS", trade_date: "2026-10-17",
+      account_snapshot: { game_account: `ledger-mobile-${Date.now()}`, game_type: "王者荣耀" },
+      form_extra: { business_responsible_ids: [1] },
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const order = await created.json();
+    await page.goto("/#/business/ledger");
+    const row = page.getByRole("row").filter({ has: page.getByText(order.order_no, { exact: true }) });
+    await row.getByRole("button", { name: "编辑", exact: true }).tap();
+    const editor = page.locator(".orders-ledger .order-detail--editing:visible");
+    const save = page.getByRole("button", { name: "保存修改" });
+    await expect(editor).toBeVisible();
+    await editor.getByRole("textbox", { name: "编辑手机号绑定人" }).fill("台账编辑人员");
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      for (const progress of [0, 0.6]) {
+        await editor.evaluate((node, ratio) => { node.scrollTop = node.scrollHeight * ratio; }, progress);
+        await expect(save).toBeInViewport({ ratio: 1 });
+        await expect.poll(async () => {
+          const [button, navigation] = await Promise.all([save.boundingBox(), page.locator(".sidebar").boundingBox()]);
+          return button && navigation && button.width > viewport.width * 0.7
+            && Math.abs(navigation.y - button.y - button.height) <= 8;
+        }).toBe(true);
+      }
+    }
+    await save.tap();
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "台账编辑人员", exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await row.getByRole("button", { name: "资金收支", exact: true }).tap();
+    const cashflow = page.getByRole("dialog", { name: /资金收支/ });
+    const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
+    const cancelCashflow = cashflow.getByRole("button", { name: /^取\s*消$/ });
+    await expect(saveCashflow).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => {
+      const [primary, secondary, dialog] = await Promise.all([saveCashflow.boundingBox(), cancelCashflow.boundingBox(), cashflow.boundingBox()]);
+      return primary && secondary && dialog && Math.abs(primary.y - secondary.y) < 2
+        && primary.width > dialog.width * 0.6;
+    }).toBe(true);
+    await cancelCashflow.tap();
+    await expect(cashflow).toHaveCount(0);
   });
 });
 

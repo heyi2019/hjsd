@@ -116,6 +116,8 @@ def inventory_ledger(
                 pattern, escape = like_contains(search_keyword)
                 amount = amount_keyword(search_keyword)
                 conditions = [
+                    Account.stock_no.ilike(pattern, escape=escape),
+                    Order.order_no.ilike(pattern, escape=escape),
                     func.coalesce(Account.game_account, Order.account_snapshot["game_account"].as_string()).ilike(pattern, escape=escape),
                     game_type_expr.ilike(pattern, escape=escape),
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).ilike(pattern, escape=escape),

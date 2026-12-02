@@ -34,7 +34,7 @@ export function DataTable<T>(props: {
   resetKey?: string | number | boolean;
   rowKey?: string | ((row: T) => string);
   ariaLabel?: string;
-  emptyText?: string;
+  emptyText?: ReactNode;
   /** 需要展开行（如分期期次明细）时透传，其余场景不必传。 */
   expandable?: TableProps<T>["expandable"];
   /** 横向滚动默认已开（x:"max-content"）：内容超出容器时自动可滑动；传此 prop 可覆盖默认值。 */

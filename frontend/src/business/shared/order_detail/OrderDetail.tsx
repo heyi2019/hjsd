@@ -84,6 +84,7 @@ export function OrderDetail({
   onSave,
   onCancel,
   saving,
+  mobileEditFooter,
 }: {
   row: Account;
   detail?: AccountExecutionDetail;
@@ -111,6 +112,7 @@ export function OrderDetail({
   onSave?: () => void;
   onCancel?: () => void;
   saving?: boolean;
+  mobileEditFooter?: boolean;
 }) {
   const optionSets = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing));
   const selectedOrderId = contextOrderId ?? row.source_order_id;
@@ -205,6 +207,7 @@ export function OrderDetail({
       onSave={onSave}
       onCancel={onCancel}
       saving={saving}
+      mobileEditFooter={mobileEditFooter}
     />
     </ImageOriginalContext.Provider>
   );

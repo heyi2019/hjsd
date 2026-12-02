@@ -196,6 +196,16 @@ class TestCreateAccountGuards:
         normal = seeded_client.get("/api/stocks/inventory/ledger", headers=headers)
         assert next(item["account"] for item in normal.json()["items"] if item["account"]["id"] == account_id)["account_images"] == ["data:image/png;base64,profile"]
 
+    def test_inventory_search_matches_order_and_stock_numbers_before_pagination(self, seeded_db):
+        target = _account(seeded_db, "target-game-account")
+        order = _buy(seeded_db, target)
+        _buy(seeded_db, _account(seeded_db, "newer-game-account"))
+
+        for keyword in (order.order_no.lower(), target.stock_no.lower()):
+            result = inventory_ledger(seeded_db, keyword=keyword, limit=1)
+            assert result["total"] == 1
+            assert [item.id for _, item in result["items"]] == [order.id]
+
     def test_inventory_search_matches_cost_amount(self, seeded_db):
         account = _account(seeded_db, "amount-search-inventory")
         _buy(seeded_db, account, amount="5432.10")

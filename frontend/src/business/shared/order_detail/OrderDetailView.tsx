@@ -1,5 +1,6 @@
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { FormInstance } from "antd";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -52,6 +53,7 @@ type OrderDetailViewProps = {
   onSave?: () => void;
   onCancel?: () => void;
   saving?: boolean;
+  mobileEditFooter?: boolean;
 };
 
 /** 详情容器：只负责「板块怎么摆」，板块内部各自独立成文件（见 OrderDetail*.tsx）。
@@ -84,11 +86,18 @@ export function OrderDetailView({
   onSave,
   onCancel,
   saving,
+  mobileEditFooter,
 }: OrderDetailViewProps) {
   const [cashflowBusy, setCashflowBusy] = useState(false);
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
   if (editing) {
+    const actions = (
+      <Space>
+        <PermissionButton permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>
+        <PermissionButton permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>
+      </Space>
+    );
     return (
       <ConfigProvider componentDisabled={saving || cashflowBusy}>
         <div className="order-detail order-detail--editing">
@@ -138,12 +147,9 @@ export function OrderDetailView({
               operatorUsername={operatorUsername}
             />
           </fieldset>
-          <div className="order-detail__footer">
-            <Space>
-              <PermissionButton permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>
-              <PermissionButton permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>
-            </Space>
-          </div>
+          {mobileEditFooter
+            ? createPortal(<div className="order-detail__mobile-footer">{actions}</div>, document.body)
+            : <div className="order-detail__footer">{actions}</div>}
         </div>
       </ConfigProvider>
     );

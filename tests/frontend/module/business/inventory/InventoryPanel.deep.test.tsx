@@ -109,7 +109,7 @@ async function openPanel(rows: Account[], user = "admin") {
 function mockMobileViewport() {
   const media = window.matchMedia("(max-width: 640px)");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    ...media, media: query, matches: query === "(max-width: 640px)",
+    ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
   }));
 }
 

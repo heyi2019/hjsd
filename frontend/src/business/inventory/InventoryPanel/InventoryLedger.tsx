@@ -69,7 +69,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction} />
       {!mobile && stats}
       <DataTable
-        className="ui-datatable--expandable inventory-table"
+        className={`ui-datatable--expandable inventory-table${mobile ? " inventory-table--mobile" : ""}`}
         columns={displayColumns}
         rows={rows}
         loading={list.listLoading}

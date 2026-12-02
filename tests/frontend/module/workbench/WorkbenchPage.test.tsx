@@ -43,11 +43,30 @@ beforeEach(() => {
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
   it.each([
+    ["coarse", /查看库存账号/],
+    ["fine", /售出库存账号/],
+  ] as const)("横屏下按主指针 %s 展示员工库存入口", async (pointer, name) => {
+    // 同样是 844 × 390，只有触屏手机应沿用 H5 入口。
+    const features = new Set(["(orientation: landscape)", "(max-height: 500px)", `(pointer: ${pointer})`]);
+    const base = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((media) => ({
+      ...base, media, matches: media.split(",").some((branch) =>
+        branch.trim().split(" and ").every((feature) => features.has(feature))),
+    }));
+    const onNavigate = vi.fn();
+    renderLight(<WorkbenchPage onNavigate={onNavigate} />, { user: "employee" });
+    fireEvent.click(await screen.findByRole("button", { name }));
+    expect(onNavigate).toHaveBeenCalledWith("business", "inventory");
+  });
+
+  it.each([
     { user: "employee", second: "我的当期客户数" },
     { user: "admin", second: "我的当期收益" },
   ])("手机工作台按 $user 权限展示个人指标并打开对应的未读分润提醒", async ({ user, second }) => {
     const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, matches: query === media.media }));
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
+    }));
     vi.mocked(notificationsApi.pendingOrder).mockResolvedValue({ order_no: "HS0002", order_id: 22, notification_id: 17 });
     const navigate = vi.fn();
     renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user });

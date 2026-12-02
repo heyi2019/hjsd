@@ -4,6 +4,50 @@ import { navItem } from "../support/api-stub";
 const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
 const headers = { "X-Dev-User": "admin" };
 
+test.describe("手机库存详情", () => {
+  test.use({
+    hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+
+  test("旋转手机后仍可查看并复制同一库存账号", async ({ page, request }) => {
+    const gameAccount = `rotate-${Date.now()}`;
+    const created = await request.post(`${base}/orders`, {
+      headers,
+      data: { order_type: "DG", trade_date: "2026-10-17",
+        account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+        form_extra: { business_responsible_ids: [1] } },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    await page.goto("/#/business/inventory");
+    const search = page.getByRole("searchbox", { name: "搜索库存账号" });
+    await search.fill(gameAccount);
+    await search.press("Enter");
+    await page.getByRole("cell", { name: gameAccount, exact: true }).tap();
+
+    const copy = page.getByRole("button", { name: /复制游戏账号/ });
+    const profile = page.getByRole("table").filter({ has: copy }).last();
+    const accountField = profile.getByRole("cell").filter({ has: copy });
+    const gameTypeField = profile.getByRole("cell", { name: "王者荣耀", exact: true });
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      await expect(copy).toBeVisible();
+      await expect(accountField).toContainText(gameAccount);
+      await expect.poll(async () => {
+        const [gameType, account] = await Promise.all([gameTypeField.boundingBox(), accountField.boundingBox()]);
+        return gameType && account && gameType.y < account.y + account.height && account.y < gameType.y + gameType.height;
+      }, { message: "游戏类型和账号在竖屏分行、横屏并排展示" }).toBe(viewport.width > viewport.height);
+      await expect.poll(async () => {
+        const box = await copy.boundingBox();
+        return !!box && box.x >= 0 && box.x + box.width <= viewport.width;
+      }, { message: `${viewport.width}px 下无需横滑即可复制账号` }).toBe(true);
+      await page.evaluate(() => navigator.clipboard.writeText(""));
+      await copy.tap();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(gameAccount);
+    }
+  });
+});
+
 test("已交付分期订单可从页面登记退款", async ({ page, request }) => {
   const created = await request.post(`${base}/orders`, { headers, data: {
     order_type: "HS", trade_date: "2026-10-17",

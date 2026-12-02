@@ -277,6 +277,17 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
 @pytest.mark.parametrize(("paths", "full", "mode", "expected"), [
     ("docs/研发流程.md", "false", "none", ""),
     (
+        "frontend/src/business/inventory/InventoryPanel/mobile/MobileInventoryLedger.css", "false", "selected",
+        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+    ),
+    (
+        "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx", "false", "selected",
+        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
+    ),
+    ("frontend/src/settings/mobile/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/src/settings/panels/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    (
         "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
         "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"

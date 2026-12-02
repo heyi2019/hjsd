@@ -39,7 +39,10 @@ SHARED_PREFIXES = (
 ORDER_SPECS = ("tests/e2e/cross/business-write.spec.ts", "tests/e2e/cross/orders-lifecycle.spec.ts")
 FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/other-integration.spec.ts")
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
+VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
+    ("frontend/src/business/inventory/InventoryPanel/mobile/", MOBILE_INVENTORY_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/business/shared/order-create/", ORDER_SPECS),
@@ -49,10 +52,16 @@ SOURCE_PREFIXES = (
     ("frontend/src/finance/", FINANCE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/src/settings/auth/", AUTH_SPECS),
+    ("frontend/src/settings/mobile/", (VISUAL_SPEC,)),
     ("backend/app/settings/auth/", AUTH_SPECS),
     ("backend/app/settings/users/", AUTH_SPECS),
 )
-SOURCE_FILES = {"frontend/src/business/OrdersPage.tsx": ORDER_SPECS}
+SOURCE_FILES = {
+    "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
+    "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx": MOBILE_INVENTORY_SPECS,
+    "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/panels/useConfigGroups.ts": (VISUAL_SPEC,),
+}
 
 
 def select(paths: list[str], full: bool) -> tuple[str, list[str]]:

@@ -317,12 +317,25 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("库存超期深链按库龄筛选", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query === "(max-width: 640px)",
+    }));
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([]) as never);
-    renderLight(<InventoryPanel initialAgeGtDays={30} />, { user: "admin" });
+    renderLight(<InventoryPanel initialAgeGtDays={30} />, { user: "employee" });
 
     await waitFor(() => expect(vi.mocked(stocksApi.inventoryLedger)).toHaveBeenCalledWith(
       expect.objectContaining({ age_gt_days: 30 }),
     ));
+    const toggle = screen.getByRole("button", { name: "筛选 · 1" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("combobox", { name: "库存库龄筛选" })).toBeNull();
+    await ui.click(toggle);
+    await ui.click(screen.getByRole("combobox", { name: "库存库龄筛选" }));
+    await ui.click(await screen.findByText("全部库龄", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(vi.mocked(stocksApi.inventoryLedger).mock.lastCall?.[0]).not.toHaveProperty("age_gt_days"));
+    await ui.click(screen.getByRole("button", { name: "筛选" }));
+    expect(screen.queryByRole("combobox", { name: "库存库龄筛选" })).toBeNull();
   });
 
   it("运营 → 描述：打开描述编辑弹窗", async () => {

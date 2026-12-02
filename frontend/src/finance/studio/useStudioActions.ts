@@ -6,6 +6,7 @@ import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import type { FinancePageController } from "../controller/useFinancePageController";
@@ -21,10 +22,10 @@ function dateText(value: unknown): string {
 export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController, "load" | "fundsReady"> | undefined, loadRef: MutableRefObject<() => Promise<void>>) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
-  const [reverseTarget, setReverseTarget] = useState<Cashflow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Cashflow | null>(null);
   const [registerDirection, setRegisterDirection] = useState<string>("OUT");
   const [registerForm] = Form.useForm();
-  const [reverseForm] = Form.useForm();
+  const deleteSession = useRequestSession(deleteTarget?.id);
   const write = useAsyncAction();
   const idempotency = useIdempotencyDraft();
   const refreshAfterWrite = (message: string) => {
@@ -72,19 +73,14 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
     });
   };
 
-  const submitReverse = async (values: Record<string, unknown>) => {
-    if (!reverseTarget) return;
+  const submitDelete = async () => {
+    if (!deleteTarget) return;
+    const token = deleteSession.current();
     await write.run(async () => {
-      await cashflowsApi.reverse(reverseTarget.id, {
-        reversed_on: dateText(values.reversed_on),
-        reason: String(values.reason ?? "").trim(),
-        operator_user_ids: values.operator_user_ids as number[] | undefined,
-        form_extra: formExtraOrUndefined(values.form_extra),
-      });
-      appMessage.success("工作室收支已冲销");
-      setReverseTarget(null);
-      reverseForm.resetFields();
-      refreshAfterWrite("工作室收支已冲销，但刷新失败，请手动刷新");
+      await cashflowsApi.remove(deleteTarget.id);
+      if (deleteSession.isCurrent(token)) setDeleteTarget(null);
+      appMessage.success("工作室收支已删除");
+      refreshAfterWrite("工作室收支已删除，但刷新失败，请手动刷新");
     });
   };
 
@@ -125,20 +121,17 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
     registerForm.resetFields();
   };
 
-  const openReverse = (row: Cashflow) => {
+  const openDelete = (row: Cashflow) => {
     write.clearError();
-    reverseForm.resetFields();
-    reverseForm.setFieldsValue({ reversed_on: dayjs(today()) });
-    setReverseTarget(row);
+    setDeleteTarget(row);
   };
 
-  const closeReverse = () => {
+  const closeDelete = () => {
     if (write.isPending()) return;
     write.clearError();
-    setReverseTarget(null);
-    reverseForm.resetFields();
+    setDeleteTarget(null);
   };
 
-  return { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
-    registerForm, reverseForm, write, submitRegister, submitReverse, openRegister, openEdit, closeRegister, openReverse, closeReverse };
+  return { registerOpen, editTarget, deleteTarget, registerDirection, setRegisterDirection,
+    registerForm, write, submitRegister, submitDelete, openRegister, openEdit, closeRegister, openDelete, closeDelete };
 }

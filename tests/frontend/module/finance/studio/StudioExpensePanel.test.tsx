@@ -180,7 +180,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(vi.mocked(optionSetsApi.get).mock.calls.filter(([code]) => code === "BUSINESS_PERIOD")).toHaveLength(0);
   });
 
-  it.each(["登记", "编辑", "冲销"])("工作室%s时员工目录刷新暂停提交", async (action) => {
+  it.each(["登记", "编辑"])("工作室%s时员工目录刷新暂停提交", async (action) => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     if (action === "登记") await ui.click(screen.getByRole("button", { name: "记一笔" }));
     else {
@@ -188,7 +188,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       await ui.click(within(row).getByRole("button", { name: action }));
     }
     const dialog = await screen.findByRole("dialog");
-    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : action === "编辑" ? "保存修改" : "确认冲销" });
+    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : "保存修改" });
     await waitFor(() => expect(button).toBeEnabled());
     let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
@@ -199,7 +199,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     await waitFor(() => expect(button).toBeEnabled());
   });
 
-  it.each(["登记", "编辑", "冲销"])("工作室%s表单提示员工目录错误并可重试", async (action) => {
+  it.each(["登记", "编辑"])("工作室%s表单提示员工目录错误并可重试", async (action) => {
     let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
@@ -212,7 +212,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     }
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/员工目录加载失败/)).toBeInTheDocument();
-    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : action === "编辑" ? "保存修改" : "确认冲销" });
+    const button = within(dialog).getByRole("button", { name: action === "登记" ? "登记入账" : "保存修改" });
     expect(button).toBeDisabled();
     await ui.click(within(dialog).getByRole("button", { name: "重新加载" }));
     expect(button).toBeDisabled();
@@ -410,7 +410,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       expect(screen.getByRole("columnheader", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("columnheader", { name: "状态" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "冲销" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "删除" })).toHaveLength(2);
   });
 
   it("员工目录缺少历史员工时仍显示流水上的操作人姓名", async () => {
@@ -482,79 +482,71 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(employeesApi.list).toHaveBeenCalled();
   });
 
-  it.each(["登记", "冲销"])("工作室收支%s弹窗重开后恢复默认操作人", async (kind) => {
+  it("工作室收支登记弹窗重开后恢复默认操作人", async () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
-    const open = async () => {
-      if (kind === "登记") await ui.click(screen.getByRole("button", { name: /记一笔/ }));
-      else await ui.click(within(screen.getByText("CF-001").closest("tr") as HTMLElement).getByRole("button", { name: "冲销" }));
-    };
-    await open();
-    let modal = await screen.findByRole("dialog", { name: kind === "登记" ? /工作室收支登记/ : /冲销工作室收支/ });
+    await ui.click(screen.getByRole("button", { name: /记一笔/ }));
+    const modal = await screen.findByRole("dialog", { name: /工作室收支登记/ });
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
     await ui.click(within(modal).getByRole("button", { name: "Close" }));
-    await open();
-    modal = await screen.findByRole("dialog", { name: kind === "登记" ? /工作室收支登记/ : /冲销工作室收支/ });
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    await ui.click(screen.getByRole("button", { name: /记一笔/ }));
+    const reopenedModal = await screen.findByRole("dialog", { name: /工作室收支登记/ });
+    await waitFor(() => expect(within(reopenedModal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
   });
 
-  it("工作室收支通过填写原因冲销，保留原流水", async () => {
-    resolveMockOnce(vi.mocked(cashflowsApi.reverse), { id: 61 });
-    renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("房租");
-    const row = screen.getByText("CF-001").closest("tr") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
-    await ui.click(within(row).getByRole("button", { name: "冲销" }));
-    const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
-    await ui.type(within(modal).getByLabelText("冲销原因"), "登记错误");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
-    await waitFor(() => expect(cashflowsApi.reverse).toHaveBeenCalledWith(51, expect.objectContaining({
-      reason: "登记错误", reversed_on: expect.any(String),
-    })));
-  });
-
-  it("冲销请求未完成时不能关闭弹窗，完成后按当前科目刷新", async () => {
-    let finishReverse!: () => void;
-    const pending = new Promise<never>((resolve) => { finishReverse = () => resolve(undefined as never); });
-    vi.mocked(cashflowsApi.reverse).mockReturnValueOnce(pending);
-    vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
-      studioExpenseSummary(params?.category === "日用" ? [expenseFlows[1]] as never : expenseFlows as never));
+  it("删除前显示选中流水和金额，取消后保留流水", async () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: "冲销" }));
-    const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
-    await ui.type(within(modal).getByLabelText("冲销原因"), "登记错误");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
-    await waitFor(() => expect(cashflowsApi.reverse).toHaveBeenCalled());
-    expect(within(modal).getByLabelText("冲销原因")).toBeDisabled();
-    expect(vi.mocked(cashflowsApi.reverse).mock.results[0].value).toBe(pending);
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    expect(modal).toHaveTextContent("CF-001");
+    expect(modal).toHaveTextContent("3,000.00");
+    await ui.click(within(modal).getByRole("button", { name: "取消" }));
+    expect(cashflowsApi.remove).not.toHaveBeenCalled();
+    expect(row).toBeVisible();
+  });
+
+  it("确认删除仅提交一次，完成后从当前科目明细移除流水", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const summary = vi.mocked(studioExpensesApi.summary);
+    vi.mocked(cashflowsApi.remove).mockImplementationOnce(async () => {
+      await pending;
+      summary.mockResolvedValue(studioExpenseSummary([]));
+    });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("CF-001");
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
+    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
+    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    const confirm = within(modal).getByRole("button", { name: "确认删除" });
+    await ui.dblClick(confirm);
+    expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51);
     await ui.keyboard("{Escape}");
     expect(modal).toBeVisible();
-    await act(async () => { finishReverse(); await pending; });
-    expect(within(modal).queryByRole("alert")).toBeNull();
-    await waitFor(() => expect(within(modal).getByLabelText("冲销原因")).toHaveValue(""));
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByText("日用", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "日用" })));
-    expect(await screen.findByText("CF-002")).toBeInTheDocument();
-    expect(screen.queryByText("CF-001")).toBeNull();
+    const callsBeforeRefresh = summary.mock.calls.length;
+    await act(async () => { finish(); await pending; });
+    expect(await screen.findByText("暂无工作室收支")).toBeInTheDocument();
+    expect(summary).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租" }));
+    expect(screen.queryByRole("cell", { name: "CF-001" })).toBeNull();
   });
 
-  it("冲销失败保留原因，关闭后打开登记不残留错误", async () => {
-    vi.mocked(cashflowsApi.reverse).mockRejectedValueOnce(new Error("冲销失败，请重试"));
+  it("删除失败在确认框提示，允许重试所选流水", async () => {
+    vi.mocked(cashflowsApi.remove).mockRejectedValueOnce(new Error("删除失败，请重试")).mockResolvedValueOnce(undefined);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: "冲销" }));
-    const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
-    await ui.type(within(modal).getByLabelText("冲销原因"), "登记错误");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
-    expect(await within(modal).findByText(/冲销失败，请重试/)).toBeVisible();
-    expect(within(modal).getByLabelText("冲销原因")).toHaveValue("登记错误");
-    await ui.click(within(modal).getByRole("button", { name: "Close" }));
-    expect(screen.getByText("CF-001")).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "记一笔" }));
-    const registration = (await screen.findByText("工作室收支登记")).closest(".ant-modal") as HTMLElement;
-    expect(within(registration).queryByText(/冲销失败，请重试/)).toBeNull();
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    const confirm = within(modal).getByRole("button", { name: "确认删除" });
+    await ui.click(confirm);
+    expect(await within(modal).findByText(/删除失败，请重试/)).toBeVisible();
+    expect(row).toBeInTheDocument();
+    await ui.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除工作室收支" })).toBeNull());
+    expect(cashflowsApi.remove).toHaveBeenLastCalledWith(51);
   });
 
   it("编辑失败后关闭并重新打开时不残留错误", async () => {

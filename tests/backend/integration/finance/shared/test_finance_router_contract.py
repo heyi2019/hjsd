@@ -227,7 +227,6 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.routers.cashflows_read_router import list_cashflow_totals  # noqa: E402
 from app.finance.routers.cashflows_write_router import (  # noqa: E402
     create_order_cashflow,
-    delete_cashflow as delete_cashflow_endpoint,
     update_cashflow as update_cashflow_endpoint,
 )
 
@@ -326,11 +325,16 @@ def test_router_update_cashflow_endpoint(seeded_db):
     assert out.note == "端点编辑"
 
 
-def test_router_delete_cashflow_endpoint(seeded_db):
-    flow = _studio_flow(seeded_db)
-    with pytest.raises(Validation, match="资金流水不能删除，请使用冲销"):
-        delete_cashflow_endpoint(flow.id, db=seeded_db, user=_all_scope_user())
-    assert seeded_db.get(type(flow), flow.id) is not None
+def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, viewer_headers):
+    flow = _studio_flow(seeded_db, direction="IN", category="货款")
+    path = f"/api/cashflows/{flow.id}"
+    assert seeded_client.delete(path, headers=viewer_headers).status_code == 403
+    assert seeded_client.delete(path, headers=headers).status_code == 204
+    assert seeded_client.delete(path, headers=headers).status_code == 404
+    response = seeded_client.post(f"{path}/reverse", headers=headers, json={
+        "reversed_on": TODAY.isoformat(), "reason": "重复处理",
+    })
+    assert response.status_code == 404
 
 
 # ----------------------------------------------------- 查询层与零头端点补口

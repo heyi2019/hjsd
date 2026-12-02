@@ -79,10 +79,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
-  const { registerOpen, editTarget, reverseTarget, registerDirection, setRegisterDirection,
-    registerForm, reverseForm, write, submitRegister, submitReverse, openRegister, openEdit, closeRegister, openReverse, closeReverse } = useStudioActions(pools, ctrl, loadRef);
+  const { registerOpen, editTarget, deleteTarget, registerDirection, setRegisterDirection,
+    registerForm, write, submitRegister, submitDelete, openRegister, openEdit, closeRegister, openDelete, closeDelete } = useStudioActions(pools, ctrl, loadRef);
   const registerVersion = useOpenVersion(registerOpen);
-  const reverseVersion = useOpenVersion(Boolean(reverseTarget));
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";
@@ -122,13 +121,12 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       title: "操作",
       width: 150,
       render: (_v, row) => (
-        // 冲销流水及已冲销的原流水均不可编辑或再次冲销。
         row.source_type !== "MANUAL" || row.is_reversed ? null : (
           <Space size={2}>
             <PermissionButton permission="deposit.post" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>
               编辑
             </PermissionButton>
-            <PermissionButton permission="deposit.post" size="small" danger onClick={() => openReverse(row)}>冲销</PermissionButton>
+            <PermissionButton permission="deposit.post" size="small" danger onClick={() => openDelete(row)}>删除</PermissionButton>
           </Space>
         )
       ),
@@ -152,7 +150,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         notices={
           <>
             <ErrorBanner error={error} onRetry={retry} retrying={retrying} />
-            {!registerOpen && !reverseTarget && <InlineError error={write.error} />}
+            {!registerOpen && !deleteTarget && <InlineError error={write.error} />}
           </>
         }
         primaryControl={
@@ -266,27 +264,23 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         </BusinessRegistrationForm>
       </BusinessActionModal>
 
-      <BusinessActionModal
+      {deleteTarget && <BusinessActionModal
         size="compact"
-        title="冲销工作室收支"
-        open={Boolean(reverseTarget)}
+        title="删除工作室收支"
+        open
+        okText="确认删除"
+        cancelText="取消"
+        okButtonProps={{ danger: true }}
+        cancelButtonProps={{ disabled: write.pending }}
+        confirmLoading={write.pending}
         closable={!write.pending}
         maskClosable={!write.pending}
-        onCancel={closeReverse}
-        footer={null}
+        onOk={submitDelete}
+        onCancel={closeDelete}
       >
         <InlineError error={write.error} />
-        <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} />
-        <BusinessRegistrationForm scope="STUDIOREV" form={reverseForm} disabled={write.pending} onFinish={(values) => { if (employeesReady) void submitReverse(values); }}>
-          <FieldConfigScope scope="STUDIOREV" active={Boolean(reverseTarget)}>
-            <CfgItem name="reversed_on" label="冲销日期" alwaysActive rules={[{ required: true, message: "请选择冲销日期" }]}><DatePicker format="YYYY-MM-DD" /></CfgItem>
-            <CfgItem name="reason" label="冲销原因" alwaysActive rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea rows={2} /></CfgItem>
-            <ResponsibleEmployeeSelect key={reverseVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
-            <CustomFieldSections testIdSuffix="studio-reverse" />
-            <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>确认冲销</PermissionButton>
-          </FieldConfigScope>
-        </BusinessRegistrationForm>
-      </BusinessActionModal>
+        <p>确认删除流水 {deleteTarget.flow_no}（{deleteTarget.direction === "OUT" ? "支出" : "收入"} <MoneyText value={deleteTarget.amount} /> 元）？删除后将重新计算收支合计和账户余额。</p>
+      </BusinessActionModal>}
 
     </>
   );

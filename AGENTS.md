@@ -18,7 +18,7 @@
 - **利润** = 单订单全部收入 − 全部支出（可正 / 负 / 0）。权威实现 `app/shared/order_amounts.py::order_cashflow_profit`。收入包含流水 IN，返点是其中项，历史未过账返点按记录补入，分期回收估值作为原订单非现金收入；支出 = 流水 OUT + 分期回收的非现金库存成本；分期未收款未计入收入，坏账不重复扣减利润。**禁 SELL−BUY−COST 推分润**；`total` ≠ `principal + profit`。
 - **报表同源**：`operations/_shared.py::cashflow_totals_by_order` + `shared/order_amounts.py`。返点是收入的「其中项」，禁重复相加；冲销呈毛额。利润按有效售出日期归期，退款回库后整单暂缓核算，在途成本按当前在库订单累计已入账 OUT − IN 汇总，再售时按再售日期核算整单收支。
 - **分润规则**：按售出日期匹配互不重叠的有效期，订单保留适用规则；规则一公司比例逐单填写，规则二按当期盈利/亏损公司比例执行，余数归最后实际配置人员。利润变化导致前序人员份额超额或固定金额方向不符时显示待调整，不自动缩减，不计入已确认分润合计。分期须已结清、已交付或已结案才能分润。未匹配规则允许售出但不能分润；新增有效期不得改写历史订单的公司比例。
-- **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。
+- **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。工作室手工收支误录可确认删除，保留原凭证及删除审计，明细、笔数和汇总按有效流水计算。
 - **押金一套逻辑**：净额 = 收入 − 支出，+ 利润 / − 损失（**损失 = −利润，不是第二笔现金流出**）。交押金 OUT(DEPOSIT_HOLD)、退回/取消 IN；判定用 `shared/order_amounts.py::business_cashflow_filter()`。
 - **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，必挂 counterparty_id，source_order_id 可选）与 `STUDIO`（工作室运营押金，**禁挂 source_order_id**）。四条派生流水 HOLD/RELEASE/LOSS/CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
 - **返点误登记撤销**：登记即确认收入；删除误登记时保留原凭证并生成等额冲销流水和审计，有效返点列表及报表不计入该记录。真实退回仍走实际 OUT（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
@@ -35,7 +35,7 @@
 - 本机运行 `python3 backend/scripts/setup_test_environment.py` 准备锁定的 Python 3.13 隔离依赖和测试 Redis；直接运行 pytest 使用 `scripts/ops/test-local.sh`，该入口校验锁文件并调用上述 Python 3.13。直接运行其他 SQLAlchemy 命令时使用 `dependencies/python313-runtime` 设置 `PYTHONPATH`。共享 Python 环境服务其他项目，不直接按本项目锁文件覆盖。
 - 本机共享限流测试使用独立容器 `heijin-test-redis`（仅监听 `127.0.0.1:6389`，无持久化）；测试入口和本机回归默认设置 `TEST_REDIS_URL=redis://127.0.0.1:6389/0`，显式设置时以调用者提供的独立测试 Redis 为准。
 - **金额**：用 `Amount` + `to_money()`，禁 float；写路径走 Service 事务 + `record_audit`；按月聚合走 Python 层 `operations/_shared.py::_month_key()`，禁 `func.strftime` / `func.json_extract`。
-- **迁移/发布**：活动链为 0001 基线（create_all + seed_catalog）、0002 字典编码迁移、0003 分润规则有效期迁移、0004 分润规则编码迁移、0005 押金部分损失状态迁移、0006 四项已下线表单配置清理与 0007 资金收支登记入口来源、0008 合并业务字典、游戏渠道、审计文案、返点幂等响应、表单配置、对账差额及自定义列来源等未发布迁移；改 ORM 仍需维护基线，落后库绝不 stamp；上线按版本原地升级，0002 至 0008 回退需恢复迁移前备份。`push origin/main` = 上线，须单独确认；分支只留 main/dev；发布记录统一维护于 `docs/版本管理.md`。
+- **迁移/发布**：活动链为 0001 基线（create_all + seed_catalog）、0002 字典编码迁移、0003 分润规则有效期迁移、0004 分润规则编码迁移、0005 押金部分损失状态迁移、0006 四项已下线表单配置清理与 0007 资金收支登记入口来源、0008 合并业务字典、游戏渠道、审计文案、返点幂等响应、表单配置、对账差额及自定义列来源等迁移、0009 工作室手工收支删除时间；改 ORM 仍需维护基线，落后库绝不 stamp；上线按版本原地升级，0002 至 0009 回退需恢复迁移前备份。`push origin/main` = 上线，须单独确认；分支只留 main/dev；发布记录统一维护于 `docs/版本管理.md`。
 - **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 6 条契约必须全绿（core↛domain、shared↛业务域、business↛finance、settings↛business、settings↛workbench、customers↛business；以文件内 `[importlinter:contract:*]` 段为准）；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
 - **拆分纪律**：拆测试文件须同步 4 处元数据（`tests/manifest.json`、`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。

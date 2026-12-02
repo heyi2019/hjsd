@@ -46,6 +46,7 @@ def _apply_cashflow_filters(
     抽成公共函数的原因：明细查询与合计查询必须用**同一份**条件，否则合计会和列表
     口径漂移（这正是原先由前端各算一遍导致的隐患）。
     """
+    stmt = stmt.where(Cashflow.deleted_at.is_(None))
     if pool_id is not None:
         stmt = stmt.where(Cashflow.pool_id == pool_id)
     elif pool_ids is not None:

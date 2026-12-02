@@ -25,7 +25,7 @@ post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
 
 def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
     flow = db.get(Cashflow, replay["id"], populate_existing=True)
-    if flow is None or not user.can_see_pool(flow.pool_id):
+    if flow is None or flow.deleted_at is not None or not user.can_see_pool(flow.pool_id):
         raise NotFound("资金流水不存在")
     if flow.order_id is not None:
         get_order(db, flow.order_id, user)

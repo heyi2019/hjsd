@@ -50,6 +50,8 @@ def _backend_root() -> Path:
 
 BACKEND_DIR = _backend_root()
 
+EXPECTED_HEAD = "0009"
+
 EXPECTED_TABLES = {
     "pools",
     "order_type_defs",
@@ -474,11 +476,11 @@ def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == "0008 (head)"
+    assert result.stdout.strip() == f"{EXPECTED_HEAD} (head)"
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py"]
 
 
 def test_custom_column_source_migration_preserves_ambiguous_history(migration_db):
@@ -533,7 +535,7 @@ def test_sale_scope_migration_preserves_existing_configuration(migration_db):
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
         assert connection.execute(text("SELECT id, order_type_code, field_key, label, required, is_active, options FROM order_form_fields ORDER BY id")).all() == before
 
 
@@ -749,6 +751,44 @@ def test_delete_pool_fails_closed_when_cashflow_table_is_missing(migration_db):
         assert session.get(Pool, pool_id) is not None
 
 
+def test_upgrade_0009_keeps_existing_studio_cashflows_active(migration_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.foundation import Pool
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        pool = Pool(code="migration_studio", name="工作室运营")
+        session.add(pool)
+        session.flush()
+        flow = create_cashflow(session, pool_id=pool.id, occurred_on=date(2026, 12, 2),
+                               ledger_type="STUDIO", direction="OUT", category="OTHER",
+                               amount="1000.00", actor="pytest")
+        flow_id = flow.id
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow DROP COLUMN IF EXISTS deleted_at"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0008'"))
+
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    assert "deleted_at" in _column_names(engine, "cashflow")
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT amount, deleted_at FROM cashflow WHERE id=:id"), {"id": flow_id}).one()
+        assert str(row.amount) == "1000.00" and row.deleted_at is None
+
+    # 线上已提前标记指定历史流水，正式升级须保留其删除时间。
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE cashflow SET deleted_at = '2026-12-03 04:00:00' WHERE id=:id"), {"id": flow_id})
+        connection.execute(text("UPDATE alembic_version SET version_num='0008'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        deleted_at = connection.scalar(text("SELECT deleted_at FROM cashflow WHERE id=:id"), {"id": flow_id})
+        assert deleted_at.isoformat() == "2026-12-03T04:00:00"
+
+
 def test_upgrade_0007_preserves_unknown_historical_cashflow(migration_db):
     from datetime import date
     from sqlalchemy.orm import Session
@@ -960,7 +1000,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N")
@@ -1107,7 +1147,7 @@ def test_upgrade_0002_recognizes_previously_migrated_local_data(migration_0001_d
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
         assert connection.scalar(text("SELECT COUNT(*) FROM audit_logs")) == before
         assert connection.scalar(text("SELECT COUNT(*) FROM option_sets WHERE code IN ('DICTIONARY_CODE_MIGRATION_V1', 'CONSIGNMENT_CODE_MIGRATION_V1')")) == 0
 
@@ -1139,7 +1179,7 @@ def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     blocked = _alembic(env, "downgrade", "0001")
     assert blocked.returncode != 0 and "不能自动降级" in blocked.stderr
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
 
     baseline_engine, baseline_env = migration_0001_db
     assert _alembic(baseline_env, "downgrade", "base").returncode == 0
@@ -1332,4 +1372,4 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
         assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
         assert next(field for field in fields if field.field_key == "name").label == "保留设置"
         assert session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSGAME", OrderFormField.field_key == "sequence_prefix")).label == "保留其他表单"
-        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert session.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD

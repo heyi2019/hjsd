@@ -236,7 +236,7 @@ def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
         direction="IN", category="REBATE",
         amount=Decimal("50"), actor="pytest",
     )
-    with pytest.raises(Validation, match="资金流水不能删除，请使用冲销"):
+    with pytest.raises(Validation, match="仅工作室手工收支可删除"):
         delete_cashflow(seeded_db, flow.id, actor="pytest")
 
 

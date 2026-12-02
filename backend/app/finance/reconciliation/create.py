@@ -86,9 +86,10 @@ def create_reconciliation(
     if len(raw_ids) != len(set(raw_ids)):
         raise Validation("未达流水不能重复", details={"field": "unmatched_flow_ids"})
     if raw_ids:
-        flows = list(
-            session.scalars(select(Cashflow).where(Cashflow.id.in_(raw_ids))).all()
-        )
+        flows = session.scalars(
+            select(Cashflow).where(Cashflow.id.in_(raw_ids), Cashflow.deleted_at.is_(None))
+            .order_by(Cashflow.id).with_for_update(read=True).execution_options(populate_existing=True)
+        ).all()
         by_id = {flow.id: flow for flow in flows}
         missing = [flow_id for flow_id in raw_ids if flow_id not in by_id]
         if missing:

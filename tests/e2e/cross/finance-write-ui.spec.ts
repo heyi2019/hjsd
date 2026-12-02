@@ -51,7 +51,7 @@ async function fillByLabel(dialog: Locator, label: string, value: string): Promi
 }
 
 test.describe("资金/返点/分期 UI 主写路径", () => {
-  test("资金中心·工作室收入登记、展示并保留冲销凭证", async ({ page }) => {
+  test("资金中心·工作室收入登记、展示并删除误登记", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
@@ -110,20 +110,17 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await page.getByRole("tab", { name: "工作室运营" }).click();
     const originalRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: flow.flow_no, exact: true }) });
     await expect(originalRow).toBeVisible();
-    await originalRow.getByRole("button", { name: "冲销" }).click();
-    const reverseDialog = page.getByRole("dialog", { name: "冲销工作室收支" });
-    await reverseDialog.getByLabel("冲销原因").fill("端到端验证冲销");
-    const reversed = page.waitForResponse((r) => r.url().endsWith(`/cashflows/${flow.id}/reverse`) && r.request().method() === "POST");
-    await reverseDialog.getByRole("button", { name: "确认冲销" }).click();
-    const reversalResponse = await reversed;
-    expect(reversalResponse.status()).toBe(200);
-    const reversal = await reversalResponse.json();
-    expect(reversal.ledger_type).toBe("STUDIO");
-    expect(reversal.direction).toBe("OUT");
-    expect(reversal.source_id).toBe(flow.flow_no);
-    await expect(page.getByText("工作室收支已冲销")).toBeVisible();
-    await expect(originalRow).toBeVisible();
-    await expect(originalRow.getByRole("button", { name: "冲销" })).toHaveCount(0);
+    await originalRow.getByRole("button", { name: "删除" }).click();
+    const deleteDialog = page.getByRole("dialog", { name: "删除工作室收支" });
+    await expect(deleteDialog).toContainText(flow.flow_no);
+    const deleted = page.waitForResponse((r) => r.url().endsWith(`/cashflows/${flow.id}`) && r.request().method() === "DELETE");
+    await deleteDialog.getByRole("button", { name: "确认删除" }).click();
+    expect((await deleted).status()).toBe(204);
+    await expect(page.getByText("工作室收支已删除")).toBeVisible();
+    await expect(originalRow).toHaveCount(0);
+    await page.getByRole("tab", { name: "资金明细" }).click();
+    await expect(page.getByText("暂无资金流水")).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: note })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

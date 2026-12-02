@@ -313,19 +313,23 @@ describe("FinancePage：资金总览", () => {
     await ui.click(reconciliationNext!);
     expect(await screen.findByText("第二页账户")).toBeInTheDocument();
   });
-  it.each(["新增", "编辑", "冲销"])("工作室收支%s后刷新资金明细和账户余额", async (action) => {
+  it.each(["新增", "编辑", "删除"])("工作室收支%s后刷新资金明细和账户余额", async (action) => {
     let changed = false;
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
     const studioFlow = { id: 51, flow_no: "STUDIO-51", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "100.00", source_type: "MANUAL", source: "MANUAL", ledger_type: "STUDIO", accounting_attribute: "OPERATING_EXPENSE", is_reversed: false };
     vi.mocked(studioExpensesApi.summary).mockImplementation(async () => studioExpenseSummary(changed ? [] : [studioFlow] as never));
-    vi.mocked(cashflowsApi.list).mockImplementation(async () => changed ? cashflowPage([{ ...studioFlow, flow_no: "UPDATED-FLOW" }]) : cashflowPage(cashflows));
+    const balanceAfterWrite = action === "删除" ? "1700.00" : "1500.00";
+    vi.mocked(cashflowsApi.list).mockImplementation(async () => {
+      if (action === "删除") return cashflowPage(changed ? [] : [studioFlow]);
+      return changed ? cashflowPage([{ ...studioFlow, flow_no: "UPDATED-FLOW" }]) : cashflowPage(cashflows);
+    });
     vi.mocked(poolsApi.balances).mockImplementation(async () => poolBalancesResponse(
       pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code })),
-      { pool_count: 2, cash_balance: changed ? "1500.00" : "1600.00", available: changed ? "1500.00" : "1600.00", deposit_held: "200.00" },
+      { pool_count: 2, cash_balance: changed ? balanceAfterWrite : "1600.00", available: changed ? balanceAfterWrite : "1600.00", deposit_held: "200.00" },
     ));
     vi.mocked(cashflowsApi.update).mockImplementation(async () => { changed = true; return studioFlow as never; });
     vi.mocked(cashflowsApi.create).mockImplementation(async () => { changed = true; return studioFlow as never; });
-    vi.mocked(cashflowsApi.reverse).mockImplementation(async () => { changed = true; return studioFlow as never; });
+    vi.mocked(cashflowsApi.remove).mockImplementation(async () => { changed = true; });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
@@ -341,16 +345,16 @@ describe("FinancePage：资金总览", () => {
       await ui.click(within(row).getByRole("button", { name: action }));
       if (action === "编辑") await ui.click(await screen.findByRole("button", { name: "保存修改" }));
       else {
-        const modal = await screen.findByRole("dialog", { name: /冲销工作室收支/ });
-        await ui.type(within(modal).getByLabelText("冲销原因"), "登记有误");
-        await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+        const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+        await ui.click(within(modal).getByRole("button", { name: "确认删除" }));
       }
     }
     await waitFor(() => expect(changed).toBe(true));
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    expect(await screen.findByText("UPDATED-FLOW")).toBeInTheDocument();
+    if (action === "删除") expect(await screen.findByText("暂无资金流水")).toBeInTheDocument();
+    else expect(await screen.findByText("UPDATED-FLOW")).toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "总览" }));
-    await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,500.00"));
+    await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent(action === "删除" ? "1,700.00" : "1,500.00"));
   });
   it("资金明细与工作室运营共享周期，全部展示所有流水", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);

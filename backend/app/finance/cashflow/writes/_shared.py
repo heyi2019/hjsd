@@ -24,7 +24,7 @@ def _get_cashflow(session: Session, cashflow_id: int, user: CurrentUser | None =
     flow = session.get(Cashflow, cashflow_id, with_for_update=True, populate_existing=True)
     if flow is not None and flow.order_id != current.order_id:
         raise Conflict("资金流水来源订单已变化，请刷新后重试")
-    if flow is None:
+    if flow is None or flow.deleted_at is not None:
         raise NotFound(
             f"资金流水 {cashflow_id} 不存在", details={"cashflow_id": cashflow_id}
         )

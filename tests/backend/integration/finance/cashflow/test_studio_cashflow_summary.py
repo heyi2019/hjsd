@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -24,8 +24,10 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
+from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 TODAY = date(2026, 10, 4)
 
@@ -429,6 +431,68 @@ def test_summary_ignores_item_limit(seeded_client, seeded_db, headers):
     # 汇总走 SQL SUM/COUNT，不吃 limit：三条 100 仍是 300，笔数仍是 3（不是当页 1 条）。
     assert Decimal(payload["expense"]) == Decimal("300.00")
     assert payload["count"] == 3
+
+
+def test_studio_deletion_removes_amount_from_original_period(seeded_client, seeded_db, headers):
+    removed = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="1000")
+    kept = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="2000")
+    removed.deleted_at = datetime(2026, 11, 1)
+    seeded_db.flush()
+
+    params = {"occurred_from": TODAY.isoformat(), "occurred_to": TODAY.isoformat()}
+    studio = _summary(seeded_client, headers, **params)
+    assert [row["id"] for row in studio["items"]] == [kept.id]
+    assert studio["count"] == 1
+    assert (Decimal(studio["income"]), Decimal(studio["expense"]), Decimal(studio["net"])) == (0, 2000, -2000)
+
+    listing = seeded_client.get("/api/cashflows", headers=headers, params=params)
+    assert listing.status_code == 200, listing.text
+    page = listing.json()
+    assert [row["id"] for row in page["items"]] == [kept.id]
+    assert (page["total"], Decimal(page["total_in"]), Decimal(page["total_out"])) == (1, 0, 2000)
+
+    balance = pool_balance(seeded_db, kept.pool_id)
+    assert (balance["income"], balance["expense"], balance["cash_balance"]) == (0, 2000, -2000)
+    pnl = monthly_pnl_report(seeded_db, from_date=TODAY, to_date=date(2026, 11, 30))
+    assert [(row["month"], row["operating_expense"]) for row in pnl["items"]] == [("2026-10", 2000)]
+
+
+def test_deleted_studio_income_preserves_existing_reconciliation(seeded_client, seeded_db, headers):
+    income = _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="90")
+    data = {"pool_id": income.pool_id, "reconciled_on": TODAY.isoformat(), "statement_balance": "90",
+            "unmatched_flow_ids": [income.id]}
+    original = seeded_client.post("/api/reconciliations", headers=headers, json=data)
+    assert original.status_code == 201, original.text
+    income.deleted_at = datetime(2026, 11, 1)
+    seeded_db.flush()
+
+    params = {"pool_id": income.pool_id, "reconciled_on": TODAY.isoformat()}
+    preview = seeded_client.get("/api/reconciliations/preview", headers=headers, params=params)
+    assert preview.status_code == 200, preview.text
+    assert Decimal(preview.json()["system_balance"]) == 0
+    existing = seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": income.pool_id})
+    assert existing.status_code == 200, existing.text
+    snapshot = existing.json()["items"][0]
+    assert Decimal(snapshot["system_balance"]) == 90
+    assert snapshot["unmatched_flow_ids"] == [income.id]
+    invalid = seeded_client.post("/api/reconciliations", headers=headers, json={
+        **data, "reconciled_on": (TODAY + timedelta(days=1)).isoformat(), "statement_balance": "0",
+    })
+    assert invalid.status_code == 422, invalid.text
+    assert "未达流水不存在" in invalid.text
+
+
+def test_replaying_creation_of_deleted_studio_flow_does_not_return_a_live_entry(seeded_client, seeded_db, headers):
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    data = {"pool_id": _pool(seeded_db).id, "occurred_on": TODAY.isoformat(), "direction": "OUT",
+            "ledger_type": "STUDIO", "category": "房租", "amount": "100"}
+    created = seeded_client.post("/api/cashflows", headers=request_headers, json=data)
+    assert created.status_code == 201, created.text
+    removed = seeded_client.delete(f"/api/cashflows/{created.json()['id']}", headers=headers)
+    assert removed.status_code == 204, removed.text
+    replay = seeded_client.post("/api/cashflows", headers=request_headers, json=data)
+    assert replay.status_code == 404, replay.text
+    assert _summary(seeded_client, headers)["count"] == 0
 
 
 def test_summary_paginates_items_without_changing_totals(seeded_client, seeded_db, headers):

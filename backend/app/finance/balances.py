@@ -35,7 +35,8 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None):
             amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),
             amount(Direction.OUT.value, CashflowSourceType.TRANSFER.value).label("transfer_out"),
         )
-        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.occurred_on <= (as_of or date.today()), business_cashflow_filter())
+        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.deleted_at.is_(None),
+               Cashflow.occurred_on <= (as_of or date.today()), business_cashflow_filter())
         .group_by(Cashflow.pool_id)
     )
 

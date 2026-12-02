@@ -1,4 +1,4 @@
-"""finance.cashflow.writes.studio：工作室手工收支的编辑与凭证保留。"""
+"""finance.cashflow.writes.studio：工作室手工收支的编辑与删除。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -13,6 +13,7 @@ from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.core.time import now_second
 from app.domain.enums import AuditAction, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.attributes import (
@@ -31,7 +32,9 @@ from app.finance.cashflow.writes._shared import _get_cashflow
 def _assert_editable_studio_cashflow(
     session: Session,
     cashflow_id: int,
-    user: CurrentUser | None = None,
+    user: CurrentUser | None,
+    *,
+    action: str,
 ) -> Cashflow:
     flow = _get_cashflow(session, cashflow_id, user)
     if (
@@ -44,14 +47,14 @@ def _assert_editable_studio_cashflow(
             or (flow.direction == Direction.IN.value and flow.accounting_attribute == STUDIO_INCOME_ATTRIBUTE)
         )
     ):
-        raise Validation("仅工作室手工收支可编辑", details={"cashflow_id": flow.id})
+        raise Validation(f"仅工作室手工收支可{action}", details={"cashflow_id": flow.id})
     if session.scalar(
         select(Cashflow.id).where(
             Cashflow.source_type == CashflowSourceType.REVERSAL.value,
             Cashflow.source_id == flow.flow_no,
         )
     ):
-        raise Validation("已冲销的工作室收支不能编辑", details={"cashflow_id": flow.id})
+        raise Validation(f"已冲销的工作室收支不能{action}", details={"cashflow_id": flow.id})
     return flow
 
 
@@ -93,6 +96,19 @@ def _normalize_studio_cashflow_fields(
     )
 
 
+def _studio_audit_values(flow: Cashflow) -> dict[str, Any]:
+    return {
+        "pool_id": flow.pool_id,
+        "occurred_on": flow.occurred_on.isoformat(),
+        "direction": flow.direction,
+        "accounting_attribute": flow.accounting_attribute,
+        "category": flow.category,
+        "amount": str(to_money(flow.amount)),
+        "note": flow.note,
+        "operator_user_ids": flow.operator_user_ids,
+    }
+
+
 def update_cashflow(
     session: Session,
     cashflow_id: int,
@@ -109,7 +125,7 @@ def update_cashflow(
     actor: str,
     user: CurrentUser | None = None,
 ) -> Cashflow:
-    flow = _assert_editable_studio_cashflow(session, cashflow_id, user)
+    flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="编辑")
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)
@@ -135,16 +151,7 @@ def update_cashflow(
                  "category": category, "amount": amount, "note": note,
                  "operator_user_ids": operator_user_ids},
     )
-    before = {
-        "pool_id": flow.pool_id,
-        "occurred_on": flow.occurred_on.isoformat(),
-        "direction": flow.direction,
-        "accounting_attribute": flow.accounting_attribute,
-        "category": flow.category,
-        "amount": str(to_money(flow.amount)),
-        "note": flow.note,
-        "operator_user_ids": flow.operator_user_ids,
-    }
+    before = _studio_audit_values(flow)
     flow.pool_id = pool.id
     flow.occurred_on = occurred_on
     flow.direction = normalized_direction
@@ -164,16 +171,7 @@ def update_cashflow(
         entity_id=flow.flow_no,
         actor=actor,
         before=before,
-        after={
-            "pool_id": flow.pool_id,
-            "occurred_on": occurred_on.isoformat(),
-            "direction": flow.direction,
-            "accounting_attribute": flow.accounting_attribute,
-            "category": flow.category,
-            "amount": str(money),
-            "note": note,
-            "operator_user_ids": flow.operator_user_ids,
-        },
+        after=_studio_audit_values(flow),
     )
     return flow
 
@@ -185,5 +183,15 @@ def delete_cashflow(
     actor: str,
     user: CurrentUser | None = None,
 ) -> None:
-    _get_cashflow(session, cashflow_id, user)
-    raise Validation("资金流水不能删除，请使用冲销或原业务处理", details={"cashflow_id": cashflow_id})
+    flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="删除")
+    flow.deleted_at = now_second()
+    flow.updated_by = actor
+    record_audit(
+        session,
+        action=AuditAction.CASHFLOW_DELETE,
+        entity_type="cashflow",
+        entity_id=flow.flow_no,
+        actor=actor,
+        before=_studio_audit_values(flow),
+        after={"deleted_at": flow.deleted_at.isoformat()},
+    )

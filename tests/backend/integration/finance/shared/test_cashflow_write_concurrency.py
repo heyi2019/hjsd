@@ -788,7 +788,8 @@ def test_concurrent_transfer_repairs_only_create_one_counterpart(v1_engine, conc
 
 
 @pytest.mark.parametrize("action", ["reverse", "edit", "delete"])
-def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_schema_template, action):
+@pytest.mark.parametrize("first_action", ["reverse", "delete"])
+def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_schema_template, action, first_action):
     database = f"heijin_cashflow_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
@@ -838,7 +839,10 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                     return "rejected"
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            reverse_cashflow(first, flow_id, reversed_on=date(2026, 11, 2), actor="pytest", reason="错录")
+            if first_action == "reverse":
+                reverse_cashflow(first, flow_id, reversed_on=date(2026, 11, 2), actor="pytest", reason="错录")
+            else:
+                delete_cashflow(first, flow_id, actor="pytest")
             future = executor.submit(competing_action)
             assert waiting.wait(10), "并发请求未到达流水校验"
             first.commit()
@@ -851,7 +855,12 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                 Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no,
             )).all()
             assert original is not None and original.amount == 100
-            assert len(reversals) == 1 and reversals[0].amount == 100
+            if first_action == "reverse":
+                assert original.deleted_at is None
+                assert len(reversals) == 1 and reversals[0].amount == 100
+            else:
+                assert original.deleted_at is not None
+                assert not reversals
     finally:
         engine.dispose()
         with admin.connect() as connection:

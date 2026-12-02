@@ -13,6 +13,7 @@ from app.core.errors import NotFound, Validation
 from app.shared.operation_operators import list_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes._shared import _get_cashflow
@@ -276,10 +277,24 @@ def test_update_studio_cashflow_updates_the_manual_entry(seeded_db):
 def test_delete_studio_cashflow_preserves_the_manual_entry(seeded_db):
     flow = _make_flow(seeded_db, direction="OUT", category="日用", ledger_type="STUDIO")
 
-    with pytest.raises(Validation, match="资金流水不能删除，请使用冲销"):
-        delete_cashflow(seeded_db, flow.id, actor="pytest")
+    with pytest.raises(NotFound):
+        delete_cashflow(seeded_db, flow.id, actor="restricted", user=_restricted_user())
+    delete_cashflow(seeded_db, flow.id, actor="财务")
 
-    assert seeded_db.get(Cashflow, flow.id) is not None
+    seeded_db.refresh(flow)
+    assert flow.deleted_at is not None
+    assert flow.updated_by == "财务"
+    assert flow.amount == Decimal("10.00")
+    assert not seeded_db.scalar(select(Cashflow.id).where(
+        Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no,
+    ))
+    audit = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "cashflow", AuditLog.entity_id == flow.flow_no,
+        AuditLog.action == "CASHFLOW_DELETE",
+    )).one()
+    assert audit.actor == "财务"
+    assert audit.before_json["amount"] == "10.00"
+    assert audit.after_json["deleted_at"] == flow.deleted_at.isoformat()
 
 def test_create_cashflow_rejects_bad_direction(seeded_db):
     with pytest.raises(Validation, match="direction 必须为"):

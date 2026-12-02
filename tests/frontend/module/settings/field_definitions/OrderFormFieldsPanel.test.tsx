@@ -504,6 +504,10 @@ describe("OrderFormFieldsPanel", () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     expect(await screen.findByText("自定义标签A")).toBeInTheDocument();
     expect(vi.mocked(orderFormFieldsApi).list).toHaveBeenCalledWith("HS", true);
+    expect(screen.queryByRole("columnheader", { name: "字段键" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("checkbox", { name: "查看字段键" }));
+    expect(screen.getByRole("columnheader", { name: "字段键" })).toBeInTheDocument();
+    expect(screen.getByText("tag", { exact: true })).toBeInTheDocument();
   });
 
   it("新增自定义字段调用 create 并刷新列表", async () => {
@@ -858,10 +862,10 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     await screen.findByText("其他来源");
 
     await ui.click(screen.getByRole("button", { name: "编辑其他来源" }));
-    // 选择依赖字段「客户来源（customer_source）」
+    // 依赖字段显示名称，提交仍使用原字段键。
     const depSelect = screen.getByLabelText("条件必填·依赖字段");
     await ui.click(depSelect);
-    await ui.click(await screen.findByTitle("客户来源（customer_source）"));
+    await ui.click(await screen.findByTitle("客户来源"));
 
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));
 

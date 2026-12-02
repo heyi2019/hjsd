@@ -14,7 +14,8 @@
  *  - 恢复默认只清显示配置，自定义列定义保留；要删必须显式点「删除」。
  *  - 注意：部分列表（报表/审计等）的行数据不带扩展字段，新增的列会显示为空（"-"）。
  */
-import { Input, Modal, Space, Typography } from "antd";
+import { Checkbox, Input, Modal, Space, Typography } from "antd";
+import { useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { ListColumnConfig } from "../../shared/api/types/forms";
 import {
@@ -36,6 +37,7 @@ const FIXED_OPTIONS = [
 ];
 
 export function ListColumnsPanel() {
+  const [showFieldKeys, setShowFieldKeys] = useState(false);
   const {
     scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
@@ -65,8 +67,11 @@ export function ListColumnsPanel() {
     {
       title: "字段键",
       dataIndex: "key",
+      hidden: !showFieldKeys,
       render: (v: string, row) => (
-        <Typography.Text type="secondary">{row.custom ? row.source_key : v}</Typography.Text>
+        <Typography.Text type="secondary" copyable={{ tooltips: ["复制字段键", "已复制"] }}>
+          {row.source_key ?? v}
+        </Typography.Text>
       ),
     },
     {
@@ -182,6 +187,9 @@ export function ListColumnsPanel() {
         >
           新增列
         </PermissionButton>
+        <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
+          查看字段键
+        </Checkbox>
         <PermissionButton
           permission="field-definition.manage"
           size="small"

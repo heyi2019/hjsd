@@ -53,9 +53,11 @@ export function renderOrderFormFieldEditorForm(params: {
         className="ui-form-spaced"
         initialValues={{ field_type: "TEXT", sort_order: 0, section: "EXTRA" }}
       >
-        <CfgItem alwaysActive name="field_key" label="字段键" rules={[{ required: true }, { pattern: /^[a-z][a-z0-9_]*$/, message: "仅支持小写字母与下划线，且以小写字母开头" }]}>
-          <Input placeholder="按小写字母和下划线填写" disabled={editingId !== null || editorDisabled} />
-        </CfgItem>
+        {editingId === null && (
+          <CfgItem alwaysActive name="field_key" label="字段键" rules={[{ required: true }, { pattern: /^[a-z][a-z0-9_]*$/, message: "仅支持小写字母与下划线，且以小写字母开头" }]}>
+            <Input placeholder="按小写字母和下划线填写" disabled={editorDisabled} />
+          </CfgItem>
+        )}
         <CfgItem alwaysActive
           name="label"
           label="标签"

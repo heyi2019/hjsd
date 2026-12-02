@@ -157,6 +157,10 @@ describe("ListColumnsPanel", () => {
     expect(screen.getByText("对方 / 来源")).toBeInTheDocument();
     // 身份列 order_no 的隐藏按钮不再被禁用
     expect(screen.getByRole("button", { name: "显示_order_no" })).not.toBeDisabled();
+    expect(screen.queryByRole("columnheader", { name: "字段键" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "查看字段键" }));
+    expect(screen.getByRole("columnheader", { name: "字段键" })).toBeInTheDocument();
+    expect(screen.getByText("order_no", { exact: true })).toBeInTheDocument();
   });
 
   it("隐藏列：提交整表且该列 is_visible=false", async () => {
@@ -334,7 +338,7 @@ describe("ListColumnsPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
     await waitFor(() =>
@@ -351,7 +355,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     const dialog = within(screen.getByRole("dialog", { name: "新增自定义列" }));
     await userEvent.click(dialog.getByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.click(dialog.getByRole("button", { name: "确认新增" }));
     await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledTimes(1));
     expect(dialog.getByRole("combobox", { name: "自定义列来源字段" })).toBeDisabled();
@@ -378,7 +382,7 @@ describe("ListColumnsPanel", () => {
     await waitFor(() => expect(listColumnsApi.customFields).toHaveBeenCalledTimes(2));
     await act(async () => { finishOld([]); });
     await userEvent.click(screen.getByRole("combobox", { name: "自定义列来源字段" }));
-    expect(await screen.findByTitle("VIP 标签（vip_tag）")).toBeInTheDocument();
+    expect(await screen.findByTitle("VIP 标签")).toBeInTheDocument();
   });
 
   it("新增失败时在弹窗内显示错误", async () => {
@@ -387,7 +391,7 @@ describe("ListColumnsPanel", () => {
     await screen.findByText("订单号");
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(screen.getByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
     const dialog = screen.getByRole("dialog", { name: "新增自定义列" });
     await userEvent.click(within(dialog).getByRole("button", { name: /确认新增/ }));
     expect(await within(dialog).findByText("新增列失败")).toBeInTheDocument();
@@ -399,7 +403,7 @@ describe("ListColumnsPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.type(screen.getByRole("textbox", { name: "自定义列列名" }), "会员等级");
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
 
@@ -410,14 +414,17 @@ describe("ListColumnsPanel", () => {
 
   it("同名字段按选中的表单来源新增", async () => {
     vi.mocked(listColumnsApi.customFields).mockResolvedValue([
-      { scope: "HS", scope_label: "回收", field_key: "vip_tag", label: "回收标签", field_type: "SELECT", options: [] },
-      { scope: "TH", scope_label: "提号", field_key: "vip_tag", label: "提号标签", field_type: "SELECT", options: [] },
+      { scope: "HS", scope_label: "回收", field_key: "vip_tag", label: "会员标签", field_type: "SELECT", options: [] },
+      { scope: "HS", scope_label: "回收", field_key: "old_vip_tag", label: "会员标签", field_type: "SELECT", options: [] },
+      { scope: "TH", scope_label: "提号", field_key: "vip_tag", label: "会员标签", field_type: "SELECT", options: [] },
     ]);
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
-    await userEvent.click(await screen.findByTitle("提号标签（vip_tag）"));
+    expect(await screen.findByTitle("会员标签（回收） · vip_tag")).toBeInTheDocument();
+    expect(screen.getByTitle("会员标签（回收） · old_vip_tag")).toBeInTheDocument();
+    await userEvent.click(await screen.findByTitle("会员标签（提号）"));
     await userEvent.click(screen.getByRole("button", { name: /确认新增/ }));
     await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "TH", ""));
   });
@@ -433,8 +440,8 @@ describe("ListColumnsPanel", () => {
     renderLight(<ListColumnsPanel />);
     await userEvent.click(await screen.findByRole("button", { name: `指定来源_${historical.key}` }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
-    expect(screen.queryByTitle("不匹配的文本（vip_tag）")).not.toBeInTheDocument();
-    await userEvent.click(await screen.findByTitle("VIP 标签（vip_tag）"));
+    expect(screen.queryByTitle("不匹配的文本")).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
     await userEvent.click(screen.getByRole("button", { name: /确认来源/ }));
     await waitFor(() => expect(listColumnsApi.bindSource).toHaveBeenCalledWith("LEDGER", historical.key, "CUSTOMER"));
   });
@@ -446,7 +453,7 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
 
-    const option = await screen.findByTitle("qa500_note（qa500_note，订单 311 行）");
+    const option = await screen.findByTitle("qa500_note（订单 311 行）");
     expect(option).toBeInTheDocument();
     expect(screen.getByText("数据中已有值（按原值展示）")).toBeInTheDocument();
 

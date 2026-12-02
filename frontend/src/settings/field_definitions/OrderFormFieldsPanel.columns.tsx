@@ -43,8 +43,13 @@ export function buildOrderFormFieldColumns(params: {
     load, startEditing,
   } = params;
   return [
-    { title: "字段键", dataIndex: "field_key" },
     { title: "标签", dataIndex: "label" },
+    {
+      title: "字段键",
+      key: "field_key",
+      dataIndex: "field_key",
+      render: (value: string) => <Typography.Text type="secondary" copyable={{ tooltips: ["复制字段键", "已复制"] }}>{value}</Typography.Text>,
+    },
     {
       title: "归属板块",
       dataIndex: "section",

@@ -7,6 +7,7 @@ import { updateListColumnScope } from "../../shared/lib/listColumns";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { distinguishFieldLabels } from "../fieldOptionLabels";
 
 export function useListColumnsController() {
   const [scopes, setScopes] = useState<ListScopeConfig[]>([]);
@@ -217,22 +218,28 @@ export function useListColumnsController() {
 
   /** 候选字段按来源分组：表单作用域 + 「数据中已有值」（无字段定义的历史数据键）。 */
   const groupedFieldOptions = useMemo(() => {
-    const groups = new Map<string, Array<{ value: string; label: string }>>();
-    for (const item of fieldOptions) {
-      if (bindingColumn && item.field_key !== bindingColumn.source_key) continue;
-      if (bindingColumn?.field_type && item.field_type !== bindingColumn.field_type) continue;
-      const group =
-        item.data_only
-          ? "数据中已有值（按原值展示）"
-          : `${item.scope_label}（${item.scope}）`;
-      const suffix = item.data_only
-        ? `${item.field_key}，${item.source_label ?? ""} ${item.row_count ?? 0} 行`
-        : item.field_key;
-      const list = groups.get(group) ?? [];
-      list.push({ value: JSON.stringify([item.scope, item.field_key]), label: `${item.label}（${suffix}）` });
-      groups.set(group, list);
+    const eligible = fieldOptions.filter((item) => !bindingColumn || (
+      item.field_key === bindingColumn.source_key && (!bindingColumn.field_type || item.field_type === bindingColumn.field_type)
+    ));
+    const choices = distinguishFieldLabels(eligible.map((item) => {
+      const name = item.label.trim() || item.field_key;
+      const origin = [item.source_label, `${item.row_count ?? 0} 行`].filter(Boolean).join(" ");
+      return {
+        value: JSON.stringify([item.scope, item.field_key]),
+        fieldKey: item.field_key,
+        label: item.data_only ? `${name}（${origin}）` : name,
+        context: item.scope_label,
+        groupKey: item.scope,
+        groupLabel: item.data_only ? "数据中已有值（按原值展示）" : item.scope_label,
+      };
+    }));
+    const groups = new Map<string, { label: string; options: Array<{ value: string; label: string }> }>();
+    for (const { value, label, groupKey, groupLabel } of choices) {
+      const group = groups.get(groupKey) ?? { label: groupLabel, options: [] };
+      group.options.push({ value, label });
+      groups.set(groupKey, group);
     }
-    return [...groups].map(([label, options]) => ({ label, options }));
+    return [...groups.values()];
   }, [fieldOptions, bindingColumn]);
   const selectedOptionLabel = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField)?.label;
 

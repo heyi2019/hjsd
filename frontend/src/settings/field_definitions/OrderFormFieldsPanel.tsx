@@ -2,7 +2,8 @@
 /** 表单字段配置面板：按表单作用域（33 个业务表单）配置字段的
  *  新增、删除、必填态（必填/条件必填/选填）、停用/启用。字段可配置必填态与启用态；
  *  仅自定义字段可删除（预置字段受保护）。 */
-import { Segmented, Typography } from "antd";
+import { Checkbox, Segmented, Typography } from "antd";
+import { useState } from "react";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { DataTable, ErrorBanner, Select } from "../../shared/ui";
 import "../panels/SettingsSubpanel.css";
@@ -19,6 +20,7 @@ export function OrderFormFieldsPanel({
   onConfigurePools,
   onConfigurePartySources,
 }: OrderFormFieldsPanelProps = {}) {
+  const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useOrderFormFieldsPanelController({
     initialScope,
     onConfigureGameTypes,
@@ -92,10 +94,13 @@ export function OrderFormFieldsPanel({
               { value: "INACTIVE", label: "已停用" },
             ]}
           />
+          <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
+            查看字段键
+          </Checkbox>
         </div>
         <DataTable<OrderFormField>
           key={activeType}
-          columns={columns}
+          columns={showFieldKeys ? columns : columns.filter((column) => column.key !== "field_key")}
           rows={visibleRows}
           loading={rowsLoading}
           page={1}
@@ -103,8 +108,6 @@ export function OrderFormFieldsPanel({
           total={visibleRows.length}
           emptyText="该表单暂无字段配置"
           onPageChange={() => undefined}
-          // 7 列（字段键/标签/类型/必填/选项/启用/操作）在窄容器内会被压到换行，
-          // 统一按内容宽度渲染，由 .ui-table-wrap 的 overflow:auto 承担左右滑动。
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],
             showExpandColumn: false,

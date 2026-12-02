@@ -5,6 +5,7 @@ import type { OrderFormField } from "../../shared/api/types/forms";
 import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "../formScopes";
+import { distinguishFieldLabels } from "../fieldOptionLabels";
 import {
   FIXED_LABEL_FIELD_KEYS,
   MANAGED_OPTION_FIELD_KEYS,
@@ -66,10 +67,6 @@ export function useOrderFormFieldsPanelController({
     : fieldTypeOptions;
   const condFieldKey = Form.useWatch("cond_field", form) as string | undefined;
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
-  // 依赖字段候选：同作用域内、启用中、且不是自身。
-  const dependencyOptions = rows
-    .filter((row) => row.is_active && row.field_key !== editingField?.field_key)
-    .map((row) => ({ value: row.field_key, label: `${row.label}（${row.field_key}）` }));
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
   const dependencyRow = rows.find((row) => row.field_key === condFieldKey);
   const triggerOptions = normalizeOptionItems(dependencyRow?.options).map((item) => ({
@@ -138,6 +135,14 @@ export function useOrderFormFieldsPanelController({
       activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
     });
   const sectionReady = sectionConfigReady && rowsReady;
+  const dependencyOptions = useMemo(() => distinguishFieldLabels(rows
+    .filter((row) => row.is_active && row.field_key !== editingField?.field_key)
+    .map((row) => ({
+      value: row.field_key,
+      fieldKey: row.field_key,
+      label: row.label.trim() || row.field_key,
+      context: orderedSectionOptions.find(({ value }) => value === (row.section ?? "EXTRA"))?.label ?? "其他补充信息",
+    }))), [rows, editingField?.field_key, orderedSectionOptions]);
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
@@ -150,7 +155,6 @@ export function useOrderFormFieldsPanelController({
     invalidateEditor();
     setEditingId(row.id);
     form.setFieldsValue({
-      field_key: row.field_key,
       label: row.label,
       field_type: row.field_type,
       options: normalizeOptionItems(row.options),

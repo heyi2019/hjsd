@@ -1,5 +1,6 @@
 .business-dictionary .ant-descriptions-item-content {
   vertical-align: top !important;
+  overflow-wrap: anywhere;
 }
 
 /* 一级列表标签：文字加粗并上下左右居中（以账号流转标题为样板） */
@@ -128,6 +129,41 @@
 
 .business-dictionary__entry-desc {
   color: var(--color-text-secondary);
+}
+
+.business-dictionary .business-dictionary__descriptions--vertical .ant-descriptions-item-label {
+  text-align: left;
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__group,
+.business-dictionary__descriptions--vertical .business-dictionary__action-line,
+.business-dictionary__descriptions--vertical .business-dictionary__group-body .business-dictionary__entry {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-1);
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__group-label {
+  justify-content: flex-start;
+  border-right: 0;
+  border-bottom: var(--border-w) solid var(--color-border);
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__group-body {
+  padding-inline: var(--space-3);
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__tertiary {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__tertiary--empty {
+  display: none;
+}
+
+.business-dictionary__descriptions--vertical .business-dictionary__category-name,
+.business-dictionary__descriptions--vertical .business-dictionary__entry-name {
+  white-space: normal;
 }
 
 .business-dictionary__editor {

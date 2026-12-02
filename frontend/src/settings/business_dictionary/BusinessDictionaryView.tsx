@@ -1,5 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
+import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
 const DictionaryTextContext = createContext<Record<string, string>>({});
@@ -49,10 +50,18 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 }
 
 export function BusinessDictionaryView({ text }: { text: Record<string, string> }) {
+  const mobile = useMobileViewport();
   return (
       <DictionaryTextContext.Provider value={text}>
       <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>
-      <Descriptions bordered size="small" column={1} styles={{ label: { width: 96 } }}>
+      <Descriptions
+        bordered
+        size="small"
+        column={1}
+        className={mobile ? "business-dictionary__descriptions--vertical" : undefined}
+        layout={mobile ? "vertical" : "horizontal"}
+        styles={mobile ? undefined : { label: { width: 96 } }}
+      >
         <Descriptions.Item label="业务模式">
           <EntryLine name="自营" descId="business_mode.self" />
           <EntryLine name="分销" descId="business_mode.distribution" />

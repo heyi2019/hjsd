@@ -58,7 +58,7 @@ describe("UsersPanel：用户管理动作", () => {
 
     expect(await screen.findByText("operator01")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：operator01" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
     const name = dialog.getByDisplayValue("业务同事");
     await ui.clear(name);
     await ui.type(name, "新业务同事");
@@ -85,7 +85,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：operator01" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledTimes(1));
     expect(dialog.getByRole("button", { name: /OK/ })).toBeDisabled();
@@ -97,7 +97,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: /重置密码/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "重置密码：operator01" }));
+    const dialog = within(screen.getByRole("dialog", { name: "重置密码：业务同事" }));
     await ui.type(dialog.getByLabelText("新密码"), "new-password");
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
@@ -112,7 +112,7 @@ describe("UsersPanel：用户管理动作", () => {
 
     expect(await screen.findByText("operator01")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：operator01" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
 
     // 字段存在且带说明
     expect(dialog.getByText("手机号")).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("UsersPanel：用户管理动作", () => {
 
     expect(await screen.findByText("operator01")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
-    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：operator01" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
 
     await ui.type(dialog.getByLabelText("手机号"), "1390000");
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
@@ -158,7 +158,7 @@ describe("UsersPanel：用户管理动作", () => {
 
     expect(await screen.findByText("operator01")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /重置密码/ }));
-    const resetDialog = within(await screen.findByRole("dialog", { name: "重置密码：operator01" }));
+    const resetDialog = within(await screen.findByRole("dialog", { name: "重置密码：业务同事" }));
     await ui.type(resetDialog.getByPlaceholderText("新密码（至少 8 位）"), "new-password");
     await ui.click(resetDialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/users/7/reset-password", { password: "new-password" }));

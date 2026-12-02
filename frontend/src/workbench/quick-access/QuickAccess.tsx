@@ -1,15 +1,20 @@
 import { lazy, Suspense, useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
+import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
+import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
 
 const CreateBusinessModal = lazy(() => import("../../business/shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
-export function QuickAccess({ onNavigate, onCreated }: {
+export function QuickAccess({ mobile = false, onNavigate, onCreated }: {
+  mobile?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void;
 }) {
+  const { can } = useSession();
+  const viewInventoryOnly = mobile && !canSellInventory(can);
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState<BusinessOrderType>("HS");
   const openCreate = (orderType: BusinessOrderType) => {
@@ -22,9 +27,9 @@ export function QuickAccess({ onNavigate, onCreated }: {
       <EntryRow>
         <PermissionGate permission="order.create">
           <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--sell" aria-labelledby="workbench-sell-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-sell-title">售出</h3></div>
+            <div className="workbench-entry-group__heading"><h3 id="workbench-sell-title">{viewInventoryOnly ? "库存" : "售出"}</h3></div>
             <div className="workbench-entry-group__items">
-              <EntryCard tone="primary" eyebrow="主推入口" title="售出库存账号" onClick={() => onNavigate?.("business", "inventory")} />
+              <EntryCard tone="primary" eyebrow="主推入口" title={viewInventoryOnly ? "查看库存账号" : "售出库存账号"} onClick={() => onNavigate?.("business", "inventory")} />
             </div>
           </section>
           <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--self-owned" aria-labelledby="workbench-self-owned-title">

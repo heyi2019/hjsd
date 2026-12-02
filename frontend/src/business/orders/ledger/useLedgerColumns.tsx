@@ -7,6 +7,7 @@ import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, money } from "../../../shar
 import { PermissionButton, StatusTag } from "../../../shared/ui";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
+import { canSellInventory } from "../../shared/inventory/inventory-logic";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { formatOrderAmount } from "../helpers";
 import { useSession } from "../../../shared/state/session";
@@ -44,7 +45,7 @@ export function useLedgerColumns(params: {
   } = params;
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
-  const canSell = can("order.create") && (can("order.event.post") || can("finance.order.event.post"));
+  const canSell = canSellInventory(can);
   const { arrange: arrangeLedgerColumns } = useListViewColumns("LEDGER");
   const ledgerColumns: ColumnsType<Order> = [
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },

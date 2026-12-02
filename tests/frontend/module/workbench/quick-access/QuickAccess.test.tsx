@@ -44,10 +44,14 @@ describe("QuickAccess 快捷入口", () => {
     expect(modal.closest(".ant-modal-content")).toBeTruthy();
   });
 
-  it("点击共同出售口进入业务中心库存页", async () => {
+  it.each([
+    { user: "employee", mobile: true, entry: /查看库存账号/ },
+    { user: "operator", mobile: true, entry: /售出库存账号/ },
+    { user: "employee", mobile: false, entry: /售出库存账号/ },
+  ])("$user 在 mobile=$mobile 时从对应入口进入库存中心", async ({ user, mobile, entry }) => {
     const onNavigate = vi.fn();
-    renderLight(<QuickAccess onNavigate={onNavigate} />, { user: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: /售出库存账号/ }));
+    renderLight(<QuickAccess mobile={mobile} onNavigate={onNavigate} />, { user });
+    fireEvent.click(await screen.findByRole("button", { name: entry }));
     expect(onNavigate).toHaveBeenCalledWith("business", "inventory");
   });
 

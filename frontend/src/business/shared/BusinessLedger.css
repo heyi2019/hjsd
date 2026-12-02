@@ -13,6 +13,13 @@
   width: 100%;
 }
 
+.inventory-mobile-account {
+  display: block;
+  width: 7rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .inventory-mobile-footer {
   display: grid;
   gap: var(--space-3);

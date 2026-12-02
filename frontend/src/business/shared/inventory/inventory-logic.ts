@@ -1,5 +1,9 @@
 const EDITABLE_ACCOUNT_TYPES = new Set(["RECOVERY", "PICKUP", "CONSIGNMENT"]);
 
+export function canSellInventory(can: (permission: string) => boolean): boolean {
+  return can("order.create") && (can("order.event.post") || can("finance.order.event.post"));
+}
+
 /** 可编辑/更多操作适用范围：三类业务类型。 */
 export function isEditableAccountType(inventoryType?: string | null): boolean {
   return inventoryType == null || EDITABLE_ACCOUNT_TYPES.has(inventoryType);

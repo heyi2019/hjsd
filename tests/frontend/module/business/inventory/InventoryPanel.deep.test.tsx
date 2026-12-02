@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
@@ -84,7 +85,7 @@ const consignmentDetail = {
   }],
 } as unknown as AccountExecutionDetail;
 
-async function openPanel(rows: Account[]) {
+async function openPanel(rows: Account[], user = "admin") {
   vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse(rows.map((row) => ({
       account: row,
       order: {
@@ -101,8 +102,15 @@ async function openPanel(rows: Account[]) {
       game_types: ["王者荣耀"],
       stats: { account_count: rows.length, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
     }) as never);
-  renderLight(<InventoryPanel />, { user: "admin" });
+  renderLight(<InventoryPanel />, { user });
   await waitFor(() => expect(document.querySelector("tbody tr")).toBeTruthy());
+}
+
+function mockMobileViewport() {
+  const media = window.matchMedia("(max-width: 640px)");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...media, media: query, matches: query === "(max-width: 640px)",
+  }));
 }
 
 function rowOf(id: number): HTMLElement {
@@ -316,11 +324,49 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(await screen.findByText(/分类数量不受关键词和日期筛选影响/)).toBeVisible();
   });
 
+  it.each(["employee", "operator"])("手机库存首列显示游戏账号，%s 看到对应操作", async (user) => {
+    mockMobileViewport();
+    await openPanel([{ ...inStockRow, stock_no: "KU_00001" }], user);
+    const account = await screen.findByText("acc-1");
+    const row = within(account.closest("tr")!);
+    const fields = row.getAllByRole("cell").filter((cell) => cell.textContent?.trim());
+    expect(fields[0]).toContainElement(account);
+    if (user === "operator") {
+      const sell = row.getByRole("button", { name: "售出" });
+      expect(sell).toBeEnabled();
+      expect(fields.slice(0, 2)).toContain(sell.closest("td"));
+    } else {
+      expect(row.queryByRole("button", { name: "售出" })).toBeNull();
+    }
+  });
+
+  it("手机库存首列和售出入口遵循隐藏列配置", async () => {
+    mockMobileViewport();
+    await openPanel([{ ...inStockRow, stock_no: "KU_00001" }], "operator");
+    const stock = await screen.findByText("KU_00001");
+    const row = within(stock.closest("tr")!);
+    const scope = { code: "INVENTORY", label: "库存中心" };
+    try {
+      act(() => updateListColumnScope({ ...scope, columns: [
+        { key: "order_no", label: "订单号", locked: false, is_visible: true, sort_order: 0 },
+        { key: "account_game_account", label: "游戏账号/产品", locked: false, is_visible: false, sort_order: 1 },
+      ] }));
+      expect(row.queryByText("acc-1")).toBeNull();
+      expect(row.getAllByRole("cell").find((cell) => cell.textContent?.trim())).toContainElement(stock);
+      expect(row.getByRole("button", { name: "售出" })).toBeEnabled();
+
+      act(() => updateListColumnScope({ ...scope, columns: [
+        { key: "actions", label: "操作", locked: false, is_visible: false, sort_order: 0 },
+      ] }));
+      expect(row.getByText("acc-1")).toBeVisible();
+      expect(row.queryByRole("button", { name: "售出" })).toBeNull();
+    } finally {
+      act(() => updateListColumnScope({ ...scope, columns: [] }));
+    }
+  });
+
   it("库存超期深链按库龄筛选", async () => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query === "(max-width: 640px)",
-    }));
+    mockMobileViewport();
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([]) as never);
     renderLight(<InventoryPanel initialAgeGtDays={30} />, { user: "employee" });
 

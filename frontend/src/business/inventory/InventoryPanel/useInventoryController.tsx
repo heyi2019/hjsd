@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useSession } from "../../../shared/state/session";
+import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
 import { useInventoryList } from "./useInventoryList";
@@ -10,6 +11,7 @@ import { mergeInventoryAccount } from "./types";
 
 export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
   const { username } = useSession();
+  const mobile = useMobileViewport();
 
   // —— 列表域：加载 / 筛选 / 分页 / 排序 / 统计 / 派生行 / 导出 ——
   const list = useInventoryList({ active, refreshKey, initialAgeGtDays });
@@ -172,8 +174,8 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   } = actions;
 
   // —— 台账列定义域：15 列 + 移动端列编排（回调依赖注入）——
-  const { displayColumns } = useInventoryColumns({
-    editingAccount, executionDetails, loadExecution,
+  const displayColumns = useInventoryColumns({
+    mobile, editingAccount, executionDetails, loadExecution,
     setSaleTarget: (value) => { actions.invalidatePendingActions(); setSaleTarget(value); },
     setConsignmentTarget: (value) => { actions.invalidatePendingActions(); setConsignmentTarget(value); },
     setRebateTarget: (value) => { actions.invalidatePendingActions(); setRebateTarget(value); },
@@ -184,6 +186,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
     list: {
       businessMode,
       businessOptions,
+      mobile,
       displayColumns,
       countInventoryRows,
       dateRange,

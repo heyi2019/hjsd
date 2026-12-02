@@ -4,7 +4,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { MoneyText, PermissionButton, StatusTag } from "../../../shared/ui";
-import { INVENTORY_AGE_COLOR, isEditableAccountType } from "../../shared/inventory/inventory-logic";
+import { canSellInventory, INVENTORY_AGE_COLOR, isEditableAccountType } from "../../shared/inventory/inventory-logic";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { columnKey, useListViewColumns } from "../../../shared/lib/listColumns";
 import { inventoryCellValue, operationMenuItems, type InventoryActionKey } from "./helpers";
@@ -15,6 +15,7 @@ import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
 export function useInventoryColumns(params: {
+  mobile: boolean;
   editingAccount: Account | null;
   executionDetails: Record<number, AccountExecutionDetail>;
   loadExecution: (row: Account, force?: boolean) => Promise<void>;
@@ -27,14 +28,29 @@ export function useInventoryColumns(params: {
   handleInventoryAction: (key: InventoryActionKey, row: Account) => void;
 }) {
   const {
-    editingAccount, executionDetails, loadExecution,
+    mobile, editingAccount, executionDetails, loadExecution,
     setSaleTarget, setConsignmentTarget, setRebateTarget,
     openCashflow, openPlatformOffsale, openEditor, handleInventoryAction,
   } = params;
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
-  const canSell = can("order.create") && (can("order.event.post") || can("finance.order.event.post"));
+  const canSell = canSellInventory(can);
   const { arrange: arrangeColumns } = useListViewColumns("INVENTORY");
+  const saleButton = (row: InventoryOrderRow) => (
+    <PermissionButton
+      permission="order.create"
+      type="link"
+      size="small"
+      aria-label="售出"
+      disabled={row.account_status !== "WAITING"}
+      onClick={(event) => {
+        event.stopPropagation();
+        setSaleTarget(row.account);
+      }}
+    >
+      售出
+    </PermissionButton>
+  );
   const columns: ColumnsType<InventoryOrderRow> = [
     { title: "库存编号", key: "stock_no", width: 86, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account.stock_no) },
     { title: "订单号", dataIndex: "order_no", width: 80, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
@@ -48,7 +64,11 @@ export function useInventoryColumns(params: {
       render: (v: string) => <MoneyText value={v} />,
     },
     { title: "游戏/产品类型", key: "account_game_type", width: 80, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_type ? gameLabel(row.account_game_type) : null) },
-    { title: "游戏账号/产品", key: "account_game_account", width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
+    { title: "游戏账号/产品", key: "account_game_account", width: 120, ellipsis: true, render: (_v, row) => (
+      mobile
+        ? <span className="inventory-mobile-account">{inventoryCellValue(row.account_game_account)}</span>
+        : inventoryCellValue(row.account_game_account)
+    ) },
     { title: "业务模式", key: "business_mode", width: 80, ellipsis: true, render: (_v, row) => {
       const mode = row.business_mode ?? row.account_business_mode;
       return mode ? BUSINESS_MODE_LABEL[mode] ?? mode : inventoryCellValue(null);
@@ -86,19 +106,7 @@ export function useInventoryColumns(params: {
         const canCancel = isEditableAccountType(row.inventory_type) && row.order_type !== "DG";
         return (
         <Space className="inventory-row-actions" size={4}>
-          {canSell ? <PermissionButton
-            permission="order.create"
-            type="link"
-            size="small"
-            aria-label="售出"
-            disabled={row.account_status !== 'WAITING'}
-            onClick={(event) => {
-              event.stopPropagation();
-              setSaleTarget(account);
-            }}
-          >
-            售出
-          </PermissionButton> : null}
+          {!mobile && canSell && saleButton(row)}
           {operationItems.length > 0 ? <Dropdown
             trigger={["click"]}
             placement="bottomLeft"
@@ -182,13 +190,15 @@ export function useInventoryColumns(params: {
       },
     },
   ];
-  // 列编排只做一次：displayColumns 供表格直接使用，mobileFieldOrder 复用同一次结果
-  // （原先 mobileFieldOrder 与 Panel 各 arrange 一次）。保持随 config 响应式重算。
   const displayColumns = arrangeColumns(columns);
-  const mobileFieldOrder = displayColumns.map(columnKey);
+  if (!mobile) return displayColumns;
 
-  return {
-    displayColumns,
-    mobileFieldOrder,
-  };
+  const identity = displayColumns.find((column) => columnKey(column) === "account_game_account")
+    ?? displayColumns.find((column) => columnKey(column) === "stock_no")
+    ?? displayColumns.find((column) => columnKey(column) === "order_no");
+  const firstColumns: ColumnsType<InventoryOrderRow> = identity ? [identity] : [];
+  if (canSell && displayColumns.some((column) => columnKey(column) === "actions")) {
+    firstColumns.push({ title: "售出", key: "mobile_sale", width: 56, render: (_, row) => saleButton(row) });
+  }
+  return [...firstColumns, ...displayColumns.filter((column) => column !== identity)];
 }

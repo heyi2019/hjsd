@@ -1,6 +1,5 @@
 import { Card, Dropdown, Space } from "antd";
 import type { ReactNode } from "react";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
@@ -15,8 +14,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   actions: Pick<InventoryController["actions"], "handleExpand" | "openPartyCard">;
   createAction?: ReactNode;
 }) {
-  const mobile = useMobileViewport();
-  const { displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
+  const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
   const {
     orderExecutionDetails,
     orderExecutionLoading,

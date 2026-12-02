@@ -2,8 +2,8 @@ import { RightOutlined } from "@ant-design/icons";
 import { Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "../../../../shared/api/types/orders";
+import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
 import { INSTALLMENT_STATUS_LABEL, installmentDisplayStatus, money } from "../../../../shared/lib/format";
-import { BUSINESS_TYPE_LABEL, orderTypeLabel } from "../../../../shared/lib/labels";
 import { columnKey } from "../../../../shared/lib/listColumns";
 import { useOptionSetWithHistory } from "../../../../shared/lib/optionSets";
 import { StatusTag } from "../../../../shared/ui";
@@ -28,6 +28,7 @@ function amount(value: string | null | undefined) {
 
 export function MobileOrdersList({ rows, columns, loading, error, page, pageSize, total, onPageChange, onOpen }: Props) {
   const visible = new Set(columns.map(columnKey));
+  const { gameLabel } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
   function summary(order: Order) {
@@ -66,17 +67,18 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
   return <>
     <section className="orders-mobile-list" aria-label="订单列表" aria-busy={loading}>
       {!error && rows.map((order) => {
-        const businessType = order.business_type
-          ? BUSINESS_TYPE_LABEL[order.business_type] ?? order.business_type
-          : order.order_type ? orderTypeLabel(order.order_type) : "—";
+        const game = order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type));
         const identity = [
-          visible.has("order_no") && (order.order_no || "—"),
-          visible.has("inventory_type") && businessType,
+          visible.has("account_game_type") && game,
+          visible.has("account_game_account") && order.account_game_account,
         ].filter(Boolean).join(" · ");
         return <button className="orders-mobile-row" key={order.id} type="button" disabled={loading} onClick={() => onOpen(order)}>
           <span className="orders-mobile-row__identity">{identity || "订单详情"}</span>
           {visible.has("status") && <span className="orders-mobile-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
-          <span className="orders-mobile-row__fields">{summary(order)}</span>
+          <span className="orders-mobile-row__fields">
+            {visible.has("order_no") && <span>{order.order_no}</span>}
+            {summary(order)}
+          </span>
           <RightOutlined className="orders-mobile-row__arrow" aria-hidden />
         </button>;
       })}

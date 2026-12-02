@@ -28,18 +28,17 @@
 
 .orders-mobile-row__fields {
   grid-area: fields;
-  display: grid;
-  grid-template-columns: fit-content(65%) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   color: var(--color-text-secondary);
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .orders-mobile-row__identity,
-.orders-mobile-row__status .ant-tag,
-.orders-mobile-row__fields > span {
+.orders-mobile-row__status .ant-tag {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -47,7 +46,7 @@
 }
 
 .orders-mobile-row__fields:empty { display: none; }
-.orders-mobile-row__fields > :only-child { grid-column: 1 / -1; }
-.orders-mobile-row__fields > span + span { text-align: end; }
+.orders-mobile-row__fields > span { max-width: 100%; overflow-wrap: anywhere; }
+.orders-mobile-row__fields > :last-child:not(:first-child) { margin-inline-start: auto; }
 .orders-mobile-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .orders-mobile-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }

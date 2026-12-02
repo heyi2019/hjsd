@@ -17,9 +17,8 @@
   width: 100%;
 }
 
-.ui-mobile-list-footer {
-  display: grid;
-  margin-top: var(--space-3);
+.ui-mobile-list-query > .ant-btn:only-child {
+  grid-column: 2;
 }
 
 /* 空态文字随可视表宽居中，避免被宽表头推到首屏以外。 */

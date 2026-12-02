@@ -5,6 +5,7 @@ import { reportsApi } from "../../shared/api/reports.api";
 import type { BusinessPnlReport, BusinessPnlRow } from "../../shared/api/types/reporting";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL, ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
+import { useSession } from "../../shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { Note, type ReportRange, useReport } from "./shared";
@@ -12,6 +13,7 @@ import { ReportExportButton } from "./ReportExportButton";
 
 export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
   const { params, picker } = range;
+  const { can } = useSession();
   const { data, loading, error, reload } = useReport<BusinessPnlReport>(
     () => reportsApi.businessPnl(params),
     [params.from, params.to],
@@ -45,7 +47,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       showMobileTitle
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       primaryControl={showPicker && picker}
-      exportAction={<ReportExportButton name="business-pnl" params={params} />}
+      exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
       <Note>按售出日期统计订单全部收支。</Note>
       <StatRow

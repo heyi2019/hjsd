@@ -5,20 +5,18 @@ import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
 import { columnKey } from "../../../../shared/lib/listColumns";
 import { ErrorBanner, MoneyText } from "../../../../shared/ui";
-import { MobileListFooter } from "../../../../shared/ui/ListPanelCard";
 import { MobileInventoryDetail } from "./MobileInventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "../types";
 import type { InventoryController } from "../useInventoryController";
 import "./MobileInventoryLedger.css";
 
-export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, exportAction, renderDetail, onLeaveDetail }: {
+export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, renderDetail, onLeaveDetail }: {
   list: InventoryController["list"];
   detail: InventoryController["detail"];
   toolbar: ReactNode;
   stats: ReactNode;
   emptyText: ReactNode;
   createAction?: ReactNode;
-  exportAction: ReactNode;
   renderDetail: (row: InventoryOrderRow) => ReactNode;
   onLeaveDetail: (row: InventoryOrderRow) => void;
 }) {
@@ -55,7 +53,7 @@ export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText,
       list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
   );
   return (
-    <Card className="glass ui-list-card--mobile inventory-mobile-ledger">
+    <Card className="glass ui-list-card--mobile inventory-mobile-ledger" title="库存中心" extra={createAction}>
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
       {stats}
@@ -82,7 +80,6 @@ export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText,
       </div>
       {!!totalCount && <Pagination size="small" className="inventory-mobile-list__paging" current={page} pageSize={pageSize}
         total={totalCount} showSizeChanger showLessItems onChange={(next, size) => { list.setPage(next); list.setPageSize(size); }} />}
-      <MobileListFooter createAction={createAction} exportAction={exportAction} />
     </Card>
   );
 }

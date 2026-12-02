@@ -28,7 +28,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   return (
     <Card
       className="glass"
-      title="资金账户卡片"
+      title="总览"
       extra={
         <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
           资金账户划转

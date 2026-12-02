@@ -116,8 +116,8 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
   );
   if (mobile) return (
-    <MobileInventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText}
-      createAction={createAction} exportAction={exportAction} renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
+    <MobileInventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText} createAction={createAction}
+      renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   );
   return (
     <Card className="glass" title="库存中心" extra={createAction}>

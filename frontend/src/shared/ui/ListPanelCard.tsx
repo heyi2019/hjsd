@@ -19,13 +19,14 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   onToggle: () => void;
 }) {
   const filterId = useId();
-  if (!filters && !primaryControl && (mobile || !exportAction)) return null;
+  if (!filters && !primaryControl && !exportAction) return null;
+  const collapsible = mobile && Boolean(filters || exportAction);
   const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
-  const controls = <>{(!mobile || !filters) && primaryControl}{filters}{!mobile && exportAction}</>;
+  const controls = <>{!collapsible && primaryControl}{filters}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;
-  if (!mobile || !filters) return bar;
+  if (!collapsible) return bar;
 
   return <>
     <div className="ui-mobile-list-query">
@@ -38,19 +39,9 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   </>;
 }
 
-type FooterProps = {
-  createAction?: ReactNode;
-  exportAction?: ReactNode;
-};
-
-export function MobileListFooter({ createAction, exportAction }: FooterProps) {
-  return <div className="ui-mobile-list-footer">
-    <Space wrap>{createAction}{exportAction}</Space>
-  </div>;
-}
-
-export function ListPanelCard({ title, showMobileTitle = false, className = "", notices, createAction, exportAction, stats, children, ...toolbar }: ToolbarProps & FooterProps & {
+export function ListPanelCard({ title, showMobileTitle = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
   title: string;
+  createAction?: ReactNode;
   showMobileTitle?: boolean;
   className?: string;
   notices?: ReactNode;
@@ -59,11 +50,11 @@ export function ListPanelCard({ title, showMobileTitle = false, className = "", 
 }) {
   const mobile = useMobileViewport();
   const [expanded, setExpanded] = useState(false);
-  return <Card className={`glass ${className}${mobile ? " ui-list-card--mobile" : ""}`} title={!mobile || showMobileTitle ? title : undefined} extra={mobile ? undefined : createAction}>
+  const showHeader = !mobile || showMobileTitle || Boolean(createAction);
+  return <Card className={`glass ${className}${mobile ? " ui-list-card--mobile" : ""}`} title={showHeader ? title : undefined} extra={createAction}>
     {notices}
-    <ListFilterBar {...toolbar} exportAction={exportAction} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
+    <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
     {stats}
     {children}
-    {mobile && <MobileListFooter createAction={createAction} exportAction={exportAction} />}
   </Card>;
 }

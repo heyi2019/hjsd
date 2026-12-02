@@ -41,7 +41,7 @@ vi.mock("@/shared/api/stocks.api");;
 vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
-describe("FinancePage：资金账户卡片", () => {
+describe("FinancePage：资金总览", () => {
   it("押金和对账历史显示已停用操作人的姓名", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([
       { id: 1, username: "admin", display_name: "管理员", is_active: true },
@@ -669,7 +669,8 @@ describe("FinancePage：资金账户卡片", () => {
     vi.mocked(poolsApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
     renderLight(<FinancePage />, { user: "admin" });
 
-    expect(await screen.findByText("资金账户卡片")).toBeInTheDocument();
+    const overview = await screen.findByRole("tabpanel", { name: "总览" });
+    expect(within(overview).getByText("总览", { exact: true })).toBeInTheDocument();
     expect(await screen.findByText("Network Error")).toBeInTheDocument();
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");

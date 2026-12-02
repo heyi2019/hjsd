@@ -181,7 +181,7 @@ test.describe("UI visual baseline", () => {
       await expect(panel.getByPlaceholder("结束日期")).toHaveValue(to);
     });
 
-    test("手机损益报表可以切换月度时序并从各自表尾导出", async ({ page }) => {
+    test("手机损益报表可以切换月度时序并在各自筛选中导出", async ({ page }) => {
       await page.goto("/#/operations");
       const panel = page.getByRole("tabpanel", { name: "经营损益" });
       const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
@@ -192,10 +192,13 @@ test.describe("UI visual baseline", () => {
       await monthly.getByRole("button", { name: "筛选 · 1" }).click();
       for (const [card, report] of [[monthly, "monthly-pnl"], [business, "business-pnl"]] as const) {
         const button = card.getByRole("button", { name: /导出/ });
+        const filters = card.getByRole("button", { name: /^筛选/ });
         await expectStatsAbove(card);
-        const table = card.getByRole("table");
-        const tableBox = (await table.boundingBox())!;
-        expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(tableBox.y + tableBox.height);
+        await expect(filters).toHaveAttribute("aria-expanded", "false");
+        await expect(button).toBeHidden();
+        await filters.tap();
+        await expect(button).toHaveCount(1);
+        await expect(card.locator(".ui-filter-bar").getByRole("button", { name: /导出/ })).toBeVisible();
         const [request, file] = await Promise.all([
           page.waitForRequest((req) => new URL(req.url()).pathname.endsWith(`/${report}/export.csv`)),
           page.waitForEvent("download"),
@@ -210,6 +213,8 @@ test.describe("UI visual baseline", () => {
         const title = report === "monthly-pnl" ? "月度经营损益" : "业务级损益";
         expect(file.suggestedFilename()).toBe(`${title}-${from}至${to}.csv`);
         expect(await file.failure()).toBeNull();
+        await filters.tap();
+        await expect(button).toBeHidden();
       }
     });
 
@@ -261,7 +266,9 @@ test.describe("UI visual baseline", () => {
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
         const toggle = panel.getByRole("button", { name: /^筛选/ });
         const metric = panel.getByText(stat, { exact: true }).first();
+        if (path.endsWith("funds")) await expect(panel.locator(".ant-card-head-title")).toHaveText(tab);
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(panel.getByRole("button", { name: /导出/ })).toBeHidden();
         await expect(metric).toBeVisible();
         await expectStatsAbove(panel);
         if (path.endsWith("operations")) {
@@ -270,16 +277,35 @@ test.describe("UI visual baseline", () => {
         }
         await toggle.click();
         await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
+        if (tab !== "工作室运营") {
+          await expect(panel.locator(".ui-filter-bar").getByRole("button", { name: /导出/ })).toBeVisible();
+        }
       }
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/funds");
-      for (const [tab, action] of [["押金", "新增占用"], ["对账", "新增对账"]]) {
+      for (const [tab, title, action] of [
+        ["总览", "总览", "资金账户划转"], ["工作室运营", "工作室运营", "记一笔"],
+        ["押金", "押金占用", "新增占用"], ["对账", "资金对账", "新增对账"],
+      ]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
-        const button = panel.getByRole("button", { name: action });
+        const head = panel.locator(".ant-card-head");
+        await expect(head).toBeVisible();
+        await expect(head.locator(".ant-card-head-title")).toHaveText(title);
+        await expect(head).toHaveCSS("border-bottom-style", "solid");
+        await expect(head).toHaveCSS("border-bottom-width", "1px");
+        await expect(panel.getByRole("button", { name: action, exact: true })).toHaveCount(1);
+        const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
         await expect(button).toBeEnabled();
-        const table = panel.getByRole("table").first();
-        expect((await button.boundingBox())!.y).toBeGreaterThan((await table.boundingBox())!.y);
+        for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+          await page.setViewportSize(viewport);
+          await expect(button).toBeInViewport({ ratio: 1 });
+        }
+        await button.tap();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        await dialog.locator(".ant-modal-close").tap();
+        await expect(dialog).toBeHidden();
       }
     });
 
@@ -312,13 +338,13 @@ test.describe("UI visual baseline", () => {
 
     test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
       const business = page.locator(".orders-page");
-      for (const [entry, tab, belowStats] of [
-        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable"],
-        [null, "订单台账", ".ui-datatable"],
-        [null, "分期与回款", "table"],
-        ["/#/customers", "客户档案", "table"],
-        [null, "合作方", null],
-        [null, "客户需求池", "table"],
+      for (const [entry, tab, belowStats, action, exportLabel] of [
+        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建订单", "导出"],
+        [null, "订单台账", ".ui-datatable", "新建订单", "导出"],
+        [null, "分期与回款", "table", "标记逾期", "导出分期与回款数据"],
+        ["/#/customers", "客户档案", "table", "新建客户", "导出客户数据"],
+        [null, "合作方", null, "新建合作方", null],
+        [null, "客户需求池", "table", "新增需求", null],
       ] as const) {
         if (entry) await page.goto(entry);
         await page.getByRole("tab", { name: tab, exact: true }).click();
@@ -327,7 +353,17 @@ test.describe("UI visual baseline", () => {
         const statsScope = ledger ? panel.locator(".ant-card-body").filter({ has: page.getByRole("searchbox") }) : panel;
         const filters = panel.getByRole("button", { name: /^筛选/ });
         const oldest = panel.getByRole("button", { name: "最旧在前" });
+        const head = panel.locator(".ant-card-head").filter({ has: page.getByText(tab, { exact: true }) });
+        for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+          await page.setViewportSize(viewport);
+          await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
+          await expect(head).toHaveCSS("border-bottom-width", "1px");
+          await expect(head).toHaveCSS("border-bottom-style", "solid");
+          await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
+          await expect(head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true })).toBeInViewport({ ratio: 1 });
+        }
         await expect(filters).toHaveAttribute("aria-expanded", "false");
+        if (exportLabel) await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toBeHidden();
         await expect(oldest).toBeHidden();
         if (ledger) {
           const cards = statsScope.locator(".ui-stat:visible");
@@ -367,6 +403,10 @@ test.describe("UI visual baseline", () => {
           })).toBe(true);
         }
         await filters.click();
+        if (exportLabel) {
+          await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toHaveCount(1);
+          await expect(panel.locator(".ui-filter-bar").getByRole("button", { name: exportLabel, exact: true })).toBeVisible();
+        }
         await oldest.click();
         await filters.click();
         await expect(oldest).toBeHidden();

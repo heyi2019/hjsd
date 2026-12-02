@@ -137,7 +137,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   return (
     <>
-      <ListPanelCard className="studio-expense-shell" title="工作室运营" filterClassName="studio-expense-filters" filterLayout="flex"
+      <ListPanelCard className="studio-expense-shell" title="工作室运营" showMobileTitle filterClassName="studio-expense-filters" filterLayout="flex"
         activeFilterCount={Number(Boolean(category))}
         createAction={
           <PermissionButton

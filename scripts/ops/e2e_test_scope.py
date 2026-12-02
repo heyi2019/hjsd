@@ -41,12 +41,17 @@ FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
 MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
+MOBILE_ORDER_LEDGER_SPECS = (
+    "tests/e2e/cross/orders-lifecycle.spec.ts", "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC,
+)
 SOURCE_PREFIXES = (
     ("frontend/src/business/inventory/InventoryPanel/mobile/", MOBILE_INVENTORY_SPECS),
+    ("frontend/src/business/orders/ledger/mobile/", MOBILE_ORDER_LEDGER_SPECS),
+    ("frontend/src/business/shared/mobile/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/business/shared/order-create/", ORDER_SPECS),
-    ("frontend/src/business/shared/order_detail/", ORDER_SPECS),
+    ("frontend/src/business/shared/order_detail/", (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts")),
     ("backend/app/business/orders/", ORDER_SPECS),
     ("backend/app/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/finance/", FINANCE_SPECS),
@@ -57,6 +62,7 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx": (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts"),
     "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
     "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx": MOBILE_INVENTORY_SPECS,
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),

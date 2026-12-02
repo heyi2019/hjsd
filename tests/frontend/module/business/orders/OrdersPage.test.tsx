@@ -1293,6 +1293,17 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     expect(await screen.findByText("调整后优先等级")).toBeInTheDocument();
   });
 
+  it("台账行刷新后，同一笔无库存订单重新读取资金明细", async () => {
+    const row = { id: 2, order_no: "HS0002", order_type: "HS", trade_date: "2026-10-02", status: "ACTIVE" };
+    const flow = { flow_no: "SR00123", pool_id: 1, occurred_on: "2026-10-03", direction: "IN", category: "OTHER", source_type: "MANUAL", amount: "25.00", operator: "admin" };
+    vi.mocked(ordersApi.get).mockResolvedValueOnce({ ...row, cashflows: [] })
+      .mockResolvedValueOnce({ ...row, cashflows: [flow] });
+    const { rerender } = renderLight(<UnboundOrderDetail orderId={row.id} ledgerRow={row} />);
+    await screen.findByText("资金明细");
+    rerender(<UnboundOrderDetail orderId={row.id} ledgerRow={{ ...row }} />);
+    expect(await screen.findByText("SR00123")).toBeInTheDocument();
+  });
+
   it("历史订单字段配置加载失败时保留订单信息并可重试", async () => {
     vi.mocked(ordersApi.get).mockResolvedValue({
       id: 2, order_no: "HS-2026-0002", order_type: "HS", trade_date: "2026-10-02", status: "ACTIVE",

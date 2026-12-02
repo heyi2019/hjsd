@@ -76,3 +76,8 @@ export function resolveCancelAmount(params: {
 export function formatOrderAmount(order: Order): string {
   return order.sale_amount ? `¥${money(order.sale_amount)}` : "-";
 }
+
+export function getLedgerProfit(order: Order): string | null {
+  const realized = order.account_status === "SOLD" || (order.account_id == null && order.status === "COMPLETED");
+  return realized ? order.profit_base ?? null : null;
+}

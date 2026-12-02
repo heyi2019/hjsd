@@ -35,6 +35,26 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
+    def test_direct_ledger_row_matches_list_and_checks_owner(self, seeded_client, seeded_db):
+        from app.settings.auth.session import get_current_user
+
+        order = _order(seeded_db, owner_id=2)
+        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+        seeded_db.commit()
+        endpoint = f"/api/orders/{order.id}/ledger-row"
+        headers = {"X-Dev-User": "admin"}
+        listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
+        response = seeded_client.get(endpoint, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json() == listed
+
+        reader = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="SELF")
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: reader
+        try:
+            assert seeded_client.get(endpoint).status_code == 404
+        finally:
+            seeded_client.app.dependency_overrides.pop(get_current_user, None)
+
     def test_unbound_imported_orders_expose_and_filter_business_modes(self, seeded_client, seeded_db):
         for number in ("HS0980", "TH0980", "DG0980"):
             create_order(seeded_db, order_type=number[:2], trade_date=D, actor="pytest",

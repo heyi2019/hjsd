@@ -12,7 +12,12 @@ export function MobileNavLink({ to, children }: { to: string; children: ReactNod
   );
 }
 
-export function MobilePageHeader({ title, parent, parentLabel }: { title: string; parent: string; parentLabel: string }) {
+export function MobilePageHeader({ title, parent, parentLabel, action }: {
+  title: string;
+  parent: string;
+  parentLabel: string;
+  action?: ReactNode;
+}) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const back = () => {
@@ -26,6 +31,7 @@ export function MobilePageHeader({ title, parent, parentLabel }: { title: string
         <LeftOutlined aria-hidden />
       </button>
       <h2 className="ui-page-header__title">{title}</h2>
+      {action}
     </header>
   );
 }

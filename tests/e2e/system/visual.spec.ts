@@ -340,7 +340,7 @@ test.describe("UI visual baseline", () => {
       const business = page.locator(".orders-page");
       for (const [entry, tab, belowStats, action, exportLabel] of [
         ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建订单", "导出"],
-        [null, "订单台账", ".ui-datatable", "新建订单", "导出"],
+        [null, "订单台账", ".orders-mobile-list", "新建订单", "导出"],
         [null, "分期与回款", "table", "标记逾期", "导出分期与回款数据"],
         ["/#/customers", "客户档案", "table", "新建客户", "导出客户数据"],
         [null, "合作方", null, "新建合作方", null],
@@ -414,6 +414,100 @@ test.describe("UI visual baseline", () => {
         await expect(oldest).toHaveAttribute("aria-pressed", "true");
         await expectStatsPosition(true);
       }
+    });
+
+    test("手机订单台账按订单状态展示两行摘要，区分零值、亏损和缺失金额", async ({ page }) => {
+      const items = [
+        { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", sale_amount: "76.42", profit_base: "-10.28" },
+        { id: 102, order_no: "TH0102", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: null, sale_amount: "0.00", profit_base: "0.00" },
+        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", installment_status: "OVERDUE", installment_paid: "35.54" },
+        { id: 104, order_no: "TH0104", order_type: "TH", business_type: "PICKUP", status: "ACTIVE", inventory_entry_at: "2026-11-25T09:50:00", cost_amount: "81.17" },
+        { id: 105, order_no: "DG0105", order_type: "DG", business_type: "CONSIGNMENT", status: "ACTIVE", business_operator: "代挂经办人" },
+        { id: 106, order_no: "HS0106", order_type: "HS", business_type: "RECOVERY", status: "CANCELLED", business_operator: "撤单经办人" },
+        { id: 107, order_no: "TH0107", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: 107, account_status: "WAITING", sale_amount: null, profit_base: "28.36" },
+      ].map((order) => ({ trade_date: "2026-11-19", ...order }));
+      await page.route(/\/api\/orders(?:\?|$)/, (route) => route.fulfill({ json: { total: items.length, items } }));
+      await page.goto("/#/business/ledger");
+      const ledger = page.getByLabel("订单列表", { exact: true });
+      const row = (number: string) => ledger.getByRole("button").filter({ hasText: number });
+      await expect(ledger.getByRole("button")).toHaveCount(items.length);
+      for (const [orderNo, type, status, left, right] of [
+        ["HS0101", "回收", "已完成", "76.42", "-10.28"],
+        ["TH0102", "提号", "已完成", "0.00", "0.00"],
+        ["HS0103", "回收", "分期中", "逾期", "35.54"],
+        ["TH0104", "提号", "进行中", "11-25", "81.17"],
+        ["DG0105", "代挂", "进行中", "11-19", "代挂经办人"],
+        ["HS0106", "回收", "已取消", "11-19", "撤单经办人"],
+      ]) {
+        const summary = row(orderNo);
+        for (const value of [type, status, left, right]) await expect(summary).toContainText(value);
+      }
+      await expect(row("TH0102")).toContainText(/0\.00.*0\.00/s);
+      await expect(row("TH0107")).toContainText("已完成");
+      await expect(row("TH0107")).not.toContainText(/28\.36|0\.00/);
+      for (const viewport of [{ width: 320, height: 667 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        const summary = row("HS0101");
+        await expect.poll(() => summary.evaluate((node) => {
+          const identity = node.querySelector(".orders-mobile-row__identity")!.getBoundingClientRect();
+          const status = node.querySelector(".orders-mobile-row__status")!.getBoundingClientRect();
+          const fields = node.querySelector(".orders-mobile-row__fields")!.getBoundingClientRect();
+          return Math.max(identity.top, status.top) < Math.min(identity.bottom, status.bottom)
+            && Math.max(identity.bottom, status.bottom) <= fields.top + 1
+            && node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= innerWidth;
+        })).toBe(true);
+      }
+    });
+
+    test("手机订单台账查看历史订单后保留筛选、分页和滚动位置，直达详情可查订单", async ({ page }) => {
+      const orders = Array.from({ length: 20 }, (_, index) => ({
+        id: 200 + index, order_no: `HS0${200 + index}`, order_type: "HS", business_type: "RECOVERY",
+        status: "COMPLETED", account_id: null, trade_date: "2026-11-23",
+      }));
+      await page.route(/\/api\/orders(?:\?|$)/, (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const matching = orders.filter((order) => order.order_no.includes(params.get("keyword") ?? ""));
+        const offset = Number(params.get("offset") ?? 0);
+        const limit = Number(params.get("limit") ?? 10);
+        return route.fulfill({ json: { total: matching.length, items: matching.slice(offset, offset + limit) } });
+      });
+      await page.route(/\/api\/orders\/218(?:\?|$)/, (route) => route.fulfill({ json: { ...orders[18], note: "历史订单备注" } }));
+      await page.route(/\/api\/orders\/218\/ledger-row(?:\?|$)/, (route) => route.fulfill({ json: orders[18] }));
+      await page.goto("/#/business/ledger");
+      const search = page.getByLabel("搜索订单", { exact: true });
+      const list = page.getByLabel("订单列表", { exact: true });
+      await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return url.pathname === "/api/orders" && url.searchParams.get("keyword") === "HS02";
+        }),
+        search.fill("HS02"),
+      ]);
+      await page.locator(".orders-mobile-list__paging .ant-pagination-next button").tap();
+      const summary = list.getByRole("button").filter({ hasText: "HS0218" });
+      await expect(summary).toBeVisible();
+      await search.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));
+      const atToolbar = (await summary.boundingBox())!.y;
+      await summary.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      const before = (await summary.boundingBox())!.y;
+      expect(Math.abs(before - atToolbar)).toBeGreaterThan(20);
+      await summary.tap();
+      await expect(page).toHaveURL(/#\/business\/ledger\/218(?:\?|$)/);
+      await expect(page.getByRole("heading", { name: "订单详情" })).toBeInViewport();
+      await expect(page.getByText("历史订单备注", { exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(search).toHaveValue("HS02");
+      await expect(summary).toBeInViewport();
+      await expect.poll(async () => {
+        const box = await summary.boundingBox();
+        return box ? Math.abs(box.y - before) : Infinity;
+      }).toBeLessThan(3);
+      await page.goto("/#/business/ledger/218");
+      await page.reload();
+      await expect(page.getByText("历史订单备注", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "返回订单列表" }).tap();
+      await expect(page).toHaveURL(/#\/business\/ledger$/);
+      await expect(list.getByRole("button").filter({ hasText: "HS0200" })).toBeVisible();
     });
 
     test("横竖屏都从我的访问账户操作", async ({ page }) => {

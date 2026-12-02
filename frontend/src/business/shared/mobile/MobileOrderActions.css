@@ -1,0 +1,9 @@
+.ant-dropdown .mobile-order-actions-menu {
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.mobile-order-actions-menu .ant-dropdown-menu-item {
+  min-height: var(--ui-control-height);
+}

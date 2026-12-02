@@ -115,7 +115,7 @@ test.describe("手机库存详情", () => {
     await expect(firstSummary).not.toBeInViewport();
     const topBefore = (await summary.boundingBox())!.y;
     await summary.tap();
-    await expect(page.getByRole("heading", { name: "库存详情" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "库存详情" })).toBeInViewport();
     await page.goBack();
     await expect(search).toHaveValue(prefix);
     await expect.poll(async () => {
@@ -162,25 +162,117 @@ test.describe("手机库存详情", () => {
 test.describe("手机订单台账", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("横竖屏滚动行内编辑时可直接保存订单", async ({ page, request }) => {
+  test("订单和库存的资金明细每行两张卡且可横滑至末列", async ({ page, request }) => {
+    const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers, data: {
       order_type: "HS", trade_date: "2026-10-17",
-      account_snapshot: { game_account: `ledger-mobile-${Date.now()}`, game_type: "王者荣耀" },
+      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+      form_extra: { business_responsible_ids: [1] },
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const order = await created.json();
+    const note = "历史导入：收购时间 2026-10-17 00:00:00，分销渠道已核对原始买入金额";
+    const buy = await request.post(`${base}/orders/${order.id}/events`, {
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      data: { event_type: "BUY", amount: "4650.00", occurred_on: "2026-10-17", operator_user_ids: [1], note },
+    });
+    expect(buy.status(), await buy.text()).toBe(201);
+    const touch = await page.context().newCDPSession(page);
+    for (const entry of ["订单台账", "库存中心"]) {
+      await test.step(entry, async () => {
+        if (entry === "订单台账") {
+          await page.goto(`/#/business/ledger/${order.id}`);
+        } else {
+          await page.goto("/#/business/inventory");
+          const search = page.getByRole("searchbox", { name: "搜索库存账号" });
+          await search.fill(gameAccount);
+          await search.press("Enter");
+          await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
+        }
+        const finance = page.getByRole("region", { name: "资金明细" });
+        const cards = finance.locator(".order-finance-summary__item");
+        await expect(cards).toHaveCount(4);
+        await expect(cards.nth(2)).toContainText("4,650.00");
+        const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+          const { top, left, right } = node.getBoundingClientRect();
+          return { top, left, right };
+        }));
+        const [expense, income, expenseAmount, incomeAmount] = boxes;
+        expect.soft(expense.top).toBe(income.top);
+        expect.soft(expenseAmount.top).toBe(incomeAmount.top);
+        expect.soft(expenseAmount.top).toBeGreaterThan(expense.top);
+        expect.soft(income.left).toBeGreaterThanOrEqual(expense.right);
+        expect.soft(incomeAmount.left).toBeGreaterThanOrEqual(expenseAmount.right);
+        const width = page.viewportSize()!.width;
+        expect.soft(boxes.every(box => box.left >= 0 && box.right <= width)).toBe(true);
+
+        const first = finance.getByRole("columnheader", { name: "收支备注" });
+        const last = finance.getByRole("columnheader", { name: "操作", exact: true });
+        await expect(finance.getByRole("cell", { name: note })).toBeVisible();
+        await first.evaluate(node => node.scrollIntoView({ block: "center", inline: "nearest" }));
+        await expect.soft(last).not.toBeInViewport({ ratio: 1 });
+        const box = (await first.boundingBox())!;
+        const y = Math.round(box.y + box.height / 2);
+        for (let swipe = 0; swipe < 3; swipe++) {
+          await touch.send("Input.synthesizeScrollGesture", {
+            x: width - 60, y, xDistance: -250, yDistance: 0, speed: 800, gestureSourceType: "touch",
+          });
+        }
+        await expect.soft(last).toBeInViewport({ ratio: 1, timeout: 3000 });
+        expect.soft(await last.evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          const center = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          return node.contains(center);
+        })).toBe(true);
+        expect.soft(await page.evaluate(() => window.scrollX === 0 &&
+          document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+      });
+    }
+  });
+
+  test("横竖屏滚动订单详情时可直接保存修改", async ({ page, request }) => {
+    const gameAccount = `ledger-mobile-${Date.now()}`;
+    const created = await request.post(`${base}/orders`, { headers, data: {
+      order_type: "HS", trade_date: "2026-10-17",
+      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
     const order = await created.json();
     await page.goto("/#/business/ledger");
-    const row = page.getByRole("row").filter({ has: page.getByText(order.order_no, { exact: true }) });
-    await row.getByRole("button", { name: "编辑", exact: true }).tap();
-    const editor = page.locator(".orders-ledger .order-detail--editing:visible");
+    await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+    await page.getByLabel("订单列表").getByRole("button", { name: new RegExp(order.order_no) }).tap();
+    const detail = page.locator(".orders-ledger-mobile-detail");
+    const actions = detail.getByRole("button", { name: "操作", exact: true });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await actions.tap();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "寄售（上架）", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "描述", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "作图", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "运营", exact: true })).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: "编辑", exact: true }).tap();
+    const editor = detail.locator(".order-detail--editing");
     const save = page.getByRole("button", { name: "保存修改" });
     await expect(editor).toBeVisible();
+    const account = editor.getByRole("textbox", { name: /编辑游戏账号/ });
+    await expect(account).toHaveValue(gameAccount);
+    await expect.poll(async () => {
+      const [field, header, footer] = await Promise.all([
+        account.boundingBox(), page.locator(".topbar").boundingBox(), page.locator(".order-detail__mobile-footer").boundingBox(),
+      ]);
+      return field && header && footer && field.y >= header.y + header.height && field.y + field.height <= footer.y;
+    }, { message: "从操作菜单进入编辑，即可在顶栏和保存条之间看到完整的游戏账号输入框", timeout: 3000 }).toBe(true);
     await editor.getByRole("textbox", { name: "编辑手机号绑定人" }).fill("台账编辑人员");
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
-      for (const progress of [0, 0.6]) {
-        await editor.evaluate((node, ratio) => { node.scrollTop = node.scrollHeight * ratio; }, progress);
+      let startY = 0;
+      for (const edge of ["start", "end"] as const) {
+        await editor.evaluate((node, block) => node.scrollIntoView({ block, behavior: "instant" }), edge);
+        const editorY = (await editor.boundingBox())!.y;
+        if (edge === "start") startY = editorY;
+        else expect(startY - editorY).toBeGreaterThan(20);
         await expect(save).toBeInViewport({ ratio: 1 });
         await expect.poll(async () => {
           const [button, navigation] = await Promise.all([save.boundingBox(), page.locator(".sidebar").boundingBox()]);
@@ -192,8 +284,11 @@ test.describe("手机订单台账", () => {
     await save.tap();
     await expect(editor).toHaveCount(0);
     await expect(page.getByRole("cell", { name: "台账编辑人员", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(detail.locator(".order-detail__copy-value").getByText(gameAccount, { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await row.getByRole("button", { name: "资金收支", exact: true }).tap();
+    await actions.tap();
+    await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();
     const cashflow = page.getByRole("dialog", { name: /资金收支/ });
     const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
     const cancelCashflow = cashflow.getByRole("button", { name: /^取\s*消$/ });
@@ -206,9 +301,48 @@ test.describe("手机订单台账", () => {
     await cancelCashflow.tap();
     await expect(cashflow).toHaveCount(0);
   });
+
+  test("直达已售订单时从标题右侧打开操作，资金和分润在前、取消在末尾", async ({ page, request }) => {
+    const tradeDate = "2026-10-17";
+    const created = await request.post(`${base}/orders`, { headers, data: {
+      order_type: "HS", trade_date: tradeDate,
+      account_snapshot: { game_account: `ledger-menu-${Date.now()}`, game_type: "王者荣耀" },
+      form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const order = await created.json();
+    for (const [event_type, amount] of [["BUY", "100"], ["SELL", "300"]]) {
+      const event = await request.post(`${base}/orders/${order.id}/events`, {
+        headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+        data: { event_type, amount, occurred_on: tradeDate, operator_user_ids: [1] },
+      });
+      expect(event.status(), await event.text()).toBe(201);
+    }
+    await page.goto(`/#/business/ledger/${order.id}`);
+    const detail = page.locator(".orders-ledger-mobile-detail");
+    const title = detail.getByRole("heading", { name: "订单详情" });
+    const actions = detail.getByRole("button", { name: "操作", exact: true });
+    await expect(actions).toBeVisible();
+    const heading = (await title.boundingBox())!;
+    const button = (await actions.boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    expect(Math.max(heading.y, button.y)).toBeLessThan(Math.min(heading.y + heading.height, button.y + button.height));
+    await expect(detail.getByRole("button", { name: "资金收支", exact: true })).toHaveCount(0);
+    await actions.tap();
+    const menu = page.getByRole("menu");
+    const items = menu.getByRole("menuitem");
+    await expect(items.nth(0)).toHaveText("资金收支");
+    await expect(items.nth(1)).toHaveText("分润配置");
+    await expect(items.last()).toHaveText("取消");
+    await expect(menu.getByRole("separator")).toBeVisible();
+    await expect(items.last()).toHaveClass(/ant-dropdown-menu-item-danger/);
+    await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
+    await items.nth(1).tap();
+    await expect(page.getByRole("dialog", { name: `分润 · ${order.order_no}` })).toBeVisible();
+  });
 });
 
-test("已交付分期订单可从页面登记退款", async ({ page, request }) => {
+test("已交付分期订单可从页面登记退款，手机操作随分期结清状态更新", async ({ page, request }) => {
   const created = await request.post(`${base}/orders`, { headers, data: {
     order_type: "HS", trade_date: "2026-10-17",
     account_snapshot: { game_account: `e2e-refund-${Date.now()}`, game_type: "王者荣耀" },
@@ -221,10 +355,24 @@ test("已交付分期订单可从页面登记退款", async ({ page, request }) 
   const installment = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);
   const contract = await installment.json();
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/business/ledger/${order.id}`);
+  const actions = page.getByRole("button", { name: "操作", exact: true });
+  const menu = page.getByRole("menu");
+  await actions.click();
+  await expect(menu.getByRole("menuitem", { name: "资金收支", exact: true })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "分润配置", exact: true, disabled: false })).toHaveCount(0);
   const payment = await request.post(`${base}/installments/${contract.id}/payments`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { amount: "100", paid_on: "2026-10-17", period_no: 1 } });
   expect(payment.status()).toBe(200);
+  await page.reload();
+  await actions.click();
+  await expect(menu.getByRole("menuitem", { name: "分润配置", exact: true })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
   const delivered = await request.post(`${base}/installments/${contract.id}/deliver`, { headers, data: { delivered_on: "2026-10-17", note: "联调交付凭证" } });
   expect(delivered.status()).toBe(200);
+  await page.setViewportSize(desktop);
   await page.goto("/");
   await navItem(page, "业务中心").click();
   // 业务中心默认落 URL 指定的 Tab（导航进来是 #/business/inventory 库存中心），

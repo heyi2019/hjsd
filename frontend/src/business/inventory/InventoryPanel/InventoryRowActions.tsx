@@ -2,9 +2,9 @@ import { Dropdown, Space } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { Permission } from "../../../shared/state/session";
 import { PermissionButton } from "../../../shared/ui";
 import { canSellInventory, isEditableAccountType } from "../../shared/inventory/inventory-logic";
+import { MobileOrderActions, type OrderRowAction } from "../../shared/mobile/MobileOrderActions";
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
@@ -23,16 +23,7 @@ export type InventoryActionContext = {
   handleInventoryAction: (key: InventoryActionKey, row: Account) => void;
 };
 
-type RowAction = {
-  key: string;
-  label: string;
-  permission: Permission;
-  disabled?: boolean;
-  danger?: boolean;
-  run: () => void;
-};
-
-function actionButton(action: RowAction) {
+function actionButton(action: OrderRowAction) {
   return <PermissionButton key={action.key} permission={action.permission} type="link" size="small"
     aria-label={action.label} disabled={action.disabled} danger={action.danger}
     onClick={(event) => { event.stopPropagation(); action.run(); }}>
@@ -42,7 +33,7 @@ function actionButton(action: RowAction) {
 
 export function renderInventoryRowActions(row: InventoryOrderRow, context: InventoryActionContext, can: (permission: string) => boolean) {
   const { account } = row;
-  const sale: RowAction[] = canSellInventory(can) ? [{
+  const sale: OrderRowAction[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.create",
     disabled: row.account_status !== "WAITING", run: () => context.setSaleTarget(account),
   }] : [];
@@ -54,10 +45,10 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     description: () => context.handleInventoryAction("description", account),
     images: () => context.handleInventoryAction("images", account),
   };
-  const operationActions: RowAction[] = operations.map(({ key, label }) => ({
+  const operationActions: OrderRowAction[] = operations.map(({ key, label }) => ({
     key, label, permission: "order.event.post", run: handlers[key],
   }));
-  const otherActions: RowAction[] = [];
+  const otherActions: OrderRowAction[] = [];
   if (can("order.event.post")) {
     otherActions.push(
       { key: "rebate", label: "返点", permission: "order.event.post", run: () => context.setRebateTarget(account) },
@@ -75,25 +66,25 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     });
   }
 
-  const menuActions = context.mobile ? [...sale, ...operationActions, ...otherActions] : operationActions;
-  const label = context.mobile ? "操作" : "运营";
-  const menu = menuActions.length ? <Dropdown
+  const refreshOperations = () => { if (operations.length) void context.loadExecution(account, true); };
+  if (context.mobile) {
+    return <MobileOrderActions actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
+  }
+  const menu = operationActions.length ? <Dropdown
     trigger={["click"]} placement="bottomLeft"
-    onOpenChange={(open) => { if (open && operations.length) void context.loadExecution(account, true); }}
+    onOpenChange={(open) => { if (open) refreshOperations(); }}
     menu={{
       className: "inventory-operation-menu",
-      items: menuActions.map(({ key, label, danger, disabled, run }) => ({ key, label, danger, disabled, onClick: run })),
+      items: operationActions.map(({ key, label, run }) => ({ key, label, onClick: run })),
       onClick: ({ domEvent }) => domEvent.stopPropagation(),
     }}
   >
-    <PermissionButton permission={menuActions[0].permission}
-      type={context.mobile ? "primary" : "link"} size={context.mobile ? undefined : "small"}
-      aria-label={label} aria-haspopup="menu"
+    <PermissionButton permission="order.event.post" type="link" size="small"
+      aria-label="运营" aria-haspopup="menu"
       onClick={(event) => event.stopPropagation()}>
-      {label}
+      运营
     </PermissionButton>
   </Dropdown> : null;
-  if (context.mobile) return menu;
   return <Space className="inventory-row-actions" size={4}>
     {sale.map(actionButton)}
     {menu}

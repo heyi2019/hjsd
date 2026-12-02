@@ -82,6 +82,8 @@ export const ordersApi = {
   }>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   listPage: (params?: OrderListParams) =>
     api.get<PageResponse<Order>>("/orders", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
+  ledgerRow: (orderId: number) =>
+    api.get<Order>(`/orders/${orderId}/ledger-row`).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */
   exportCsv: (params: OrderExportParams<"full" | "visible">) =>
     api

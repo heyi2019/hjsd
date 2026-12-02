@@ -1,0 +1,71 @@
+.orders-ledger-mobile-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.orders-ledger-mobile-detail__body {
+  min-width: 0;
+  scroll-margin-block-start: calc(var(--sz-48) + env(safe-area-inset-top));
+}
+
+.orders-ledger-mobile-detail__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--glass);
+  border-radius: var(--radius-md);
+}
+
+.orders-ledger-mobile-detail__summary dt {
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.orders-ledger-mobile-detail__summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--font-body-s);
+}
+
+/* 历史订单的描述表把标签和值放在同一格。 */
+.orders-ledger-mobile-detail .order-detail > .ant-descriptions .ant-descriptions-view > table > tbody {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (orientation: landscape) {
+  .orders-ledger-mobile-detail .order-detail > .ant-descriptions .ant-descriptions-view > table > tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .orders-ledger-mobile-detail) > .ant-tabs-nav {
+  display: none;
+}
+
+/* 订单详情随页面滚动，编辑时保存和取消固定在底部导航上方。 */
+.order-detail__mobile-footer {
+  position: fixed;
+  z-index: 19;
+  inset-inline: 0;
+  bottom: calc(60px + env(safe-area-inset-bottom));
+  padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
+    var(--space-1) max(var(--space-2), env(safe-area-inset-left));
+  background: var(--color-surface);
+  border-top: var(--border-w) solid var(--color-border);
+}
+
+.order-detail__mobile-footer .ant-space {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.order-detail__mobile-footer .ant-btn-primary {
+  width: 100%;
+}
+
+body:has(.order-detail__mobile-footer) .orders-ledger-mobile-detail {
+  padding-bottom: calc(var(--ui-control-height) + var(--space-3));
+}

@@ -31,28 +31,3 @@
   background: var(--soft);
   border-radius: var(--radius-compact);
 }
-
-/* 行内编辑保留横向滚动，保存和取消固定在手机底部导航上方。 */
-.order-detail__mobile-footer {
-  position: fixed;
-  z-index: 19;
-  inset-inline: 0;
-  bottom: calc(60px + env(safe-area-inset-bottom));
-  padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
-    var(--space-1) max(var(--space-2), env(safe-area-inset-left));
-  background: var(--color-surface);
-  border-top: var(--border-w) solid var(--color-border);
-}
-
-.order-detail__mobile-footer .ant-space {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.order-detail__mobile-footer .ant-btn-primary {
-  width: 100%;
-}
-
-body:has(.order-detail__mobile-footer) .orders-ledger-panel {
-  padding-bottom: calc(var(--ui-control-height) + var(--space-3));
-}

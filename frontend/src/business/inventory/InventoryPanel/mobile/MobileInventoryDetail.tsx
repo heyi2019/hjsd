@@ -64,10 +64,7 @@ export function MobileInventoryDetail({ orderId, accountId, list, detail, render
   };
   return (
     <section className="inventory-mobile-detail mobile-drilldown-page">
-      <div className="inventory-mobile-detail__heading">
-        <MobilePageHeader title="库存详情" parent={parent} parentLabel="库存列表" />
-        {actions as ReactNode}
-      </div>
+      <MobilePageHeader title="库存详情" parent={parent} parentLabel="库存列表" action={actions as ReactNode} />
       <ErrorBanner error={list.error} onRetry={retry} />
       {row ? <>
         <dl className="inventory-mobile-detail__summary">

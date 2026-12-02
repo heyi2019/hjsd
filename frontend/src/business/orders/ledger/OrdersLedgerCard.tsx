@@ -64,7 +64,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
         searchButtonLabel="执行订单搜索"
         onSearch={(_value, _event, info) => { if (info?.source !== "clear") submitSearch(); }}
         value={keyword}
-        placeholder="搜索订单号 / 账号 / 对方 / 备注 / 买入价 / 售出价"
+        placeholder="搜索订单号 / 库存编号 / 账号 / 对方 / 备注 / 买入价 / 售出价"
         aria-label="搜索订单"
         className="ui-ledger-search ui-filter-search"
         onChange={(event) => { setKeyword(event.target.value); setPage(1); }}

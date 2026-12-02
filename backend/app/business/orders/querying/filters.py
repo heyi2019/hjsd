@@ -117,6 +117,7 @@ def order_list_statement(
         stmt = stmt.where(
             or_(
                 Order.order_no.ilike(pattern, escape=escape),
+                Account.stock_no.ilike(pattern, escape=escape),
                 func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()).ilike(pattern, escape=escape),
                 Order.account_snapshot["game_account"].as_string().ilike(pattern, escape=escape),
                 Account.game_account.ilike(pattern, escape=escape),

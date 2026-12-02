@@ -108,7 +108,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "订单台账",
             children: (
               <Suspense fallback={loadingTab}>
-                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobileEditFooter={mobile && active} />
+                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobile={mobile} active={active} />
               </Suspense>
             ),
           },

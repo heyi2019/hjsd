@@ -22,6 +22,10 @@
   cursor: pointer;
 }
 
+.mobile-drilldown-page__header > .ui-page-header__title {
+  margin-inline-end: auto;
+}
+
 .mobile-page-menu {
   display: grid;
   background: var(--glass);

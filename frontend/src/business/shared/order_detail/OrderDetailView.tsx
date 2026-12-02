@@ -24,6 +24,7 @@ import type {
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import "./OrderDetail.css";
+import "./mobile/MobileOrderDetail.css";
 
 type OrderDetailViewProps = {
   meta: OrderDetailMeta;

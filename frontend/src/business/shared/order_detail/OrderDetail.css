@@ -254,69 +254,6 @@
   }
 }
 
-/* 手机详情页随页面滚动；竖屏每行一组字段，横屏两组。 */
-.inventory-mobile-detail .order-detail {
-  --detail-field-columns: minmax(0, 40%) minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  max-width: 100%;
-  max-height: none;
-  min-width: 0;
-  overflow: visible;
-  scrollbar-gutter: auto;
-  padding: var(--space-3);
-}
-.inventory-mobile-detail .order-detail .ant-descriptions-view > table > tbody {
-  display: grid;
-  grid-template-columns: var(--detail-field-columns);
-}
-.inventory-mobile-detail .order-detail .ant-descriptions-row {
-  display: contents;
-}
-.inventory-mobile-detail .order-detail :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.inventory-mobile-detail .order-detail--editing :is(.order-detail__editable, .order-detail__section) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.inventory-mobile-detail .order-detail--editing .ant-descriptions-item-content :is(.ant-select, .ant-input, .ant-input-number, .ant-picker) {
-  width: 100%;
-  min-width: 0;
-}
-.inventory-mobile-detail .order-detail__image-gallery,
-.inventory-mobile-detail .order-detail__image-gallery > .ant-space-item,
-.inventory-mobile-detail .order-detail__image-gallery :is(.order-detail__image-card, .order-detail__image-upload, .ant-image) {
-  max-width: 100%;
-}
-.inventory-mobile-detail .order-detail:not(.order-detail--editing) .order-detail__copy-value {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding-inline-end: 0;
-}
-.inventory-mobile-detail .order-detail:not(.order-detail--editing) .order-detail__copy-button {
-  position: static;
-  flex: none;
-  width: var(--ui-control-height);
-  height: var(--ui-control-height);
-}
-.inventory-mobile-detail .order-detail:not(.order-detail--editing) .order-detail__data-table .ant-table-content {
-  overflow-x: auto !important;
-}
-.inventory-mobile-detail .order-detail:not(.order-detail--editing) .order-detail__data-table .ant-table-content > table {
-  min-width: 36rem !important;
-}
-@media (orientation: landscape) {
-  .inventory-mobile-detail .order-detail {
-    --detail-field-columns: repeat(2, minmax(0, 1fr) minmax(0, 2fr));
-  }
-}
-
 /* 展开详情按字段内容收紧，避免描述表被面板宽度拉散。 */
 @media (min-width: 768px) {
   .order-detail__meta { overflow-x: hidden; }

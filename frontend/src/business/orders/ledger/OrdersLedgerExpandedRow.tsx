@@ -23,7 +23,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   mobileEditFooter?: boolean;
 }) {
-  if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} />;
+  if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} ledgerRow={order} />;
   const detail = editor.ledgerOrderDetails[order.id];
   if (!detail) return <Spin size="small" />;
 

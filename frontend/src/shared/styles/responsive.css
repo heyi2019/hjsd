@@ -164,37 +164,11 @@
     background: linear-gradient(var(--glass), var(--glass)), var(--sticky-table-cell-base);
   }
   .ant-table-wrapper .ant-table-thead > tr > th:first-child { z-index: 3; }
-  /* 订单表带展开列：固定按列 key 标记的订单号，不固定展开按钮。 */
-  .orders-ledger .ant-table-tbody > tr > td:first-child,
-  .orders-ledger .ant-table-thead > tr > th:first-child {
-    --sticky-table-cell-base: initial;
-    position: static;
-    z-index: auto;
-    background: unset;
-  }
-  .orders-ledger .ant-table-tbody > tr > td.ui-col-mobile-identity,
-  .orders-ledger .ant-table-thead > tr > th.ui-col-mobile-identity {
-    position: sticky;
-    inset-inline-start: 0;
-    z-index: 2;
-    --sticky-table-cell-base: var(--color-bg);
-    background: linear-gradient(var(--glass), var(--glass)), var(--sticky-table-cell-base);
-  }
-  .orders-ledger .ant-table-thead > tr > th.ui-col-mobile-identity { z-index: 3; }
   /* 移动端隐藏列按列 key 打标（见 listColumns.ts 的 markMobileHiddenColumns）：
      列配置会过滤 / 排序，按 nth-child 物理序号隐藏会错位（实测曾把「状态」列藏掉）。
      th 靠 column.className、td 靠 onCell，必须双写；断点保持 ≤640px 不变。 */
-  .orders-ledger .ant-table-thead > tr > th.ui-col-mobile-hide,
-  .orders-ledger .ant-table-tbody > tr > td.ui-col-mobile-hide,
   .customer-table .ant-table-thead > tr > th.ui-col-mobile-hide,
   .customer-table .ant-table-tbody > tr > td.ui-col-mobile-hide { display: none; }
-  /* 订单台账移动端保留核心字段，详情信息进入卡片，避免核心动作被推到屏外。 */
-  .orders-ledger .ant-table { min-width: 0 !important; width: 100%; }
-  .orders-ledger .ant-table-thead > tr > th.ant-table-cell-fix-right,
-  .orders-ledger .ant-table-tbody > tr > td.ant-table-cell-fix-right {
-    position: static !important;
-    inset-inline-end: auto !important;
-  }
 }
 
 /* <768px（含平板竖屏）表格口径：全部列保留、容器内横滑，不做次要列隐藏。

@@ -190,6 +190,14 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     orderDetailEditor.cancelInlineEdit();
   };
 
+  const leaveMobileDetail = () => {
+    params.actionRequest?.invalidate();
+    if (!orderDetailEditor.isSaving()) {
+      cancelInlineEdit();
+      setExpandedOrderIds([]);
+    }
+  };
+
   const saveInline = async () => {
     if (orderDetailEditor.isSaving()) return;
     editIntent.invalidate();
@@ -208,6 +216,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     refreshCachedLedgerDetail,
     openLedgerEditor,
     handleLedgerExpand,
+    leaveMobileDetail,
     cancelInlineEdit,
     editingAccount: orderDetailEditor.editingAccount,
     employees: orderDetailEditor.employees,

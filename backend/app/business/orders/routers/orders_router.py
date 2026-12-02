@@ -89,6 +89,18 @@ def get_order(
     _user: CurrentUser = read_orders,
 ) -> OrderDetailOut:
     return _order_details_output(db, [orders_get_order(db, order_id, _user)], _user)[0]
+
+
+@router.get("/orders/{order_id}/ledger-row", response_model=OrderListOut)
+def get_order_ledger_row(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_orders,
+) -> OrderListOut:
+    order = orders_get_order(db, order_id, user)
+    return OrderListOut.model_validate(order_list_payload(db, [order])[0])
+
+
 @router.post("/orders/{order_id}/cancel", response_model=OrderOut)
 def cancel_order(
     order_id: int,

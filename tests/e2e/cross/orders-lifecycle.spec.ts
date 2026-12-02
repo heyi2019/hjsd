@@ -54,7 +54,7 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
   await expect.poll(async () => (await inbox()).find((item) => item.id === notification?.id)?.read_at).not.toBeNull();
 });
 
-test("手机横向滚动订单台账时保留订单号", async ({ page, request }) => {
+test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
     order_type: "HS", trade_date: TRADE_DATE,
@@ -63,22 +63,26 @@ test("手机横向滚动订单台账时保留订单号", async ({ page, request 
   } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
+  const ledger = await request.get(`${base}/orders`, { headers: ADMIN, params: { keyword: order.order_no } });
+  const stockNo = (await ledger.json()).items[0].stock_no;
+  expect(stockNo).toMatch(/^KU_\d+$/);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/#/business/ledger");
-  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  const search = page.getByRole("searchbox", { name: "搜索订单" });
+  await search.fill(stockNo);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
-  const row = page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first();
-  await expect(row).toBeVisible();
-  const identity = row.locator("td").filter({ hasText: order.order_no }).first();
-  const expand = row.locator("td.ant-table-row-expand-icon-cell");
-  await expect(identity).toHaveCSS("position", "sticky");
-  await expect(expand).toHaveCSS("position", "static");
-  const scroll = page.locator(".orders-ledger .ant-table-content");
-  const moved = await scroll.evaluate((element) => { element.scrollLeft = element.scrollWidth; return element.scrollLeft; });
-  expect(moved).toBeGreaterThan(0);
-  const left = await scroll.evaluate((element) => element.getBoundingClientRect().left);
-  const identityLeft = await identity.evaluate((element) => element.getBoundingClientRect().left);
-  expect(Math.abs(identityLeft - left)).toBeLessThan(3);
+  const summary = page.getByLabel("订单列表").getByRole("button", { name: new RegExp(order.order_no) });
+  await expect(summary).toBeVisible();
+  expect(await summary.evaluate((node) => node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await summary.click();
+  await expect(page.getByRole("heading", { name: "订单详情" })).toBeVisible();
+  await expect(page.getByText(stockNo, { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "返回订单列表" }).click();
+  await expect(search).toHaveValue(stockNo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
+  await row.getByRole("cell", { name: order.order_no, exact: true }).click();
+  await expect(page.locator(".orders-ledger .order-detail")).toBeVisible();
 });
 
 test("订单台账下架弹窗使用后端当前上架记录", async ({ page, request }) => {

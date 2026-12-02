@@ -10,33 +10,40 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { money } from "../../shared/lib/format";
 import { DataTable, ErrorBanner } from "../../shared/ui";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 
 /** 未关联库存的订单仍可查询自身的业务事实。 */
-export function UnboundOrderDetail({ orderId, initialOrder }: { orderId: number; initialOrder?: Order }) {
+export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
+  orderId: number;
+  initialOrder?: Order;
+  ledgerRow?: Order;
+}) {
   const [order, setOrder] = useState<Order | null>(initialOrder ?? null);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const fields = useOrderFormConfig(order?.order_type);
   const { gameLabel, channelLabel } = useGameReferences();
+  const session = useRequestSession(orderId);
   useEffect(() => {
-    let active = true;
     if (initialOrder?.id === orderId && attempt === 0) {
       setOrder(initialOrder);
       setError(null);
-      return () => { active = false; };
+      return;
     }
+    const token = session.start();
     setOrder(null);
     setError(null);
     void ordersApi.get(orderId, { fresh: true }).then((value) => {
-      if (active) setOrder(value);
+      if (value.id !== orderId) throw new Error("返回的订单与当前订单不一致");
+      if (session.isCurrent(token)) setOrder(value);
     }).catch((cause) => {
-      if (active) setError(normalizeError(cause));
+      if (session.isCurrent(token)) setError(normalizeError(cause));
     });
-    return () => { active = false; };
-  }, [orderId, attempt, initialOrder]);
+    return session.invalidate;
+  }, [orderId, attempt, initialOrder, ledgerRow, session]);
 
   if (error) return <ErrorBanner error={error} onRetry={() => setAttempt((value) => value + 1)} />;
-  if (!order) return <Spin size="small" />;
+  if (!order || order.id !== orderId) return <Spin size="small" />;
   const snapshot = order.account_snapshot;
   const orderValues = order.form_extra;
   const accountValues = snapshot?.extra_values;

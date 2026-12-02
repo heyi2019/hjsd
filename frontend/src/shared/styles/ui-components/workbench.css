@@ -290,17 +290,28 @@
 }
 
 @media (max-width: 640px) {
-  /* 分销组（提号 / 代挂）在窄屏改单列，会与父级固定的 106px 第二行冲突：
-     两张 106px 卡片纵向叠加后溢出容器，被后续「我的业务总览」盖住，
-     观感就是「代挂被隐藏」。恢复两列并排消除溢出，行高改 auto 兜底，
-     再把这个组提到第二位，让代挂落在 375px 首屏内。
-     order 只作用于 .ui-entry-row 的直接子项：PermissionGate 返回 Fragment，
-     EntryRow 直接渲染该 div，三组确为直接子项。 */
-  .workbench-page .ui-entry-row > .workbench-entry-group--sell { order: 0; }
-  .workbench-page .ui-entry-row > .workbench-entry-group--distribution { order: 1; }
-  .workbench-page .ui-entry-row > .workbench-entry-group--self-owned { order: 2; }
-  .workbench-entry-group--distribution { grid-template-rows: var(--sz-42) auto; }
-  .workbench-entry-group--distribution .workbench-entry-group__items {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 四个入口直接参与外层两列网格，阅读顺序与键盘焦点顺序一致。 */
+  .workbench-entry-group,
+  .workbench-entry-group__items {
+    display: contents;
+  }
+  .workbench-entry-group__heading,
+  .workbench-page .ui-entry-card__eyebrow {
+    display: none;
+  }
+  .workbench-entry-group .ui-entry-card {
+    height: auto;
+    min-height: var(--sz-48);
+    justify-content: center;
+    padding: var(--space-3);
+    padding-inline-end: var(--space-5);
+  }
+  .workbench-page .ui-entry-card__title {
+    transform: none;
+  }
+  .workbench-page .ui-entry-card::after {
+    inset-block-start: 50%;
+    inset-inline-end: var(--space-2);
+    translate: 0 -50%;
   }
 }

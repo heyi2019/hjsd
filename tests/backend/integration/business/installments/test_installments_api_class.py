@@ -462,6 +462,41 @@ class TestInstallmentsApi:
         assert account.bound_phone == "13900000002"
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.category == "SELL"))
 
+    @pytest.mark.parametrize("installment", [True, False])
+    @pytest.mark.parametrize("with_qq", [True, False])
+    def test_sale_links_correct_same_name_buyer(self, seeded_client, seeded_db, headers, with_qq, installment):
+        from app.customers.profiles.customer_ops.writes import create_customer
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        keyed = {**headers, "Idempotency-Key": uuid4().hex}
+        buyers = [create_customer(seeded_db, display_name="同名买家", qq=number, actor="pytest") for number in ("111", "222")]
+        order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "sale-qq").id)
+        _buy(seeded_db, order.id, "100")
+        customer = {"display_name": "同名买家", "role": "BUYER"}
+        payload = {"amount": "150", "occurred_on": TODAY.isoformat(), "pool_id": 1, "operator_user_ids": [1], "customer_input": customer}
+        url = f"/api/orders/{order.id}/stock-sale"
+        if installment:
+            url = "/api/installments/stock-sale"
+            payload = {"order_id": order.id, "principal": "150", "down_payment": "50", "periods": 1,
+                       "per_period": "100", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+                       "pool_id": 1, "operator_user_ids": [1], "customer_input": customer}
+        if with_qq:
+            customer["qq"] = "222"
+        else:
+            customer["phone"] = "仅本次售出填写"
+            conflict = seeded_client.post(url, headers=keyed, json=payload)
+            assert conflict.status_code == 409, conflict.text
+            assert [row["number"] for row in conflict.json()["details"]["candidates"]] == [item.customer_no for item in buyers]
+            customer["resolution"] = {"action": "USE", "record_id": buyers[1].id}
+        saved = seeded_client.post(url, headers=keyed, json=payload)
+        assert saved.status_code == 201, saved.text
+        seeded_db.refresh(buyers[1])
+        assert buyers[1].phone is None
+        assert seeded_db.scalar(select(OrderCustomerRole.customer_id).where(
+            OrderCustomerRole.order_id == order.id, OrderCustomerRole.role == "BUYER")) == buyers[1].id
+
     def test_full_stock_sale_failure_rolls_back_buyer_and_delivery(self, seeded_client, seeded_db, headers):
         account = _account(seeded_db, "atomic-full-failed")
         order = _order(seeded_db, order_type="HS", account_id=account.id)

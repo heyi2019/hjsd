@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+
+from app.core.schemas import DatabaseId
 
 
 class CustomerRoleInput(BaseModel):
@@ -17,10 +21,46 @@ class CounterpartyRoleInput(BaseModel):
     role: str = Field(min_length=1, max_length=64)
 
 
-class CustomerDraftInput(BaseModel):
-    """建单时内联输入的客户；后端在同一事务内复用或建档。"""
+class ContactSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    contact_name: str | None = None
+    phone: str | None = None
+    wechat: str | None = None
+    qq: str | None = None
+
+
+class ParticipantResolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["USE", "UPDATE", "NEW"]
+    record_id: DatabaseId | None = None
+    expected_contacts: ContactSnapshot | None = None
+
+    @model_validator(mode="after")
+    def validate_choice(self):
+        if (self.action == "NEW") != (self.record_id is None):
+            raise ValueError("使用或更新档案时必须指定档案，另建时不能指定档案")
+        if (self.action == "UPDATE") != (self.expected_contacts is not None):
+            raise ValueError("更新档案时必须提交已核对的联系方式")
+        return self
+
+
+class ParticipantDraft(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    resolution: ParticipantResolution | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_draft(self, handler):
+        data = handler(self)
+        # 未作选择的售出请求保持原序列化内容，升级前的幂等键仍可回放。
+        if self.resolution is None:
+            data.pop("resolution", None)
+        return data
+
+
+class CustomerDraftInput(ParticipantDraft):
+    """建单时内联输入的客户；后端在同一事务内复用或建档。"""
 
     display_name: str = Field(min_length=1, max_length=128)
     role: str = Field(min_length=1, max_length=64)
@@ -32,10 +72,8 @@ class CustomerDraftInput(BaseModel):
     note: str | None = None
 
 
-class CounterpartyDraftInput(BaseModel):
+class CounterpartyDraftInput(ParticipantDraft):
     """建单时内联输入的供货方；后端在同一事务内复用或建档。"""
-
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     display_name: str = Field(min_length=1, max_length=128)
     type: str = Field(min_length=1, max_length=32)

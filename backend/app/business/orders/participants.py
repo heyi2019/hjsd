@@ -1,16 +1,85 @@
-"""建单参与方解析：复用现有档案或在订单事务内新建。"""
+"""建单与售出在订单事务中核对、关联或新建参与方。"""
 from __future__ import annotations
 
-from sqlalchemy import select
+from hashlib import sha256
+from typing import Never
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_CUSTOMER_UPDATE, PERM_COUNTERPARTY_MANAGE
-from app.core.errors import PermissionDenied, Validation
-from app.domain.parties import Counterparty, Customer
+from app.business.orders.participant_schema import ContactSnapshot, CounterpartyDraftInput, CustomerDraftInput
+from app.core.errors import Conflict, ErrorCode, PermissionDenied
+from app.core.security import (
+    CurrentUser, PERM_COUNTERPARTY_MANAGE, PERM_COUNTERPARTY_READ, PERM_CUSTOMER_CONTACT_WRITE,
+    PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ, PERM_CUSTOMER_UPDATE,
+)
 from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.customers.profiles.customer_ops.writes import create_customer, update_customer
+from app.domain.parties import Counterparty, Customer
+from app.shared.scope import owner_scope_filter
 
-from app.business.orders.participant_schema import CounterpartyDraftInput, CustomerDraftInput
+
+def _choose[T: (Customer, Counterparty)](
+    session: Session, model: type[T], draft: CustomerDraftInput | CounterpartyDraftInput, *,
+    user: CurrentUser, allow_new: bool, allow_update: bool, fill_contacts: bool,
+) -> tuple[T | None, dict[str, str]]:
+    kind = "customer" if model is Customer else "counterparty"
+    lock_key = int.from_bytes(sha256(f"order-{kind}:{draft.display_name}".encode()).digest()[:8], "big", signed=True)
+    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    stmt = select(model).where(model.display_name == draft.display_name)
+    if isinstance(draft, CounterpartyDraftInput):
+        stmt = stmt.where(Counterparty.type == draft.type)
+    else:
+        scope = owner_scope_filter(Customer.owner_id, user, session)
+        if scope is not None:
+            stmt = stmt.where(scope)
+    candidates = session.scalars(stmt.order_by(model.id).with_for_update().execution_options(populate_existing=True)).all()
+    resolution = draft.resolution
+    if resolution and resolution.action == "NEW":
+        if not allow_new:
+            raise PermissionDenied("当前角色无权新建档案")
+        return None, {}
+
+    def require_choice() -> Never:
+        if not user.has(PERM_CUSTOMER_READ if model is Customer else PERM_COUNTERPARTY_READ):
+            raise PermissionDenied("当前角色无权核对同名档案")
+        raise Conflict("请核对同名档案并选择处理方式", code=ErrorCode.PARTICIPANT_CHOICE_REQUIRED, details={
+            "kind": kind, "allow_new": allow_new, "allow_update": allow_update,
+            "candidates": [{"id": row.id, "number": row.customer_no if isinstance(row, Customer) else row.counterparty_no,
+                            "status": row.status} for row in candidates],
+        })
+
+    supplied = {key: value for key in ContactSnapshot.model_fields if (value := getattr(draft, key))}
+    if resolution:
+        row = next((item for item in candidates if item.id == resolution.record_id), None)
+        if row is None:
+            require_choice()
+        if resolution.action == "USE":
+            return row, {}
+        if not allow_update:
+            raise PermissionDenied("当前角色无权在此操作中更新档案")
+        if resolution.expected_contacts.model_dump() != {key: getattr(row, key) for key in ContactSnapshot.model_fields}:
+            require_choice()
+    elif not candidates:
+        if not allow_new:
+            raise PermissionDenied("当前角色无权新建客户")
+        return None, {}
+    else:
+        matches = [item for item in candidates if any(
+            key in supplied and getattr(item, key) == supplied[key] for key in ("phone", "wechat", "qq")
+        )]
+        if len(candidates) == 1:
+            row = candidates[0]
+        elif len(matches) == 1:
+            row = matches[0]
+        else:
+            require_choice()
+        if any(getattr(row, key) and getattr(row, key) != value for key, value in supplied.items()):
+            require_choice()
+    changes = {key: value for key, value in supplied.items() if value != getattr(row, key)} if fill_contacts else {}
+    if changes and not allow_update:
+        require_choice()
+    return row, changes
 
 
 def resolve_customer_role(
@@ -19,52 +88,18 @@ def resolve_customer_role(
 ) -> tuple[int, str] | None:
     if draft is None:
         return None
-    candidates = session.scalars(
-        select(Customer)
-        .where(Customer.display_name == draft.display_name)
-        .order_by(Customer.id)
-    ).all()
-    # 售出沿用联系方式匹配；建单允许更新唯一同名客户，多个候选必须能唯一匹配。
-    matches = [
-        item for item in candidates
-        if (not draft.phone and not draft.wechat)
-        or (draft.phone and item.phone == draft.phone)
-        or (draft.wechat and item.wechat == draft.wechat)
-    ]
-    if update_existing:
-        if len(matches) == 1:
-            customer = matches[0]
-        elif len(candidates) == 1:
-            customer = candidates[0]
-        elif candidates:
-            raise Validation("存在多个同名客户，无法确定要更新的档案，请先处理客户档案")
-        else:
-            customer = None
-    else:
-        customer = matches[0] if matches else None
+    customer, changes = _choose(
+        session, Customer, draft, user=user, allow_new=not require_create_permission or user.has(PERM_CUSTOMER_CREATE),
+        allow_update=update_existing and user.has(PERM_CUSTOMER_UPDATE) and user.has(PERM_CUSTOMER_CONTACT_WRITE),
+        fill_contacts=update_existing,
+    )
     if customer is None:
-        if require_create_permission and not user.has(PERM_CUSTOMER_CREATE):
-            raise PermissionDenied("当前角色无权新建客户")
         customer = create_customer(
-            session,
-            display_name=draft.display_name,
-            contact_name=draft.contact_name,
-            phone=draft.phone,
-            wechat=draft.wechat,
-            qq=draft.qq,
-            source=draft.source,
-            note=draft.note,
-            actor=user.username,
+            session, **draft.model_dump(exclude={"role", "resolution"}),
+            owner_id=None if user.is_admin or user.owner_scope == "ALL" else user.id, actor=user.username,
         )
-    elif update_existing:
-        fields = {
-            key: value for key in ("contact_name", "phone", "wechat", "qq")
-            if (value := getattr(draft, key)) and value != getattr(customer, key)
-        }
-        if fields:
-            if not user.has(PERM_CUSTOMER_UPDATE):
-                raise PermissionDenied("当前角色无权更新客户资料")
-            update_customer(session, customer.id, actor=user.username, user=user, **fields)
+    elif changes:
+        update_customer(session, customer.id, actor=user.username, user=user, **changes)
     return customer.id, draft.role
 
 
@@ -73,43 +108,12 @@ def resolve_counterparty_role(
 ) -> tuple[int, str] | None:
     if draft is None:
         return None
-    candidates = session.scalars(
-        select(Counterparty)
-        .where(Counterparty.display_name == draft.display_name)
-        .where(Counterparty.type == draft.type)
-        .order_by(Counterparty.id)
-    ).all()
-    matches = [
-        item for item in candidates
-        if (draft.phone and item.phone == draft.phone) or (draft.wechat and item.wechat == draft.wechat)
-    ]
-    if len(matches) == 1:
-        counterparty = matches[0]
-    elif len(candidates) == 1:
-        counterparty = candidates[0]
-    elif candidates:
-        raise Validation("存在多个同名供货方，无法确定要更新的档案，请先处理供货方档案")
-    else:
-        counterparty = None
+    counterparty, changes = _choose(
+        session, Counterparty, draft, user=user, allow_new=True,
+        allow_update=user.has(PERM_COUNTERPARTY_MANAGE), fill_contacts=True,
+    )
     if counterparty is None:
-        counterparty = create_counterparty(
-            session,
-            display_name=draft.display_name,
-            type=draft.type,
-            contact_name=draft.contact_name,
-            phone=draft.phone,
-            wechat=draft.wechat,
-            qq=draft.qq,
-            note=draft.note,
-            actor=user.username,
-        )
-    else:
-        fields = {
-            key: value for key in ("contact_name", "phone", "wechat", "qq")
-            if (value := getattr(draft, key)) and value != getattr(counterparty, key)
-        }
-        if fields:
-            if not user.has(PERM_COUNTERPARTY_MANAGE):
-                raise PermissionDenied("当前角色无权更新供货方资料")
-            update_counterparty(session, counterparty.id, actor=user.username, **fields)
+        counterparty = create_counterparty(session, **draft.model_dump(exclude={"role", "resolution"}), actor=user.username)
+    elif changes:
+        update_counterparty(session, counterparty.id, actor=user.username, **changes)
     return counterparty.id, draft.role

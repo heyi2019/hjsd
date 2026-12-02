@@ -16,6 +16,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
+import { counterpartiesApi } from "@/shared/api/customers.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
@@ -122,6 +123,7 @@ async function pickChannel() {
 // 跨文件在 isolate:false 下复用同一份 mock 实例，配合 setup.ts 的 resetAllMocks
 // 与各文件 beforeEach 重新设定返回值，避免闭包捕获的 vi.fn() 在共享模块图下串扰。
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
   currentUser: vi.fn(),
@@ -430,7 +432,38 @@ it.each([
     [orderType === "TH" ? "counterparty_input" : "customer_input"]: expect.objectContaining({
       display_name: "测试昵称", phone: "13800008888",
     }),
-  })));
+  }), expect.any(String)));
+});
+
+it("同名供货方先核对再建单，回执丢失时保留选择和请求键", async () => {
+  vi.mocked(ordersApi.create)
+    .mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "PARTICIPANT_CHOICE_REQUIRED",
+      message: "请核对同名档案", details: { kind: "counterparty", display_name: "同行甲",
+        allow_new: true, allow_update: true,
+        candidates: [{ id: 8, number: "G0008", status: "ACTIVE" }] } } } })
+    .mockRejectedValueOnce(new Error("响应丢失"));
+  resolveMockOnce(vi.mocked(counterpartiesApi.get), { id: 8, phone: "111" });
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 8, order_no: "TH0008" });
+  await openTypedModal("TH");
+  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await pickGame();
+  fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "222" } });
+  await ui.type(screen.getByLabelText("游戏账号"), "test-choice");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "100");
+  await pickMainPool();
+  const submit = screen.getByRole("button", { name: /创建订单/ });
+  await ui.click(submit);
+  await ui.click(await screen.findByRole("radio", { name: /更新.*G0008/ }));
+  await ui.click(submit);
+  expect(await screen.findByText("响应丢失")).toBeVisible();
+  await ui.click(submit);
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(3));
+  const [request, key] = vi.mocked(ordersApi.create).mock.calls[1];
+  expect(key).toEqual(expect.any(String));
+  expect(request.counterparty_input?.resolution).toMatchObject({ action: "UPDATE", record_id: 8 });
+  expect(vi.mocked(ordersApi.create).mock.calls[2]).toEqual([request, key]);
 });
 
 it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () => {
@@ -480,7 +513,7 @@ it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", asyn
     expect(screen.queryByText("检测到重复游戏账号")).not.toBeInTheDocument();
     // 请求已经发出，由后端判定；前端不自带判重。
     expect(ordersApi.create).toHaveBeenCalledWith(
-      expect.objectContaining({ confirm_repurchase: false }),
+      expect.objectContaining({ confirm_repurchase: false }), expect.any(String),
     );
     await ui.clear(screen.getByLabelText("游戏账号"));
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account-new");
@@ -517,7 +550,7 @@ it("FE-023：已售出的相同游戏账号按复购确认后允许回流建单"
     await ui.click(screen.getByRole("button", { name: "是，继续建单" }));
     await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
     expect(ordersApi.create).toHaveBeenLastCalledWith(
-      expect.objectContaining({ confirm_repurchase: true }),
+      expect.objectContaining({ confirm_repurchase: true }), expect.any(String),
     );
   });
 
@@ -653,7 +686,7 @@ it("复购确认后提交失败，再换游戏类型时不能沿用旧确认", a
   expect(ordersApi.create).toHaveBeenLastCalledWith(expect.objectContaining({
     confirm_repurchase: false,
     account_snapshot: expect.objectContaining({ game_type: "game_02" }),
-  }));
+  }), expect.any(String));
 });
 
 it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发一次", async (orderType) => {

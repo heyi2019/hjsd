@@ -1,6 +1,10 @@
 """订单创建与查询接口。"""
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
+
+from app.shared.idempotency import reserve_idempotency
 
 from app.core.database import get_db
 from app.core.schemas import PageOut
@@ -66,8 +70,18 @@ def create_order(
     payload: OrderCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = create_orders,
+    *, idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> OrderOut:
-    return _order_output(create_order_transaction(db, payload, user=user))
+    record = None
+    if idempotency_key is not None:
+        record, previous = reserve_idempotency(db, user_id=user.id, scope="order.create", key=idempotency_key, payload=payload)
+        if previous is not None:
+            return _order_output(orders_get_order(db, previous["id"], user))
+    order = create_order_transaction(db, payload, user=user)
+    if record is not None:
+        record.response = {"id": order.id}
+    return _order_output(order)
+
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 def get_order(
     order_id: int,

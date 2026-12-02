@@ -14,6 +14,7 @@ import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, PermissionB
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
+import { ParticipantChoice, useParticipantChoice } from "../forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { collectFullPayment, collectInstallmentPayment } from "./receiver";
@@ -65,6 +66,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const accountKey = `${account?.id ?? "closed"}:${account?.source_order_id ?? "none"}`;
+  const choice = useParticipantChoice(accountKey);
   const write = useKeyedAsyncAction("sale", accountKey);
   const submitting = write.pending;
   const session = useRequestSession(accountKey);
@@ -105,7 +107,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
   const submit = async (values: Record<string, unknown>) => {
     const submittedAccount = props.account;
-    if (!submittedAccount) return;
+    if (!submittedAccount || choice.needsChoice) return;
     const customerNickname = String(values.customer_nickname ?? "").trim();
     const sourceOrderId = submittedAccount.source_order_id;
     if (sourceOrderId == null) {
@@ -115,6 +117,17 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     const submittedSession = session.current();
     const customerSourceIsOther = optionHasBehavior("CUSTOMER_SOURCE", values.customer_source, "OTHER");
     const platformIsOther = optionHasBehavior("INTERMEDIARY_PLATFORM", values.intermediary_platform, "OTHER");
+    const customerInput = customerNickname ? {
+      display_name: customerNickname,
+      role: buyerRoleOf(resolvedType),
+      ...(choice.decision && { resolution: choice.decision }),
+      contact_name: values.customer_contact_name as string | undefined,
+      phone: values.customer_phone as string | undefined,
+      wechat: values.customer_wechat as string | undefined,
+      qq: values.customer_qq as string | undefined,
+      source: (customerSourceIsOther ? values.customer_source_other : values.customer_source) as string | undefined,
+      note: values.note as string | undefined,
+    } : undefined;
     await write.run(async () => {
       setError(null);
       try {
@@ -139,16 +152,6 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           return;
         }
         values.operator_user_ids = operatorUserIds;
-        const customerInput = customerNickname ? {
-          display_name: customerNickname,
-          role: buyerRoleOf(resolvedType),
-          contact_name: values.customer_contact_name as string | undefined,
-          phone: values.customer_phone as string | undefined,
-          wechat: values.customer_wechat as string | undefined,
-          qq: values.customer_qq as string | undefined,
-          source: (customerSourceIsOther ? values.customer_source_other : values.customer_source) as string | undefined,
-          note: values.note as string | undefined,
-        } : undefined;
         const deliveryFormExtra: Record<string, unknown> = {};
         for (const key of ["bound_phone", "bound_phone_owner", "intermediary_platform", "intermediary_type", "compensation_type"]) {
           const value = values[key];
@@ -179,8 +182,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           .catch(() => appMessage.warning("售出已保存，但刷新失败，请手动刷新"));
       } catch (cause) {
         const error = normalizeError(cause);
-        if (session.isCurrent(submittedSession)) setError(error);
-        else appMessage.error(`${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：${error.message}`);
+        if (session.isCurrent(submittedSession)) {
+          if (!choice.handleError(error, customerInput)) setError(error);
+        } else appMessage.error(`${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：${error.message}`);
       }
     });
   };
@@ -199,19 +203,21 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       destroyOnHidden
       onCancel={close}
       footer={
-        <PermissionButton permission="order.create" type="primary" loading={submitting} onClick={() => form.submit()}>
+        <PermissionButton permission="order.create" type="primary" loading={submitting} disabled={choice.needsChoice} onClick={() => form.submit()}>
           确认售出
         </PermissionButton>
       }
     >
       <ErrorBanner error={error} />
+      <ParticipantChoice choice={choice} disabled={submitting} />
       <InventoryAccountSummary account={props.account} />
       <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}>
+          wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}
+          onValuesChange={(changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); }}>
           <RecoveryCustomerSection title={buyerInfoTitle} customerOptional />
           <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator />
           <SaleFinanceCard

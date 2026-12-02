@@ -173,3 +173,10 @@ def test_ten_concurrent_orders_for_same_account_create_one_inventory(v1_engine):
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.dispose()
+
+
+def test_unsold_account_without_game_blocks_later_typed_order(seeded_db):
+    create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "legacy-stock"})
+    with pytest.raises(Validation) as blocked:
+        _create(seeded_db, "legacy-stock", confirm_repurchase=True)
+    assert blocked.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK

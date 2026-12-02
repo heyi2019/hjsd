@@ -35,7 +35,14 @@ export type OrderExecutionEditPayload = {
   parties?: { order_id: number; entity_type: "customer" | "counterparty"; entity_id: number; role: string; operation?: "add" | "remove" }[];
 };
 
+export type PartyContacts = Partial<Record<"contact_name" | "phone" | "wechat" | "qq", string | null>>;
+export type ParticipantResolution =
+  | { action: "NEW" }
+  | { action: "USE"; record_id: number }
+  | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
+
 export type SaleCustomerInput = {
+  resolution?: ParticipantResolution;
   display_name: string;
   role: "BUYER" | "CONSIGNOR";
   contact_name?: string;
@@ -140,6 +147,7 @@ export const ordersApi = {
     counterparty_roles?: { counterparty_id: number; role: string }[];
     /** 建单客户草稿：后端在订单事务内按昵称和联系方式复用或新建。 */
     customer_input?: {
+      resolution?: ParticipantResolution;
       display_name: string;
       role: string;
       contact_name?: string;
@@ -151,6 +159,7 @@ export const ordersApi = {
     };
     /** 建单供货方草稿：后端在订单事务内按昵称和类型复用或新建。 */
     counterparty_input?: {
+      resolution?: ParticipantResolution;
       display_name: string;
       type: string;
       role: string;
@@ -174,7 +183,7 @@ export const ordersApi = {
       flow_category?: string;
       note?: string;
     }[];
-  }) => api.post<Order>("/orders", payload).then((r) => r.data),
+  }, key: string) => api.post<Order>("/orders", payload, idempotencyConfig(key)).then((r) => r.data),
   postEvent: (
     orderId: number,
     payload: {

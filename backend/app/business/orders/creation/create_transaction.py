@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 from app.core.actor import actor_name
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
+from app.settings.field_definitions.pools import require_default_pool
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_schema import OrderCreate
+from app.business.orders.creation.create_inputs import order_create_form_context
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.initial_costs import post_initial_costs
 from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
@@ -39,6 +41,9 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         customer_roles.append(customer_role)
     if counterparty_role is not None:
         counterparty_roles.append(counterparty_role)
+    payment_pool_id = None
+    if payload.initial_buy is not None:
+        payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id
     order = create_order(
         db,
         order_type=normalized_order_type,
@@ -56,6 +61,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         customer_roles=customer_roles,
         counterparty_roles=counterparty_roles,
         form_extra=payload.form_extra,
+        form_context=order_create_form_context(payload, normalized_order_type, payment_pool_id),
         user=user,
     )
     if payload.initial_buy is not None:
@@ -66,7 +72,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
             amount=payload.initial_buy.amount,
             occurred_on=payload.initial_buy.occurred_on,
             actor=actor_name(user),
-            pool_id=payload.initial_buy.pool_id,
+            pool_id=payment_pool_id,
             portion=payload.initial_buy.portion,
             note=payload.initial_buy.note,
             user=user,

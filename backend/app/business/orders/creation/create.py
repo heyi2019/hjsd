@@ -49,6 +49,7 @@ def create_order(
     customer_roles: Sequence[tuple[int, str]] = (),
     counterparty_roles: Sequence[tuple[int, str]] = (),
     form_extra: Mapping[str, Any] | None = None,
+    form_context: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
     imported_order_no: str | None = None,
     historical_import_reference: Mapping[str, str] | None = None,
@@ -76,7 +77,7 @@ def create_order(
         )
     account_snapshot, form_extra = prepare_order_inputs(
         session, order_type=definition.code, account_snapshot=account_snapshot, account_id=account_id,
-        form_extra=form_extra, trade_date=trade_date, note=note,
+        form_context=form_context, form_extra=form_extra, trade_date=trade_date, note=note,
         historical_import=imported_order_no is not None,
     )
     if account_id is not None:

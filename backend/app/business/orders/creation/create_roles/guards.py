@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ErrorCode, Validation
@@ -41,7 +41,7 @@ def _assert_no_duplicate_inventory_account(
         Account.status != AccountStatus.VOID.value,
     ]
     if game_type:
-        filters.append(Account.game_type == game_type)
+        filters.append(or_(Account.game_type == game_type, Account.game_type.is_(None), func.btrim(Account.game_type) == ""))
     rows = list(
         session.scalars(
             select(Account).where(*filters)
@@ -60,7 +60,7 @@ def _assert_no_duplicate_inventory_account(
     }
     if unsold:
         raise Validation(
-            f"已有未售出库存账号「{game_account}」，请先售出后再建单",
+            f"已有未售出库存账号「{game_account}」，请核对原库存记录",
             code=ErrorCode.INVENTORY_ACCOUNT_IN_STOCK,
             details=details,
         )

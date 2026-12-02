@@ -16,6 +16,7 @@ const customerPage = (params?: CustomerListParams) =>
   }).then((r) => r.data);
 
 export const customersApi = {
+  get: (id: number) => api.get<Customer>(`/customers/${id}`, { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   options: (keyword = "", exact = false) => {
     const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { refreshCache: true } : {}) };
     return api.get<CustomerOption[]>("/customers/options", config).then((r) => r.data);
@@ -58,7 +59,7 @@ export const counterpartiesApi = {
     }).then((r) => r.data),
   create: (payload: Partial<Counterparty>) =>
     api.post<Counterparty>("/counterparties", payload).then((r) => r.data),
-  get: (id: number) => api.get<Counterparty>(`/counterparties/${id}`).then((r) => r.data),
+  get: (id: number, fresh = false) => api.get<Counterparty>(`/counterparties/${id}`, fresh ? { refreshCache: true } as CacheAwareRequestConfig : undefined).then((r) => r.data),
   patch: (id: number, payload: Partial<Counterparty>) =>
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, active: boolean) =>

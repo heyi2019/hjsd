@@ -8,7 +8,7 @@ import type { ordersApi } from "../../../../shared/api/orders-api/orders";
 type Values = Record<string, unknown>;
 
 /** 将建单表单和字段配置转换为订单创建请求。 */
-export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, orderType: BusinessOrderType): Parameters<typeof ordersApi.create>[0] {
+export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, orderType: BusinessOrderType, businessDate = today()): Parameters<typeof ordersApi.create>[0] {
   const isRecovery = orderType === "HS";
   const isTh = orderType === "TH";
   const isDg = orderType === "DG";
@@ -16,14 +16,14 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
   const resolvedCustomerSource = resolveCustomerSource(values, isDg);
   return {
     order_type: orderType,
-    trade_date: today(),
+    trade_date: businessDate,
     account_snapshot: buildAccountSnapshot(values, accountExtraValues),
     confirm_repurchase: false,
     note: buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource),
     customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
     counterparty_input: buildCounterpartyInput({ values, isTh }),
-    initial_buy: buildInitialBuy(values, isRecovery, isTh),
-    initial_costs: buildInitialCosts(values, isRecovery, isTh),
+    initial_buy: buildInitialBuy(values, isRecovery, isTh, businessDate),
+    initial_costs: buildInitialCosts(values, isRecovery, isTh, businessDate),
     form_extra: Object.keys(orderFormExtra).length ? orderFormExtra : undefined,
   };
 }
@@ -141,13 +141,13 @@ export function buildCounterpartyInput(args: {
 }
 
 /** 建单时的随单成本（自定义支出项），仅 HS/TH 有。 */
-function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean) {
+function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean, businessDate: string) {
   if (!isRecovery && !isTh) return [];
   return [
     ...((values.expense_items as Array<{ amount?: unknown; note?: unknown }> | undefined) ?? [])
       .filter((item) => Number(item.amount) > 0)
       .map((item) => ({
-        amount: String(item.amount), occurred_on: today(),
+        amount: String(item.amount), occurred_on: businessDate,
         pool_id: values.payment_pool_id as number, flow_category: "OTHER",
         note: String(item.note ?? "") || "支出",
       })),
@@ -180,11 +180,11 @@ function buildAccountSnapshot(values: Values, accountExtraValues: Record<string,
 }
 
 /** 建单时的首笔买入流水，仅 HS/TH 有。 */
-function buildInitialBuy(values: Values, isRecovery: boolean, isTh: boolean) {
+function buildInitialBuy(values: Values, isRecovery: boolean, isTh: boolean, businessDate: string) {
   if (!isRecovery && !isTh) return undefined;
   return {
     amount: String((isRecovery ? values.recovery_price : values.th_purchase_amount) ?? 0),
-    occurred_on: today(), portion: "PRINCIPAL", pool_id: values.payment_pool_id as number,
+    occurred_on: businessDate, portion: "PRINCIPAL", pool_id: values.payment_pool_id as number,
     note: isRecovery ? "回收价" : "提号",
   };
 }

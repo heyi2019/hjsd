@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.business.inventory._common import validate_account_profile_scope
 from app.business.orders.account_snapshot_schema import ImportedOrderAccountSnapshot, OrderAccountSnapshot
+from app.business.orders.creation.create_schema import OrderCreate
+from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
@@ -37,10 +39,33 @@ def _normalize_account_snapshot(snapshot: dict[str, Any], *, allow_missing_accou
 
 
 
+def order_create_form_context(payload: OrderCreate, order_type: str, payment_pool_id: int | None) -> dict[str, Any]:
+    """将事务中实际使用的资金和参与方映射为表单配置中的字段名。"""
+    context = {}
+    if order_type in IN_STOCK_ORDER_TYPES:
+        price_key = "recovery_price" if order_type == "HS" else "th_purchase_amount"
+        context = {
+            "payment_pool_id": payment_pool_id,
+            price_key: payload.initial_buy.amount if payload.initial_buy else None,
+            "expense_items": [cost.model_dump(mode="json") for cost in payload.initial_costs],
+        }
+    party = payload.counterparty_input if order_type == "TH" else payload.customer_input
+    if party:
+        prefix = {"HS": "customer_", "DG": "dg_customer_", "TH": "supplier_"}.get(order_type, "")
+        context.update({prefix + key: getattr(party, key) for key in ("phone", "wechat", "qq")})
+        context[prefix + "nickname"] = party.display_name
+        context[prefix + ("contact" if order_type == "DG" else "contact_name")] = party.contact_name
+        if order_type == "TH":
+            context["supplier_note"] = party.note
+        else:
+            context[prefix + "source"] = payload.customer_input.source
+    return context
+
+
 def prepare_order_inputs(
     session: Session, *, order_type: str, account_snapshot: dict[str, Any] | None,
     account_id: int | None, form_extra: Mapping[str, Any] | None, trade_date: date,
-    note: str | None, historical_import: bool,
+    note: str | None, historical_import: bool, form_context: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     # 账号资料的唯一输入是 account_snapshot；库存账号引用只传 account_id。
     if account_snapshot is not None and account_id is not None:
@@ -81,6 +106,7 @@ def prepare_order_inputs(
                 else None
             ),
             "game_account_note": (account_snapshot or {}).get("note"),
+            **(form_context or {}),
             "trade_date": trade_date,
             "note": note,
         },

@@ -366,3 +366,72 @@ test("建单流程：关闭未保存表单时可继续编辑或确认放弃", as
 
   expect(errors).toEqual([]);
 });
+
+test("提号建单核对同名档案，回执丢失后重试只扣一次款", async ({ page, request }) => {
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const suffix = Date.now();
+  const supplier = `核对同行-${suffix}`;
+  const game = `建单游戏-${suffix}`;
+  const gameAccount = `retry-${suffix}`;
+  const createdParty = await request.post(`${apiBase}/counterparties`, {
+    headers, data: { type: "PEER", display_name: supplier, phone: "13800000001" },
+  });
+  expect(createdParty.status()).toBe(201);
+  const party = await createdParty.json();
+  const configured = await request.post(`${apiBase}/game-types`, {
+    headers, data: { name: game, channel_regions: [{ label: "测试区" }] },
+  });
+  expect(configured.status()).toBe(201);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /^提号/ }).click();
+  const modal = page.getByRole("dialog");
+  await modal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
+  await modal.getByLabel("游戏账号").fill(gameAccount);
+  await modal.getByLabel("账号密码").fill("E2E-pass");
+  await modal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+  await modal.locator("#th_purchase_amount").fill("100");
+  await modal.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
+  await page.locator("#payment_pool_id_list [role=option]").first().click();
+  await modal.getByLabel("供货方昵称").fill(supplier);
+  await modal.locator("#supplier_phone").fill("13800000002");
+
+  const keys: Array<string | null> = [];
+  let order: { id: number; order_no: string } | undefined;
+  await page.route((url) => url.pathname === "/api/orders", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(await route.request().headerValue("idempotency-key"));
+    const response = await route.fetch();
+    if (!order && response.status() === 201) {
+      order = await response.json();
+      return route.abort("timedout");
+    }
+    return route.fulfill({ response });
+  });
+  const submit = modal.getByRole("button", { name: "创建订单" });
+  await submit.click();
+  await expect(modal.getByText(/手机 13800000001/)).toBeVisible();
+  await modal.getByRole("radio", { name: `更新档案 ${party.counterparty_no} 并使用` }).check();
+  await submit.click();
+  await expect(modal.locator(".ui-error-banner")).toBeVisible();
+  expect(order?.id).toBeTruthy();
+  await submit.click();
+  const link = page.getByRole("link", { name: "查看订单" });
+  await expect(link).toHaveAttribute("href", `#/business/ledger?keyword=${order!.order_no}`);
+  await link.click();
+  await expect(page.getByRole("row").filter({ hasText: order!.order_no }).first()).toBeVisible();
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
+  expect(new Set(keys).size).toBe(1);
+  const ledger = await (await request.get(`${apiBase}/orders`, { headers, params: { keyword: gameAccount } })).json();
+  expect(ledger.total).toBe(1);
+  const detail = await (await request.get(`${apiBase}/orders/${order!.id}`, { headers })).json();
+  expect(detail.events.filter((event: { event_type: string }) => event.event_type === "BUY")).toHaveLength(1);
+  const flows = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order!.id } })).json();
+  expect(flows.items.filter((row: { order_id: number }) => row.order_id === order!.id)).toMatchObject([
+    { direction: "OUT", amount: "100.00" },
+  ]);
+});

@@ -304,24 +304,11 @@
     cursor: pointer;
     color: var(--color-primary-text);
   }
-  .notifications--expanded > .workbench-disclosure,
-  .workbench-reminder {
+  .notifications--expanded > .workbench-disclosure {
     border: var(--border-w) solid var(--glass-border);
     border-radius: var(--radius-lg);
     padding: var(--space-2) var(--space-3);
     background: var(--glass);
-  }
-  .workbench-reminder {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    min-height: var(--sz-48);
-    color: var(--color-primary-text);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
   /* 四个入口直接参与外层两列网格，阅读顺序与键盘焦点顺序一致。 */
   .workbench-entry-group,

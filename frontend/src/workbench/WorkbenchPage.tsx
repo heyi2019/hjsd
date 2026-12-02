@@ -11,7 +11,7 @@ import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
-import { MobileProfitReminder } from "./notifications/MobileProfitReminder";
+import { MobileProfitReminder } from "./notifications/mobile/MobileProfitReminder";
 import { useMobileViewport } from "../shared/hooks/useMobileViewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";

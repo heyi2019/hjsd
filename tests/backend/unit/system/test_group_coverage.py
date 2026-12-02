@@ -295,6 +295,21 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("frontend/src/settings/mobile/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/panels/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
+        "frontend/src/customers/profiles/CustomerCreateModal.tsx",
+        "frontend/src/business/installments/InstallmentsPanel.tsx",
+        "frontend/src/business/installments/InstallmentsPanel.css",
+        "frontend/src/business/installments/contractColumns.tsx",
+        "frontend/src/operations/ReportsPage.tsx",
+        "frontend/src/operations/reports/OperatingPnlReport.tsx",
+        "frontend/src/operations/reports/MonthlyPnlReport.tsx",
+        "frontend/src/operations/reports/BusinessPnlReport.tsx",
+        "frontend/src/operations/reports/ReportExportButton.tsx",
+    )),
+    (
+        "frontend/src/business/shared/order-create/mobile/MobileCreateBusinessModal.css", "false", "selected",
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts",
+    ),
     (
         "frontend/src/business/shared/order_detail/OrderDetail.css", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"
@@ -303,7 +318,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     (
         "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
         "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,"
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
     ),
     (

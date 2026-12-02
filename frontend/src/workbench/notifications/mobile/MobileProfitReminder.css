@@ -1,0 +1,18 @@
+@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .workbench-reminder {
+    border: var(--border-w) solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-2) var(--space-3);
+    background: var(--glass);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-height: var(--sz-48);
+    color: var(--color-primary-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+}

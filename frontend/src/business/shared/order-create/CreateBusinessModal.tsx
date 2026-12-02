@@ -17,6 +17,7 @@ import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
 import "./CreateBusinessModal.css";
+import "./mobile/MobileCreateBusinessModal.css";
 import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";

@@ -12,7 +12,7 @@ export function isProfitNotification(item: NotificationItem) {
   return item.entity_type === "order" && (item.notification_type === "PROFIT_PENDING" || item.notification_type === "PROFIT_ALLOCATED");
 }
 
-export function useNotifications({ onPendingProfitNotificationsClick, active = true }: { onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>; active?: boolean }) {
+export function useNotifications({ onPendingProfitNotificationsClick, active = true, inboxOpen = true }: { onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>; active?: boolean; inboxOpen?: boolean }) {
   const { dataOwnerKey } = useSession();
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
@@ -30,7 +30,7 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
   const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => setReload((n) => n + 1) });
   const loadMore = async () => {
     const state = cursor.current;
-    if (!active || state.loading || state.done) return;
+    if (!active || !inboxOpen || state.loading || state.done) return;
     state.loading = true;
     const generation = state.generation;
     setNotificationLoading(true);
@@ -62,14 +62,14 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
     setRetryItem(null);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setHasMore(true);
-    setNotificationLoading(true);
+    setNotificationLoading(inboxOpen);
     reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
     return () => { cursor.current.generation += 1; };
     // 加载由 active 和用户重试触发；滚动时使用当前游标。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, reload, category, dataOwnerKey]);
+  }, [active, inboxOpen, reload, category, dataOwnerKey]);
   useEffect(() => {
     const el = scrollRef.current;
     if (active && el && !notificationLoading && hasMore && !notificationError && el.scrollHeight <= el.clientHeight + 1) void loadMore();

@@ -44,6 +44,7 @@ class ProfitNotificationDetailOut(BaseModel):
 class PendingProfitOrderOut(BaseModel):
     order_no: str | None
     order_id: int | None
+    notification_id: int | None = None
 
 
 class NotificationReadRequest(BaseModel):

@@ -20,7 +20,9 @@ export const notificationsApi = {
     return api.get<{ items: NotificationItem[]; next_cursor: string | null }>("/notifications/inbox", config).then(r => r.data);
   },
   syncReminders: () => api.post<{ created: number }>("/notifications/sync-reminders").then(r => r.data),
-  pendingOrder: (notificationId?: number) => api.get<{ order_no: string | null; order_id: number | null }>("/notifications/pending-order", { params: notificationId === undefined ? undefined : { notification_id: notificationId } }).then(r => r.data),
+  pendingOrder: (notificationId?: number) => api.get<{ order_no: string | null; order_id: number | null; notification_id?: number | null }>("/notifications/pending-order", {
+    params: notificationId === undefined ? undefined : { notification_id: notificationId }, bypassCache: true,
+  } as CacheAwareRequestConfig).then(r => r.data),
   profitDetails: (ids: number[]) => api.get<ProfitNotificationDetail[]>("/notifications/profit-details", { params: { ids }, paramsSerializer: { indexes: null } }).then(r => r.data),
   markReadBatch: (ids: number[], category: NotificationCategory) => api.post<{ read_ids: number[]; read_at: string | null; next_read_id: number | null }>("/notifications/read", { ids, category }).then(r => r.data),
 };

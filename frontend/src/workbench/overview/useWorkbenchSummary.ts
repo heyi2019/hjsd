@@ -19,7 +19,9 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
 
   const fetchSummary = async (reuseInitial: boolean) => {
     const request = ++requestRef.current;
-    setLoading(true);
+    const prefetched = reuseInitial && periodReady && samePeriod(selectedPeriod, currentPeriod)
+      ? initialRequestRef.current : null;
+    if (!prefetched) setLoading(true);
     try {
       let result: WorkbenchSummary;
       if (!periodReady) {
@@ -28,18 +30,21 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
           : workbenchApi.summary(undefined);
         initialRequestRef.current = initial;
         result = await initial;
-      } else if (reuseInitial && initialRequestRef.current && samePeriod(selectedPeriod, currentPeriod)) {
-        const initial = initialRequestRef.current;
+      } else if (prefetched) {
         try {
-          result = await initial;
+          result = await prefetched;
         } catch {
           if (!mountedRef.current || request !== requestRef.current) return;
-          if (initialRequestRef.current === initial) initialRequestRef.current = null;
+          if (initialRequestRef.current === prefetched) initialRequestRef.current = null;
+          setLoading(true);
           result = await workbenchApi.summary(selectedPeriod);
         }
         if (!mountedRef.current || request !== requestRef.current) return;
-        if (initialRequestRef.current === initial) initialRequestRef.current = null;
-        if (!samePeriod(result.period, selectedPeriod)) result = await workbenchApi.summary(selectedPeriod);
+        if (initialRequestRef.current === prefetched) initialRequestRef.current = null;
+        if (!samePeriod(result.period, selectedPeriod)) {
+          setLoading(true);
+          result = await workbenchApi.summary(selectedPeriod);
+        }
       } else {
         initialRequestRef.current = null;
         result = await workbenchApi.summary(selectedPeriod);

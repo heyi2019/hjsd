@@ -37,7 +37,7 @@ def sync_reminders(
     created += sync_overdue_installment_notifications_for_user(db, user)
     return {"created": created}
 
-@router.get("/notifications/pending-order", response_model=schemas.PendingProfitOrderOut)
+@router.get("/notifications/pending-order", response_model=schemas.PendingProfitOrderOut, response_model_exclude_unset=True)
 def pending_profit_order(
     notification_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
@@ -51,7 +51,6 @@ def pending_profit_order(
             Notification.entity_type == "order",
             query.visibility_filter(db, user),
         ))
-        items = [item] if item else []
     else:
         item = db.scalar(select(Notification).where(
             Notification.recipient_user_id == user.id,
@@ -60,14 +59,13 @@ def pending_profit_order(
             Notification.entity_type == "order",
             query.visibility_filter(db, user),
         ).order_by(Notification.id.desc()).limit(1))
-        items = [item] if item else []
-    if not items:
+    if item is None:
         return schemas.PendingProfitOrderOut(order_no=None, order_id=None)
-    stmt = select(Order.id).where(Order.order_no == items[0].entity_id)
+    stmt = select(Order.id).where(Order.order_no == item.entity_id)
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    return schemas.PendingProfitOrderOut(order_no=items[0].entity_id, order_id=db.scalar(stmt))
+    return schemas.PendingProfitOrderOut(order_no=item.entity_id, order_id=db.scalar(stmt), notification_id=item.id)
 
 
 @router.get("/notifications/profit-details", response_model=list[schemas.ProfitNotificationDetailOut])

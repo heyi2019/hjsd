@@ -158,9 +158,9 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     auth = {"Authorization": f"Bearer {build_access_token(user)}"}
     response = seeded_client.get("/api/notifications/pending-order", headers=auth)
     assert response.status_code == 200, response.text
-    assert response.json() == {"order_no": visible.order_no, "order_id": visible.id}
+    assert response.json() == {"order_no": visible.order_no, "order_id": visible.id, "notification_id": pending.id}
     response = seeded_client.get("/api/notifications/pending-order", params={"notification_id": pending.id}, headers=auth)
-    assert response.json() == {"order_no": visible.order_no, "order_id": visible.id}
+    assert response.json() == {"order_no": visible.order_no, "order_id": visible.id, "notification_id": pending.id}
     response = seeded_client.get("/api/notifications/pending-order", params={"notification_id": pending.id}, headers={"X-Dev-User": "admin"})
     assert response.json() == {"order_no": None, "order_id": None}
     pending.entity_id = hidden.order_no

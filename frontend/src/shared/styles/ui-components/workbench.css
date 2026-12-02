@@ -290,6 +290,39 @@
 }
 
 @media (max-width: 640px) {
+  .workbench-summary .ui-stat-row--overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workbench-summary .ui-stat-row--overview .ui-stat {
+    min-width: 0;
+    padding: var(--space-3);
+    overflow-wrap: anywhere;
+  }
+  .workbench-disclosure > summary {
+    min-height: var(--ui-control-height);
+    align-content: center;
+    cursor: pointer;
+    color: var(--color-primary-text);
+  }
+  .notifications--expanded > .workbench-disclosure,
+  .workbench-reminder {
+    border: var(--border-w) solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-2) var(--space-3);
+    background: var(--glass);
+  }
+  .workbench-reminder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-height: var(--sz-48);
+    color: var(--color-primary-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
   /* 四个入口直接参与外层两列网格，阅读顺序与键盘焦点顺序一致。 */
   .workbench-entry-group,
   .workbench-entry-group__items {

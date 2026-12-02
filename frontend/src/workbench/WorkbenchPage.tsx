@@ -11,6 +11,8 @@ import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
+import { MobileProfitReminder } from "./notifications/MobileProfitReminder";
+import { useMobileViewport } from "../shared/hooks/useMobileViewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod } from "../shared/lib/reportPeriod";
@@ -26,7 +28,8 @@ function currentGreeting() {
 }
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
-  const { displayName, username, dataOwnerKey } = useSession();
+  const { displayName, username, dataOwnerKey, can } = useSession();
+  const mobile = useMobileViewport();
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const [greeting, setGreeting] = useState(currentGreeting);
   useEffect(() => {
@@ -83,11 +86,15 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
       <QuickAccess onNavigate={onNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
+        {mobile && active && onWorkbenchNavigate && can("order.create") &&
+          <MobileProfitReminder key={dataOwnerKey} onOpen={openPendingProfitAllocation} />}
         <Card className="glass" title="我的业务总览">
         <div className="ui-filter-bar ui-filter-bar--spaced"><BusinessPeriodPicker state={periodState} showAll /></div>
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
         <BusinessOverview
+          mobile={mobile}
+          showEarnings={can("report.read")}
           orderCount={summary?.orders?.total_count ?? null}
           inventoryCount={summary?.inventory?.account_count ?? null}
           inventoryOverdueCount={summary?.inventory?.overdue_count ?? null}
@@ -112,6 +119,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
         />
         </Card>
         <Notifications
+          mobile={mobile}
           onPartyNavigate={onWorkbenchNavigate}
           onPendingProfitNotificationsClick={openPendingProfitAllocation}
           active={active}

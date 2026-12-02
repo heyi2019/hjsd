@@ -42,6 +42,29 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it.each([
+    { user: "employee", second: "我的当期客户数" },
+    { user: "admin", second: "我的当期收益" },
+  ])("手机工作台按 $user 权限展示个人指标并打开对应的未读分润提醒", async ({ user, second }) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, matches: query === media.media }));
+    vi.mocked(notificationsApi.pendingOrder).mockResolvedValue({ order_no: "HS0002", order_id: 22, notification_id: 17 });
+    const navigate = vi.fn();
+    renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user });
+    const reminder = await screen.findByRole("button", { name: /HS0002.*查看分润提醒/ });
+    expect(screen.getByText("我的当期订单")).toBeVisible();
+    expect(screen.getByText(second)).toBeVisible();
+    expect(screen.getByText("在库账号")).not.toBeVisible();
+    expect(screen.queryByRole("tab", { name: "售出消息" })).toBeNull();
+    expect(notificationsApi.list).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("查看业务总览"));
+    expect(screen.getByText("在库账号")).toBeVisible();
+    fireEvent.click(screen.getByText("我的消息"));
+    expect(await screen.findByRole("tab", { name: "售出消息" })).toBeVisible();
+    fireEvent.click(reminder);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/business/ledger?allocation_order_id=22&notification_id=17&keyword=HS0002"));
+    expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
+  });
 it("周期配置和默认汇总并行加载，配置确认后复用同一个请求", async () => {
     let finishConfig!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;
     let finishSummary!: (value: Awaited<ReturnType<typeof workbenchApi.summary>>) => void;

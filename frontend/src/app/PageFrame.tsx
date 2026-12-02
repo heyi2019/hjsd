@@ -11,7 +11,7 @@ const CustomersPage = lazy(() => import("../customers/CustomersPage").then(({ Cu
 const FinancePage = lazy(() => import("../finance/FinancePage").then(({ FinancePage }) => ({ default: FinancePage })));
 const ReportsPage = lazy(() => import("../operations/ReportsPage").then(({ ReportsPage }) => ({ default: ReportsPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
-const MyPage = lazy(() => import("./MyPage").then(({ MyPage }) => ({ default: MyPage })));
+const MyPage = lazy(() => import("./mobile/MyPage").then(({ MyPage }) => ({ default: MyPage })));
 
 // 注：workbench 不入此映射——工作台是纯动作入口（无跳转需求），由下方三元单独渲染；
 // 其余页面统一收 onNavigate（ReportsPage 的数据中心入口卡跳业务中心用），无跳转需求的页面忽略该 prop。

@@ -10,21 +10,12 @@
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
 import { useMobileViewport } from "../shared/hooks/useMobileViewport";
 import { useSession } from "../shared/state/session";
-import { MobileNavLink, MobilePageHeader } from "../shared/ui/MobileNavigation";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { PANEL_REGISTRY } from "./panels/panelRegistry";
-import { ConfigCenterPanel, MobileConfigCenterPanel } from "./panels/ConfigCenterPanel";
-import { TeamsPanel } from "./users/TeamsPanel";
-import { UsersPanel } from "./users/UsersPanel";
-
-interface TabItem {
-  key: string;
-  label: string;
-  render: () => React.ReactElement;
-}
+import { MobileSettings } from "./mobile/MobileSettings";
+import { ConfigCenterPanel } from "./panels/ConfigCenterPanel";
 
 /** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
@@ -46,7 +37,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     return PANEL_REGISTRY[key]?.(() => {}) ?? null;
   };
 
-  const standaloneTabs: TabItem[] = SETTINGS_TAB_ORDER
+  const standaloneTabs = SETTINGS_TAB_ORDER
     .map((key) => SETTINGS_ITEMS.find((i) => i.key === key))
     .filter(
       (item): item is NonNullable<typeof item> =>
@@ -55,7 +46,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     .map((item) => ({ key: item.key, label: item.label, render: () => renderTab(item.key) }));
 
   // 「配置中心」为容器页签，置于「业务字典」之后。
-  const items: TabItem[] = [
+  const items = [
     ...standaloneTabs.filter((t) => t.key === "business-dictionary"),
     { key: "config-center", label: "配置中心", render: () => <ConfigCenterPanel /> },
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
@@ -76,47 +67,6 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
           children: activeTab === item.key ? render() : null,
         }))}
       />
-    </section>
-  );
-}
-
-function MobileSettings({ items }: { items: TabItem[] }) {
-  const organization = items.find((item) => item.key === "organization");
-  return (
-    <section className="ui-stack mobile-drilldown-page">
-      <Routes>
-        <Route path="/settings" element={<>
-          <MobilePageHeader title="设置" parent="/me" parentLabel="我的" />
-          <nav className="mobile-page-menu" aria-label="设置项目">
-            {items.map((item) => <MobileNavLink key={item.key} to={`/settings/${item.key}`}>{item.label}</MobileNavLink>)}
-          </nav>
-        </>} />
-        <Route path="/settings/config-center/*" element={<MobileConfigCenterPanel />} />
-        {items.filter((item) => item.key !== "config-center" && item !== organization).map((item) => (
-          <Route key={item.key} path={`/settings/${item.key}`} element={<>
-            <MobilePageHeader title={item.label} parent="/settings" parentLabel="设置" />
-            {item.render()}
-          </>} />
-        ))}
-        {organization && <>
-          <Route path="/settings/organization" element={<>
-            <MobilePageHeader title={organization.label} parent="/settings" parentLabel="设置" />
-            <nav className="mobile-page-menu" aria-label={organization.label}>
-              <MobileNavLink to="/settings/organization/users">用户管理</MobileNavLink>
-              <MobileNavLink to="/settings/organization/teams">团队管理</MobileNavLink>
-            </nav>
-          </>} />
-          <Route path="/settings/organization/users" element={<>
-            <MobilePageHeader title="用户管理" parent="/settings/organization" parentLabel={organization.label} />
-            <UsersPanel />
-          </>} />
-          <Route path="/settings/organization/teams" element={<>
-            <MobilePageHeader title="团队管理" parent="/settings/organization" parentLabel={organization.label} />
-            <TeamsPanel />
-          </>} />
-        </>}
-        <Route path="*" element={<Navigate to="/settings" replace />} />
-      </Routes>
     </section>
   );
 }

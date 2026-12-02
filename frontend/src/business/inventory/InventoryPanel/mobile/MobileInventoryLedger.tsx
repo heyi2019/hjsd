@@ -2,13 +2,13 @@ import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination, Spin } from "antd";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
-import { useGameReferences } from "../../../shared/hooks/useGameReferences";
-import { columnKey } from "../../../shared/lib/listColumns";
-import { ErrorBanner, MoneyText } from "../../../shared/ui";
-import { MobileListFooter } from "../../../shared/ui/ListPanelCard";
+import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
+import { columnKey } from "../../../../shared/lib/listColumns";
+import { ErrorBanner, MoneyText } from "../../../../shared/ui";
+import { MobileListFooter } from "../../../../shared/ui/ListPanelCard";
 import { MobileInventoryDetail } from "./MobileInventoryDetail";
-import { inventoryRowKey, type InventoryOrderRow } from "./types";
-import type { InventoryController } from "./useInventoryController";
+import { inventoryRowKey, type InventoryOrderRow } from "../types";
+import type { InventoryController } from "../useInventoryController";
 import "./MobileInventoryLedger.css";
 
 export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, exportAction, renderDetail, onLeaveDetail }: {

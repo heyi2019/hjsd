@@ -20,8 +20,17 @@ from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from ..queries import last_payment_pools
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
 from app.shared.installment_amounts import total_receivable
+
+
+def receipt_pool_id(session: Session, contract_number: str, selected: int | None) -> int:
+    if selected is not None:
+        return selected
+    previous = last_payment_pools(session, [contract_number]).get(contract_number)
+    return previous if previous is not None else require_default_pool(session).id
+
 
 def pay(
     session: Session,
@@ -90,9 +99,7 @@ def pay(
     accounting_attribute = accounting_attribute_for_order_event(
         order.order_type, EventType.SELL.value
     )
-    resolved_pool_id = pool_id
-    if resolved_pool_id is None:
-        resolved_pool_id = require_default_pool(session).id
+    resolved_pool_id = receipt_pool_id(session, installment.inst_no, pool_id)
     flow = create_cashflow(
         session,
         pool_id=resolved_pool_id,

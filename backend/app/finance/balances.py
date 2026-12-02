@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -18,7 +19,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_amounts import business_cashflow_filter
 
 
-def cashflow_totals_query(pool_ids):
+def cashflow_totals_query(pool_ids, *, as_of: date | None = None):
     """按账户聚合业务流水；余额与总览共用此查询口径。"""
     def amount(direction: str, source: str | None = None):
         condition = Cashflow.direction == direction
@@ -34,7 +35,7 @@ def cashflow_totals_query(pool_ids):
             amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),
             amount(Direction.OUT.value, CashflowSourceType.TRANSFER.value).label("transfer_out"),
         )
-        .where(Cashflow.pool_id.in_(pool_ids), business_cashflow_filter())
+        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.occurred_on <= (as_of or date.today()), business_cashflow_filter())
         .group_by(Cashflow.pool_id)
     )
 

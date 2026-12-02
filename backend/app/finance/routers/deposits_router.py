@@ -1,7 +1,10 @@
 """商户押金 API。"""
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
+from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID, PageOut
 from app.core.errors import NotFound
@@ -60,9 +63,16 @@ def create_deposit(
     payload: DepositCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut:
     if not user.can_see_pool(payload.pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    record, replay = reserve_idempotency(db, user_id=user.id, scope="deposits", key=idempotency_key, payload=payload)
+    if replay is not None:
+        current = db.get(Deposit, replay["id"])
+        if current is None or not user.can_see_pool(current.pool_id):
+            raise NotFound("押金不存在")
+        return DepositOut.model_validate(replay)
     item = finance_create_deposit(
         db,
         pool_id=payload.pool_id,
@@ -78,7 +88,9 @@ def create_deposit(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return _deposit_out(item, db)
+    response = _deposit_out(item, db)
+    complete_idempotency(record, response)
+    return response
 
 
 @router.put("/deposits/{deposit_id}", response_model=DepositOut)
@@ -122,10 +134,14 @@ def return_deposit(
     payload: DepositReturn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DepositOut:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None or not user.can_see_pool(deposit.pool_id):
         raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"deposits/{deposit_id}/returns", key=idempotency_key, payload=payload)
+    if replay is not None:
+        return DepositOut.model_validate(replay)
     item = finance_return_deposit(
         db,
         deposit_id,
@@ -136,7 +152,9 @@ def return_deposit(
         actor=_actor(user),
         user=user,
     )
-    return _deposit_out(item, db)
+    response = _deposit_out(item, db)
+    complete_idempotency(record, response)
+    return response
 
 
 @router.post("/deposits/{deposit_id}/cancel", response_model=DepositOut)
@@ -169,10 +187,14 @@ def lose_deposit(
     payload: DepositLoss,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> CashflowOut:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None or not user.can_see_pool(deposit.pool_id):
         raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"deposits/{deposit_id}/losses", key=idempotency_key, payload=payload)
+    if replay is not None:
+        return CashflowOut.model_validate(replay)
     flow = finance_lose_deposit(
         db,
         deposit_id,
@@ -185,7 +207,9 @@ def lose_deposit(
         actor=_actor(user),
         user=user,
     )
-    return cashflow_model_out(db, flow)
+    response = cashflow_model_out(db, flow)
+    complete_idempotency(record, response)
+    return response
 
 
 # --------------------------------------------------------------------- 返点

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 
 from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Integer, any_, cast, select
@@ -14,6 +15,7 @@ from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition, period_is_overdue
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )
@@ -29,8 +31,18 @@ INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
     ("installment_dispositions", "处置记录", True),
 ]
 
-def _schedule_output(row: InstallmentSchedule, contract_status: str) -> ScheduleOut:
+def _schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None) -> ScheduleOut:
+    display_status = row.status
+    if contract_status in COLLECTIBLE_STATUSES:
+        if period_is_overdue(row, as_of or date.today()):
+            display_status = "OVERDUE"
+        elif row.status == "OVERDUE":
+            if row.received_amount + row.waived_amount >= row.due_amount:
+                display_status = "PAID" if row.received_amount else "WAIVED"
+            else:
+                display_status = "PARTIAL" if row.received_amount else "PENDING"
     return ScheduleOut.model_validate({
+        "display_status": display_status,
         **row.__dict__,
         "available_actions": actions.available_schedule_actions(
             row.status, contract_status, due_amount=row.due_amount,
@@ -70,12 +82,24 @@ def _installment_outputs(
         for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
     }
     order_context = inst_queries.installment_order_context(db, list(orders.values()))
-    schedules_by_installment: dict[int, list] = {}
+    today = date.today()
+    item_ids = [item.id for item in items]
+    schedules: dict[int, list[ScheduleOut]] = {}
     dispositions_by_installment: dict[int, list] = {}
     if include_details:
-        schedules_by_installment, dispositions_by_installment = (
-            inst_queries.list_installment_export_details(db, [item.id for item in items])
-        )
+        schedule_rows, dispositions_by_installment = inst_queries.list_installment_export_details(db, item_ids)
+        schedules = {
+            item.id: [_schedule_output(row, item.status, as_of=today) for row in schedule_rows.get(item.id, ())]
+            for item in items
+        }
+        overdue_ids = {
+            item.id for item in items if item.status in COLLECTIBLE_STATUSES
+            and any(row.display_status == "OVERDUE" for row in schedules[item.id])
+        }
+    else:
+        overdue_ids = set(db.scalars(select(Installment.id).where(
+            Installment.id.in_(item_ids), overdue_contract_condition(today),
+        )))
     operator_rows_by_installment = list_operation_operators_bulk(
         db,
         entity_type="installment",
@@ -98,11 +122,9 @@ def _installment_outputs(
         InstallmentOut.model_validate({
             **item.__dict__,
             "operator": creators.get(item.created_by, item.created_by),
+            "is_overdue": item.id in overdue_ids,
             "order": order_context[item.order_id],
-            "schedules": [
-                _schedule_output(row, item.status)
-                for row in schedules_by_installment.get(item.id, [])
-            ],
+            "schedules": schedules.get(item.id, []),
             "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],
             "operation_operators": [
                 _operation_output(row, item.id, historical_periods)

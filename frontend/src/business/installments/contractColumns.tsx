@@ -33,7 +33,7 @@ export type ContractColumnsDeps = {
   setWaiveTarget: Dispatch<SetStateAction<Schedule | null>>;
   setExtendTarget: Dispatch<SetStateAction<Schedule | null>>;
   openDeliver: (row: Installment) => void;
-  settlePermission: Permission;
+  paymentPermission: Permission;
 };
 
 export function buildContractColumns(deps: ContractColumnsDeps): {
@@ -44,7 +44,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     gameLabel,
     payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, settlePermission,
+    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
   } = deps;
 
   const columns: ColumnsType<Installment> = [
@@ -74,7 +74,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       },
     },
     {
-      title: "对方",
+      title: "还款客户",
       key: "party",
       render: (_v, row) => row.order.party_name || "-",
     },
@@ -117,7 +117,10 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       dataIndex: "remaining_receivable",
       render: (value: string) => <MoneyText value={value ?? "0.00"} />,
     },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={installmentDisplayStatus(v)} label={configurableLabel("INSTALLMENT_STATUS", installmentDisplayStatus(v), INSTALLMENT_STATUS_LABEL)} /> },
+    { title: "状态", dataIndex: "status", render: (value: string, row) => {
+      const status = row.display_status ?? installmentDisplayStatus(value);
+      return <StatusTag status={status} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} />;
+    } },
     { title: "操作人", key: "operator", dataIndex: "operator", render: (v: string | null | undefined) => v || "-" },
     {
       title: "操作",
@@ -125,7 +128,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       render: (_v, row) => (
         <Space size={2}>
           <PermissionButton
-            permission="order.event.post"
+            permission={paymentPermission}
             size="small"
             disabled={!can(row, "pay")}
             onClick={() => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); }}
@@ -159,7 +162,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
             终止分期并退款
           </PermissionButton>
           <PermissionButton
-            permission={settlePermission}
+            permission={paymentPermission}
             size="small"
             disabled={!can(row, "settle_early")}
             onClick={() => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); }}
@@ -207,7 +210,10 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       align: "right",
       render: (v: string | undefined) => (v == null || v === "" ? "—" : `${v}%`),
     },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} label={configurableLabel("SCHEDULE_STATUS", v, SCHEDULE_STATUS_LABEL)} /> },
+    { title: "状态", dataIndex: "status", render: (value: string, row) => {
+      const status = row.display_status ?? value;
+      return <StatusTag status={status} label={configurableLabel("SCHEDULE_STATUS", status, SCHEDULE_STATUS_LABEL)} />;
+    } },
     {
       title: "操作",
       render: (_v, schedule) => (

@@ -1,9 +1,12 @@
 """资金对账和划转 API。"""
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
+from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID, PageOut
 from app.core.errors import NotFound
@@ -127,9 +130,13 @@ def create_transfer(
     payload: TransferCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = post_transfer,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> TransferOut:
     if not user.can_see_pool(payload.source_pool_id) or not user.can_see_pool(payload.target_pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": payload.source_pool_id})
+    record, replay = reserve_idempotency(db, user_id=user.id, scope="transfers", key=idempotency_key, payload=payload)
+    if replay is not None:
+        return TransferOut.model_validate(replay)
     result = finance_create_transfer(
         db,
         source_pool_id=payload.source_pool_id,
@@ -142,7 +149,9 @@ def create_transfer(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return _transfer_out(db, result)
+    response = _transfer_out(db, result)
+    complete_idempotency(record, response)
+    return response
 
 
 @router.post(

@@ -32,6 +32,7 @@ class LeadConvert(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     order_no: str = Field(min_length=1, max_length=32)
+    confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 

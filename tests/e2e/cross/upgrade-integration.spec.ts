@@ -17,7 +17,7 @@ test("已交付分期订单可从页面登记退款", async ({ page, request }) 
   const installment = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);
   const contract = await installment.json();
-  const payment = await request.post(`${base}/installments/${contract.id}/payments`, { headers, data: { amount: "100", paid_on: "2026-10-17", period_no: 1 } });
+  const payment = await request.post(`${base}/installments/${contract.id}/payments`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { amount: "100", paid_on: "2026-10-17", period_no: 1 } });
   expect(payment.status()).toBe(200);
   const delivered = await request.post(`${base}/installments/${contract.id}/deliver`, { headers, data: { delivered_on: "2026-10-17", note: "联调交付凭证" } });
   expect(delivered.status()).toBe(200);

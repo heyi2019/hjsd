@@ -59,7 +59,7 @@ def test_competing_lead_actions_recheck_latest_status(concurrent_customer_factor
     factory = concurrent_customer_factory
     with factory() as session:
         customer = create_customer(session, display_name="并发需求", actor="pytest")
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", customer_roles=[(customer.id, "BUYER")])
         lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
         lead_id, order_no = lead.id, order.order_no
         session.commit()
@@ -173,7 +173,7 @@ def test_import_revert_waits_for_lead_conversion(concurrent_customer_factory):
             session.commit()
 
     with factory() as converting, ThreadPoolExecutor(max_workers=1) as executor:
-        convert_lead(converting, lead_id, order_no="DG0957", actor="pytest", user=user)
+        convert_lead(converting, lead_id, order_no="DG0957", confirmed_order_no="DG0957", actor="pytest", user=user)
         future = executor.submit(revert)
         assert waiting.wait(10), "撤回未到达订单锁"
         with pytest.raises(FutureTimeout):
@@ -300,7 +300,7 @@ def test_lead_conditional_field_can_depend_on_core_fields(seeded_client, seeded_
 def test_lead_action_conditional_field_can_depend_on_core_fields(seeded_client, seeded_db, headers, action, scope, dependency):
     customer = create_customer(seeded_db, display_name="操作条件客户", actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seeded_db.add(OrderFormField(order_type_code=scope, field_key=dependency, label="操作字段", field_type="TEXT",
                                  is_active=True, is_custom=False, created_by="pytest", updated_by="pytest"))
     note = create_order_form_field(seeded_db, order_type_code=scope, field_key="action_note", label="操作说明", actor="pytest")
@@ -320,7 +320,7 @@ def test_lead_action_conditional_field_can_depend_on_core_fields(seeded_client, 
 ])
 def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, headers, action, scope, field_key):
     customer = create_customer(seeded_db, display_name="字段配置客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     for field_scope, key in [("LEAD", "request_note"), ("LEADCLOSE", "close_note"), ("LEADCONVERT", "convert_note")]:
         create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
                                 label=key, required=True, actor="pytest")
@@ -473,7 +473,7 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert updated.json()["budget"] == "2500.00"
 
     order = create_order(
-        seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest"
+        seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")]
     )
     legacy = seeded_client.post(f"/api/leads/{lead['id']}/convert", json={"order_id": order.id}, headers=headers)
     assert legacy.status_code == 422, legacy.text
@@ -576,3 +576,23 @@ def test_update_lead_rejects_owner_transfer_for_scoped_user(seeded_client, seede
         f"/api/leads/{lead_id}", json={"owner_id": 9}, headers=op_headers
     )
     assert response.status_code == 403, response.text
+
+
+def test_cross_customer_conversion_needs_explicit_confirmation(seeded_client, seeded_db, headers):
+    buyer = create_customer(seeded_db, display_name="还款客户", actor="pytest")
+    other = create_customer(seeded_db, display_name="另一客户", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=buyer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
+    own = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(buyer.id, "BUYER")])
+    foreign = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(other.id, "BUYER")])
+    url = f"/api/leads/{lead.id}/convert"
+    denied = seeded_client.post(url, headers=headers, json={"order_no": foreign.order_no})
+    assert denied.status_code == 409 and lead.status == "OPEN"
+    options = seeded_client.get(f"/api/leads/{lead.id}/order-options", headers=headers).json()
+    assert options == [own.order_no]
+    wrong_confirmation = seeded_client.post(url, headers=headers, json={"order_no": foreign.order_no, "confirmed_order_no": own.order_no})
+    assert wrong_confirmation.status_code == 409
+
+    confirmed = seeded_client.post(url, headers=headers, json={"order_no": foreign.order_no, "confirmed_order_no": foreign.order_no})
+    assert confirmed.status_code == 200 and confirmed.json()["converted_order_id"] == foreign.id
+    audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT")).one()
+    assert audit.after_json["cross_customer_confirmed"] and audit.after_json["customer_id"] == buyer.id

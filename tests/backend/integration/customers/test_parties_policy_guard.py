@@ -463,12 +463,14 @@ class TestPartiesLeadGuards:
             seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
             target="x", actor="pytest", owner_id=user.id,
         )
-        order = _order(seeded_db)  # owner_id 默认 None -> 不被 SELF 用户可见
+        from app.customers.leads.leads_queries import list_lead_order_options
+        order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest",
+                             customer_roles=[(cust.id, "BUYER")])
         seeded_db.commit()
+        assert list_lead_order_options(seeded_db, lead.id, scoped, "") == []
         with pytest.raises(NotFound):
-            convert_lead(
-                seeded_db, lead.id, order_no=order.order_no, actor="pytest", user=scoped
-            )
+            convert_lead(seeded_db, lead.id, order_no=order.order_no, confirmed_order_no=order.order_no,
+                         actor="pytest", user=scoped)
 
     def test_close_lead_not_open(self, seeded_db):
         # 917: 非 OPEN 需求不可关闭 -> Conflict

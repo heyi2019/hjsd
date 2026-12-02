@@ -22,6 +22,7 @@ from app.customers.leads.leads_writes import (
     update_lead as parties_update_lead,
 )
 from app.customers.leads.leads_queries import (
+    list_lead_order_options,
     get_lead as parties_get_lead, list_leads as parties_list_leads,
     summarize_leads as parties_summarize_leads,
 )
@@ -133,6 +134,16 @@ def update_lead(
     return _lead_output(db, item)
 
 
+@router.get("/leads/{lead_id}/order-options", response_model=list[str])
+def lead_order_options(
+    lead_id: int,
+    keyword: str = Query(default="", max_length=32),
+    db: Session = Depends(get_db),
+    user: CurrentUser = create_customers,
+) -> list[str]:
+    return list_lead_order_options(db, lead_id, user, keyword)
+
+
 @router.post("/leads/{lead_id}/convert", response_model=LeadOut)
 def convert_lead(
     lead_id: int,
@@ -144,6 +155,7 @@ def convert_lead(
         db,
         lead_id,
         order_no=payload.order_no,
+        confirmed_order_no=payload.confirmed_order_no,
         actor=_actor(user),
         user=user,
         extra_values=payload.extra_values,

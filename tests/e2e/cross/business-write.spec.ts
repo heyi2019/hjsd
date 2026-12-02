@@ -107,7 +107,7 @@ test("资金闭环：独立流水冲销、资金账户划转与日对账", async
   expect((await reversal.json()).category).toBe("REVERSAL");
 
   const transfer = await request.post(`${apiBase}/transfers`, {
-    headers,
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
     data: { source_pool_id: source, target_pool_id: target, amount: "1.00", occurred_on: "2026-10-17" },
   });
   expect(transfer.status()).toBe(201);
@@ -148,7 +148,10 @@ test("客户需求池：新建、查询与转单", async ({ request }) => {
   const listed = await request.get(`${apiBase}/leads/page?status=OPEN&customer_id=${customer.id}`, { headers });
   expect(listed.ok()).toBe(true);
   expect((await listed.json()).items.some((item: { id: number }) => item.id === lead.id)).toBe(true);
-  const converted = await request.post(`${apiBase}/leads/${lead.id}/convert`, { headers, data: { order_no: order.order_no } });
+  const convertUrl = `${apiBase}/leads/${lead.id}/convert`;
+  const unconfirmed = await request.post(convertUrl, { headers, data: { order_no: order.order_no } });
+  expect(unconfirmed.status()).toBe(409);
+  const converted = await request.post(convertUrl, { headers, data: { order_no: order.order_no, confirmed_order_no: order.order_no } });
   expect(converted.status()).toBe(200);
   expect((await converted.json()).status).toBe("CONVERTED");
 });
@@ -200,6 +203,8 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   const convertModal = page.getByRole("dialog", { name: "需求转单" });
   await convertModal.getByLabel(orderLabel).fill(order.order_no);
   await convertModal.getByRole("button", { name: "确认转单" }).click();
+  await convertModal.getByRole("checkbox", { name: new RegExp(order.order_no) }).check();
+  await convertModal.getByRole("button", { name: "确认跨客户转单" }).click();
   await expect(convertModal).toBeHidden();
   const converted = await (await request.get(`${apiBase}/leads/${leads[1].id}`, { headers })).json();
   expect(converted.status).toBe("CONVERTED");

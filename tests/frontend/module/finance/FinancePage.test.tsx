@@ -713,7 +713,7 @@ describe("FinancePage：资金写路径", () => {
       source_pool_id: 1,
       target_pool_id: 2,
       amount: "900.01",
-    })));
+    }), expect.any(String)));
   });
 
   it("划转完成后刷新总览指标和账户明细", async () => {

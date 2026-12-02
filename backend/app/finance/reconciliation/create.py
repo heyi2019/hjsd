@@ -6,17 +6,17 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
-from app.shared.order_amounts import business_cashflow_filter
+from app.finance.balances import cashflow_totals_query
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
-from app.domain.enums import AuditAction, Direction, ReconciliationStatus
+from app.domain.enums import AuditAction, ReconciliationStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.shared.form_field_rules import validate_form_extra
@@ -26,19 +26,8 @@ from .._common import _text
 
 # --------------------------------------------------------------------- 日对账
 def _system_balance_as_of(session: Session, pool_id: int, reconciled_on: date) -> Decimal:
-    signed_amount = case(
-        (Cashflow.direction == Direction.IN.value, Cashflow.amount),
-        else_=-Cashflow.amount,
-    )
-    conditions = [
-            Cashflow.pool_id == pool_id,
-            Cashflow.occurred_on <= reconciled_on,
-            # 与资金总览 pool_balances 同源：排除押金损失重分类流水，
-            # 避免押金损失被重复扣减（FIN-01-05 快照口径前提）。
-            business_cashflow_filter(),
-        ]
-    value = session.scalar(select(func.coalesce(func.sum(signed_amount), 0)).where(*conditions))
-    # 账户余额可能因历史支出而低于零，但资金快照本身仍必须能记录它。
+    totals = cashflow_totals_query([pool_id], as_of=reconciled_on).subquery()
+    value = session.scalar(select(totals.c.income - totals.c.expense))
     return to_money(value or 0)
 
 

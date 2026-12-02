@@ -57,7 +57,7 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     assert "分期结束后才能配置分润" in pending.text
     pending_order = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
     assert pending_order["profit_allocation_allowed"] is False
-    payment = seeded_client.post(f"/api/installments/{sale.json()['id']}/payments", headers=headers, json={
+    payment = seeded_client.post(f"/api/installments/{sale.json()['id']}/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "amount": "100", "paid_on": payment_date.isoformat(), "period_no": 1, "pool_id": 1,
     })
     assert payment.status_code == 200, payment.text

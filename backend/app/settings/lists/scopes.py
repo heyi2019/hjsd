@@ -86,7 +86,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("business", "业务模式"),
             ListColumn("order_type", "业务类型"),
             ListColumn("product", "产品"),
-            ListColumn("party", "对方"),
+            ListColumn("party", "还款客户"),
             ListColumn("receivable", "总应收"),
             ListColumn("service_fee", "服务费"),
             ListColumn("per_period_service_fee", "每期服务费"),

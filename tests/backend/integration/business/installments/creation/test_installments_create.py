@@ -119,7 +119,7 @@ class TestCreateInstallmentValidation:
         )
         response = seeded_client.post(
             f"/api/installments/{contract.id}/payments",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": "finance-payment"},
             json={"amount": "100", "paid_on": TODAY.isoformat(), "pool_id": 1},
         )
         assert response.status_code == 200, response.text

@@ -28,7 +28,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
-from .repayments.pay import pay
+from .repayments.pay import pay, receipt_pool_id
 
 from ._shared import _merge_form_extra, get_installment
 
@@ -74,6 +74,7 @@ def settle_early(
     ).all()
     if not rows:
         raise Validation("合约没有剩余应收，不能重复提前结清")
+    pool_id = receipt_pool_id(session, installment.inst_no, pool_id)
     for row in rows:
         outstanding = (
             to_money(row.due_amount)

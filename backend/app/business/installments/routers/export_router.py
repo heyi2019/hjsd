@@ -65,7 +65,7 @@ def export_installments_csv(
         row["party"] = order.party_name or "-"
         row["receivable"] = output.total_receivable
         row["bad_debt"] = output.bad_debt_amount
-        row["status"] = contract_status.get("ACTIVE" if output.status == "PENDING" else output.status, output.status)
+        row["status"] = contract_status.get(output.display_status, output.display_status)
         # 列表列注册表里「剩余」的列 key 是 remaining，而响应字段是 remaining_receivable；
         # 直接读取输出模型的计算字段，保证导出与列表接口使用同一服务端口径。
         row["remaining"] = output.remaining_receivable
@@ -75,7 +75,8 @@ def export_installments_csv(
         row["installment_form_extra"] = detail_json(row.get("form_extra") or {}, extra_labels)
         if not is_workbook:
             row["installment_schedule"] = detail_json(
-                [item.model_copy(update={"available_actions": []}).model_dump(mode="json") for item in output.schedules],
+                [{**item.model_dump(mode="json", exclude={"display_status"}), "status": item.display_status,
+                  "available_actions": []} for item in output.schedules],
                 value_labels,
             )
             row["installment_dispositions"] = detail_json(
@@ -90,7 +91,7 @@ def export_installments_csv(
         for row in rows:
             value = json.loads(row["installment_form_extra"])
             supplement_rows.extend({"inst_no": row["inst_no"], "category": "操作扩展字段", "field": field, "value": item} for field, item in readable_details(value))
-        schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python")} for output in outputs for schedule in output.schedules]
+        schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python"), "status": schedule.display_status} for output in outputs for schedule in output.schedules]
         disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
         related_ids = {row["related_order_id"] for row in disposition_rows if row["related_order_id"] is not None}
         related_query = select(Order.id, Order.order_no).where(Order.id == any_(cast(list(related_ids), ARRAY(Integer))))

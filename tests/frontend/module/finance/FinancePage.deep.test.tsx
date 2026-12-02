@@ -44,7 +44,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(receipt, "划转凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
     await waitFor(() => expect(vi.mocked(transfersApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ form_extra: { receipt: "划转凭据" } }),
+      expect.objectContaining({ form_extra: { receipt: "划转凭据" } }), expect.any(String),
     ));
   });
 
@@ -73,7 +73,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "押金凭据");
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ form_extra: { receipt: "押金凭据" } }),
+      expect.objectContaining({ form_extra: { receipt: "押金凭据" } }), expect.any(String),
     ));
   });
 
@@ -158,7 +158,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "释放凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认释放/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.release)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: { receipt: "释放凭据" } }),
+      expect.objectContaining({ form_extra: { receipt: "释放凭据" } }), expect.any(String),
     ));
   });
 
@@ -176,7 +176,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "损失凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认损失/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.loss)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: { receipt: "损失凭据" } }),
+      expect.objectContaining({ form_extra: { receipt: "损失凭据" } }), expect.any(String),
     ));
   });
 
@@ -242,7 +242,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(within(modal).getByLabelText("释放日期"), "2026-10-19");
     await ui.click(screen.getByRole("button", { name: /确认释放/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.release)).toHaveBeenCalled());
-    const [id, payload] = vi.mocked(depositsApi.release).mock.calls[0] as [number, Record<string, unknown>];
+    const [id, payload] = vi.mocked(depositsApi.release).mock.calls[0];
     expect(id).toBe(11);
     expect(payload.amount).toBe("100.00");
   });

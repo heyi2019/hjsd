@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
+from app.shared.installment_overdue import period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.form_field_rules import validate_form_extra
 from sqlalchemy import select
@@ -35,9 +36,7 @@ def _restore_when_overdue_cleared(session: Session, installment: Installment) ->
     outstanding_overdue = session.scalar(
         select(InstallmentSchedule.id).where(
             InstallmentSchedule.installment_id == installment.id,
-            InstallmentSchedule.due_on < date.today(),
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-            < InstallmentSchedule.due_amount,
+            period_is_overdue(InstallmentSchedule, date.today()),
         ).limit(1)
     )
     if outstanding_overdue is None:

@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE
-from app.domain.enums import InstallmentContractType, InstallmentStatus
+from app.domain.enums import InstallmentContractType
 from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_OVERDUE
@@ -42,9 +43,8 @@ def sync_overdue_installment_notifications_for_user(
         .join(Order, Order.id == Installment.order_id)
         .where(
             Installment.contract_type == InstallmentContractType.STOCK_SALE.value,
-            Installment.status.in_((InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value, InstallmentStatus.OVERDUE.value)),
-            InstallmentSchedule.due_on < (as_of or date.today()),
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount,
+            Installment.status.in_(COLLECTIBLE_STATUSES),
+            period_is_overdue(InstallmentSchedule, as_of or date.today()),
             ~notified,
         )
         .order_by(InstallmentSchedule.id)

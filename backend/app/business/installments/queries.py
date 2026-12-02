@@ -10,16 +10,18 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Integer, Select, any_, case, cast, func, select
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.shared.installment_overdue import overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
+from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
 
 
@@ -40,7 +42,7 @@ def _apply_installment_filters(
     `contract_type` 是 Installment 自身列（非 Order），面板按类型分列时列表与合计须同条件。
     """
     if status:
-        stmt = stmt.where(Installment.status == status)
+        stmt = stmt.where(overdue_contract_condition(date.today()) if status == InstallmentStatus.OVERDUE.value else Installment.status == status)
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)
     if contract_type:
@@ -54,6 +56,17 @@ def _apply_installment_filters(
         if scope is not None:
             stmt = stmt.where(scope)
     return stmt
+
+
+def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[str, int]:
+    """按登记顺序取各合约最近一笔实际分期收款账户，包含首付款。"""
+    if not contract_numbers:
+        return {}
+    rows = session.execute(select(Cashflow.source_id, Cashflow.pool_id).where(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.category == "INSTALLMENT_PAYMENT",
+        Cashflow.direction == "IN", Cashflow.source_id.in_(contract_numbers),
+    ).ext(distinct_on(Cashflow.source_id)).order_by(Cashflow.source_id, Cashflow.id.desc()))
+    return {number: pool_id for number, pool_id in rows}
 
 
 def list_installments(
@@ -114,19 +127,19 @@ def installment_order_context(
         ).all()
     } if account_ids else {}
 
-    parties: dict[int, str] = {}
-    for order_id, name in session.execute(
-        select(OrderCustomerRole.order_id, Customer.display_name)
+    party_names: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for order_id, role, name in session.execute(
+        select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name)
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
-        .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))))
-    ).all():
-        parties.setdefault(order_id, name)
-    for order_id, name in session.execute(
-        select(OrderCounterpartyRole.order_id, Counterparty.display_name)
-        .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
-        .where(OrderCounterpartyRole.order_id == any_(cast(order_ids, ARRAY(Integer))))
-    ).all():
-        parties.setdefault(order_id, name)
+        .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))),
+               OrderCustomerRole.role.in_(("INSTALLMENT_CUSTOMER", "BUYER")))
+        .order_by(OrderCustomerRole.id)
+    ):
+        party_names[order_id][role].append(name)
+    parties = {
+        order_id: "、".join(names.get("INSTALLMENT_CUSTOMER") or names["BUYER"])
+        for order_id, names in party_names.items()
+    }
 
     result: dict[int, dict[str, object]] = {}
     for order in orders:
@@ -220,15 +233,7 @@ def installment_totals(
             func.coalesce(func.sum(case((effective, Installment.paid_amount), else_=0)), 0),
             func.coalesce(func.sum(case((effective, remaining), else_=0)), 0),
             func.count(Installment.id),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (Installment.status == InstallmentStatus.OVERDUE.value, 1),
-                        else_=0,
-                    )
-                ),
-                0,
-            ),
+            func.count(Installment.id).filter(overdue_contract_condition(date.today())),
         ).join(Order, Order.id == Installment.order_id),
         session=session,
         status=status,

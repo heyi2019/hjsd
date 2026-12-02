@@ -716,7 +716,7 @@ class TestInstallmentsApi:
         payment = seeded_client.post(
             f"/api/installments/{other_contract.id}/payments",
             json={"amount": "1.00", "paid_on": TODAY.isoformat()},
-            headers=scoped_headers,
+            headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert payment.status_code == 404
 
@@ -945,7 +945,7 @@ class TestInstallmentsApi:
                 "paid_on": TODAY.isoformat(),
                 "period_no": 0,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert paid.status_code == 200, paid.text
 
@@ -973,7 +973,7 @@ class TestInstallmentsApi:
                 "paid_on": TODAY.isoformat(),
                 "period_no": 0,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert overdue_paid.status_code == 200, overdue_paid.text
         marked = seeded_client.post(

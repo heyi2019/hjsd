@@ -411,7 +411,7 @@ class TestBusinessFinanceIntegrationApi:
         paid = seeded_client.post(
             f"/api/installments/{contract_id}/payments",
             json={"amount": "100.00", "paid_on": TODAY.isoformat(), "period_no": 0},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert paid.status_code == 200
         assert paid.json()["schedule"]["status"] == "PAID"
@@ -427,7 +427,7 @@ class TestBusinessFinanceIntegrationApi:
             "/api/deposits",
             json={"pool_id": invest.id, "amount": "2000.00", "paid_on": TODAY.isoformat(),
                   "counterparty_id": deposit_counterparty(seeded_db)},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert deposit.status_code == 201
         assert deposit.json()["status"] == "PAID"
@@ -435,7 +435,7 @@ class TestBusinessFinanceIntegrationApi:
         returned = seeded_client.post(
             f"/api/deposits/{deposit.json()['id']}/returns",
             json={"amount": "500.00", "released_on": TODAY.isoformat()},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert returned.json()["status"] == "PARTIALLY_RETURNED"
 

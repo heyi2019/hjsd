@@ -1,5 +1,6 @@
 /** 分期合约的写操作与导出。 */
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { installmentsApi, type InstallmentListParams } from "../../shared/api/installments.api";
 import type { Installment } from "../../shared/api/types/installments";
@@ -17,6 +18,7 @@ export function useContractActions(params: {
   filters: InstallmentListParams;
 }) {
   const { modal, load, setExporting, filters } = params;
+  const payDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -61,11 +63,12 @@ export function useContractActions(params: {
     await runAction(async (isCurrent) => {
         await installmentsApi.pay(payTarget.id, {
           amount: values.amount as string,
+          pool_id: Number(values.pool_id),
           paid_on: values.paid_on as string,
           period_no: values.period_no === undefined ? undefined : Number(values.period_no),
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, payDraft.get(actionSession.current()).key);
         appMessage.success("收款已登记");
         if (isCurrent()) {
           setPayTarget(null);

@@ -55,7 +55,7 @@ describe("FinancePage：押金占用", () => {
 
     await pickSelect(modal, 1, /工作室运营押金/);
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
-    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ ledger_type: "STUDIO" })));
+    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ ledger_type: "STUDIO" }), expect.any(String)));
   });
 
   it("押金损失金额缺失时显示未知，不当成零", async () => {
@@ -138,6 +138,19 @@ describe("FinancePage：押金操作", () => {
 
     expect(await screen.findByText("合作方编号必须是正整数")).toBeInTheDocument();
     expect(vi.mocked(depositsApi.create)).not.toHaveBeenCalled();
+  });
+
+  it("释放日期早于押金实缴时在弹窗日期旁提示", async () => {
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], paid_on: "2099-01-01", remaining_amount: "100.00",
+      available_actions: ["RETURN"] }] as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /释\s*放/ }));
+    const modal = within(screen.getByRole("dialog"));
+    fireEvent.change(modal.getByLabelText("释放金额"), { target: { value: "20" } });
+    await ui.click(modal.getByRole("button", { name: "确认释放" }));
+    expect(await modal.findByText("操作日期不能早于实缴日期 2099-01-01")).toBeVisible();
+    expect(depositsApi.release).not.toHaveBeenCalled();
   });
 
   it("押金释放金额超过大额剩余一分时提示并阻止提交", async () => {
@@ -233,7 +246,7 @@ describe("FinancePage：押金操作", () => {
       category: "违约损失",
       reason: "对手方未按约返还",
       operator_user_ids: [2],
-    }]);
+    }, expect.any(String)]);
   });
 
   it("押金取消：PAID 押金填原因后调用 depositsApi.cancel（全额冲正由后端写）", async () => {

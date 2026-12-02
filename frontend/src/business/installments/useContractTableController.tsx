@@ -27,8 +27,8 @@ export function useContractTableController(params: { contractType: string; reloa
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
-  // 提前结清：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
-  const settlePermission: Permission = can("order.event.post") ? "order.event.post" : "finance.order.event.post";
+  // 收款和提前结清：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
+  const paymentPermission: Permission = can("order.event.post") ? "order.event.post" : "finance.order.event.post";
   const modal = useContractModalState(active);
   const {
     payTarget, deliverTarget, recoverTarget, cancelTarget, settleTarget, defaultTarget, waiveTarget, extendTarget,
@@ -142,16 +142,16 @@ export function useContractTableController(params: { contractType: string; reloa
 
   const { arrange: arrangeColumns } = useListViewColumns("INSTALLMENT");
   // 所有依赖均为稳定引用：gameLabel(useCallback) / forms(FormInstance) / setXxxTarget(useState setter)
-  // / settlePermission(字符串值) / openDeliver(已 useCallback)。故列数组只在依赖真正变化时重建，
+  // / paymentPermission(字符串值) / openDeliver(已 useCallback)。故列数组只在依赖真正变化时重建，
   // 搜索键入、翻页、loading 变化不再重复构造两个大列数组。
   const { columns: rawColumns, scheduleColumns } = useMemo(() => buildContractColumns({
     gameLabel,
     payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, settlePermission,
+    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
   }), [gameLabel, payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
-    setWaiveTarget, setExtendTarget, openDeliver, settlePermission]);
+    setWaiveTarget, setExtendTarget, openDeliver, paymentPermission]);
   // 列编排收敛到 controller 一次完成（arrange 引用由共享模块稳定），Panel 直接用 columns。
   const columns = useMemo(() => arrangeColumns(rawColumns), [arrangeColumns, rawColumns]);
 
@@ -166,7 +166,7 @@ export function useContractTableController(params: { contractType: string; reloa
     setPageSize,
     pageTotal,
     can,
-    settlePermission,
+    paymentPermission,
     payTarget,
     setPayTarget,
     deliverTarget,

@@ -17,12 +17,12 @@ import pytest
 import importlib
 from io import BytesIO
 from openpyxl import load_workbook
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.orders.creation.create import create_order
 from app.business.installments.creation import create as inst_create
@@ -162,6 +162,9 @@ def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded
 def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):
     """导出走同一份 schema：剩余字段不能只在页面有、导出没有。"""
     contract = _contract(seeded_db)
+    period = seeded_db.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == contract.id,
+                                                                  InstallmentSchedule.period_no == 1))
+    period.due_on = date.today() - timedelta(days=1)
     contract.form_extra = {"备注来源": "人工录入", "核验次数": 0}
     seeded_db.commit()
 
@@ -182,7 +185,8 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     assert row["业务类型"] == "提号"
     assert Decimal(row["总应收"]) == Decimal("1200.00")
     assert Decimal(row["坏账"]) == Decimal("0.00")
-    assert row["状态"] == "还款中"
+    assert "还款客户" in header
+    assert row["状态"] == "逾期"
     assert "人工录入" in row["操作扩展字段"]
     assert not row["操作扩展字段"].startswith("{")
     assert not row["期次明细"].startswith("[")
@@ -197,6 +201,7 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     assert "合约号" in rows[0] and "期次" in rows[0] and len(rows) == 4
     assert [row[1] for row in rows[1:]] == [0, 1, 2]
     assert Decimal(str(rows[2][3])) == Decimal("500.00")
+    assert rows[2][rows[0].index("状态")] == "逾期"
     assert all(row[0] == contract.inst_no for row in rows[1:])
 
     stored = seeded_db.scalar(select(Installment).where(Installment.id == contract.id))
@@ -212,7 +217,7 @@ def test_installment_export_uses_same_status_type_and_date_filters_as_list(seede
         contract.contract_type = "STOCK_SALE"
         contract.status = "OVERDUE"
     wrong_type.status = "OVERDUE"
-    wrong_status.status = "ACTIVE"
+    wrong_status.status = "SETTLED"
     seeded_db.get(Order, wrong_date.order_id).trade_date = date(2026, 9, 1)
     seeded_db.flush()
     filters = {"status": "OVERDUE", "contract_type": "STOCK_SALE", "trade_date_from": "2026-10-01", "trade_date_to": "2026-10-31"}

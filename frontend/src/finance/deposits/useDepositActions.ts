@@ -1,5 +1,6 @@
 import { Form } from "antd";
 import { useState } from "react";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { depositsApi } from "../../shared/api/deposits.api";
 import type { Deposit } from "../../shared/api/types/finance";
@@ -14,6 +15,9 @@ interface DepositActionsDeps {
 
 /** 押金占用写路径：登记、编辑、删除、释放、损失和取消。 */
 export function useDepositActions({ load, write }: DepositActionsDeps) {
+  const createDraft = useIdempotencyDraft();
+  const returnDraft = useIdempotencyDraft();
+  const lossDraft = useIdempotencyDraft();
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositEditTarget, setDepositEditTarget] = useState<Deposit | null>(null);
   const [returnTarget, setReturnTarget] = useState<Deposit | null>(null);
@@ -25,6 +29,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
   const [cancelForm] = Form.useForm();
 
   const openDepositCreate = () => {
+    createDraft.reset();
     setDepositEditTarget(null);
     depositForm.resetFields();
     depositForm.setFieldsValue({ paid_on: today() });
@@ -56,11 +61,13 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
   };
 
   const openReturn = (target: Deposit) => {
+    returnDraft.reset();
     setReturnTarget(target);
     returnForm.setFieldsValue({ released_on: today() });
   };
 
   const openLoss = (target: Deposit) => {
+    lossDraft.reset();
     setLossTarget(target);
     lossForm.setFieldsValue({ lost_on: today() });
   };
@@ -93,7 +100,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         await depositsApi.update(editing.id, payload);
         appMessage.success("押金占用已更新");
       } else {
-        await depositsApi.create(payload);
+        await depositsApi.create(payload, createDraft.get().key);
         appMessage.success("押金占用已登记");
       }
       closeDeposit();
@@ -111,7 +118,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         released_on: values.released_on as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
-      });
+      }, returnDraft.get().key);
       appMessage.success("押金释放已登记");
       setReturnTarget(null);
       returnForm.resetFields();
@@ -131,7 +138,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         reason: values.reason as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
-      });
+      }, lossDraft.get().key);
       appMessage.success("押金损失已登记");
       setLossTarget(null);
       lossForm.resetFields();

@@ -144,7 +144,7 @@ def test_installment_order_context_reads_only_display_fields(seeded_db):
     finally:
         event.remove(connection, "after_cursor_execute", record_sql)
     context = contexts[order.id]
-    assert contexts[peer_order.id]["party_name"] == "分期同行"
+    assert contexts[peer_order.id]["party_name"] is None
     assert contexts[peer_order.id]["account_game_account"] == "历史快照账号"
     assert contexts[peer_order.id]["bound_phone"] == "13600000000"
     assert contexts[peer_order.id]["bound_phone_owner"] == "客户"
@@ -154,7 +154,7 @@ def test_installment_order_context_reads_only_display_fields(seeded_db):
     assert contexts[cleared_order.id]["bound_phone"] == ""
     assert contexts[cleared_order.id]["bound_phone_owner"] is None
     assert context["party_name"] == "分期客户"
-    assert len(statements) == 3
+    assert len(statements) == 2
     assert all("stocks.game_password" not in sql and "stocks.account_images" not in sql for sql in statements)
     assert all("customers.phone" not in sql and "counterparties.phone" not in sql for sql in statements)
 
@@ -342,6 +342,10 @@ def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client,
     inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约")
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="50", periods=1, per_period="150")
     inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
+    current_period = seeded_db.scalar(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == second.id, InstallmentSchedule.period_no == 1))
+    current_period.due_on = date.today()
+    seeded_db.flush()
     rows = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers).json()["items"]
     old = next(row for row in rows if row["id"] == first.id)
     assert Decimal(old["total_receivable"]) == 100 and Decimal(old["paid_amount"]) == 50
@@ -613,3 +617,34 @@ def test_installment_order_context_supports_large_id_sets(seeded_db):
     result = inst_queries.installment_order_context(seeded_db, orders)
     assert len(result) == 65536
     assert result[65536]["order_no"] == "O65536"
+
+
+def test_payment_retry_and_settlement_use_confirmed_pool(seeded_db, seeded_client, headers):
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    url = f"/api/installments/{contract.id}"
+    pay = {"pool_id": 2, "amount": "20", "paid_on": TODAY.isoformat()}
+    keyed = {**headers, "Idempotency-Key": "payment-retry"}
+    first = seeded_client.post(f"{url}/payments", headers=keyed, json=pay)
+    assert first.status_code == 200, first.text
+    repeat = seeded_client.post(f"{url}/payments", headers=keyed, json=pay)
+    assert repeat.json() == first.json()
+    page = seeded_client.get("/api/installments", headers=headers).json()
+    assert page["items"][0]["last_payment_pool_id"] == 2
+    settled = seeded_client.post(f"{url}/settle-early", headers=headers, json={"paid_on": TODAY.isoformat()})
+    assert settled.status_code == 200, settled.text
+    payments = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no,
+    ).order_by(Cashflow.id)).all()
+    assert payments == [(2, Decimal("20")), (2, Decimal("80"))]
+
+
+def test_repayment_customer_comes_from_borrower_or_buyer(seeded_db):
+    from app.customers.profiles.customer_ops.writes import create_customer
+    from app.business.orders.creation.create_roles.roles import add_customer_role
+    seller, buyer, borrower = [create_customer(seeded_db, display_name=name, actor="pytest")
+                               for name in ("原卖家", "售出买家", "分期客户")]
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+                         customer_roles=[(seller.id, "SELLER"), (buyer.id, "BUYER")])
+    assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_name"] == "售出买家"
+    add_customer_role(seeded_db, order.id, borrower.id, "INSTALLMENT_CUSTOMER", actor="pytest")
+    assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_name"] == "分期客户"

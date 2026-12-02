@@ -1,12 +1,38 @@
-import { Input, Typography } from "antd";
+import { useEffect, useMemo } from "react";
+import { poolsApi } from "../../../shared/api/pools.api";
+import { useReferenceList } from "../../../shared/hooks/useReferenceList";
+import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
+function PaymentPoolField({ previous }: { previous?: number | null }) {
+  const form = Form.useFormInstance();
+  const { items, settled, loading, error, reload } = useReferenceList("pools", poolsApi.list);
+  const active = useMemo(() => items.filter((pool) => pool.status === "ACTIVE"), [items]);
+  const ready = settled && !loading && !error;
+  useEffect(() => {
+    if (!ready) return;
+    if (active.some((pool) => pool.id === form.getFieldValue("pool_id"))) return;
+    const suggested = previous != null
+      ? active.find((pool) => pool.id === previous)
+      : active.find((pool) => pool.is_default) ?? (active.length === 1 ? active[0] : undefined);
+    form.setFieldValue("pool_id", suggested?.id);
+  }, [active, form, previous, ready]);
+  return <CfgItem name="pool_id" label="本次收款账户" fixedLabel="本次收款账户" alwaysActive alwaysRequired
+    extra={error ? <Typography.Link onClick={() => void reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link> : undefined}
+    rules={[{ required: true, message: "请选择本次收款账户" }, { validator: async (_, value) => {
+      if (!ready || (value != null && !active.some((pool) => pool.id === value))) throw new Error("请选择可用的收款账户");
+    } }]}>
+    <Select loading={loading} disabled={ready ? undefined : true} placeholder="请选择收款账户"
+      options={active.map((pool) => ({ value: pool.id, label: pool.name }))} />
+  </CfgItem>;
+}
+
 export function PayModal({ controller }: { controller: ContractTableController }) {
-  const { employees, payForm, payTarget, setPayTarget, submitPay, write } = controller;
+  const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;
   return (
     <InstallmentActionModal
       title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
@@ -16,11 +42,12 @@ export function PayModal({ controller }: { controller: ContractTableController }
       form={payForm}
       onFinish={submitPay}
       write={write}
-      permission="order.event.post"
+      permission={paymentPermission}
       submitLabel="确认收款"
       employees={employees}
       testIdSuffix="installment-pay"
     >
+      {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
       <CfgItem name="period_no" label="期次（0=首付，留空按到期顺序）">
         <Select
           allowClear
@@ -47,7 +74,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
 }
 
 export function SettleModal({ controller }: { controller: ContractTableController }) {
-  const { employees, settleForm, settlePermission, settleTarget, setSettleTarget, submitSettleEarly, write } =
+  const { employees, settleForm, paymentPermission, settleTarget, setSettleTarget, submitSettleEarly, write } =
     controller;
   return (
     <InstallmentActionModal
@@ -58,16 +85,17 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       form={settleForm}
       onFinish={submitSettleEarly}
       write={write}
-      permission={settlePermission}
+      permission={paymentPermission}
       submitLabel="确认提前结清"
       employees={employees}
       intro={
         <Typography.Paragraph type="secondary">
-          一次性收清全部剩余应收，逐期生成收款并关闭未来期次；不指定资金账户时按原收款资金账户入账。
+          剩余应收将逐期记入本次选择的账户。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-settle"
     >
+      {settleTarget && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
       <CfgItem
         name="paid_on"
         label="结清日期"

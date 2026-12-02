@@ -49,7 +49,13 @@ def list_installments_page(
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
     items = inst_queries.list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
-    return PageOut(items=_installment_outputs(db, items, include_details=True),
+    rows = _installment_outputs(db, items, include_details=True)
+    last_pools = inst_queries.last_payment_pools(db, [item.inst_no for item in items])
+    for row in rows:
+        previous = last_pools.get(row.inst_no)
+        if previous is not None and _user.can_see_pool(previous):
+            row.last_payment_pool_id = previous
+    return PageOut(items=rows,
                    total=inst_queries.count_installments(db, **filters, user=_user), limit=limit, offset=offset)
 
 @router.get("/installments/totals", response_model=InstallmentTotalsOut)

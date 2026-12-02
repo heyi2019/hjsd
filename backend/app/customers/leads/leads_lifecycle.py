@@ -9,7 +9,7 @@ from app.core.input_validation import required_text
 from app.core.errors import Conflict, NotFound
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, EntityType, LeadStatus
-from app.domain.parties import CustomerLead
+from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.form_values import set_extra_values
@@ -24,6 +24,7 @@ def convert_lead(
     lead_id: int,
     *,
     order_no: str,
+    confirmed_order_no: str | None = None,
     actor: str,
     user: CurrentUser | None = None,
     extra_values: Mapping[str, Any] | None = None,
@@ -41,6 +42,15 @@ def convert_lead(
     order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
     if order is None:
         raise NotFound("订单不存在", details={"order_no": normalized_order_no})
+    role_id = session.scalar(select(OrderCustomerRole.id).where(
+        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
+    ).limit(1).with_for_update(read=True))
+    cross_customer = role_id is None
+    if cross_customer and (confirmed_order_no or "").strip().upper() != order.order_no:
+        raise Conflict(
+            f"订单 {order.order_no} 未关联此需求的客户，请核对后确认跨客户转单",
+            details={"requires_confirmation": True, "order_no": order.order_no, "lead_id": lead.id},
+        )
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
@@ -57,6 +67,7 @@ def convert_lead(
         actor=actor,
         before={"extra_values": before_extras} if before_extras else None,
         after={"status": lead.status, "converted_order_no": order.order_no,
+               **({"cross_customer_confirmed": True, "customer_id": lead.customer_id} if cross_customer else {}),
                **({"extra_values": saved_extras} if saved_extras else {})},
     )
     upsert_operation_operators(

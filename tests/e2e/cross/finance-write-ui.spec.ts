@@ -153,6 +153,22 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await row.getByRole("button", { name: "释放" }).click();
     const releaseDialog = page.getByRole("dialog", { name: "押金释放" });
     await releaseDialog.getByLabel("释放金额").fill("12.00");
+    const releasePath = `/api/deposits/${deposit.id}/returns`;
+    let lostResponse: { key: string | null; flowNo: string } | undefined;
+    await page.route((url) => url.pathname === releasePath, async (route) => {
+      if (lostResponse || route.request().method() !== "POST") return route.fallback();
+      const upstream = await route.fetch();
+      expect(upstream.status()).toBe(200);
+      const history = (await upstream.json()).action_history;
+      lostResponse = {
+        key: await route.request().headerValue("idempotency-key"),
+        flowNo: history.find((action: { action: string }) => action.action === "RETURN").flow_no,
+      };
+      await route.abort("timedout");
+    });
+    await releaseDialog.getByRole("button", { name: "确认释放" }).click();
+    await expect(releaseDialog.getByRole("alert")).toBeVisible();
+    expect(lostResponse?.key).toMatch(/^[0-9a-f]{32}$/);
     const released = page.waitForResponse((r) => r.url().endsWith(`/deposits/${deposit.id}/returns`) && r.request().method() === "POST");
     await releaseDialog.getByRole("button", { name: "确认释放" }).click();
     const releaseResponse = await released;
@@ -161,6 +177,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(updated.returned_amount).toBe("12.00");
     expect(updated.remaining_amount).toBe("25.00");
     const release = updated.action_history.find((action: { action: string }) => action.action === "RETURN");
+    expect(await releaseResponse.request().headerValue("idempotency-key")).toBe(lostResponse?.key);
+    expect(release.flow_no).toBe(lostResponse?.flowNo);
     expect(release.operator_user_ids.length).toBeGreaterThan(0);
     await expect(row).toContainText(release.flow_no);
 

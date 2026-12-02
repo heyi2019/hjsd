@@ -3,7 +3,7 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { appMessage } from "../../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Card, Form, Input, Space } from "antd";
+import { Card, Checkbox, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -20,6 +20,8 @@ import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmploye
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
+import { LeadOrderField } from "./LeadOrderField";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
@@ -36,6 +38,10 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
   const write = useAsyncAction();
+  const convertSession = useRequestSession(convertTarget?.id);
+  const conflict = write.error?.details;
+  const confirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === convertTarget?.id
+    && typeof conflict.order_no === "string" ? conflict.order_no : undefined;
   const [createForm] = Form.useForm();
   const [closeForm] = Form.useForm();
   const [convertForm] = Form.useForm();
@@ -65,11 +71,19 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   };
   const convertLead = async (values: Record<string, unknown>) => {
     if (!convertTarget || !employeesReady) return;
+    const token = convertSession.current();
     await write.run(async () => {
-      const operatorUserIds = values.operator_user_ids as number[] | undefined;
-      const orderNo = String(values.order_id ?? "").trim();
-      if (operatorUserIds?.length) await leadsApi.convert(convertTarget.id, orderNo, values.form_extra as Record<string, unknown> | undefined, operatorUserIds);
-      else await leadsApi.convert(convertTarget.id, orderNo, values.form_extra as Record<string, unknown> | undefined);
+      const operatorIds = values.operator_user_ids as number[] | undefined;
+      const extras = values.form_extra as Record<string, unknown> | undefined;
+      const orderNo = String(values.order_id ?? "").trim().toUpperCase();
+      if (confirmationOrder === orderNo && values.confirm_cross === true) {
+        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
+      } else if (operatorIds?.length) {
+        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
+      } else {
+        await leadsApi.convert(convertTarget.id, orderNo, extras);
+      }
+      if (!convertSession.isCurrent(token)) return;
       appMessage.success("需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
     });
   };
@@ -170,12 +184,22 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="LEADCONVERT" form={convertForm} onFinish={convertLead}>
-          <CfgItem name="order_id" label="订单编号" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入订单编号" }]}><Input placeholder="例如 HS0001" /></CfgItem>
+          wrapperCol={{ flex: "auto" }} scope="LEADCONVERT" form={convertForm} onFinish={convertLead}
+          onValuesChange={(changes) => {
+            if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
+          }}>
+          <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id}</Form.Item>
+          <LeadOrderField key={convertTarget.id} lead={convertTarget} />
+          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false}
+            rules={[{ validator: async (_, checked) => {
+              if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
+            } }]}>
+            <Checkbox>已核对，确认关联其他客户的订单 {confirmationOrder}</Checkbox>
+          </Form.Item>}
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSection testIdSuffix="lead-convert" />
           <CompactActions cancelDisabled={write.pending}>
-            <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>确认转单</PermissionButton>
+            <PermissionButton permission="customer.create" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
           </CompactActions>
         </BusinessRegistrationForm>
       </FieldConfigScope>

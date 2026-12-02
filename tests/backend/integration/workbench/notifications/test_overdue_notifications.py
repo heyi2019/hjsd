@@ -162,3 +162,25 @@ def test_concurrent_overdue_sync_creates_one_notification(v1_engine):
         engine.dispose()
         with v1_engine.begin() as connection:
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+
+
+def test_unmarked_overdue_matches_dashboard_list_and_reminder(seeded_client, seeded_db, headers):
+    past = date.today() - timedelta(days=1)
+    order, period = _schedule(seeded_db, 1, due=past)
+    _schedule(seeded_db, 2, due=date.today())
+    _schedule(seeded_db, 3, due=past, received="80", waived="20")
+    _schedule(seeded_db, 4, due=past, status="CANCELLED")
+    seeded_db.add(InstallmentSchedule(installment_id=period.installment_id, period_no=2, due_on=past,
+                                      due_amount=20, received_amount=5, waived_amount=0))
+    seeded_db.flush()
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
+    assert sync_overdue_installment_notifications_for_user(seeded_db, _user()) == 2
+    summary = seeded_client.get("/api/workbench/summary", headers=headers).json()
+    assert summary["installments"]["overdue_count"] == 1
+    page = seeded_client.get("/api/installments", headers=headers,
+                             params={"status": "OVERDUE", "contract_type": "STOCK_SALE"}).json()
+    assert [item["order_id"] for item in page["items"]] == [order.id]
+    assert page["items"][0]["is_overdue"] and page["items"][0]["status"] == "PENDING"
+    item = page["items"][0]
+    assert item["display_status"] == "OVERDUE"
+    assert [row["display_status"] for row in item["schedules"]] == ["OVERDUE", "OVERDUE"]

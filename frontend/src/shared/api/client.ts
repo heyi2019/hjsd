@@ -177,6 +177,7 @@ export function backendConnectionError(): string | null {
 
 /** 从 axios 错误里抽出 v1 统一错误体。 */
 export interface NormalizedError {
+  details?: Record<string, unknown>;
   message: string;
   code?: string;
 }
@@ -184,7 +185,7 @@ export interface NormalizedError {
 export function normalizeError(error: unknown): NormalizedError {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as
-      | { code?: string; message?: string }
+      | { code?: string; message?: string; details?: Record<string, unknown> }
       | undefined;
 
     // 已知的服务依赖错误有明确业务提示；未知 5xx 仍用兜底，避免暴露堆栈。
@@ -204,7 +205,7 @@ export function normalizeError(error: unknown): NormalizedError {
     }
 
     // v1 唯一错误结构：{ code, message, details }
-    if (data?.message) return { message: data.message, code: data.code };
+    if (data?.message) return { message: data.message, code: data.code, details: data.details };
 
     // 无响应体：后端不可达 / 超时 / 被 CORS 拒绝
     if (!error.response) {

@@ -79,7 +79,7 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
 
   // 第 1 期收款 → ACTIVE，剩余应收递减
   const p1 = await request.post(`${base}/installments/${inst.id}/payments`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status(), "第 1 期收款失败").toBe(200);
@@ -91,7 +91,7 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
   let settledInst: any;
   for (const period_no of [2, 3]) {
     const p = await request.post(`${base}/installments/${inst.id}/payments`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { amount: "400.00", paid_on: TRADE_DATE, period_no },
     });
     expect(p.status(), `第 ${period_no} 期收款失败`).toBe(200);
@@ -162,7 +162,7 @@ test("分期独有动作：提前结清（剩余应收归零）", async ({ reque
 
   // 先收 1 期
   const p1 = await request.post(`${base}/installments/${instId}/payments`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status()).toBe(200);
@@ -199,7 +199,7 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
 
   // 收 1 期后再取消（未结清状态）
   const p1 = await request.post(`${base}/installments/${instId}/payments`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status()).toBe(200);
@@ -239,7 +239,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
   let paidInst: any;
   for (const period_no of [1, 2, 3]) {
     const p = await request.post(`${base}/installments/${instId}/payments`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { amount: "400.00", paid_on: TRADE_DATE, period_no },
     });
     expect(p.status()).toBe(200);

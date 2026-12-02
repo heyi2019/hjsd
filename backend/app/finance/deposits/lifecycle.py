@@ -35,6 +35,11 @@ from ._shared import (
 )
 
 
+def _validate_action_date(deposit: Deposit, occurred_on: date, field: str) -> None:
+    if occurred_on < deposit.paid_on:
+        raise Validation("操作日期不能早于押金实缴日期", details={"field": field, "paid_on": deposit.paid_on.isoformat()})
+
+
 def return_deposit(
     session: Session,
     deposit_id: int,
@@ -47,6 +52,7 @@ def return_deposit(
     user: CurrentUser | None = None,
 ) -> Deposit:
     deposit = _locked_deposit(session, deposit_id, user)
+    _validate_action_date(deposit, released_on, "released_on")
     _assert_returnable(deposit, "退还")
     money = positive_amount(amount, field="amount")
     outstanding = _outstanding(deposit)
@@ -115,6 +121,7 @@ def cancel_deposit(
     保证池内余额与押金台账始终勾稽。已发生退还/损失的走 return/loss。
     """
     deposit = _locked_deposit(session, deposit_id, user)
+    _validate_action_date(deposit, cancelled_on, "cancelled_on")
     if "CANCEL" not in _deposit_actions(deposit):
         raise Validation(
             "只有未发生退还/损失的押金可取消",
@@ -188,6 +195,7 @@ def lose_deposit(
 ) -> Cashflow:
     """把未释放押金转为受控运营费用，押金占用同步减少。"""
     deposit = _locked_deposit(session, deposit_id, user)
+    _validate_action_date(deposit, lost_on, "lost_on")
     _assert_returnable(deposit, "登记损失")
     text_reason = _text(
         reason,

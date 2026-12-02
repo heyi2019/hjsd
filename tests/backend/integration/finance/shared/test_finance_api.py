@@ -378,15 +378,15 @@ class TestFinanceApi:
         )
         seeded_db.commit()
         request = seeded_client.put if action == "deposit-edit" else seeded_client.post
-        missing = request(url, headers=headers, json=payload)
+        missing = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert "条件凭据" in missing.text
 
-        spoofed = request(url, headers=headers, json={**payload, "form_extra": {dependency: ""}})
+        spoofed = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {dependency: ""}})
         assert spoofed.status_code == 422, spoofed.text
         assert "条件凭据" in spoofed.text
 
-        saved = request(url, headers=headers, json={**payload, "form_extra": {"receipt": "凭据A"}})
+        saved = request(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
         assert saved.status_code == (201 if action in {"deposit", "transfer", "reconcile"} else 200), saved.text
         if action == "transfer":
             assert all(flow["form_extra"]["receipt"] == "凭据A" for flow in saved.json()["cashflows"])
@@ -433,7 +433,7 @@ class TestFinanceApi:
             required_when={"field": "pool_id", "op": "eq", "values": [str(other.id)]},
         )
         seeded_db.commit()
-        response = seeded_client.post("/api/deposits", headers=headers, json={
+        response = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
             "counterparty_id": deposit_counterparty(seeded_db),
         })
@@ -479,10 +479,10 @@ class TestFinanceApi:
         create_order_form_field(seeded_db, order_type_code=scope, field_key="receipt",
                                 label="操作凭据", required=True, actor="pytest")
         seeded_db.commit()
-        missing = seeded_client.post(url, headers=headers, json=payload)
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
         assert "操作凭据" in missing.text
-        saved = seeded_client.post(url, headers=headers, json={**payload, "form_extra": {"receipt": "凭据A"}})
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
         assert saved.status_code == 200, saved.text
         assert saved.json()["form_extra"]["receipt"] == "凭据A"
 
@@ -701,7 +701,7 @@ class TestFinanceApi:
                 "amount": "10.00",
                 "occurred_on": TODAY.isoformat(),
             },
-            headers=scoped_headers,
+            headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert transfer.status_code == 404
 
@@ -788,7 +788,7 @@ class TestFinanceApi:
         create_other_pool = seeded_client.post(
             "/api/deposits",
             json={"pool_id": 2, "amount": "5", "paid_on": TODAY.isoformat()},
-            headers=scoped_headers,
+            headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert create_other_pool.status_code == 404
 
@@ -1053,7 +1053,7 @@ class TestFinanceApi:
                 "source_order_id": foreign_order.id,
                 "counterparty_id": deposit_counterparty(seeded_db),
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
 
         assert response.status_code == 404, response.text
@@ -1086,7 +1086,7 @@ class TestFinanceApi:
                 "occurred_on": TODAY.isoformat(),
                 "note": "补充买号资金",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
 
         assert response.status_code == 201, response.text
@@ -1250,7 +1250,7 @@ class TestFinanceApi:
                 "category": "OPERATING_COST",
                 "reason": "对方违约扣除",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 200, response.text
         assert response.json()["category"] == "OPERATING_COST"
@@ -1750,3 +1750,44 @@ def test_account_filter_rejects_invalid_database_id(seeded_client, headers, path
 def test_order_and_owner_filters_reject_invalid_database_ids(seeded_client, headers, path, field, value):
     response = seeded_client.get(path, headers=headers, params={field: value})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("endpoint", ["transfers", "deposits", "returns", "losses"])
+def test_retry_funding_draft_books_once(seeded_client, seeded_db, headers, endpoint):
+    if endpoint == "transfers":
+        url = "/api/transfers"
+        payload = {"source_pool_id": 1, "target_pool_id": 2, "occurred_on": TODAY.isoformat()}
+    elif endpoint == "deposits":
+        url = "/api/deposits"
+        payload = {"pool_id": 1, "counterparty_id": deposit_counterparty(seeded_db), "paid_on": TODAY.isoformat()}
+    else:
+        deposit = create_deposit(seeded_db, pool_id=1, counterparty_id=deposit_counterparty(seeded_db),
+                                 amount="100", paid_on=TODAY, actor="pytest")
+        url = f"/api/deposits/{deposit.id}/{endpoint}"
+        payload = ({"released_on": TODAY.isoformat()} if endpoint == "returns" else
+                   {"lost_on": TODAY.isoformat(), "reason": "部分损失", "category": "违约损失"})
+    payload["amount"] = "10"
+    keyed = {**headers, "Idempotency-Key": uuid4().hex}
+    first = seeded_client.post(url, headers=keyed, json=payload)
+    assert first.is_success, first.text
+    flows = seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all()
+    retry = seeded_client.post(url, headers=keyed, json=payload)
+    assert retry.status_code == first.status_code and retry.json() == first.json()
+    assert seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all() == flows
+    assert seeded_client.post(url, headers=keyed, json={**payload, "amount": "11"}).status_code == 409
+    again = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert again.is_success and again.json() != first.json()
+
+
+def test_current_pool_and_reconciliation_share_cutoff(seeded_client, seeded_db, headers):
+    from datetime import timedelta
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    for day, amount in [(today, "20"), (tomorrow, "500")]:
+        create_cashflow(seeded_db, pool_id=1, occurred_on=day, direction="IN", category="OTHER", amount=amount, actor="pytest")
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert pool_balance(seeded_db, 1)["cash_balance"] == 20
+    assert Decimal(next(row["cash_balance"] for row in overview["items"] if row["pool_id"] == 1)) == 20
+    for day, expected in [(today, 20), (tomorrow, 520)]:
+        preview = seeded_client.get("/api/reconciliations/preview", params={"pool_id": 1, "reconciled_on": day}, headers=headers)
+        assert Decimal(preview.json()["system_balance"]) == expected

@@ -5,6 +5,7 @@
 export interface Installment {
   id: number;
   inst_no: string;
+  last_payment_pool_id?: number | null;
   order_id: number;
   contract_type: string;
   principal: string;
@@ -21,7 +22,9 @@ export interface Installment {
   total_receivable: string;
   /** 剩余应收：总应收 − 已收 − 坏账，且不小于 0；后端下发，前端不再相减。 */
   remaining_receivable: string;
+  is_overdue?: boolean;
   status: string;
+  display_status?: string | null;
   operator?: string | null;
   delivered_on?: string | null;
   note?: string | null;
@@ -85,6 +88,7 @@ export interface Schedule {
   received_amount: string;
   waived_amount?: string;
   status: string;
+  display_status?: string | null;
   /** 后端下发的期次可用动作（waive/extend）；前端只回显 */
   available_actions: string[];
 }

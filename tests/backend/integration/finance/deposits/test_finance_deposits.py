@@ -389,10 +389,10 @@ class TestDepositLedgerType:
 
     def test_business_deposit_api_requires_counterparty_on_create_and_edit(self, seeded_client, seeded_db, headers):
         payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
-        missing = seeded_client.post("/api/deposits", headers=headers, json=payload)
+        missing = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422
         party_id = deposit_counterparty(seeded_db)
-        created = seeded_client.post("/api/deposits", headers=headers, json={**payload, "counterparty_id": party_id})
+        created = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "counterparty_id": party_id})
         assert created.status_code == 201, created.text
         rejected = seeded_client.put(f"/api/deposits/{created.json()['id']}", headers=headers, json=payload)
         assert rejected.status_code == 422
@@ -577,3 +577,22 @@ def test_disabled_pool_still_allows_historical_deposit_actions(seeded_db, ledger
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == str(deposit.id), Cashflow.source_type == "DEPOSIT")).all()
     assert len(flows) == 2
     assert all(flow.ledger_type == ledger_type and flow.pool_id == pool.id for flow in flows)
+
+
+@pytest.mark.parametrize("action,field,extra", [
+    ("returns", "released_on", {"amount": "10"}),
+    ("losses", "lost_on", {"amount": "10", "category": "违约损失", "reason": "损失"}),
+    ("cancel", "cancelled_on", {"reason": "登记有误"}),
+])
+def test_deposit_action_cannot_predate_payment(seeded_client, seeded_db, headers, action, field, extra):
+    from datetime import timedelta
+    item = create_deposit(seeded_db, pool_id=1, counterparty_id=deposit_counterparty(seeded_db),
+                          paid_on=TODAY, amount="100", actor="pytest")
+    url = f"/api/deposits/{item.id}/{action}"
+    early = seeded_client.post(url, json={**extra, field: (TODAY - timedelta(days=1)).isoformat()},
+                               headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert early.status_code == 422 and field in early.text
+    assert item.status == "PAID"
+    same_day = seeded_client.post(url, json={**extra, field: TODAY.isoformat()},
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert same_day.status_code == 200, same_day.text

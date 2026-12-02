@@ -2,9 +2,15 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 
+from app.shared.idempotency import reserve_idempotency, complete_idempotency
+from app.business.installments._shared import get_installment
+from app.business.installments.queries import last_payment_pools
+from app.core.errors import NotFound
 from app.core.database import get_db
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
@@ -16,7 +22,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.business.installments.operation_schema import CancelIn, DefaultIn, EarlySettlementIn, PaymentIn
-from app.business.installments.output_schema import InstallmentCancelResult, InstallmentOut, PaymentResult, ScheduleOut
+from app.business.installments.output_schema import InstallmentCancelResult, InstallmentOut, PaymentResult
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments import settlement as inst_settlement
@@ -30,7 +36,7 @@ post_payment = require_permissions(
 )
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 
-from ._router_shared import _installment_output
+from ._router_shared import _installment_output, _schedule_output
 
 @router.post(
     "/installments/{installment_id}/payments", response_model=PaymentResult
@@ -40,7 +46,15 @@ def pay_installment(
     payload: PaymentIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_payment,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> PaymentResult:
+    get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"installments/{installment_id}/payments", key=idempotency_key, payload=payload)
+    if replay is not None:
+        pool_id = replay["installment"]["last_payment_pool_id"]
+        if not user.can_see_pool(pool_id):
+            raise NotFound("收款账户不存在")
+        return PaymentResult.model_validate(replay)
     installment, schedule = inst_pay(
         db,
         installment_id,
@@ -54,10 +68,13 @@ def pay_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return PaymentResult(
+    result = PaymentResult(
         installment=_installment_output(db, installment),
-        schedule=ScheduleOut.model_validate(schedule),
+        schedule=_schedule_output(schedule, installment.status),
     )
+    result.installment.last_payment_pool_id = last_payment_pools(db, [installment.inst_no])[installment.inst_no]
+    complete_idempotency(record, result)
+    return result
 
 def _cancel_installment(
     installment_id: int,

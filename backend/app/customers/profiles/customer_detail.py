@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -12,7 +13,8 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.domain.enums import OrderStatus, ScheduleStatus
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
+from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -137,15 +139,15 @@ def get_customer_detail(
             .order_by(Installment.id.desc())
         ).all()
     ) if order_ids else []
-    installment_ids = [item.id for item in installments]
+    collectible_ids = [item.id for item in installments if item.status in COLLECTIBLE_STATUSES]
     overdue_by_installment = dict(session.execute(
         select(InstallmentSchedule.installment_id, func.count(InstallmentSchedule.id))
         .where(
-            InstallmentSchedule.installment_id.in_(installment_ids),
-            InstallmentSchedule.status == ScheduleStatus.OVERDUE.value,
+            InstallmentSchedule.installment_id.in_(collectible_ids),
+            period_is_overdue(InstallmentSchedule, date.today()),
         )
         .group_by(InstallmentSchedule.installment_id)
-    ).all()) if installment_ids else {}
+    ).all()) if collectible_ids else {}
 
     order_no_by_id = {item["order_id"]: item["order_no"] for item in orders}
     installment_items: list[dict[str, Any]] = []

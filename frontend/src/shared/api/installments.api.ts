@@ -41,11 +41,13 @@ export const installmentsApi = {
   pay: (
     id: number,
     payload: { amount: string; paid_on: string; period_no?: number; pool_id?: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> },
+    key: string,
   ) =>
     api
       .post<{ installment: Installment; schedule: Schedule }>(
         `/installments/${id}/payments`,
         payload,
+        idempotencyConfig(key),
       )
       .then((r) => r.data),
   cancel: (id: number, payload: { cancelled_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, origin?: "ORDER") =>

@@ -9,6 +9,7 @@ import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
 import { useContractTableController } from "@/business/installments/useContractTableController";
 import type { Installment } from "@/shared/api/types/installments";
 
+import { poolsApi } from "@/shared/api/pools.api";
 import { installmentsApi } from "@/shared/api/installments.api";
 const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
@@ -115,6 +116,10 @@ const installments = [
 beforeEach(() => {
   vi.clearAllMocks();
   seedOrderFormFields();
+  vi.mocked(poolsApi.list).mockResolvedValue([
+    { id: 1, name: "默认账户", code: "A", status: "ACTIVE", pool_type: "OTHER", is_default: true },
+    { id: 2, name: "收款账户乙", code: "B", status: "ACTIVE", pool_type: "OTHER", is_default: false },
+  ]);
   installmentListFixture.mockResolvedValue(withBackendActions(installments));
   vi.mocked(installmentsApi.page).mockImplementation(async ({ limit, offset, sort_desc, ...filters }) => {
     const rows = await installmentListFixture(filters);
@@ -570,7 +575,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.clear(optionalNumber);
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalledWith(1,
-        expect.objectContaining({ form_extra: { receipt: "凭据A" } }),
+        expect.objectContaining({ form_extra: { receipt: "凭据A" } }), expect.any(String),
       ));
     });
 
@@ -624,7 +629,8 @@ describe("InstallmentsPanel：动作与减免", () => {
 
     it("登记收款提交后回传金额字符串与收款日期", async () => {
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
-      renderLight(<InstallmentsPanel />, { user: "admin" });
+      vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "finance", display_name: "财务同事", is_active: true }]);
+      renderLight(<InstallmentsPanel />, { user: "finance" });
       await screen.findByText("HS0001-INS01");
       // 列表按最新合约在前，首个「登记收款」可能是 DELIVERED 禁用态 → 点击可用的那个
       const payButton = screen
@@ -638,8 +644,10 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.type(modal.querySelector("#amount") as Element, "50.00");
       await ui.click(screen.getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalled());
-      const [id, payload] = vi.mocked(installmentsApi.pay).mock.calls[0] as [number, Record<string, unknown>];
+      const [id, payload] = vi.mocked(installmentsApi.pay).mock.calls[0];
       expect(id).toBe(1);
+      expect(payload.pool_id).toBe(1);
+      expect(vi.mocked(installmentsApi.pay).mock.calls[0][2]).toEqual(expect.any(String));
       expect(payload.amount).toBe("50.00");
       expect(typeof payload.amount).toBe("string");
       expect(payload.paid_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -798,16 +806,20 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
     });
 
     it("提前结清提交调用 settleEarly 并提示", async () => {
+      installmentListFixture.mockResolvedValue(withBackendActions([{ ...baseInstallment, last_payment_pool_id: 2 }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
       await ui.click(screen.getByRole("button", { name: /提前结清/ }));
       const modal = openModal("提前结清");
+      expect(await within(modal).findByText("收款账户乙")).toBeVisible();
+      await ui.click(within(modal).getByRole("combobox", { name: "本次收款账户" }));
+      await ui.click(await screen.findByText("默认账户", { selector: ".ant-select-item-option-content" }));
       await ui.clear(within(modal).getByLabelText("结清日期"));
       await ui.type(within(modal).getByLabelText("结清日期"), "2026-10-20{enter}");
       await ui.click(within(modal).getByRole("button", { name: /确认提前结清/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.settleEarly)).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ paid_on: "2026-10-20" }),
+        expect.objectContaining({ paid_on: "2026-10-20", pool_id: 1 }),
       ));
       expect(successSpy).toHaveBeenCalledWith("已提前结清，剩余应收一次性收清");
     });
@@ -1015,7 +1027,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(2));
-      expect(installmentsApi.pay).toHaveBeenLastCalledWith(2, expect.objectContaining({ amount: "30" }));
+      expect(installmentsApi.pay).toHaveBeenLastCalledWith(2, expect.objectContaining({ amount: "30" }), expect.any(String));
       await act(async () => finish({} as never));
     });
 

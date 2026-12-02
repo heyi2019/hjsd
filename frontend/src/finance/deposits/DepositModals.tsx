@@ -7,6 +7,15 @@ import { positiveIntegerRules, requiredMoneyRules } from "../../shared/lib/valid
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
+function actionDateRules(paidOn?: string) {
+  return [
+    { required: true },
+    { validator: async (_: unknown, value?: string) => {
+      if (value && paidOn && value < paidOn) throw new Error(`操作日期不能早于实缴日期 ${paidOn}`);
+    } },
+  ];
+}
+
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
@@ -94,7 +103,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       >
         <MoneyInput />
       </CfgItem>
-      <CfgItem name="released_on" label="释放日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+      <CfgItem name="released_on" label="释放日期" rules={actionDateRules(returnTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>
     </FundsActionModal>
@@ -117,7 +126,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       }
     >
       <CfgItem name="amount" label="损失金额" rules={requiredMoneyRules("损失金额")}><MoneyInput /></CfgItem>
-      <CfgItem name="lost_on" label="损失日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      <CfgItem name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="category" label="费用分类" rules={[{ required: true }]}><Input /></CfgItem>
       <CfgItem name="reason" label="损失原因" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>
     </FundsActionModal>
@@ -147,7 +156,7 @@ export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cance
         </>
       }
     >
-      <CfgItem name="cancelled_on" label="取消日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+      <CfgItem name="cancelled_on" label="取消日期" rules={actionDateRules(cancelTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>
       <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请填写取消原因" }]}>

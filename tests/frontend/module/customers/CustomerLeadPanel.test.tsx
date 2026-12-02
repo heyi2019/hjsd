@@ -46,6 +46,7 @@ beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
   seedOrderFormFields();
+  vi.mocked(leadsApi.orderOptions).mockResolvedValue(["HS0001"]);
   vi.mocked(leadsApi.page).mockResolvedValue(pageResponse(leads));
   vi.mocked(leadsApi.summary).mockResolvedValue({ total_count: 2, open_count: 1 });
   vi.mocked(customersApi.options).mockResolvedValue(customers);
@@ -534,9 +535,33 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const row = (await screen.findByText("LD-1")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: /转单/ }));
     const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
-    await ui.type(within(modal).getByLabelText("订单编号"), "HS0001");
+    await ui.click(within(modal).getByLabelText("订单编号"));
+    await ui.click(await screen.findByText("HS0001 · 张三"));
     await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
     await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
+  });
+
+  it("跨客户转单须再次勾选确认，替换订单号时清除确认", async () => {
+    const conflict = { isAxiosError: true, response: { status: 409, data: { message: "订单未关联此客户",
+      details: { requires_confirmation: true, order_no: "HS0099", lead_id: 1 } } } };
+    vi.mocked(leadsApi.convert).mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: /转单/ }));
+    const modal = within(screen.getByRole("dialog"));
+    const input = modal.getByLabelText("订单编号");
+    await ui.type(input, "HS0099");
+    await ui.click(modal.getByRole("button", { name: "确认转单" }));
+    await ui.click(await modal.findByRole("button", { name: "确认跨客户转单" }));
+    expect(leadsApi.convert).toHaveBeenCalledTimes(1);
+    await ui.click(modal.getByRole("checkbox"));
+    await ui.clear(input);
+    expect(modal.queryByRole("checkbox")).toBeNull();
+    await ui.type(input, "HS0099");
+    await ui.click(modal.getByRole("button", { name: "确认转单" }));
+    await ui.click(await modal.findByRole("checkbox"));
+    await ui.click(modal.getByRole("button", { name: "确认跨客户转单" }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenLastCalledWith(1, "HS0099", undefined, [1], "HS0099"));
   });
 
   it("转单时订单编号必填", async () => {

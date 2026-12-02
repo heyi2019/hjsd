@@ -11,6 +11,7 @@ from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 
 
@@ -26,9 +27,7 @@ def mark_overdue(
         select(InstallmentSchedule.id)
         .where(
             InstallmentSchedule.installment_id == Installment.id,
-            InstallmentSchedule.due_on < as_of,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-            < InstallmentSchedule.due_amount,
+            period_is_overdue(InstallmentSchedule, as_of),
             InstallmentSchedule.status != ScheduleStatus.OVERDUE.value,
         )
         .exists()
@@ -37,7 +36,7 @@ def mark_overdue(
         select(Installment)
         .join(Order, Order.id == Installment.order_id)
         .where(
-            Installment.status.in_((InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value, InstallmentStatus.OVERDUE.value)),
+            Installment.status.in_(COLLECTIBLE_STATUSES),
             pending_overdue,
         )
         .order_by(Installment.id)
@@ -55,8 +54,7 @@ def mark_overdue(
     rows = session.scalars(
         select(InstallmentSchedule).where(
             InstallmentSchedule.installment_id.in_(installments),
-            InstallmentSchedule.due_on < as_of,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount,
+            period_is_overdue(InstallmentSchedule, as_of),
             InstallmentSchedule.status != ScheduleStatus.OVERDUE.value,
         ).execution_options(populate_existing=True)
     ).all()

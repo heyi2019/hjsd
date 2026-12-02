@@ -1,5 +1,6 @@
 import { Form } from "antd";
 import { useState } from "react";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { transfersApi } from "../../shared/api/transfers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -13,10 +14,12 @@ interface TransferActionsDeps {
 
 /** 资金账户划转写路径：登记池间资金转移。 */
 export function useTransferActions({ load, write }: TransferActionsDeps) {
+  const draft = useIdempotencyDraft();
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferForm] = Form.useForm();
 
   const openTransfer = () => {
+    draft.reset();
     transferForm.setFieldsValue({ occurred_on: today() });
     setTransferOpen(true);
   };
@@ -37,7 +40,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
-      });
+      }, draft.get().key);
       appMessage.success("资金账户划转已登记");
       closeTransfer();
       await load();

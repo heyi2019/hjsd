@@ -100,7 +100,7 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     const row = (await screen.findByText("operator01")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const dialog = within(await screen.findByRole("dialog", { name: "编辑用户：operator01" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "编辑用户：业务同事" }));
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
     expect(await dialog.findByText("update fail")).toBeInTheDocument();
   });
@@ -111,7 +111,7 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     const row = (await screen.findByText("operator01")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: /重置密码/ }));
-    const resetDialog = within(await screen.findByRole("dialog", { name: "重置密码：operator01" }));
+    const resetDialog = within(await screen.findByRole("dialog", { name: "重置密码：业务同事" }));
     await ui.type(resetDialog.getByPlaceholderText("新密码（至少 8 位）"), "new-password");
     await ui.click(resetDialog.getByRole("button", { name: /OK/ }));
     expect(await resetDialog.findByText("reset fail")).toBeInTheDocument();

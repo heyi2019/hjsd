@@ -65,6 +65,24 @@
 :is(.inventory-mobile-detail, .orders-ledger-mobile-detail) .cashflow-details-table .ant-table-cell:first-child {
   position: relative;
 }
+.order-detail__mobile-footer {
+  position: fixed;
+  z-index: 19;
+  inset-inline: 0;
+  bottom: 0;
+  padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
+    max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
+  background: var(--color-surface);
+  border-top: var(--border-w) solid var(--color-border);
+}
+.order-detail__mobile-footer .ant-space {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.order-detail__mobile-footer .ant-btn-primary { width: 100%; }
+:is(.inventory-mobile-detail, .orders-ledger-mobile-detail):has(.order-detail--editing) {
+  padding-bottom: calc(var(--ui-control-height) + var(--space-3) + env(safe-area-inset-bottom));
+}
 @media (orientation: landscape) {
   :is(.inventory-mobile-detail, .orders-ledger-mobile-detail) .order-detail {
     --detail-field-columns: repeat(2, minmax(0, 1fr) minmax(0, 2fr));

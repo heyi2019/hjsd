@@ -38,6 +38,7 @@ test.describe("手机库存详情", () => {
       { width: 568, height: 320 }, { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(viewport);
+      await expect(save).toBeInViewport({ ratio: 1 });
       await expect.poll(async () => {
         const [typeBox, accountBox] = await Promise.all([gameTypeCell.boundingBox(), accountCell.boundingBox()]);
         return typeBox && accountBox && Math.abs(typeBox.y - accountBox.y) < 2;
@@ -116,8 +117,11 @@ test.describe("手机库存详情", () => {
     const topBefore = (await summary.boundingBox())!.y;
     await summary.tap();
     await expect(page.getByRole("heading", { name: "库存详情" })).toBeInViewport();
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await expect(nav).toBeHidden();
     await page.goBack();
     await expect(search).toHaveValue(prefix);
+    await expect(nav).toBeVisible();
     await expect.poll(async () => {
       const box = await summary.boundingBox();
       return box ? Math.abs(box.y - topBefore) : Infinity;
@@ -154,8 +158,10 @@ test.describe("手机库存详情", () => {
     const direct = await page.context().newPage();
     await direct.goto(detailUrl);
     await expect(direct.getByRole("cell").filter({ has: direct.getByRole("button", { name: /复制游戏账号/ }) })).toContainText(gameAccount);
+    await expect(direct.getByRole("navigation", { name: "主导航" })).toBeHidden();
     await direct.getByRole("button", { name: "返回库存列表" }).tap();
     await expect(direct.getByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
+    await expect(direct.getByRole("navigation", { name: "主导航" })).toBeVisible();
   });
 });
 
@@ -267,6 +273,7 @@ test.describe("手机订单台账", () => {
     await editor.getByRole("textbox", { name: "编辑手机号绑定人" }).fill("台账编辑人员");
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
+      await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
       let startY = 0;
       for (const edge of ["start", "end"] as const) {
         await editor.evaluate((node, block) => node.scrollIntoView({ block, behavior: "instant" }), edge);
@@ -275,9 +282,9 @@ test.describe("手机订单台账", () => {
         else expect(startY - editorY).toBeGreaterThan(20);
         await expect(save).toBeInViewport({ ratio: 1 });
         await expect.poll(async () => {
-          const [button, navigation] = await Promise.all([save.boundingBox(), page.locator(".sidebar").boundingBox()]);
-          return button && navigation && button.width > viewport.width * 0.7
-            && Math.abs(navigation.y - button.y - button.height) <= 8;
+          const button = await save.boundingBox();
+          return button && button.width > viewport.width * 0.7
+            && Math.abs(viewport.height - button.y - button.height) <= 8;
         }).toBe(true);
       }
     }

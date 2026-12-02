@@ -4,3 +4,6 @@ export type BusinessCenterTab = "inventory" | "ledger" | "collections";
 export type BusinessCenterEntryTab = BusinessCenterTab;
 
 export const DEFAULT_BUSINESS_CENTER_TAB: BusinessCenterTab = "inventory";
+
+export const INVENTORY_DETAIL_PATH = "/business/inventory/:orderId/:accountId";
+export const ORDER_LEDGER_DETAIL_PATH = "/business/ledger/:orderId";

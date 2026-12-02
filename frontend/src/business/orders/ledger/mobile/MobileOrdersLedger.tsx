@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { useMatch } from "react-router-dom";
+import { ORDER_LEDGER_DETAIL_PATH } from "../../../businessCenter";
 import { useMobileListNavigation } from "../../../../shared/ui/useMobileListNavigation";
 import type { useLedgerInlineEdit } from "../useLedgerInlineEdit";
 import type { OrdersLedgerTable } from "../OrdersLedgerTable";
@@ -16,7 +17,7 @@ export function MobileOrdersLedger({ list, editor, columns, renderDetail, render
   renderDetail: DetailProps["renderDetail"];
   renderCard: (children: ReactNode) => ReactNode;
 }) {
-  const match = useMatch("/business/ledger/:orderId");
+  const match = useMatch(ORDER_LEDGER_DETAIL_PATH);
   const detailPath = match?.pathname;
   const open = useMobileListNavigation(detailPath);
   const leaveDetail = useRef(editor.leaveMobileDetail);

@@ -52,6 +52,7 @@ export function CustomersPage({
     <section className="ui-stack">
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs
+        className="ui-center-tabs"
         activeKey={activeTab}
         onChange={setActiveTab}
         items={[

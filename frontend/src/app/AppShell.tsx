@@ -1,6 +1,6 @@
 import { Modal, Space } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { matchPath, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
 import { useTheme } from "../shared/state/theme";
@@ -10,7 +10,8 @@ import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
-import type { BusinessCenterEntryTab } from "../business/businessCenter";
+import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
+import { MobileBackButton } from "../shared/ui/MobileNavigation";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
@@ -49,7 +50,10 @@ function SignedInShell() {
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
-  const activeNavKey = mobile && (active === "operations" || active === "settings") ? "me" : active;
+  const hideMobileNav = mobile && (active === "operations" || active === "settings"
+    || (active === "me" && !matchPath("/me", location.pathname))
+    || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
+  const reportFromWorkbench = location.state?.mobileParent === "/workbench";
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -78,7 +82,7 @@ function SignedInShell() {
     }
     navigate(`/${key}${tab ? `/${tab}` : ""}`);
   }, [navigate]);
-  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path), [navigate]);
+  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { mobileParent: "/workbench" } }), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));
@@ -111,7 +115,7 @@ function SignedInShell() {
       >
         跳到主内容
       </a>
-      <aside className="sidebar glass">
+      <aside className="sidebar glass" hidden={hideMobileNav}>
         <div className="app-brand">
           {brandMark}
           宜游轩 <span>ERP</span>
@@ -121,7 +125,7 @@ function SignedInShell() {
             .filter((n) => !n.requiredPermission || can(n.requiredPermission))
             .map((n) => {
               const label = mobile ? n.mobileLabel ?? n.label : n.label;
-              const isCurrent = activeNavKey === n.key;
+              const isCurrent = active === n.key;
               return (
                 <button
                   key={n.key}
@@ -144,6 +148,10 @@ function SignedInShell() {
       </aside>
       <div className="main">
         <header className="topbar view-head">
+          {mobile && active === "operations" && <div className="topbar__page">
+            <MobileBackButton parent={reportFromWorkbench ? "/workbench" : "/me"} parentLabel={reportFromWorkbench ? "工作台" : "我的"} />
+            <h2 className="ui-page-header__title">经营中心</h2>
+          </div>}
           <div className="topbar__title">
             <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
           </div>

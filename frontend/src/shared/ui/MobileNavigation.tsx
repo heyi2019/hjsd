@@ -12,12 +12,12 @@ export function MobileNavLink({ to, children }: { to: string; children: ReactNod
   );
 }
 
-export function MobilePageHeader({ title, parent, parentLabel, action }: {
-  title: string;
+type ParentPage = {
   parent: string;
   parentLabel: string;
-  action?: ReactNode;
-}) {
+};
+
+export function MobileBackButton({ parent, parentLabel }: ParentPage) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const back = () => {
@@ -25,11 +25,18 @@ export function MobilePageHeader({ title, parent, parentLabel, action }: {
     if (state?.mobileParent === parent) navigate(-1);
     else navigate(parent, { replace: true });
   };
+  return <button type="button" className="mobile-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={back}>
+    <LeftOutlined aria-hidden />
+  </button>;
+}
+
+export function MobilePageHeader({ title, parent, parentLabel, action }: ParentPage & {
+  title: string;
+  action?: ReactNode;
+}) {
   return (
     <header className="mobile-drilldown-page__header">
-      <button type="button" className="mobile-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={back}>
-        <LeftOutlined aria-hidden />
-      </button>
+      <MobileBackButton parent={parent} parentLabel={parentLabel} />
       <h2 className="ui-page-header__title">{title}</h2>
       {action}
     </header>

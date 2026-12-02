@@ -89,6 +89,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
     <section className="ui-stack orders-page">
       {activeTab === "ledger" ? <ErrorBanner error={loadError} onRetry={() => void load()} retrying={loading} /> : null}
       <Tabs
+        className="ui-center-tabs"
         activeKey={activeTab}
         destroyOnHidden
         onChange={(key) => handleTabChange(key as BusinessCenterTab)}

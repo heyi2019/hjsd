@@ -109,6 +109,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       onSave={saveInline}
       onCancel={cancelInlineEdit}
       saving={savingAccount}
+      mobileEditFooter={mobile}
     />
   </>);
   const toolbar = (

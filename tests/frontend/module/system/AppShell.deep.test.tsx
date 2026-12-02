@@ -176,7 +176,7 @@ describe("AppShell：⌘/Ctrl+K 快捷键", () => {
 });
 
 describe("AppShell：「我的」账户与导航", () => {
-  it("手机从我的页面进入经营中心和设置时保持底栏选中", async () => {
+  it("手机从我的进入经营中心或设置时收起主导航，返回我的后恢复", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation((query) => ({
       ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
@@ -193,12 +193,13 @@ describe("AppShell：「我的」账户与导航", () => {
 
     await ui.click(main.getByRole("link", { name: "经营中心" }));
     expect(await main.findByRole("tab", { name: "经营损益" })).toBeVisible();
-    expect(profile).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
 
-    await ui.click(profile);
+    await ui.click(screen.getByRole("button", { name: "返回我的" }));
+    expect(await screen.findByRole("button", { name: "我的" })).toHaveAttribute("aria-current", "page");
     await ui.click(await main.findByRole("link", { name: "设置" }));
     expect(await main.findByRole("navigation", { name: "设置项目" })).toBeVisible();
-    expect(profile).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
   });
 
   it("员工从我的进入用户中心后才看到账号信息和修改入口", async () => {

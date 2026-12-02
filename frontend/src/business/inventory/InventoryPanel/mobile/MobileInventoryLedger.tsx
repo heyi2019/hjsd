@@ -2,6 +2,7 @@ import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination, Spin } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
+import { INVENTORY_DETAIL_PATH } from "../../../businessCenter";
 import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
 import { columnKey } from "../../../../shared/lib/listColumns";
 import { ErrorBanner, MoneyText } from "../../../../shared/ui";
@@ -21,7 +22,7 @@ export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText,
   renderDetail: (row: InventoryOrderRow) => ReactNode;
   onLeaveDetail: (row: InventoryOrderRow) => void;
 }) {
-  const match = useMatch("/business/inventory/:orderId/:accountId");
+  const match = useMatch(INVENTORY_DETAIL_PATH);
   const open = useMobileListNavigation(match?.pathname);
   const { gameLabel } = useGameReferences();
   const visible = new Set(list.displayColumns.map(columnKey));

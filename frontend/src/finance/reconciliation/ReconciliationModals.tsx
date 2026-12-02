@@ -14,6 +14,11 @@ import "./reconciliation.css";
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
   const poolId = Form.useWatch("pool_id", reconciliationForm) as number | undefined;
+  const poolName = pools.find((pool) => pool.id === poolId)?.name;
+  // 既有自定义字段可依赖账户名称。名称随选中的资金池变化。
+  useEffect(() => {
+    if (reconciliationOpen) reconciliationForm.setFieldValue("account_label", poolName);
+  }, [poolName, reconciliationOpen, reconciliationForm]);
   const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
   const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
   const key = reconciliationOpen && poolId && date ? `${poolId}:${date}` : "";
@@ -38,7 +43,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
     ? sumMoney([statement, balance.startsWith("-") ? balance.slice(1) : `-${balance}`]) : undefined;
   return (
     <FundsActionModal
-      title="新增资金对账" fieldCount={8} wrapClassName="reconciliation-modal" compactActions
+      title="新增资金对账" fieldCount={7} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={submitReconciliation}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
@@ -51,8 +56,8 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
       <div className="reconciliation-modal__difference" aria-live="polite">差异（账面余额 − 系统余额）：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span></div>
       {preview.error && preview.key === key ? <Alert className="reconciliation-modal__message" type="error" showIcon message="系统余额加载失败" action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : null}
-      <CfgItem name="account_label" label="对账账户" rules={[{ required: true }]} extra="同一资金池、账户及日期只能对账一次"><Input /></CfgItem>
-      <CfgItem name="reason" label="差异原因" extra="有差异时必填"><Input.TextArea rows={1} /></CfgItem>
+      <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
+      <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason" extra="有差异时必填"><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input.TextArea rows={1} /></CfgItem>
     </FundsActionModal>
   );

@@ -27,7 +27,7 @@ def test_reconciliation_module_creates_snapshot(seeded_db):
 
     assert item.pool_id == 1
     assert item.difference == Decimal("0.00")
-    assert item.status == "OPEN"
+    assert item.status == "RESOLVED"
 
 
 def test_transfer_module_creates_symmetric_cashflows(seeded_db):

@@ -113,7 +113,7 @@ class Cashflow(Base, AuditMixin):
 
 
 class Reconciliation(Base, AuditMixin):
-    """按资金账户、账单日和账户固化的日对账快照。"""
+    """按资金账户和对账日期登记的余额对账记录。"""
 
     __tablename__ = "reconciliations"
     __table_args__ = (
@@ -161,8 +161,7 @@ class Reconciliation(Base, AuditMixin):
 class BalanceSnapshot(Base, AuditMixin):
     """资金账户对账时点余额快照（FIN-01-05）：随对账固化，不可篡改。
 
-    同一资金账户同一天只固化一份系统余额（与 account_label 无关）；同日多账户
-    对账保留首次快照，不回改——快照是历史台账而非可变投影。余额可为负
+    同一资金账户同一天只固化一份系统余额，历史对账保留首次快照。余额可为负
     （历史支出可能透支），故不设非负约束。
     """
 

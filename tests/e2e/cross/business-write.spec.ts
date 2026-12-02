@@ -79,7 +79,9 @@ test("资金闭环：独立流水冲销、资金账户划转与日对账", async
   const pools = await poolsResponse.json();
   expect(pools.length).toBeGreaterThanOrEqual(2);
   const source = pools[0].id as number;
-  const target = pools[1].id as number;
+  const targetPool = await request.post(`${apiBase}/pools`, { headers, data: { name: `资金闭环-${crypto.randomUUID()}` } });
+  expect(targetPool.status()).toBe(201);
+  const target = (await targetPool.json()).id as number;
 
   const flow = await request.post(`${apiBase}/cashflows`, {
     headers: { ...headers, "Idempotency-Key": `cashflow-${Date.now()}` },
@@ -113,7 +115,7 @@ test("资金闭环：独立流水冲销、资金账户划转与日对账", async
 
   const reconciliation = await request.post(`${apiBase}/reconciliations`, {
     headers,
-    data: { pool_id: source, reconciled_on: "2026-10-17", account_label: `E2E 账户-${Date.now()}`, statement_balance: "0.00", reason: "E2E 差异说明" },
+    data: { pool_id: target, reconciled_on: "2026-10-17", statement_balance: "0.00", reason: "E2E 差异说明" },
   });
   expect(reconciliation.status()).toBe(201);
   const reconciliationBody = await reconciliation.json();

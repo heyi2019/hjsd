@@ -97,18 +97,20 @@ test("资金明细展示接口登记的真实流水", async ({ page, request }) 
 });
 
 
-test("资金对账页面提交差异并核销", async ({ page }) => {
+test("资金对账页面提交差异并核销", async ({ page, request }) => {
+  const poolName = `对账验收-${crypto.randomUUID()}`;
+  const pool = await request.post(`${process.env.ERP_E2E_API_BASE}/pools`, {
+    headers: { "X-Dev-User": "admin" }, data: { name: poolName },
+  });
+  expect(pool.status()).toBe(201);
   await page.goto("/");
   await navItem(page, "资金中心").click();
   await page.getByRole("tab", { name: "对账" }).click();
   await page.getByRole("button", { name: "新增对账" }).click();
   const dialog = page.getByRole("dialog", { name: "新增资金对账" });
   await dialog.getByRole("combobox", { name: "资金账户" }).click();
-  await page.getByTitle("投资款荷包", { exact: true }).last().click();
-  const label = `页面对账-${Date.now()}`;
-  await dialog.getByLabel("对账账户").fill(label);
-  // 校验规则：账面余额必须大于 0（填 0 会被表单拦截，onFinish 不触发 → 不发 POST）。
-  // 本用例本就验证「差异」场景，账面填 100 与系统余额（0）形成差异，故必须填差异原因（下方已填）。
+  await page.getByTitle(poolName, { exact: true }).last().click();
+  await expect(dialog.getByLabel("对账账户")).toHaveCount(0);
   await dialog.getByLabel("账面余额").fill("100.00");
   await dialog.getByLabel("差异原因").fill("页面联调对账差异");
   const create = page.waitForResponse(r => r.url().endsWith("/reconciliations") && r.request().method() === "POST");
@@ -118,7 +120,7 @@ test("资金对账页面提交差异并核销", async ({ page }) => {
   const reconciliation = await created.json();
   expect(reconciliation.status).toBe("OPEN");
   await expect(dialog).toBeHidden();
-  const row = page.getByRole("row").filter({ hasText: label });
+  const row = page.getByRole("row").filter({ hasText: poolName });
   await row.getByRole("button", { name: /核\s*销/ }).click();
   const resolveDialog = page.getByRole("dialog", { name: "核销对账差异" });
   await resolveDialog.locator("textarea").fill("页面联调核销");
@@ -127,4 +129,23 @@ test("资金对账页面提交差异并核销", async ({ page }) => {
   const result = await resolved;
   expect(result.status()).toBe(200);
   expect((await result.json()).status).toBe("RESOLVED");
+});
+
+test("空资金池填零直接对平", async ({ page, request }) => {
+  const poolName = `空账户-${crypto.randomUUID()}`;
+  const pool = await request.post(`${process.env.ERP_E2E_API_BASE}/pools`, {
+    headers: { "X-Dev-User": "admin" }, data: { name: poolName },
+  });
+  expect(pool.status()).toBe(201);
+  await page.goto("/#/funds");
+  await page.getByRole("tab", { name: "对账", exact: true }).click();
+  await page.getByRole("button", { name: "新增对账" }).click();
+  const dialog = page.getByRole("dialog", { name: "新增资金对账" });
+  await dialog.getByRole("combobox", { name: "资金账户" }).click();
+  await page.getByTitle(poolName, { exact: true }).last().click();
+  await dialog.getByLabel("账面余额").fill("0");
+  await dialog.getByRole("button", { name: "提交对账" }).click();
+  const row = page.getByRole("row").filter({ hasText: poolName });
+  await expect(row).toContainText("已对平");
+  await expect(row.getByRole("button", { name: "核销" })).toHaveCount(0);
 });

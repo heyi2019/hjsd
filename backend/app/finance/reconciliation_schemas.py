@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.core.schemas import DatabaseId, RequestModel
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
@@ -11,7 +11,7 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 class ReconciliationCreate(RequestModel):
     pool_id: DatabaseId
     reconciled_on: date
-    account_label: str
+    account_label: str | None = Field(default=None, deprecated=True, description="旧客户端字段；账户由资金池确定")
     statement_balance: Decimal
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     unmatched_flow_ids: list[int] = Field(default_factory=list)
@@ -61,3 +61,9 @@ class ReconciliationOut(BaseModel):
     operator: str
     form_extra: dict[str, Any] | None = None
     operation_operators: list[DepositOperationOperatorOut] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def auto_matched(self) -> bool:
+        """人工核销始终落处置时间；自动对平只登记创建动作。"""
+        return self.status == "RESOLVED" and self.difference == 0 and self.resolved_at is None

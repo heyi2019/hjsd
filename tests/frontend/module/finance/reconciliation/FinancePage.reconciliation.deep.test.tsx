@@ -4,7 +4,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/financePageDeepSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
-import { appMessage as message } from "@/shared/ui/appFeedback";
+import { today } from "@/shared/lib/format";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -70,13 +70,17 @@ describe("FinancePage：资金对账深覆盖", () => {
 
   it("新增对账提交配置的自定义字段", async () => {
     customReceipt("FUNDRECON");
+    vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({
+      id: 1, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营主池", status: "RESOLVED",
+      system_balance: "800.00", statement_balance: "800.00", difference: "0.00", auto_matched: true,
+    });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
-    await ui.type(within(modal).getByLabelText("对账账户"), "账户A");
+    expect(within(modal).queryByLabelText("对账账户")).toBeNull();
     await ui.type(within(modal).getByLabelText("账面余额"), "800");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "对账凭据");
     await ui.click(within(modal).getByRole("button", { name: /提交对账/ }));
@@ -107,6 +111,7 @@ describe("FinancePage：资金对账深覆盖", () => {
   it("对账状态列显示未核销/已核销（对齐后端 ReconciliationStatus 语义）", async () => {
     vi.mocked(reconciliationRows).mockResolvedValue([
       { id: 31, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN" },
+      { id: 33, pool_id: 1, reconciled_on: "2026-10-16", account_label: "经营主池", system_balance: "0.00", statement_balance: "0.00", difference: "0.00", status: "RESOLVED", auto_matched: true },
       { id: 32, pool_id: 1, reconciled_on: "2026-10-17", account_label: "经营账户", system_balance: "800.00", statement_balance: "800.00", difference: "0.00", status: "RESOLVED" },
     ]);
     renderLight(<FinancePage />, { user: "admin" });
@@ -114,17 +119,18 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     expect(await screen.findByText("未核销")).toBeInTheDocument();
     expect(screen.getByText("已核销")).toBeInTheDocument();
+    const matched = screen.getByText("已对平").closest("tr")!;
+    expect(within(matched).queryByRole("button", { name: "核销" })).toBeNull();
     // 不再出现质量域语义的「未结算/已处置」
     expect(screen.queryByText("已处置")).toBeNull();
   });
 
 
 
-  it("新增对账预检：命中唯一约束（池+账户+日期）时阻断提交并提示调整", async () => {
-    const warningSpy = vi.spyOn(message, "warning").mockReturnValue(undefined as never);
-    // 初始加载即带入一条「同池+同日期+同账户」记录，模拟重复对账场景。
+  it("新增对账预检：命中唯一约束（池+日期）时阻断提交并提示调整", async () => {
+    // 初始加载即带入一条「同池+同日期」记录，模拟重复对账场景。
     vi.mocked(reconciliationRows).mockResolvedValueOnce([
-      { id: 30, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN" },
+      { id: 30, pool_id: 1, reconciled_on: today(), account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN" },
     ]);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -132,16 +138,10 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
-    await ui.clear(within(modal).getByLabelText("对账日期"));
-    await ui.type(within(modal).getByLabelText("对账日期"), "2026-10-18");
-    await ui.type(within(modal).getByLabelText("对账账户"), "经营账户");
     await ui.type(within(modal).getByLabelText("账面余额"), "900.00");
     await ui.click(screen.getByRole("button", { name: /提交对账/ }));
-    await waitFor(() =>
-      expect(warningSpy).toHaveBeenCalledWith("同一资金账户、对账账户和日期只能对账一次，请调整对账日期或账户"),
-    );
+    expect(await within(modal).findByText("该资金池在此日期已有对账记录")).toBeInTheDocument();
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
-    warningSpy.mockRestore();
   });
 
   it("对账页展示系统余额口径说明", async () => {

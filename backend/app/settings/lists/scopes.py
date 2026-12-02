@@ -206,7 +206,6 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("pool", "资金账户"),
             ListColumn("reconciled_on", "对账日期"),
-            ListColumn("account_label", "账户"),
             ListColumn("system_balance", "系统余额"),
             ListColumn("statement_balance", "账面余额"),
             ListColumn("difference", "差异"),

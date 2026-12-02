@@ -111,6 +111,21 @@ class TestReconciliation:
                 seeded_db, item.id, actor="finance", reason="重复核销"
             )
 
+    def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
+        pool = _pool(seeded_db, "pool_01")
+        payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00"}
+        saved = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
+        assert saved.status_code == 201, saved.text
+        item = saved.json()
+        assert item["account_label"] == pool.name
+        assert item["status"] == "RESOLVED" and item["auto_matched"]
+        assert item["resolved_at"] is None and item["resolved_by"] is None
+        assert [op["operation_key"] for op in item["operation_operators"]] == ["CREATE"]
+        duplicate = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "其他名称"})
+        assert duplicate.status_code == 422 and "同一资金池" in duplicate.text
+        assert seeded_client.post(f"/api/reconciliations/{item['id']}/resolve", headers=headers,
+                                  json={"reason": "再次核销"}).status_code == 422
+
     def test_reconciliation_requires_reason_for_difference(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
         with pytest.raises(Validation, match="差异原因"):
@@ -129,8 +144,8 @@ class TestReconciliation:
             seeded_db,
             pool_id=invest.id,
             reconciled_on=TODAY,
-            account_label="动作快照账户",
-            statement_balance=Decimal("0.00"),
+            statement_balance=Decimal("1.00"),
+            reason="待核实",
             actor="pytest",
             operator_user_ids=[1, 2],
         )

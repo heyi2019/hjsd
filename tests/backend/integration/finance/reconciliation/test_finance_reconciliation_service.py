@@ -79,7 +79,7 @@ def test_create_reconciliation_rejects_duplicate(seeded_db):
         statement_balance=Decimal("70"),
         actor="pytest",
     )
-    with pytest.raises(Validation, match="同一资金账户、日期和账户只能对账一次"):
+    with pytest.raises(Validation, match="同一资金池在同一日期只能对账一次"):
         create_reconciliation(
             seeded_db,
             pool_id=pool.id,
@@ -282,8 +282,8 @@ def test_resolve_reconciliation_requires_open_and_reason(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 17),
-        account_label="核销测试",
-        statement_balance=Decimal("70"),
+        statement_balance=Decimal("69"),
+        reason="核销测试",
         actor="pytest",
     )
     resolved = resolve_reconciliation(seeded_db, item.id, actor="pytest", reason="已处理")
@@ -308,21 +308,17 @@ def test_create_reconciliation_rejects_difference_without_reason(seeded_db):
         )
 
 
-# ----------------------------------------------------------- 幂等键精度（pool+date+label）
+# ----------------------------------------------------------- 按资金池和日期判重
 
 
-def test_create_reconciliation_allows_distinct_label_same_pool_date(seeded_db):
-    """幂等键是 (pool, date, account_label) 三元组：同池同日期不同账户可分别对账。"""
+def test_create_reconciliation_rejects_distinct_label_same_pool_date(seeded_db):
+    """同池同日的旧账户名称不能绕过判重。"""
     pool = _seed_recon(seeded_db)
-    a = create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="账户A", statement_balance=Decimal("70"), actor="pytest",
-    )
-    b = create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="账户B", statement_balance=Decimal("70"), actor="pytest",
-    )
-    assert a.id != b.id
+    create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
+                          account_label="账户A", statement_balance=Decimal("70"), actor="pytest")
+    with pytest.raises(Validation, match="同一资金池"):
+        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
+                              account_label="账户B", statement_balance=Decimal("70"), actor="pytest")
 
 
 def test_create_reconciliation_allows_same_label_distinct_date(seeded_db):
@@ -385,16 +381,15 @@ def test_reconciliation_creates_balance_snapshot(seeded_db):
 
 
 def test_balance_snapshot_idempotent_same_pool_date(seeded_db):
-    """同池同日多账户对账只固化一份快照（台账不可篡改，保留首次）。"""
+    """同池同日重复提交被拒绝，保留首次快照。"""
     pool = _seed_recon(seeded_db)
     first = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
         account_label="账户A", statement_balance=Decimal("70"), actor="pytest",
     )
-    create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="账户B", statement_balance=Decimal("70"), actor="pytest",
-    )
+    with pytest.raises(Validation, match="同一资金池"):
+        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
+                              account_label="账户B", statement_balance=Decimal("70"), actor="pytest")
     snapshots = seeded_db.scalars(
         select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)
     ).all()

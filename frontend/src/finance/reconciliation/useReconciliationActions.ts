@@ -28,29 +28,27 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const submitReconciliation = async (values: Record<string, unknown>) => {
     const poolId = Number(values.pool_id);
     const reconciledOn = values.reconciled_on as string;
-    const accountLabel = (values.account_label as string).trim();
     if (
       reconciliations.some(
-        (row) => row.pool_id === poolId && row.reconciled_on === reconciledOn && row.account_label === accountLabel,
+        (row) => row.pool_id === poolId && row.reconciled_on === reconciledOn,
       )
     ) {
-      appMessage.warning("同一资金账户、对账账户和日期只能对账一次，请调整对账日期或账户");
+      reconciliationForm.setFields([{ name: "reconciled_on", errors: ["该资金池在此日期已有对账记录"] }]);
       return;
     }
 
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
-      await reconciliationsApi.create({
+      const result = await reconciliationsApi.create({
         pool_id: poolId,
         reconciled_on: reconciledOn,
-        account_label: values.account_label as string,
         statement_balance: values.statement_balance as string,
         reason: values.reason as string,
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       });
-      appMessage.success("对账记录已提交");
+      appMessage.success(result.auto_matched ? "资金池余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);
       reconciliationForm.resetFields();
       await load();

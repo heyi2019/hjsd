@@ -48,7 +48,7 @@ PROMISE,,,,,,,,CASHFLOW-01,L0,双端,流水合计由服务端计算，不受分�
 PROMISE,,,,,,,,REVERSAL-01,L0,后端,冲销必须成对（reversal_of_id）；原流水不可物理删除,账目无法重建，审计断链,test_finance_reversal_service.py,已覆盖,,
 PROMISE,,,,,,,,REVERSAL-02,L0,后端,同一流水的冲销编辑删除并发时必须串行校验,并发修改导致重复冲销或破坏原流水,test_cashflow_write_concurrency.py,已覆盖,,
 PROMISE,,,,,,,,TRANSFER-01,L0,后端,划转两腿成对且共用 transfer_id，禁止单边落库,资金凭空增减,test_finance_transfers_service.py,已覆盖,,
-PROMISE,,,,,,,,RECON-01,L0,后端,对账判重键 = pool_id + reconciled_on + account_label，重复对账必须拒绝,同一笔对两次，账面虚增,test_finance_reconciliation_service.py,已覆盖,,
+PROMISE,,,,,,,,RECON-01,L0,后端,对账判重键 = pool_id + reconciled_on，重复对账必须拒绝,同一笔对两次，账面虚增,test_finance_reconciliation_service.py,已覆盖,,
 PROMISE,,,,,,,,DEPOSIT-01,L0,后端,押金剩余 = 实收−已退−已损失，不得为负,退超，直接资金损失,test_deposit_remaining.py;test_finance_api.py;test_finance_deposits.py;test_finance_rebates_guards.py;test_finance_reconciliation.py,已覆盖,DEP-01,
 PROMISE,,,,,,,,REBATE-01,L0,后端,返点登记按记录金额确认收入，费率仅留痕；编辑同步更新关联事件和流水,返点收入错计，订单与台账不一致,test_finance_rebates_service.py;test_rebate_current_contract.py;test_rebate_rules_contract.py,已覆盖,,现行口径见数据字典
 PROMISE,,,,,,,,INSTALLMENT-01,L0,后端,减免累加 waived_amount，不改原应收金额,应收被篡改，客户对账争议,test_installment_remaining.py,已覆盖,,

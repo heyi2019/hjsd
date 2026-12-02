@@ -64,17 +64,18 @@ export function resolveRules(
       return n > 0 ? Promise.resolve() : Promise.reject(new Error(`${def.label}必须大于 0`));
     },
   };
+  const requiresPositive = isMoney && !(def.order_type_code === "FUNDRECON" && def.field_key === "statement_balance" && !def.is_custom);
   if (def.required) {
     const hasRequired = base.some((rule) => rule && (rule as { required?: boolean }).required);
     const rules = hasRequired ? [...base] : [...base, { required: true, message: `${def.label}必填` } as Rule];
-    if (isMoney) rules.push(moneyPositiveRule);
+    if (requiresPositive) rules.push(moneyPositiveRule);
     return def.field_type === "TEXT" ? requiredTextRules(rules) : rules;
   }
   const stripped = base.filter((rule) => !(rule as { required?: boolean }).required);
   if (def.required_when) {
     if (isConditionActive(def.required_when, values)) {
       const rules = [...stripped, { required: true, message: `${def.label}必填` } as Rule];
-      if (isMoney) rules.push(moneyPositiveRule);
+      if (requiresPositive) rules.push(moneyPositiveRule);
       return def.field_type === "TEXT" ? requiredTextRules(rules) : rules;
     }
     return stripped;

@@ -4,6 +4,7 @@
 
 .reconciliation-modal .business-registration-form > .reconciliation-modal__difference,
 .reconciliation-modal .business-registration-form > .reconciliation-modal__message,
+.reconciliation-modal .business-registration-form > .reconciliation-modal__reason,
 .reconciliation-modal .business-registration-form > .funds-modal-actions--compact {
   grid-column: 1 / -1;
 }

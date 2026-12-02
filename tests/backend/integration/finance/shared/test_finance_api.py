@@ -212,8 +212,8 @@ def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, heade
             item = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("10"),
                                   paid_on=TODAY, actor="pytest", operator_user_ids=[1, 2])
         else:
-            item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=TODAY,
-                                         account_label=f"账户{i}", statement_balance=Decimal("0"),
+            item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=TODAY.replace(day=i + 1),
+                                         statement_balance=Decimal("1"), reason="差异",
                                          actor="pytest", operator_user_ids=[1, 2])
         records.append(item)
     if kind == "reconciliation":
@@ -345,7 +345,7 @@ class TestFinanceApi:
         elif action == "resolve":
             created = seeded_client.post("/api/reconciliations", headers=headers, json={
                 "pool_id": pool.id, "reconciled_on": TODAY.isoformat(),
-                "statement_balance": "0", "account_label": "对账账户",
+                "statement_balance": "1", "reason": "差异",
             })
             assert created.status_code == 201, created.text
             url = f"/api/reconciliations/{created.json()['id']}/resolve"
@@ -462,7 +462,7 @@ class TestFinanceApi:
         pool = _pool(seeded_db, "pool_01")
         if action == "resolve":
             created = seeded_client.post("/api/reconciliations", headers=headers, json={
-                "pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0", "account_label": "账户",
+                "pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "1", "reason": "差异",
             })
             assert created.status_code == 201, created.text
             url = f"/api/reconciliations/{created.json()['id']}/resolve"

@@ -16,13 +16,18 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
   const reconciliationColumns: ColumnsType<Reconciliation> = [
-    { title: "资金账户", key: "pool", render: (_v, row) => (fundsReady ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? row.pool_id },
+    { title: "资金账户", key: "pool", render: (_v, row) => {
+      const poolName = fundsReady ? pools.find((item) => item.id === row.pool_id)?.name : undefined;
+      const current = poolName ?? row.pool_id;
+      return row.account_label && row.account_label !== poolName
+        ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
+        : current;
+    } },
     { title: "对账日期", dataIndex: "reconciled_on" },
-    { title: "账户", dataIndex: "account_label" },
     { title: <Tooltip title="创建对账时，截至对账日期已入账流水的累计净额">系统余额</Tooltip>, key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
     { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <MoneyText value={row.statement_balance} /> },
     { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.difference} /> },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} label={configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },
+    { title: "状态", dataIndex: "status", render: (v: string, row) => <StatusTag status={v} label={row.auto_matched ? "已对平" : configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
       title: "动作操作人",

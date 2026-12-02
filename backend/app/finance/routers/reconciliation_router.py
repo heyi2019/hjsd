@@ -88,7 +88,6 @@ def create_reconciliation(
         db,
         pool_id=payload.pool_id,
         reconciled_on=payload.reconciled_on,
-        account_label=payload.account_label,
         statement_balance=payload.statement_balance,
         unmatched_flow_ids=payload.unmatched_flow_ids,
         reason=payload.reason,

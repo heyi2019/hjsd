@@ -47,7 +47,7 @@ def create_reconciliation(
     *,
     pool_id: int,
     reconciled_on: date,
-    account_label: str,
+    account_label: str | None = None,
     statement_balance: Any,
     actor: str,
     unmatched_flow_ids: Iterable[int] | None = None,
@@ -60,24 +60,22 @@ def create_reconciliation(
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)
-    label = _text(
-        account_label,
-        field="account_label",
-        message="对账账户不能为空",
-        type_message="对账账户必须为文本",
-    )
+    # 旧客户端可能仍发送账户标签；账户归属和名称均由所选资金池决定。
+    if account_label is not None and not isinstance(account_label, str):
+        raise Validation("对账账户必须为文本", details={"field": "account_label"})
     statement = non_negative_amount(statement_balance, field="statement_balance")
     # 同账户的对账检查与首次快照写入必须串行；不阻塞流水外键检查。
-    session.execute(select(Pool.id).where(Pool.id == pool.id).with_for_update(key_share=True)).scalar_one()
+    pool_name = session.scalar(
+        select(Pool.name).where(Pool.id == pool.id).with_for_update(key_share=True)
+    )
     duplicate = session.scalar(
         select(Reconciliation.id).where(
             Reconciliation.pool_id == pool.id,
             Reconciliation.reconciled_on == reconciled_on,
-            Reconciliation.account_label == label,
         )
     )
     if duplicate is not None:
-        raise Validation("同一资金账户、日期和账户只能对账一次")
+        raise Validation("同一资金池在同一日期只能对账一次")
 
     try:
         raw_ids = list(unmatched_flow_ids or [])
@@ -132,17 +130,17 @@ def create_reconciliation(
     item = Reconciliation(
         pool_id=pool.id,
         reconciled_on=reconciled_on,
-        account_label=label,
+        account_label=pool_name,
         system_balance=system_balance,
         statement_balance=statement,
         difference=difference,
-        status=ReconciliationStatus.OPEN.value,
+        status=ReconciliationStatus.RESOLVED.value if difference == 0 else ReconciliationStatus.OPEN.value,
         reason=text_reason or None,
         unmatched_flow_ids=raw_ids,
         note=note,
         form_extra=validate_form_extra(
             session, order_type_code="FUNDRECON", values=form_extra,
-            context={"pool_id": pool_id, "reconciled_on": reconciled_on, "account_label": account_label,
+            context={"pool_id": pool_id, "reconciled_on": reconciled_on, "account_label": pool_name,
                      "statement_balance": statement_balance, "unmatched_flow_ids": raw_ids,
                      "reason": reason, "note": note, "operator_user_ids": operator_user_ids},
         ) or None,
@@ -151,9 +149,7 @@ def create_reconciliation(
     )
     session.add(item)
     session.flush()
-    # FIN-01-05：随对账固化当日系统余额快照。同池同日多账户对账只保留首次
-    # 快照（快照是历史台账、不回改）；balance 与本次对账 system_balance 同源，
-    # 已排除押金损失重分类流水。
+    # 已有历史快照时保留原值，新快照取本次对账的系统余额。
     existing_snapshot = session.scalar(
         select(BalanceSnapshot.id).where(
             BalanceSnapshot.pool_id == pool.id,
@@ -184,6 +180,7 @@ def create_reconciliation(
             "system_balance": str(system_balance),
             "statement_balance": str(statement),
             "difference": str(difference),
+            "status": item.status,
             "unmatched_flow_ids": raw_ids,
         },
         reason=text_reason or None,

@@ -609,9 +609,9 @@ def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concur
                 first.commit()
             finally:
                 proceed.set()
-            assert future.result(timeout=10) == ("rejected" if same_account else "accepted")
+            assert future.result(timeout=10) == "rejected"
         with factory() as session:
-            assert len(session.scalars(select(Reconciliation)).all()) == (1 if same_account else 2)
+            assert len(session.scalars(select(Reconciliation)).all()) == 1
             assert len(session.scalars(select(BalanceSnapshot)).all()) == 1
     finally:
         engine.dispose()
@@ -637,7 +637,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
             pool_id = pool.id
             if action == "resolve":
                 row = create_reconciliation(session, pool_id=pool_id, reconciled_on=day,
-                                            account_label="并发账户", statement_balance="0", actor="pytest")
+                                            statement_balance="1", reason="差额待核实", actor="pytest")
             else:
                 row = create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, amount="100", paid_on=day, actor="pytest")
             row_id = row.id
@@ -698,7 +698,7 @@ def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, 
         with factory() as session:
             if action == "resolve":
                 row = session.get(Reconciliation, row_id)
-                assert row.status == "RESOLVED" and row.reason == "首次核销"
+                assert row.status == "RESOLVED" and row.reason == "差额待核实; 首次核销"
                 assert len(session.scalars(select(AuditLog).where(AuditLog.entity_type == "reconciliation", AuditLog.action == "RECONCILIATION_RESOLVE")).all()) == 1
             elif action == "cancel_first":
                 row = session.get(Deposit, row_id)

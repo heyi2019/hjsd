@@ -1,8 +1,9 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useEffect, useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Button, Card, Space } from "antd";
+import { Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/reporting";
@@ -44,9 +45,11 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     },
   ];
   return (
-    <Card className="glass" title="订单利润明细">
-      <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-      <Space wrap className="ui-filter-bar ui-filter-bar--spaced">{picker}<TimeOrderControl descending={sortDesc} onChange={setSortDesc} /><ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} /></Space>
+    <ListPanelCard title="订单利润明细" primaryControl={picker}
+      filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
+      notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
+    >
       <Note>按售出日期统计订单全部收支；返点已包含在收入中，不能重复相加。</Note>
       <StatRow
         items={[
@@ -57,7 +60,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
         ]}
       />
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
-             <DataTable<OrderProfitRow>
+      <DataTable<OrderProfitRow>
          columns={arrangeOrderProfit(columns)}
          rows={data?.items ?? []}
          loading={loading}
@@ -68,6 +71,6 @@ export function OrderProfit({ range }: { range: ReportRange }) {
          emptyText={error ? "报表数据不可用，请点击重新加载" : "所选区间无订单"}
          onPageChange={onPageChange}
       />
-    </Card>
+    </ListPanelCard>
   );
 }

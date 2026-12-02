@@ -43,3 +43,10 @@
     padding: var(--space-3);
   }
 }
+
+.ui-list-card--mobile .commission-detail-container {
+  position: sticky;
+  inset-inline-start: var(--space-3);
+  width: calc(100cqi - 2 * var(--space-3));
+  max-width: 100%;
+}

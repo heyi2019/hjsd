@@ -1,8 +1,9 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
-import { Card, Space, Typography } from "antd";
+import { Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -95,37 +96,46 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
     },
   ];
   return (
-    <Card
-      className="glass"
-      title="合作方"
-      extra={
-        <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
-          新建合作方
-        </PermissionButton>
-      }
-    >
-      <ErrorBanner error={error} onRetry={() => void load()} />
-      <Space wrap className="ui-filter-bar counterparty-filter-bar">
-        <SearchInput type="search" className="ui-filter-search" aria-label="搜索合作方" maxLength={128} allowClear value={searchInput}
-          placeholder="搜索合作方编号 / 名称 / 联系方式"
-          onChange={(event) => { setSearchInput(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }}
-          onSearch={(value) => { setKeyword(value); setPage(1); }} />
-        {createdPicker}
-        <ToolbarSelect allowClear placeholder="按状态筛选" aria-label="合作方状态" value={statusFilter} options={counterpartyStatusOptions ?? []} disabled={counterpartyStatusOptions === null || rows === null} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
-        <ToolbarMultiSelect allowClear placeholder="创建操作人" aria-label="合作方创建操作人筛选" selectedLabels={creatorFilter.map((value) => creatorOptions?.find((option) => option.value === value)?.label ?? value)} value={creatorFilter} options={creatorOptions ?? []} disabled={creatorOptions === null || rows === null} onChange={(value) => { setCreatorFilter(value as string[]); setPage(1); }} />
-        <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
-      </Space>
-      <DataTable<Counterparty>
-        columns={arrangeColumns(columns)}
-        rows={error ? [] : rows ?? []}
-        loading={loading || (rows === null && !error)}
-        page={page}
-        pageSize={pageSize}
-        total={error ? 0 : total}
-        controlledPaging
-        emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
-        onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
-     />
+    <>
+      <ListPanelCard
+        title="合作方"
+        filterClassName="counterparty-filter-bar"
+        activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
+        createAction={
+          <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
+            新建合作方
+          </PermissionButton>
+        }
+        notices={
+          <ErrorBanner error={error} onRetry={() => void load()} />
+        }
+        primaryControl={
+          <SearchInput type="search" className="ui-filter-search" aria-label="搜索合作方" maxLength={128} allowClear value={searchInput}
+            placeholder="搜索合作方编号 / 名称 / 联系方式"
+            onChange={(event) => { setSearchInput(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }}
+            onSearch={(value) => { setKeyword(value); setPage(1); }} />
+        }
+        filters={
+          <>
+            {createdPicker}
+            <ToolbarSelect allowClear placeholder="按状态筛选" aria-label="合作方状态" value={statusFilter} options={counterpartyStatusOptions ?? []} disabled={counterpartyStatusOptions === null || rows === null} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
+            <ToolbarMultiSelect allowClear placeholder="创建操作人" aria-label="合作方创建操作人筛选" selectedLabels={creatorFilter.map((value) => creatorOptions?.find((option) => option.value === value)?.label ?? value)} value={creatorFilter} options={creatorOptions ?? []} disabled={creatorOptions === null || rows === null} onChange={(value) => { setCreatorFilter(value as string[]); setPage(1); }} />
+            <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
+          </>
+        }
+      >
+        <DataTable<Counterparty>
+          columns={arrangeColumns(columns)}
+          rows={error ? [] : rows ?? []}
+          loading={loading || (rows === null && !error)}
+          page={page}
+          pageSize={pageSize}
+          total={error ? 0 : total}
+          controlledPaging
+          emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
+          onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+        />
+      </ListPanelCard>
       <CounterpartyFormModals
         open={open}
         editTarget={editTarget}
@@ -137,15 +147,13 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
         onSaved={load}
       />
 
-
-
       <CounterpartyDetailDrawer
         selection={detailSelection}
         fieldDefs={fieldDefs}
         onClose={() => setDetailSelection(null)}
         onRequestEdit={(target) => { setDetailSelection(null); setEditTarget(target); }}
       />
-    </Card>
+    </>
   );
 }
 

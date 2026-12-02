@@ -67,7 +67,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   return (
     <Card className="glass" title={mobile ? undefined : "库存中心"} extra={mobile ? undefined : createAction}>
       <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction} />
-      {!mobile && stats}
+      {stats}
       <DataTable
         className={`ui-datatable--expandable inventory-table${mobile ? " inventory-table--mobile" : ""}`}
         columns={displayColumns}
@@ -119,10 +119,6 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       />
       {mobile && <div className="inventory-mobile-footer">
         <Space wrap>{createAction}{exportAction}</Space>
-        <details>
-          <summary>库存统计</summary>
-          {stats}
-        </details>
       </div>}
     </Card>
   );

@@ -1,8 +1,9 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** Commission：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Button, Card, Segmented, Space } from "antd";
+import { Button, Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -62,24 +63,30 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
     { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
   ];
   return (
-    <Card className="glass" title={mine ? "我的收益" : "分润对账"}>
-      <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-      <Space wrap className="ui-filter-bar ui-filter-bar--spaced">
-        {picker}
-        {onMineChange && can("report.read") ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
-          options={[{ label: "我的收益", value: "mine" }, { label: "全员分润", value: "all" }]}
-          onChange={(value) => onMineChange(value === "mine")} /> : null}
-        {!mine ? (
-          <ToolbarSelect
-            value={selectedUserId}
-            onChange={(value) => setSelectedUserId((value as number) || 0)}
-            options={personOptions}
-          />
-        ) : null}
-        <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
-        <ReportExportButton name="commission" params={{ ...commissionParams, sort_desc: sortDesc }} />
-      </Space>
-      <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
+    <ListPanelCard title={mine ? "我的收益" : "分润对账"} primaryControl={picker}
+      activeFilterCount={Number(mine || Boolean(selectedUserId))}
+      filters={
+        <>
+          {onMineChange && can("report.read") ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
+            options={[{ label: "我的收益", value: "mine" }, { label: "全员分润", value: "all" }]}
+            onChange={(value) => onMineChange(value === "mine")} /> : null}
+          {!mine ? (
+            <ToolbarSelect
+              aria-label="分润人员筛选"
+              value={selectedUserId}
+              onChange={(value) => setSelectedUserId((value as number) || 0)}
+              options={personOptions}
+            />
+          ) : null}
+          <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
+        </>
+      }
+      exportAction={<ReportExportButton name="commission" params={{ ...commissionParams, sort_desc: sortDesc }} />}
+      notices={<>
+        <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+        <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
+      </>}
+    >
       <Note>按订单售出日期筛选；待调整订单不计入分润合计，未配置订单也不计入合计。</Note>
       {mine ? <Note>仅展示当前登录用户在分润配置中获得的收益。</Note> : null}
       <StatRow
@@ -108,6 +115,6 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
          emptyText={error ? "分润数据不可用，请点击重新加载" : "所选区间无分润记录"}
          onPageChange={onPageChange}
       />
-    </Card>
+    </ListPanelCard>
   );
 }

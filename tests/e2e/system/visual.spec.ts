@@ -79,6 +79,233 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test.describe("手机列表布局", () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+    test("窄屏可从日历跨月设置两张损益报表的周期", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto("/#/operations");
+      const panel = page.getByRole("tabpanel", { name: "经营损益" });
+      await panel.getByRole("button", { name: "全部", exact: true }).click();
+      await panel.getByPlaceholder("开始日期").tap();
+      const popup = page.locator(".compact-date-range-picker:visible");
+      const months = popup.locator(".ant-picker-date-panel");
+      await expect(months).toHaveCount(2);
+      await expect(popup.locator(".ant-picker-panel-container")).toBeInViewport({ ratio: 0.99 });
+      await expect.poll(() => months.evaluateAll((nodes) => nodes.every((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= window.innerWidth;
+      }))).toBe(true);
+      const day = (index: number) => months.nth(index).locator("td.ant-picker-cell-in-view").nth(2);
+      const from = (await day(0).getAttribute("title"))!;
+      const to = (await day(1).getAttribute("title"))!;
+      await day(0).tap();
+      const queries = ["monthly-pnl", "business-pnl"].map((name) => page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith(`/reports/${name}`) && url.searchParams.get("from") === from && url.searchParams.get("to") === to;
+      }));
+      await popup.locator(`td.ant-picker-cell-in-view[title="${to}"]`).tap();
+      await Promise.all(queries);
+      await expect(panel.getByPlaceholder("结束日期")).toHaveValue(to);
+    });
+
+    test("手机损益报表可以切换月度时序并从各自表尾导出", async ({ page }) => {
+      await page.goto("/#/operations");
+      const panel = page.getByRole("tabpanel", { name: "经营损益" });
+      const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
+      const business = panel.locator(".ant-card").filter({ hasText: "业务级损益" });
+      await expect(panel.getByPlaceholder("开始日期")).toHaveCount(1);
+      await monthly.getByRole("button", { name: "筛选", exact: true }).click();
+      await monthly.getByRole("button", { name: "最旧在前" }).click();
+      await monthly.getByRole("button", { name: "筛选 · 1" }).click();
+      for (const [card, report] of [[monthly, "monthly-pnl"], [business, "business-pnl"]] as const) {
+        const button = card.getByRole("button", { name: /导出/ });
+        await expectStatsAbove(card);
+        const table = card.getByRole("table");
+        const tableBox = (await table.boundingBox())!;
+        expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(tableBox.y + tableBox.height);
+        const [request, file] = await Promise.all([
+          page.waitForRequest((req) => new URL(req.url()).pathname.endsWith(`/${report}/export.csv`)),
+          page.waitForEvent("download"),
+          button.click(),
+        ]);
+        const args = new URL(request.url()).searchParams;
+        const from = await panel.getByPlaceholder("开始日期").inputValue();
+        const to = await panel.getByPlaceholder("结束日期").inputValue();
+        expect(args.get("from")).toBe(from);
+        expect(args.get("to")).toBe(to);
+        expect(args.get("sort_desc")).toBe(report === "monthly-pnl" ? "false" : null);
+        const title = report === "monthly-pnl" ? "月度经营损益" : "业务级损益";
+        expect(file.suggestedFilename()).toBe(`${title}-${from}至${to}.csv`);
+        expect(await file.failure()).toBeNull();
+      }
+    });
+
+    async function expectStatsAbove(panel: Locator, selector = "table") {
+      const stats = panel.locator(".ui-stat-row").first();
+      const next = panel.locator(selector).first();
+      await expect(stats).toBeVisible();
+      await expect(next).toBeVisible();
+      await expect.poll(async () => {
+        const [statsBox, nextBox] = await Promise.all([stats.boundingBox(), next.boundingBox()]);
+        return Boolean(statsBox && nextBox && statsBox.y + statsBox.height <= nextBox.y + 1);
+      }).toBe(true);
+    }
+
+    test("手机数据卡每行两张，长金额保留在卡片内", async ({ page }) => {
+      await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
+        order_count: 10, active_order_count: 2, sold_cost: "9876543212345.67",
+      } }));
+      await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "数据中心", exact: true }).click();
+      const panel = page.getByRole("tabpanel", { name: "数据中心" });
+      const amount = panel.locator(".ui-money").first();
+      await expect(amount).toContainText("345.67");
+      for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        for (const selector of [".ui-entry-row", ".ui-stat-row"]) {
+          const cards = panel.locator(selector).locator(":scope > *");
+          await expect.poll(() => cards.evaluateAll((nodes) => {
+            const top = nodes[0].getBoundingClientRect().top;
+            return nodes.filter((node) => node.getBoundingClientRect().top === top).length;
+          })).toBe(2);
+        }
+        expect(await amount.evaluate((node) => {
+          const card = node.closest(".ui-stat")!.getBoundingClientRect();
+          return Array.from(node.getClientRects()).every((rect) => rect.left >= card.left && rect.right <= card.right);
+        })).toBe(true);
+      }
+    });
+
+    test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", async ({ page }) => {
+      for (const [path, tab, stat] of [
+        ["/#/funds", "资金明细", "总收入"],
+        ["/#/funds", "工作室运营", "净额"],
+        ["/#/operations", "订单利润", "净利合计"],
+        ["/#/operations", "分润对账", "分润合计"],
+      ]) {
+        await page.goto(path);
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        const panel = page.getByRole("tabpanel", { name: tab, exact: true });
+        const toggle = panel.getByRole("button", { name: /^筛选/ });
+        const metric = panel.getByText(stat, { exact: true }).first();
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(metric).toBeVisible();
+        await expectStatsAbove(panel);
+        if (path.endsWith("operations")) {
+          await expect(panel.getByRole("button", { name: "本期", exact: true })).toBeVisible();
+          await expect(metric).toBeInViewport();
+        }
+        await toggle.click();
+        await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
+      }
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto("/#/funds");
+      for (const [tab, action] of [["押金", "新增占用"], ["对账", "新增对账"]]) {
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        const panel = page.getByRole("tabpanel", { name: tab, exact: true });
+        const button = panel.getByRole("button", { name: action });
+        await expect(button).toBeEnabled();
+        const table = panel.getByRole("table").first();
+        expect((await button.boundingBox())!.y).toBeGreaterThan((await table.boundingBox())!.y);
+      }
+    });
+
+    test("手机旋转后仍可在合约详情内横滑查看期次操作", async ({ page }) => {
+      await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
+        total: 1, items: [{
+          id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", order: { order_no: "HS0001", order_type: "HS" },
+          total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
+          available_actions: ["pay"], dispositions: [], schedules: [{
+            id: 1, period_no: 1, due_on: "2026-10-01", due_amount: "100.00", received_amount: "0.00",
+            status: "PENDING", available_actions: ["extend"],
+          }],
+        }],
+      } }));
+      await page.goto("/#/business/collections");
+      await page.getByRole("row").filter({ hasText: "HS0001-INS01" }).getByRole("button", { name: /展开|Expand/i }).tap();
+      const detail = page.locator(".installment-detail-stack");
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await expect.poll(() => detail.evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= window.innerWidth;
+        })).toBe(true);
+        const schedule = detail.locator(".ant-table-content").first();
+        await schedule.scrollIntoViewIfNeeded();
+        await schedule.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
+        await expect(detail.getByRole("button", { name: "展期" })).toBeInViewport();
+      }
+    });
+
+    test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
+      const business = page.locator(".orders-page");
+      for (const [entry, tab, belowStats] of [
+        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable"],
+        [null, "订单台账", ".ui-datatable"],
+        [null, "分期与回款", "table"],
+        ["/#/customers", "客户档案", "table"],
+        [null, "合作方", null],
+        [null, "客户需求池", "table"],
+      ] as const) {
+        if (entry) await page.goto(entry);
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        const panel = page.getByRole("tabpanel", { name: tab, exact: true });
+        const ledger = tab === "库存中心" || tab === "订单台账";
+        const statsScope = ledger ? panel.locator(".ant-card-body").filter({ has: page.getByRole("searchbox") }) : panel;
+        const filters = panel.getByRole("button", { name: /^筛选/ });
+        const oldest = panel.getByRole("button", { name: "最旧在前" });
+        await expect(filters).toHaveAttribute("aria-expanded", "false");
+        await expect(oldest).toBeHidden();
+        if (ledger) {
+          const cards = statsScope.locator(".ui-stat:visible");
+          const labels = tab === "库存中心"
+            ? ["在库账号", "在途成本", "超7天库存账号", "超30天库存账号"]
+            : ["订单总量", "进行中订单", "完成订单量", "已取消订单"];
+          await expect(cards.locator(".ui-stat__label")).toHaveText(labels);
+          await expect.poll(() => cards.evaluateAll((nodes) => {
+            const tops = nodes.map((node) => node.getBoundingClientRect().top);
+            return [...new Set(tops)].map((top) => tops.filter((value) => value === top).length);
+          })).toEqual([2, 2]);
+        }
+        if (tab === "分期与回款") {
+          await expect(business.locator(".ui-stat__label:visible")).toHaveText(["合约数", "总应收", "已收合计", "逾期合约"]);
+        }
+        async function expectStatsPosition(expanded: boolean) {
+          if (!belowStats) return;
+          await expectStatsAbove(statsScope, belowStats);
+          if (!ledger) return;
+          const toolbar = expanded ? statsScope.locator(".business-ledger-filters") : statsScope.getByRole("button", { name: /^筛选/ });
+          const stats = statsScope.locator(".ui-stat-row");
+          await expect(toolbar).toBeVisible();
+          await expect.poll(async () => {
+            const [toolbarBox, statsBox] = await Promise.all([toolbar.boundingBox(), stats.boundingBox()]);
+            return Boolean(toolbarBox && statsBox && toolbarBox.y + toolbarBox.height <= statsBox.y + 1);
+          }).toBe(true);
+        }
+        await expectStatsPosition(false);
+        if (tab === "订单台账") {
+          await panel.getByLabel("搜索订单", { exact: true }).fill("不存在的订单-000");
+          const empty = panel.getByText("暂无业务订单", { exact: true });
+          await expect.poll(() => empty.evaluate((node) => {
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            const rect = text.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= window.innerWidth;
+          })).toBe(true);
+        }
+        await filters.click();
+        await oldest.click();
+        await filters.click();
+        await expect(oldest).toBeHidden();
+        await filters.click();
+        await expect(oldest).toHaveAttribute("aria-pressed", "true");
+        await expectStatsPosition(true);
+      }
+    });
+
+  });
+
   // 工作台 desktop/mobile 与登录页截图基线已移除；布局可用性由下列交互用例覆盖。
   // 「移动端更多导航可达」与各响应式用例覆盖，不再维护纯视觉快照。
   test("移动端更多导航可达", async ({ page }) => {

@@ -1,6 +1,7 @@
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { lazy, Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
+import { useMobileViewport } from "../shared/hooks/useMobileViewport";
 import { ErrorBanner, PermissionButton } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import { installmentsApi } from "../shared/api/installments.api";
@@ -31,6 +32,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   active?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 } = {}) {
+  const mobile = useMobileViewport();
   const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
   const {
     activeTab,
@@ -60,6 +62,11 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
       setMarkingOverdue(false);
     }
   };
+  const overdueAction = (
+    <PermissionButton permission="order.event.post" size="small" loading={markingOverdue} onClick={() => void markOverdue()}>
+      标记逾期
+    </PermissionButton>
+  );
   const createOrderAction = (
     <Dropdown
       open={createMenuOpen}
@@ -84,11 +91,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
         activeKey={activeTab}
         destroyOnHidden
         onChange={(key) => handleTabChange(key as BusinessCenterTab)}
-        tabBarExtraContent={activeTab === "collections" ? (
-          <PermissionButton permission="order.event.post" size="small" loading={markingOverdue} onClick={() => void markOverdue()}>
-            标记逾期
-          </PermissionButton>
-        ) : undefined}
+        tabBarExtraContent={activeTab === "collections" && !mobile ? overdueAction : undefined}
         items={[
           {
             key: "inventory",
@@ -113,7 +116,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "分期与回款",
             children: (
               <Suspense fallback={loadingTab}>
-                <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} />
+                <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} overdueAction={mobile ? overdueAction : undefined} />
               </Suspense>
             ),
           },

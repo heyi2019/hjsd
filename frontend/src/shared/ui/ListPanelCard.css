@@ -1,0 +1,56 @@
+.ui-mobile-list-query {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.ui-mobile-list-query > .ant-space {
+  min-width: 0;
+}
+
+.ui-mobile-list-query > .ant-space > .ant-space-item {
+  max-width: 100%;
+}
+
+.ui-mobile-list-query :is(.ui-filter-search, .ant-picker) {
+  width: 100%;
+}
+
+.ui-mobile-list-footer {
+  display: grid;
+  margin-top: var(--space-3);
+}
+
+/* 空态文字随可视表宽居中，避免被宽表头推到首屏以外。 */
+.ui-list-card--mobile > .ant-card-body > .ui-datatable {
+  container-type: inline-size;
+}
+
+.ui-list-card--mobile .ui-datatable__empty {
+  box-sizing: border-box;
+  position: sticky;
+  inset-inline-start: var(--space-3);
+  width: min(100%, calc(100cqi - 2 * var(--space-3)));
+  white-space: normal;
+}
+
+@media (max-width: 640px) and (orientation: landscape) and (pointer: coarse) {
+  .main:has(.page-enter .ant-tabs-tabpane-active .ui-list-card--mobile) > .topbar {
+    flex-wrap: nowrap;
+    padding-block: env(safe-area-inset-top) 0;
+  }
+  .main:has(.page-enter .ant-tabs-tabpane-active .ui-list-card--mobile) :is(.topbar__title, .topbar-actions) {
+    flex: 0 1 auto;
+    width: auto;
+  }
+  .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .ui-list-card--mobile) > .ant-tabs-nav {
+    margin-bottom: var(--space-1);
+  }
+  .ant-card-body:has(> .ui-mobile-list-query) {
+    padding-block-start: var(--space-1) !important;
+  }
+  .ui-mobile-list-query {
+    margin-bottom: var(--space-1);
+  }
+}

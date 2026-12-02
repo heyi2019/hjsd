@@ -1,8 +1,9 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
-import { Card, Typography } from "antd";
+import { Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, StatRow } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
@@ -112,41 +113,55 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
 
   ];
   return (
-    <Card className="glass" title="资金明细">
-      <div className="ui-filter-bar finance-cashflow-filters">
+    <ListPanelCard title="资金明细" filterClassName="finance-cashflow-filters" filterLayout="flex"
+      activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
+      primaryControl={
         <SearchInput className="ui-filter-search" aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={(_value, _event, info) => { if (info?.source !== "clear") ctrl.submitCashflowSearch(); }} allowClear value={cashflowKeyword} placeholder="搜索订单号 / 流水号 / 类别 / 备注 / 金额" onChange={(event) => setCashflowKeyword(event.target.value)} />
-        <BusinessPeriodPicker label="流水日期区间" state={periodState} showAll />
-        <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
-        <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />
-        <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />
-        <ToolbarSelect aria-label="流水核算属性" allowClear disabled={filtersDisabled} value={cashflowAttribute || undefined} placeholder="全部核算属性" options={flowAttributeOptions ?? []} onChange={(value) => setCashflowAttribute(value ?? "")} />
-        <ToolbarSelect
-          aria-label="流水中类别筛选"
-          showSearch
-          optionFilterProp="label"
-          allowClear
-          disabled={filtersDisabled}
-          value={cashflowCategory || undefined}
-          placeholder="全部类别"
-          options={cashflowCategoryOptions}
-          onChange={(value) => setCashflowCategory(value ?? "")}
-        />
-        <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />
+      }
+      filters={
+        <>
+          <BusinessPeriodPicker label="流水日期区间" state={periodState} showAll />
+          <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
+          <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />
+          <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />
+          <ToolbarSelect aria-label="流水核算属性" allowClear disabled={filtersDisabled} value={cashflowAttribute || undefined} placeholder="全部核算属性" options={flowAttributeOptions ?? []} onChange={(value) => setCashflowAttribute(value ?? "")} />
+          <ToolbarSelect
+            aria-label="流水中类别筛选"
+            showSearch
+            optionFilterProp="label"
+            allowClear
+            disabled={filtersDisabled}
+            value={cashflowCategory || undefined}
+            placeholder="全部类别"
+            options={cashflowCategoryOptions}
+            onChange={(value) => setCashflowCategory(value ?? "")}
+          />
+          <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />
+        </>
+      }
+      exportAction={
         <ExportButton permission="finance.read" disabled={cashflowUnavailable || cashflowLoading} loading={cashflowExporting} onClick={() => void exportCashflows()} />
-      </div>
-      <ErrorBanner error={cashflowError} onRetry={() => void fetchCashflows()} retrying={cashflowLoading} />
-      {viewLoading ? (
-        <Typography.Text type="secondary">正在加载资金流水…</Typography.Text>
-      ) : cashflowUnavailable ? (
-        <Typography.Text type="warning">资金流水数据不可用，请点击“重新加载”。</Typography.Text>
-      ) : null}
-      <StatRow
-        items={[
-          { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
-          { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense, hint: "流水毛额，包含冲销和押金损失重分类，与实际现金支出可能不同" },
-          { label: "当前结果", kind: "count", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal },
-        ]}
-      />
+      }
+      notices={
+        <>
+          <ErrorBanner error={cashflowError} onRetry={() => void fetchCashflows()} retrying={cashflowLoading} />
+          {viewLoading ? (
+            <Typography.Text type="secondary">正在加载资金流水…</Typography.Text>
+          ) : cashflowUnavailable ? (
+            <Typography.Text type="warning">资金流水数据不可用，请点击“重新加载”。</Typography.Text>
+          ) : null}
+        </>
+      }
+      stats={
+        <StatRow
+          items={[
+            { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
+            { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense, hint: "流水毛额，包含冲销和押金损失重分类，与实际现金支出可能不同" },
+            { label: "当前结果", kind: "count", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal },
+          ]}
+        />
+      }
+    >
       <DataTable<Cashflow>
         columns={arrangeCashflowColumns(cashflowColumns)}
         rows={cashflowUnavailable ? [] : cashflows}
@@ -158,6 +173,6 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         loading={viewLoading}
         onPageChange={setCashflowPage}
       />
-    </Card>
+    </ListPanelCard>
   );
 }

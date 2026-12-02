@@ -26,11 +26,6 @@
   margin-top: var(--space-3);
 }
 
-.inventory-mobile-footer summary {
-  cursor: pointer;
-  padding-block: var(--space-2);
-}
-
 @media (orientation: landscape) {
   .inventory-table--mobile .inventory-mobile-account {
     width: max-content;

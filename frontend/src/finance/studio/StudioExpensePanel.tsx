@@ -1,3 +1,4 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
@@ -8,7 +9,7 @@ import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
  * - **不走审核态**：提交即入账（后端独立流水直接 APPROVED，登记即计入损益，无需审核）。
  * - **统一汇总全部资金账户**：工作室运营页不再按资金账户拆分筛选；登记时仍需选择入账资金账户。
  */
-import { Card, DatePicker, Input, Segmented, Space } from "antd";
+import { DatePicker, Input, Segmented, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
@@ -135,56 +136,67 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   ];
 
   return (
-    <Card
-      className="glass studio-expense-shell"
-      title="工作室运营"
-      extra={
-        <PermissionButton
-          permission="deposit.post"
-          type="primary"
-          disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
-          onClick={openRegister}
-        >
-          记一笔
-        </PermissionButton>
-      }
-    >
-      <section className="ui-stack">
-      <ErrorBanner error={error} onRetry={retry} retrying={retrying} />
-      {!registerOpen && !reverseTarget && <InlineError error={write.error} />}
-      <div className="ui-filter-bar studio-expense-filters">
-        <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} showAll />
-        <ToolbarSelect
-          aria-label="工作室收支科目"
-          allowClear
-          value={category}
-          placeholder="全部科目"
-          options={categoryOptions}
-          onChange={setCategory}
+    <>
+      <ListPanelCard className="studio-expense-shell" title="工作室运营" filterClassName="studio-expense-filters" filterLayout="flex"
+        activeFilterCount={Number(Boolean(category))}
+        createAction={
+          <PermissionButton
+            permission="deposit.post"
+            type="primary"
+            disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
+            onClick={openRegister}
+          >
+            记一笔
+          </PermissionButton>
+        }
+        notices={
+          <>
+            <ErrorBanner error={error} onRetry={retry} retrying={retrying} />
+            {!registerOpen && !reverseTarget && <InlineError error={write.error} />}
+          </>
+        }
+        primaryControl={
+          <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} showAll />
+        }
+        filters={
+          <>
+            <ToolbarSelect
+              aria-label="工作室收支科目"
+              allowClear
+              value={category}
+              placeholder="全部科目"
+              options={categoryOptions}
+              onChange={setCategory}
+            />
+            <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
+          </>
+        }
+        stats={
+          <StatRow
+            items={[
+              // 失败态一律显示「—」（amount: null），不把未知状态当成可信 0
+              { label: "收入", amount: summaryUnavailable ? null : income },
+              { label: "支出", amount: summaryUnavailable ? null : expense },
+              { label: "净额", amount: summaryUnavailable ? null : netTotal },
+              { label: "笔数", kind: "count", amount: summaryUnavailable ? null : flowCount },
+            ]}
+          />
+        }
+      >
+        <DataTable<Cashflow>
+          columns={columns}
+          rows={error ? [] : flows}
+          page={page}
+          pageSize={pageSize}
+          total={flowCount}
+          controlledPaging
+          emptyText={error ? "工作室收支数据不可用，请点击重新加载" : "暂无工作室收支"}
+          loading={loading}
+          pagination={error ? false : undefined}
+          onPageChange={(nextPage, nextPageSize) => setPaging({ filterKey, page: nextPageSize === pageSize ? nextPage : 1, pageSize: nextPageSize })}
         />
-        <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
-      </div>
-      <StatRow
-        items={[
-          // 失败态一律显示「—」（amount: null），不把未知状态当成可信 0
-          { label: "收入", amount: summaryUnavailable ? null : income },
-          { label: "支出", amount: summaryUnavailable ? null : expense },
-          { label: "净额", amount: summaryUnavailable ? null : netTotal },
-          { label: "笔数", kind: "count", amount: summaryUnavailable ? null : flowCount },
-        ]}
-      />
-      <DataTable<Cashflow>
-        columns={columns}
-        rows={error ? [] : flows}
-        page={page}
-        pageSize={pageSize}
-        total={flowCount}
-        controlledPaging
-        emptyText={error ? "工作室收支数据不可用，请点击重新加载" : "暂无工作室收支"}
-        loading={loading}
-        pagination={error ? false : undefined}
-        onPageChange={(nextPage, nextPageSize) => setPaging({ filterKey, page: nextPageSize === pageSize ? nextPage : 1, pageSize: nextPageSize })}
-      />
+
+      </ListPanelCard>
 
       {/* 6 个字段的操作弹窗：compact 560 宽比 full 1200 更贴合体量；
           studio-ledger-modal 是视觉稿的唯一作用域锚点（样式见 StudioExpensePanel.css）。 */}
@@ -276,7 +288,6 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         </BusinessRegistrationForm>
       </BusinessActionModal>
 
-      </section>
-    </Card>
+    </>
   );
 }

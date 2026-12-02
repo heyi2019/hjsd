@@ -1,4 +1,6 @@
-import { Dropdown, Segmented, Space, Tag } from "antd";
+import type { ReactNode } from "react";
+import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { Dropdown, Segmented, Tag } from "antd";
 import { SearchInput } from "../../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
@@ -23,7 +25,9 @@ type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
   | "summaryError" | "summaryLoading"
 >;
 
-export function OrdersLedgerFilters({ list, employees }: {
+export function OrdersLedgerCard({ list, employees, createAction, children }: {
+  createAction?: ReactNode;
+  children: ReactNode;
   list: LedgerFilters;
   employees: EmployeeOption[];
 }) {
@@ -48,21 +52,26 @@ export function OrdersLedgerFilters({ list, employees }: {
       : []),
   ];
   const operatorNames = indexEmployeeNames(operatorOptions.map((option) => ({ id: option.value, display_name: option.label })));
+  const activeFilterCount = [dateRange, orderStatusFilter !== "all", gameTypeFilter !== "all",
+    inventoryStatusFilter !== "all", inventoryOperatorIds.length, saleOperatorIds.length,
+    orderTypeFilter !== "all", businessModeFilter !== "all"].filter(Boolean).length;
 
-
-  return (
-    <>
-      <Space wrap className="ui-filter-bar ui-filter-bar--spaced business-ledger-filters">
-        <SearchInput
-          allowClear
-          searchButtonLabel="执行订单搜索"
-          onSearch={(_value, _event, info) => { if (info?.source !== "clear") submitSearch(); }}
-          value={keyword}
-          placeholder="搜索订单号 / 账号 / 对方 / 备注 / 买入价 / 售出价"
-          aria-label="搜索订单"
-          className="ui-ledger-search ui-filter-search"
-          onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
-        />
+  return <ListPanelCard title="订单台账" className="orders-ledger-card" createAction={createAction}
+    filterClassName="business-ledger-filters" activeFilterCount={activeFilterCount}
+    primaryControl={
+      <SearchInput
+        allowClear
+        searchButtonLabel="执行订单搜索"
+        onSearch={(_value, _event, info) => { if (info?.source !== "clear") submitSearch(); }}
+        value={keyword}
+        placeholder="搜索订单号 / 账号 / 对方 / 备注 / 买入价 / 售出价"
+        aria-label="搜索订单"
+        className="ui-ledger-search ui-filter-search"
+        onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+      />
+    }
+    filters={
+      <>
         <BusinessDateRangeFilter
           label="订单日期区间"
           value={dateRange}
@@ -113,33 +122,37 @@ export function OrdersLedgerFilters({ list, employees }: {
           onChange={(value) => { setBusinessModeFilter(value as BusinessModeFilterKey); setPage(1); }}
         />
         <TimeOrderControl descending={ledgerSortDesc} onChange={(value) => { setLedgerSortDesc(value); setPage(1); }} />
-        {/* 导出格式靠下拉选择，触发按钮保持「导出」两字：UI 规范要求筛选栏文案简短 */}
-        <Dropdown
-          disabled={ledgerExporting}
-          trigger={["click"]}
-          menu={{
-            items: [
-              { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
-              { key: "readable", label: "导出明细工作簿（日常查看）" },
-              { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
-              { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
-            ],
-            onClick: ({ key }) => {
-              if (key === "xlsx" || key === "readable") void exportLedgerXlsx(key === "readable" ? "readable" : "full");
-              else void exportLedger(key === "visible" ? "visible" : "full");
-            },
-          }}
-        >
-          <ExportButton permission="report.export" loading={ledgerExporting} />
-        </Dropdown>
-
-      </Space>
+      </>
+    }
+    exportAction={
+      <Dropdown
+        disabled={ledgerExporting}
+        trigger={["click"]}
+        menu={{
+          items: [
+            { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
+            { key: "readable", label: "导出明细工作簿（日常查看）" },
+            { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
+            { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
+          ],
+          onClick: ({ key }) => {
+            if (key === "xlsx" || key === "readable") void exportLedgerXlsx(key === "readable" ? "readable" : "full");
+            else void exportLedger(key === "visible" ? "visible" : "full");
+          },
+        }}
+      >
+        <ExportButton permission="report.export" loading={ledgerExporting} />
+      </Dropdown>
+    }
+    stats={
       <StatRow items={[
         { label: "订单总量", kind: "count", amount: statValue(ledgerSummary?.total_count) },
         { label: "进行中订单", kind: "count", amount: statValue(ledgerSummary?.in_progress_count) },
         { label: "完成订单量", kind: "count", amount: statValue(ledgerSummary?.completed_count) },
         { label: "已取消订单", kind: "count", amount: statValue(ledgerSummary?.cancelled_count) },
       ]} />
-    </>
-  );
+    }
+  >
+    {children}
+  </ListPanelCard>;
 }

@@ -1,10 +1,12 @@
+import "./InstallmentsPanel.css";
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Card, Dropdown, Space, Typography } from "antd";
+import { Dropdown, Space, Typography } from "antd";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
@@ -21,11 +23,13 @@ function ContractTable({
   reloadKey,
   active,
   initialStatus,
+  overdueAction,
 }: {
   contractType: string;
   reloadKey: number;
   active: boolean;
   initialStatus?: string;
+  overdueAction?: ReactNode;
 }) {
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [status, setStatus] = useState(initialStatus);
@@ -100,13 +104,17 @@ function ContractTable({
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
 
-      <Card className="glass" title="分期与回款">
-          <Space size={8} wrap className="ui-filter-bar ui-filter-bar--spaced">
-            <BusinessDateRangeFilter
-              label="分期日期区间"
-              value={dateRange}
-              onChange={setDateRange}
-            />
+      <ListPanelCard title="分期与回款" createAction={overdueAction}
+        activeFilterCount={Number(Boolean(status))}
+        primaryControl={
+          <BusinessDateRangeFilter
+            label="分期日期区间"
+            value={dateRange}
+            onChange={setDateRange}
+          />
+        }
+        filters={
+          <>
             {status ? <Space size={4}>
               <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
               <Typography.Link role="button" tabIndex={0} onClick={() => setStatus(undefined)} onKeyDown={(event) => {
@@ -114,26 +122,32 @@ function ContractTable({
               }}>查看全部合约</Typography.Link>
             </Space> : null}
             <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
-            <Dropdown disabled={exporting} trigger={["click"]} menu={{
-              items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
-              onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
-            }}>
-              <ExportButton aria-label="导出分期与回款数据" loading={exporting} />
-            </Dropdown>
-          </Space>
-        <StatRow
-          items={[
-            { label: "合约数", kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
-            { label: "总应收", amount: totalsLoading || totalsError ? null : totalReceivable },
-            { label: "已收合计", amount: totalsLoading || totalsError ? null : totalPaid },
-            {
-              label: "逾期合约",
-              kind: "count",
-              amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
-              tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
-            },
-          ]}
-        />
+          </>
+        }
+        exportAction={
+          <Dropdown disabled={exporting} trigger={["click"]} menu={{
+            items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
+            onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
+          }}>
+            <ExportButton aria-label="导出分期与回款数据" loading={exporting} />
+          </Dropdown>
+        }
+        stats={
+          <StatRow
+            items={[
+              { label: "合约数", kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
+              { label: "总应收", amount: totalsLoading || totalsError ? null : totalReceivable },
+              { label: "已收合计", amount: totalsLoading || totalsError ? null : totalPaid },
+              {
+                label: "逾期合约",
+                kind: "count",
+                amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
+                tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
+              },
+            ]}
+          />
+        }
+      >
         <DataTable<Installment>
           columns={columns}
           rows={rows}
@@ -149,85 +163,75 @@ function ContractTable({
             expandedRowRender: (row) => {
               const operationOperators = row.operation_operators ?? [];
               return (
-                <Space direction="vertical" size="middle" className="installment-detail-stack">
-                <DataTable<Schedule>
-                rows={row.schedules}
-                page={1}
-                pageSize={20}
-                total={row.schedules.length}
-                onPageChange={() => undefined}
-                emptyText="暂无期次"
-                columns={scheduleColumns}
-              />
-              {operationOperators.length > 0 && (
-                <div>
-                  <Typography.Text strong>动作操作人</Typography.Text>
-                  <DataTable
-                    rows={operationOperators}
+                <div className="installment-detail-stack">
+                  <DataTable<Schedule>
+                    rows={row.schedules}
                     page={1}
                     pageSize={20}
-                    total={operationOperators.length}
+                    total={row.schedules.length}
                     onPageChange={() => undefined}
-                    pagination={false}
-                    rowKey="operation_key"
-                    size="small"
-                    columns={[
-                      { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
-                      {
-                        title: "操作人",
-                        dataIndex: "operator_user_ids",
-                        key: "operator_user_ids",
-                        render: (ids: number[], operation) => (
-                          <Select
-                            mode="multiple"
-                            showSearch
-                            optionFilterProp="label"
-                            aria-label={`编辑${operationLabel(operation)}操作人`}
-                            title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
-                            value={ids}
-                            labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                            disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
-                            options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                            onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
-                          />
-                        ),
-                      },
-                      { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at" },
-                    ]}
+                    emptyText="暂无期次"
+                    columns={scheduleColumns}
                   />
+                  {operationOperators.length > 0 && (
+                    <div>
+                      <Typography.Text strong>动作操作人</Typography.Text>
+                      <DataTable
+                        rows={operationOperators}
+                        page={1}
+                        pageSize={20}
+                        total={operationOperators.length}
+                        onPageChange={() => undefined}
+                        pagination={false}
+                        rowKey="operation_key"
+                        size="small"
+                        columns={[
+                          { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
+                          {
+                            title: "操作人",
+                            dataIndex: "operator_user_ids",
+                            key: "operator_user_ids",
+                            render: (ids: number[], operation) => (
+                              <Select
+                                mode="multiple"
+                                showSearch
+                                optionFilterProp="label"
+                                aria-label={`编辑${operationLabel(operation)}操作人`}
+                                title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
+                                value={ids}
+                                labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+                                disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                                options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+                                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
+                              />
+                            ),
+                          },
+                          { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at" },
+                        ]}
+                      />
+                    </div>
+                  )}
+                  {row.dispositions.length > 0 && (
+                    <Typography.Paragraph>
+                      处置记录：{row.dispositions.map((item) =>
+                        `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, DISPOSITION_LABEL)}（${item.occurred_on}）`,
+                      ).join("、")}
+                    </Typography.Paragraph>
+                  )}
                 </div>
-              )}
-              {row.dispositions.length > 0 && (
-                <Typography.Paragraph>
-                  处置记录：{row.dispositions.map((item) =>
-                    `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, DISPOSITION_LABEL)}（${item.occurred_on}）`,
-                  ).join("、")}
-                </Typography.Paragraph>
-              )}
-                </Space>
               );
             },
-        }}
-      />
-      </Card>
+          }}
+        />
+      </ListPanelCard>
 
       <ContractModals controller={controller} />
-
-
-
-
-
-
-
-
     </section>
   );
 }
 
-
-export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true }: { refreshKey?: number; initialStatus?: string; active?: boolean }) {
+export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true, overdueAction }: { refreshKey?: number; initialStatus?: string; active?: boolean; overdueAction?: ReactNode }) {
   // refreshKey：外部建单/标记逾期生成新合约后由上层递增，触发合约列表重拉。
-  // 面板内不再有「刷新/标记逾期」按钮：逾期标记是全局动作，入口在订单页「分期与回款」Tab 右上角。
-  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus} active={active} />;
+  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus} active={active} overdueAction={overdueAction} />;
 }
 

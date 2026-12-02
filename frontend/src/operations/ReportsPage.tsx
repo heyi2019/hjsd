@@ -56,6 +56,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {preparing ? <div role="status">正在准备报表…</div> : null}
       <Tabs
+        className="ui-center-tabs"
         activeKey={activeTab}
         onChange={setActiveTab}
         items={tabItems.map(({ render, ...item }) => ({

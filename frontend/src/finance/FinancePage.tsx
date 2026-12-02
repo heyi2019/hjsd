@@ -25,6 +25,7 @@ export function FinancePage({ active = true }: { active?: boolean } = {}) {
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs
+        className="ui-center-tabs"
         activeKey={activeTab}
         onChange={setActiveTab}
         destroyOnHidden

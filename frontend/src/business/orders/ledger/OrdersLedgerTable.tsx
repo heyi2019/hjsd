@@ -6,7 +6,7 @@ import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import type { useLedgerList } from "./useLedgerList";
 
 type LedgerTableList = Pick<ReturnType<typeof useLedgerList>,
-  "orders" | "loading" | "page" | "pageSize" | "pageTotal" | "setPage" | "setPageSize"
+  "orders" | "loadError" | "loading" | "page" | "pageSize" | "pageTotal" | "setPage" | "setPageSize"
 >;
 type LedgerTableEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   "expandedOrderIds" | "handleLedgerExpand"
@@ -29,15 +29,16 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       pageSize={pageSize}
       total={pageTotal}
       controlledPaging
-      emptyText="暂无业务订单"
+      emptyText={list.loadError ? "订单数据不可用，请点击重新加载" : "暂无业务订单"}
+      pagination={list.loadError ? false : undefined}
       className="ui-datatable--expandable inventory-table orders-ledger"
       expandable={{
         expandedRowKeys: expandedOrderIds,
         expandRowByClick: true,
         onExpand: handleLedgerExpand,
         expandedRowRender: renderExpandedRow,
-          }}
-          onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
-        />
+      }}
+      onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+    />
   );
 }

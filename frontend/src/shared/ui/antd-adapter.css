@@ -322,6 +322,39 @@
   transform-origin: top left;
 }
 
+@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  /* 手机日历贴近屏幕底部，覆盖组件按输入框位置计算的内联坐标。 */
+  .compact-date-range-picker.ant-picker-dropdown {
+    position: fixed;
+    inset: auto 0 max(var(--space-2), env(safe-area-inset-bottom)) !important;
+    width: fit-content;
+    min-width: 0 !important;
+    margin-inline: auto;
+    padding: 0;
+  }
+  .compact-date-range-picker .ant-picker-range-arrow {
+    display: none;
+  }
+  .compact-date-range-picker .ant-picker-panel-container {
+    max-height: min(65dvh, 30rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px), (max-width: 670px) and (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .compact-date-range-picker .ant-picker-panels {
+    flex-direction: column;
+  }
+  .compact-date-range-picker .ant-picker-panel {
+    max-width: calc(100vw - 2 * var(--space-3));
+  }
+  .compact-date-range-picker .ant-picker-panel > div,
+  .compact-date-range-picker .ant-picker-content {
+    max-width: 100%;
+  }
+}
 
 /* Apple 弹簧入场（覆盖 antd 默认 zoom/slide 动效）：仅在用户未要求减弱动效时生效。
    ⚠ 只允许覆盖「入场态」（*-enter-active 类）：rc-motion 靠离场动画的 animationend

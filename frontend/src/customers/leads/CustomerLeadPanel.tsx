@@ -1,9 +1,10 @@
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { appMessage } from "../../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Card, Checkbox, Form, Input, Space } from "antd";
+import { Checkbox, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -101,22 +102,36 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   ];
 
   return <section className="ui-stack">
-    <Card
-      className="glass customer-lead-shell"
+    <ListPanelCard
       title="客户需求池"
-      extra={<PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>新增需求</PermissionButton>}
-    >
-      <ErrorBanner error={error} onRetry={() => void loadList()} />
-      <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} />
-      <Space wrap className="ui-filter-bar ui-filter-bar--spaced customer-list-filters">
+      className="customer-lead-shell"
+      filterClassName="customer-list-filters"
+      activeFilterCount={Number(Boolean(createdPeriod))}
+      createAction={
+        <PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>新增需求</PermissionButton>
+      }
+      notices={
+        <>
+          <ErrorBanner error={error} onRetry={() => void loadList()} />
+          <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} />
+        </>
+      }
+      primaryControl={
         <SearchInput type="search" className="ui-filter-search" aria-label="搜索客户需求" maxLength={128} allowClear value={searchInput}
           placeholder="搜索需求编号 / 客户 / 需求目标"
           onChange={(event) => { setSearchInput(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }}
           onSearch={(value) => { setKeyword(value); setPage(1); }} />
-        {createdPicker}
-        <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
-      </Space>
-      <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+      }
+      filters={
+        <>
+          {createdPicker}
+          <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
+        </>
+      }
+      stats={
+        <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+      }
+    >
       <DataTable<Lead>
         columns={arrangeColumns(columns)}
         rows={error ? [] : rows}
@@ -129,7 +144,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
         pagination={error ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
-    </Card>
+    </ListPanelCard>
     {createOpen ? <BusinessActionModal
       title="新增客户需求"
       fieldCount={5}

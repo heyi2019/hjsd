@@ -1,4 +1,4 @@
-import type { FormInstance } from "antd";
+import { Button, type FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { BusinessActionModal as Modal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../shared/ui";
@@ -40,6 +40,7 @@ interface FundsActionModalProps {
   reloadEmployees?: () => Promise<unknown>;
   showOperator?: boolean;
   accounts?: { ready: boolean; pools: Pool[]; fields: string[] };
+  compactActions?: boolean;
 }
 
 /**
@@ -69,9 +70,14 @@ export function FundsActionModal({
   reloadEmployees,
   showOperator = false,
   accounts,
+  compactActions = false,
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
+  const submitButton = <PermissionButton
+    permission={permission} type="primary" danger={danger} htmlType="submit"
+    loading={write.pending} disabled={(showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
+  >{submitLabel}</PermissionButton>;
   return (
     <Modal title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
@@ -104,16 +110,10 @@ export function FundsActionModal({
           {children}
           <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
           {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
-          <PermissionButton
-            permission={permission}
-            type="primary"
-            danger={danger}
-            htmlType="submit"
-            loading={write.pending}
-            disabled={(showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
-          >
-            {submitLabel}
-          </PermissionButton>
+          {compactActions ? <div className="funds-modal-actions--compact">
+            <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
+            {submitButton}
+          </div> : submitButton}
         </BusinessRegistrationForm>
       </FieldConfigScope>
     </Modal>

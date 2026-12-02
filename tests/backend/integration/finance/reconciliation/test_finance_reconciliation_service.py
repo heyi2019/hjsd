@@ -46,6 +46,29 @@ def _seed_recon(seeded_db):
     return pool
 
 
+def test_reconciliation_preview_uses_selected_date_and_does_not_create_records(seeded_client, seeded_db, headers):
+    from sqlalchemy import func
+    from app.domain.trade_models.cashflow import BalanceSnapshot, Reconciliation
+
+    pool = _seed_recon(seeded_db)
+    seeded_db.commit()
+    response = seeded_client.get('/api/reconciliations/preview', headers=headers, params={
+        'pool_id': pool.id, 'reconciled_on': '2026-10-16',
+    })
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()['system_balance']) == Decimal('0.00')
+    response = seeded_client.get('/api/reconciliations/preview', headers=headers, params={
+        'pool_id': pool.id, 'reconciled_on': '2026-10-17',
+    })
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()['system_balance']) == Decimal('70.00')
+    assert seeded_db.scalar(select(func.count()).select_from(Reconciliation)) == 0
+    assert seeded_db.scalar(select(func.count()).select_from(BalanceSnapshot)) == 0
+    assert seeded_client.get('/api/reconciliations/preview', headers=headers, params={
+        'pool_id': 2147483647, 'reconciled_on': '2026-10-17',
+    }).status_code == 404
+
+
 def test_create_reconciliation_rejects_duplicate(seeded_db):
     pool = _seed_recon(seeded_db)
     create_reconciliation(

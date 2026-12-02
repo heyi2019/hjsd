@@ -182,9 +182,25 @@ def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access
         for path in ("/api/reconciliations/page", "/api/balance-snapshots"):
             response = seeded_client.get(path, headers=headers, params={"pool_id": 1})
             assert response.status_code == 403, (path, response.text)
+        response = seeded_client.get("/api/reconciliations/preview", headers=headers, params={"pool_id": 1, "reconciled_on": "2026-10-04"})
+        assert response.status_code == 403
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
     assert seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": 1}).status_code == 200
+
+
+def test_reconciliation_preview_respects_pool_scope(seeded_client, headers):
+    from app.settings.auth.session import get_current_user
+
+    scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: scoped
+    try:
+        params = {"pool_id": 2, "reconciled_on": TODAY.isoformat()}
+        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 404
+        params["pool_id"] = 1
+        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 200
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.mark.parametrize("kind", ["deposit", "reconciliation"])

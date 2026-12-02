@@ -1,7 +1,10 @@
 import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import type { Reconciliation } from "./types/finance";
 
 export const reconciliationsApi = {
+  preview: (pool_id: number, reconciled_on: string) =>
+    api.get<{ system_balance: string }>("/reconciliations/preview", { params: { pool_id, reconciled_on }, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   page: (params: { limit: number; offset: number }) =>
     api.get<{ items: Reconciliation[]; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),

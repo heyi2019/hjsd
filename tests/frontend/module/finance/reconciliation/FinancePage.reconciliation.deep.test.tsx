@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/financePageDeepSetup";
@@ -26,6 +26,48 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it("选择资金池后显示余额，并按分计算实际余额的差异", async () => {
+    Object.assign(reconciliationsApi, { preview: vi.fn().mockResolvedValue({ system_balance: "800.10" }) });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = modalContent();
+    await pickSelect(modal, 0, /经营主池/);
+    expect(await within(modal).findByText("800.10")).toBeInTheDocument();
+    await ui.type(within(modal).getByLabelText("账面余额"), "800.30");
+    expect(await within(modal).findByText("0.20")).toBeInTheDocument();
+  });
+
+  it("切换资金池后，较晚返回的旧余额不能覆盖当前余额", async () => {
+    let finishOld!: (value: { system_balance: string }) => void;
+    const old = new Promise<{ system_balance: string }>((resolve) => { finishOld = resolve; });
+    Object.assign(reconciliationsApi, { preview: vi.fn().mockImplementation((id: number) => id === 1 ? old : Promise.resolve({ system_balance: "200.00" })) });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = modalContent();
+    await pickSelect(modal, 0, /经营主池/);
+    await pickSelect(modal, 0, /押金池/);
+    expect(await within(modal).findByText("200.00")).toBeInTheDocument();
+    await act(async () => finishOld({ system_balance: "800.00" }));
+    expect(within(modal).queryByText("800.00")).not.toBeInTheDocument();
+    expect(within(modal).getByText("200.00")).toBeInTheDocument();
+  });
+
+  it("系统余额加载失败后可重试并显示余额", async () => {
+    Object.assign(reconciliationsApi, { preview: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ system_balance: "25.00" }) });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = modalContent();
+    await pickSelect(modal, 0, /经营主池/);
+    await ui.click(await within(modal).findByRole("button", { name: "重试" }));
+    expect(await within(modal).findByText("25.00")).toBeInTheDocument();
+  });
+
   it("新增对账提交配置的自定义字段", async () => {
     customReceipt("FUNDRECON");
     renderLight(<FinancePage />, { user: "admin" });

@@ -1,4 +1,6 @@
 """资金对账和划转 API。"""
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -14,13 +16,14 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.finance.reconciliation_schemas import BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationResolve
+from app.finance.reconciliation_schemas import BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
     list_reconciliations as finance_list_reconciliations,
 )
-from app.finance.reconciliation.create import create_reconciliation as finance_create_reconciliation
+from app.finance.reconciliation.create import _system_balance_as_of, create_reconciliation as finance_create_reconciliation
+from app.domain.foundation import Pool
 from app.finance.reconciliation.resolve import resolve_reconciliation as finance_resolve_reconciliation
 from app.finance.transfers.transfer_create import create_transfer as finance_create_transfer
 from app.finance.transfers.transfer_repair import repair_transfer as finance_repair_transfer
@@ -35,6 +38,17 @@ router = APIRouter(tags=["资金对账与划转"])
 read_access = require_permissions(PERM_FINANCE_READ)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 post_transfer = require_permissions(PERM_TRANSFER_POST)
+
+@router.get("/reconciliations/preview", response_model=ReconciliationPreview)
+def preview_reconciliation(
+    pool_id: int = Query(gt=0, le=MAX_DATABASE_ID),
+    reconciled_on: date = Query(),
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_access,
+) -> ReconciliationPreview:
+    if not user.can_see_pool(pool_id) or db.get(Pool, pool_id) is None:
+        raise NotFound("资金账户不存在", details={"pool_id": pool_id})
+    return ReconciliationPreview(system_balance=_system_balance_as_of(db, pool_id, reconciled_on))
 
 @router.get("/reconciliations/page", response_model=PageOut[ReconciliationOut])
 def page_reconciliations(

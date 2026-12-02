@@ -1,16 +1,44 @@
-import { Input } from "antd";
+import { Alert, Button, Form, Input } from "antd";
+import { useEffect, useState } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
-import { today } from "../../shared/lib/format";
+import { money, today } from "../../shared/lib/format";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
+import { reconciliationsApi } from "../../shared/api/reconciliations.api";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { isMoneyString, sumMoney } from "../../shared/lib/money";
+import "./reconciliation.css";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
+  const poolId = Form.useWatch("pool_id", reconciliationForm) as number | undefined;
+  const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
+  const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
+  const key = reconciliationOpen && poolId && date ? `${poolId}:${date}` : "";
+  const session = useRequestSession(key);
+  const [preview, setPreview] = useState<{ key: string; balance?: string; error?: boolean }>({ key: "" });
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!key || !poolId || !date) return;
+    const token = session.start();
+    setPreview({ key });
+    void (async () => {
+      try {
+        const result = await reconciliationsApi.preview(poolId, date);
+        if (session.isCurrent(token)) setPreview({ key, balance: result.system_balance });
+      } catch {
+        if (session.isCurrent(token)) setPreview({ key, error: true });
+      }
+    })();
+  }, [key, poolId, date, retry, session]);
+  const balance = preview.key === key ? preview.balance : undefined;
+  const difference = balance && isMoneyString(statement)
+    ? sumMoney([statement, balance.startsWith("-") ? balance.slice(1) : `-${balance}`]) : undefined;
   return (
     <FundsActionModal
-      title="新增资金对账" fieldCount={8}
+      title="新增资金对账" fieldCount={8} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={submitReconciliation}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
@@ -19,10 +47,13 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
     >
       <CfgItem name="pool_id" label="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-      <CfgItem name="account_label" label="对账账户" rules={[{ required: true }]} extra="同一资金账户 + 对账账户 + 对账日期只能对账一次，重复提交会被拒绝"><Input /></CfgItem>
-      <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput /></CfgItem>
-      <CfgItem name="reason" label="差异原因" extra="账面余额与系统余额不一致时必填；系统余额按创建时截至对账日期的已入账流水计算"><Input.TextArea rows={2} /></CfgItem>
-      <CfgItem name="note" label="说明"><Input.TextArea rows={2} /></CfgItem>
+      <Form.Item label="系统余额"><span aria-live="polite">{balance !== undefined ? money(balance) : !key ? "请选择资金池和日期" : preview.error && preview.key === key ? "加载失败" : "加载中…"}</span></Form.Item>
+      <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
+      <div className="reconciliation-modal__difference" aria-live="polite">差异（账面余额 − 系统余额）：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span></div>
+      {preview.error && preview.key === key ? <Alert className="reconciliation-modal__message" type="error" showIcon message="系统余额加载失败" action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : null}
+      <CfgItem name="account_label" label="对账账户" rules={[{ required: true }]} extra="同一资金池、账户及日期只能对账一次"><Input /></CfgItem>
+      <CfgItem name="reason" label="差异原因" extra="有差异时必填"><Input.TextArea rows={1} /></CfgItem>
+      <CfgItem name="note" label="说明"><Input.TextArea rows={1} /></CfgItem>
     </FundsActionModal>
   );
 }

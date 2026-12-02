@@ -20,6 +20,10 @@ class ReconciliationCreate(RequestModel):
     form_extra: dict[str, Any] | None = None
 
 
+class ReconciliationPreview(BaseModel):
+    system_balance: Decimal
+
+
 class ReconciliationResolve(RequestModel):
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)

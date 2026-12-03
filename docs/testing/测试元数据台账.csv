@@ -54,7 +54,7 @@ PROMISE,,,,,,,,REBATE-01,L0,后端,返点登记按记录金额确认收入，费
 PROMISE,,,,,,,,INSTALLMENT-01,L0,后端,减免累加 waived_amount，不改原应收金额,应收被篡改，客户对账争议,test_installment_remaining.py,已覆盖,,
 PROMISE,,,,,,,,INSTALLMENT-02,L0,后端,末期 final_period_adjustment 吸收尾差，分期合计必须闭合,分期不平，尾差长期挂账,test_installments_contract.py;test_installments_service.py,已覆盖,,已有测试逐期核对金额、合计和结清状态
 PROMISE,,,,,,,,INSTALLMENT-03,L0,后端,分期收款与取消减免回收等并发操作保持一致,并发操作导致重复记账或合约状态错误,test_installment_payment_concurrency.py,已覆盖,,
-PROMISE,,,,,,,,IDEMPOTENCY-01,L0,后端,手工流水、订单关联流水和订单事件用同一提交键重试时只入账一次,重复扣款/重复入账,test_cashflow_totals.py;test_orders_api.py,已覆盖,,覆盖重复请求、并发、回滚及不同提交键独立入账
+PROMISE,,,,,,,,IDEMPOTENCY-01,L0,后端,手工流水、订单关联流水和订单事件用同一提交键重试时只入账一次,重复扣款/重复入账,test_cashflow_totals.py;test_order_cashflow_details_api.py;test_orders_api.py,已覆盖,,覆盖重复请求、并发、回滚及不同提交键独立入账
 PROMISE,,,,,,,,NUMBER-01,L1,后端,单号唯一且分配后不可修改（HS/TH/DG+4、KU_+5、ZC/SR+5）,重号，对外凭证失效,test_numbering.py,已覆盖,,
 PROMISE,,,,,,,,INVENTORY-01,L1,后端,同 game_account + game_type 未售不得重复入库（422）,幽灵库存，资产虚增,test_stock_intake_contract.py;test_order_duplicate_account.py,已覆盖,,
 PROMISE,,,,,,,,INVENTORY-02,L1,后端,仅当无已过账资金事件时，取消订单才回收库存,库存与资金脱钩,test_cancel_inventory_release.py,已覆盖,,
@@ -67,7 +67,7 @@ PROMISE,,,,,,,,AUDIT-01,L2,后端,关键写路径必须留审计记录（record_
 PROMISE,,,,,,,,TESTING-01,L2,双端,每个测试文件必须归属一条已登记承诺；清单证据文件必须真实存在,测试资产腐烂：不知在守什么，也无法判断哪条承诺无人守,test_promise_declaration.py,已覆盖,,
 PROMISE,,,,,,,,TESTING-02,L2,后端,每个测试文件必须登记在 run_regression.GROUPS 至少一个组内；GROUPS 不得指向不存在的文件,测试写完却没有入口执行，缺陷静默通过 CI（已发生：13 个文件 68 个用例从未执行）,test_group_coverage.py,已覆盖,,
 PROMISE,,,,,,,,API-01,L2,双端,对外 API 契约（字段名、类型、错误码、分页结构）不得静默变更,契约漂移→前端静默错乱，调用方无从察觉,test_accounts_contract.py;test_attachments_contract.py;test_installments_contract.py;test_notifications_service.py;test_profit_notifications.py;test_operation_operators.py;test_order_execution_edit.py;test_order_execution_listing.py;test_orders_contract.py;test_orders_api.py;test_orders_create_validation.py;test_orders_query_contract.py;test_orders_account_effects.py;test_installments_contract.py;test_installments_api_class.py;test_installments_create.py;test_installments_lifecycle.py;test_installments_overdue.py;test_overview.py,已覆盖,,
-PROMISE,,,,,,,,CALC-01,L2,双端,聚合与派生指标（未售天数、合计、剩余、汇总）必须由服务端下发，前端不得自行计算,前后端各算一遍，同一数据两处显示不同,test_account_inventory_age.py;test_inventory_stats.py;test_order_detail_labels.py;test_order_event_cancellable_amount.py;test_overview.py,已覆盖,,承接原 ACC-01 / ORD-01 中的派生口径部分
+PROMISE,,,,,,,,CALC-01,L2,双端,聚合与派生指标（未售天数、合计、剩余、汇总）必须由服务端下发，前端不得自行计算,前后端各算一遍，同一数据两处显示不同,test_account_inventory_age.py;test_inventory_stats.py;test_order_detail_labels.py;OrderDetailFinanceSection.test.tsx;test_order_event_cancellable_amount.py;test_overview.py,已覆盖,,承接原 ACC-01 / ORD-01 中的派生口径部分
 PROMISE,,,,,,,,MASTER-01,L1,后端,主数据写操作仅管理员；被引用对象不得停用或删除（422）,引用断裂，历史单无法解析,test_foundation_contract.py;test_order_types_api.py;test_pools_api.py,已覆盖,,
 PROMISE,,,,,,,,POLICY-01,L1,后端,订单利润分润配置与角色守卫：四项合计100%、执行人绑定、数据库比例约束,分润比例越界或角色误绑导致利润归属错误,test_profit_allocation.py,已覆盖,,
 PROMISE,,,,,,,,PARTY-01,L1,后端,客户角色按单判定，档案不设固定类型；合作方不写客户角色,角色固化后跨单业务无法表达,test_parties.py;test_parties_contract.py;test_leads_contract.py;test_parties_customer_lifecycle.py;test_parties_counterparty_api.py,已覆盖,,对应 11-02 客户角色裁决

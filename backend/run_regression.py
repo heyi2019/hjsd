@@ -319,6 +319,7 @@ GROUPS = {
         "tests/backend/integration/business/orders/importing/test_order_import_roundtrip.py",
         "tests/backend/integration/business/orders/importing/test_order_import_finance.py",
         "tests/backend/integration/finance/shared/test_finance_api.py",
+        "tests/backend/integration/finance/cashflow/test_order_cashflow_details_api.py",
         "tests/backend/integration/finance/deposits/test_finance_deposits.py",
         "tests/backend/integration/finance/rebates/test_finance_rebates_guards.py",
         "tests/backend/integration/finance/reconciliation/test_finance_reconciliation.py",

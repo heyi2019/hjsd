@@ -23,7 +23,7 @@
       ],
       "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
-        "files": 143,
+        "files": 144,
         "cases": 3061,
         "kinds": {
           "unit": {
@@ -39,12 +39,12 @@
             }
           },
           "integration": {
-            "files": 113,
+            "files": 114,
             "cases": 2487,
             "byArea": {
               "business": 50,
               "customers": 8,
-              "finance": 20,
+              "finance": 21,
               "operations": 7,
               "settings": 18,
               "system": 4,
@@ -65,11 +65,11 @@
       "runner": "vitest",
       "config": "frontend/vitest.config.ts",
       "expected": {
-        "files": 108,
+        "files": 110,
         "layers": {
           "fast": 31,
           "quick": 10,
-          "react": 54,
+          "react": 56,
           "deep": 13
         },
         "cases": {
@@ -87,7 +87,7 @@
             "system": 8
           },
           "module": {
-            "business": 22,
+            "business": 24,
             "customers": 2,
             "finance": 9,
             "operations": 4,

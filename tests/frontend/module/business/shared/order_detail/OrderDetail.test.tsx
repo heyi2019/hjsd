@@ -1,12 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 import { groupOperationEvents, OrderDetail } from "@/business/shared/order_detail/OrderDetail";
 import { buildOperationPlatformUsage, buildUnlistingOptions, createOperationPlatformOptions, OrderDetailOperationSection, resolveOperationEventContent } from "@/business/shared/order_detail/OrderDetailOperationSection";
-import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderDetailFinanceSection";
 import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
 import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
 import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
@@ -154,17 +152,7 @@ describe("OrderDetail", () => {
     expect(screen.getByLabelText("编辑执行金额 入库")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("请输入金额")).toBeInTheDocument();
   });
-  it("返点行清空金额时不提交", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 7, flow_no: "SR7", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "67.50", created_at: "2026-10-15T10:20:00", operator_user_ids: [], operator: "admin" }]);
-    const update = vi.spyOn(orderCashflowsApi, "updateDetail");
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    const row = (await screen.findByText("买号返点")).closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
-    await userEvent.clear(within(row).getByLabelText("编辑金额"));
-    await userEvent.click(within(row).getByRole("button", { name: "保存" }));
-    expect(await screen.findByText("请输入金额")).toBeInTheDocument();
-    expect(update).not.toHaveBeenCalled();
-  });
+
   it("编辑寄售价时保留大额金额精度", () => {
     const onEventEdit = vi.fn();
     const listing = { id: 7, event_type: "OPERATE", operation_type: "CONSIGNMENT", amount: "0", occurred_at: "2026-10-01T10:00:00", form_extra: { consignment_platforms: ["平台甲"], consignment_price: "9999999999999999.99" } } as never;
@@ -304,14 +292,7 @@ describe("OrderDetail", () => {
     await settleFieldConfig();
   });
 
-  it("资金明细加载失败时合计显示不可用", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockRejectedValue(new Error("明细加载失败"));
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    expect(await screen.findByRole("alert")).toHaveTextContent("明细加载失败");
-    expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
-  });
+
 
   it("按动作展示操作人，资金明细不展示成本", async () => {
     const detail = {
@@ -1477,16 +1458,7 @@ describe("OrderDetail", () => {
     expect(onProfileChange).toHaveBeenCalledWith({ wallet_realname: "Y" });
   });
 
-  it("资金明细合计按收入支出分别汇总", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
-      { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
-      { id: 2, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "67.89", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
-    ]);
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    await screen.findByText("手续费");
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("123.45");
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("67.89");
-  });
+
 
   it("无寄售平台的初始代挂单只显示未登记的运营动作", async () => {
     const consignmentAccount = { ...account, inventory_type: "CONSIGNMENT" } as unknown as Account;
@@ -1563,118 +1535,4 @@ describe("OrderDetailImageGallery", () => {
     await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "data:image/png;base64,original"));
   });
 
-});
-
-it("订单资金明细展示全部流水并禁止直接编辑业务流水", async () => {
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
-    { id: 1, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "作图费", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" },
-    { id: 2, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "13.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" },
-    { id: 3, flow_no: "ZC02", kind: "OTHER", rebate_id: null, note: "提号成本", direction: "OUT", amount: "4900.00", created_at: "2026-11-28T09:00:00", operator_user_ids: [], operator: "何一" },
-    { id: 4, flow_no: "SR02", kind: "OTHER", rebate_id: null, note: "售出收入", direction: "IN", amount: "5225.00", created_at: "2026-11-28T10:00:00", operator_user_ids: [], operator: "何一" },
-  ]);
-  renderLight(<OrderDetailFinanceSection orderId={1} onCashflowChanged={() => undefined} orderExtras={[]} />, { user: "admin" });
-  const table = await screen.findByRole("table", { name: "资金明细表" });
-  expect(await within(table).findByText("作图费")).toBeInTheDocument();
-  expect(within(table).getByText("买号返点")).toBeInTheDocument();
-  expect(within(table).getByText("提号成本")).toBeInTheDocument();
-  expect(within(table).getByText("售出收入")).toBeInTheDocument();
-  expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "all");
-  expect(screen.getByText("总收入").parentElement).toHaveTextContent("5,238.00");
-  expect(screen.getByText("总支出").parentElement).toHaveTextContent("4,920.00");
-  expect(within(table).getAllByRole("button", { name: "编辑" })).toHaveLength(2);
-  expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2);
-});
-
-it("切换订单后旧资金保存不阻止新订单编辑", async () => {
-  const first = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "甲返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
-  const second = { ...first, id: 6, flow_no: "SR06", rebate_id: 6, note: "乙返点", amount: "20.00" };
-  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
-  let finish!: (value: typeof first) => void;
-  const pending = new Promise<typeof first>((resolve) => { finish = resolve; });
-  const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockImplementation((orderId) => orderId === 1 ? pending : Promise.resolve(second));
-  const view = renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-  const rowA = (await screen.findByText("甲返点")).closest("tr")!;
-  await userEvent.click(within(rowA).getByRole("button", { name: "编辑" }));
-  await userEvent.click(within(rowA).getByRole("button", { name: "保存" }));
-  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
-  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
-  const rowB = (await screen.findByText("乙返点")).closest("tr")!;
-  const edit = within(rowB).getByRole("button", { name: "编辑" });
-  expect(edit).toBeEnabled();
-  view.rerender(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />);
-  const againA = (await screen.findByText("甲返点")).closest("tr")!;
-  expect(within(againA).getByRole("button", { name: "编辑" })).toBeDisabled();
-  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
-  const againB = (await screen.findByText("乙返点")).closest("tr")!;
-  await userEvent.click(within(againB).getByRole("button", { name: "编辑" }));
-  await userEvent.click(within(againB).getByRole("button", { name: "保存" }));
-  await waitFor(() => expect(update).toHaveBeenCalledWith(2, 6, expect.anything()));
-  await act(async () => { finish(first); await pending; });
-  expect(screen.getByText("乙返点")).toBeInTheDocument();
-});
-
-it("资金表单校验期间切换订单后不提交旧订单", async () => {
-  const row = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
-  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [row] : []);
-  const originalUseForm = Form.useForm;
-  let finish!: (value: { amount: string; created_at: string; operator_user_ids: number[] }) => void;
-  const validation = new Promise<{ amount: string; created_at: string; operator_user_ids: number[] }>((resolve) => { finish = resolve; });
-  vi.spyOn(Form, "useForm").mockImplementation((...args) => {
-    const result = originalUseForm(...args);
-    result[0].validateFields = () => validation as never;
-    return result;
-  });
-  const update = vi.spyOn(orderCashflowsApi, "updateDetail");
-  const view = renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-  const target = (await screen.findByText("买号返点")).closest("tr")!;
-  await userEvent.click(within(target).getByRole("button", { name: "编辑" }));
-  await userEvent.click(within(target).getByRole("button", { name: "保存" }));
-  view.rerender(<OrderDetailFinanceSection orderId={2} orderExtras={[]} />);
-  await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(2, "all"));
-  await act(async () => { finish({ amount: "15.00", created_at: row.created_at, operator_user_ids: [] }); await validation; });
-  expect(update).not.toHaveBeenCalled();
-});
-
-it("资金表单校验期间取消编辑后不提交旧草稿", async () => {
-  const row = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([row]);
-  const originalUseForm = Form.useForm;
-  let finish!: (value: { amount: string; created_at: string; operator_user_ids: number[] }) => void;
-  const validation = new Promise<{ amount: string; created_at: string; operator_user_ids: number[] }>((resolve) => { finish = resolve; });
-  vi.spyOn(Form, "useForm").mockImplementation((...args) => {
-    const result = originalUseForm(...args);
-    result[0].validateFields = () => validation as never;
-    return result;
-  });
-  const update = vi.spyOn(orderCashflowsApi, "updateDetail");
-  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-  const target = (await screen.findByText("买号返点")).closest("tr")!;
-  await userEvent.click(within(target).getByRole("button", { name: "编辑" }));
-  await userEvent.click(within(target).getByRole("button", { name: "保存" }));
-  await userEvent.click(within(target).getByRole("button", { name: "取消" }));
-  await act(async () => { finish({ amount: "15.00", created_at: row.created_at, operator_user_ids: [] }); await validation; });
-  expect(update).not.toHaveBeenCalled();
-});
-
-it("订单明细外部刷新时保留正在编辑的资金草稿，取消后同步最新记录", async () => {
-  const initial = { id: 5, flow_no: "SR05", kind: "REBATE" as const, rebate_id: 5, note: "买号返点", direction: "IN", amount: "12.00", created_at: "2026-11-28T23:07:00", operator_user_ids: [], operator: "何一" };
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValueOnce([initial]).mockResolvedValue([{ ...initial, amount: "18.00" }]);
-  const view = renderLight(<OrderDetailFinanceSection orderId={1} refreshKey={1} orderExtras={[]} />, { user: "admin" });
-  const row = (await screen.findByText("买号返点")).closest("tr")!;
-  await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
-  const input = within(row).getByLabelText("编辑金额");
-  await userEvent.clear(input);
-  await userEvent.type(input, "15.00");
-  view.rerender(<OrderDetailFinanceSection orderId={1} refreshKey={2} orderExtras={[]} />);
-  expect(within(row).getByLabelText("编辑金额")).toHaveValue("15.00");
-  await userEvent.click(within(row).getByRole("button", { name: "取消" }));
-  expect(await within(screen.getByRole("table", { name: "资金明细表" })).findByText("18.00")).toBeInTheDocument();
-  expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(2);
-});
-
-it("无资金查看权限时不请求订单资金明细", () => {
-  vi.mocked(orderCashflowsApi.listDetails).mockClear();
-  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "employee" });
-  expect(screen.getByText("无权查看资金明细")).toBeInTheDocument();
-  expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
 });

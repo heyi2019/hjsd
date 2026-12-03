@@ -1000,7 +1000,7 @@ def test_order_detail_cashflow_amount_can_change_without_rewriting_reconciliatio
     order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     action, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
-    recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=day, account_label="已核对",
+    recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=day,
                                   statement_balance="0", reason="核对", actor="admin")
     action_id, flow_id, flow_no, recon_id = action.id, flow.id, flow.flow_no, recon.id
     seeded_db.commit()
@@ -1047,7 +1047,7 @@ def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_
     flow = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=day, direction="IN", category="OTHER", amount="100", order_id=order.id, actor="pytest")
     recon = None
     if reconciled:
-        recon = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=day, account_label="已核对",
+        recon = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=day,
                                       statement_balance="0", reason="核对", actor="admin")
     recon_id = recon.id if recon is not None else None
     flow_id, flow_no = flow.id, flow.flow_no
@@ -1071,7 +1071,7 @@ def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(se
     order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     action, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 10, original_day), actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
-    recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=date(2026, 10, 3), account_label="已核对",
+    recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=date(2026, 10, 3),
                                   statement_balance="0", reason="核对", actor="admin")
     event_id, flow_id, account_id, recon_id, original_balance = action.id, flow.id, account.id, recon.id, recon.system_balance
     seeded_db.commit()

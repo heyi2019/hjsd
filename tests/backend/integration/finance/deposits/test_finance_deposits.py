@@ -22,7 +22,6 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
-from app.finance.reconciliation.create import create_reconciliation
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.finance.balances import pool_balance
@@ -194,16 +193,6 @@ class TestDepositQueries:
                 lost_on=TODAY,
                 category="OPERATING_COST",
                 reason=123,
-                actor="finance",
-            )
-
-        with pytest.raises(Validation, match="对账账户必须为文本"):
-            create_reconciliation(
-                seeded_db,
-                pool_id=invest.id,
-                reconciled_on=TODAY,
-                account_label=123,
-                statement_balance=Decimal("0"),
                 actor="finance",
             )
 

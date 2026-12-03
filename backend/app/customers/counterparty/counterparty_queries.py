@@ -72,7 +72,7 @@ def list_counterparty_options(session: Session, *, type: str, keyword: str = "",
         pattern, escape = like_contains(name)
         stmt = stmt.where(or_(Counterparty.counterparty_no.ilike(pattern, escape=escape),
                               Counterparty.display_name.ilike(pattern, escape=escape)))
-    return session.execute(stmt.order_by(Counterparty.created_at, Counterparty.id).limit(1 if exact else 20)).all()
+    return session.execute(stmt.order_by(Counterparty.created_at, Counterparty.id).limit(20)).all()
 
 
 def count_counterparties(

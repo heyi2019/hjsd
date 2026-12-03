@@ -174,17 +174,9 @@
     background: linear-gradient(var(--glass), var(--glass)), var(--sticky-table-cell-base);
   }
   .ant-table-wrapper .ant-table-thead > tr > th:first-child { z-index: 3; }
-  /* 移动端隐藏列按列 key 打标（见 listColumns.ts 的 markMobileHiddenColumns）：
-     列配置会过滤 / 排序，按 nth-child 物理序号隐藏会错位（实测曾把「状态」列藏掉）。
-     th 靠 column.className、td 靠 onCell，必须双写；断点保持 ≤640px 不变。 */
-  .customer-table .ant-table-thead > tr > th.ui-col-mobile-hide,
-  .customer-table .ant-table-tbody > tr > td.ui-col-mobile-hide { display: none; }
 }
 
-/* <768px（含平板竖屏）表格口径：全部列保留、容器内横滑，不做次要列隐藏。
-   窄屏隐藏列统一走「按列 key 打标」的 ui-col-mobile-hide（见下方 ≤640px 块与
-   listColumns.ts 的 markMobileHiddenColumns）——按物理序号隐藏会随列表列配置错位。
-   这里只处理横滑时的宽度与占位。 */
+/* <768px（含平板竖屏）的表格在容器内横滑。 */
 @media (max-width: 767px) {
   /* rc-table 的 measure-row 会按原列数占位（实测每列 ~42px，8 列约 336px 虚高）。
      列宽已交给下面的 auto 规则按内容自适应，无需再测。 */

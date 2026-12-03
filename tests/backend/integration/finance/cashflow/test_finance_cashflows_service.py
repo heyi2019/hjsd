@@ -19,6 +19,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
+from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
@@ -276,10 +277,11 @@ def test_update_studio_cashflow_updates_the_manual_entry(seeded_db):
 
 def test_delete_studio_cashflow_preserves_the_manual_entry(seeded_db):
     flow = _make_flow(seeded_db, direction="OUT", category="日用", ledger_type="STUDIO")
+    expected = StudioCashflowDeleteExpected.model_validate(flow, from_attributes=True)
 
     with pytest.raises(NotFound):
-        delete_cashflow(seeded_db, flow.id, actor="restricted", user=_restricted_user())
-    delete_cashflow(seeded_db, flow.id, actor="财务")
+        delete_cashflow(seeded_db, flow.id, expected=expected, actor="restricted", user=_restricted_user())
+    delete_cashflow(seeded_db, flow.id, expected=expected, actor="财务")
 
     seeded_db.refresh(flow)
     assert flow.deleted_at is not None

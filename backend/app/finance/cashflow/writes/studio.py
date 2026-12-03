@@ -181,12 +181,12 @@ def delete_cashflow(
     session: Session,
     cashflow_id: int,
     *,
+    expected: StudioCashflowDeleteExpected,
     actor: str,
     user: CurrentUser | None = None,
-    expected: StudioCashflowDeleteExpected | None = None,
 ) -> None:
     flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="删除")
-    if expected is not None and (
+    if (
         flow.pool_id != expected.pool_id
         or flow.occurred_on != expected.occurred_on
         or flow.direction != expected.direction

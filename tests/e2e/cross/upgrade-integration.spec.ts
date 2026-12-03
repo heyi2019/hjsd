@@ -12,7 +12,7 @@ test.describe("手机库存详情", () => {
 
   test("编辑库存在手机横竖屏完整显示账号、交付和图片控件", async ({ page, request }) => {
     const gameAccount = `edit-mobile-${Date.now()}`;
-    const created = await request.post(`${base}/orders`, { headers, data: {
+    const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", trade_date: "2026-10-17",
       account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
@@ -86,7 +86,7 @@ test.describe("手机库存详情", () => {
     let orderNo = "";
     for (let index = 1; index <= 8; index++) {
       const created = await request.post(`${base}/orders`, {
-        headers,
+        headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
         data: { order_type: "DG", trade_date: "2026-10-17",
           account_snapshot: { game_account: `${prefix}-${index}`, game_type: "王者荣耀" },
           form_extra: { business_responsible_ids: [1] } },
@@ -170,7 +170,7 @@ test.describe("手机订单台账", () => {
 
   test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request }) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
-    const created = await request.post(`${base}/orders`, { headers, data: {
+    const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", trade_date: "2026-10-17",
       account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
@@ -230,7 +230,7 @@ test.describe("手机订单台账", () => {
 
   test("横竖屏滚动订单详情时可直接保存修改", async ({ page, request }) => {
     const gameAccount = `ledger-mobile-${Date.now()}`;
-    const created = await request.post(`${base}/orders`, { headers, data: {
+    const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", trade_date: "2026-10-17",
       account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
@@ -303,7 +303,7 @@ test.describe("手机订单台账", () => {
 
   test("直达已售订单时从标题右侧打开操作，资金和分润在前、取消在末尾", async ({ page, request }) => {
     const tradeDate = "2026-10-17";
-    const created = await request.post(`${base}/orders`, { headers, data: {
+    const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", trade_date: tradeDate,
       account_snapshot: { game_account: `ledger-menu-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
@@ -342,7 +342,7 @@ test.describe("手机订单台账", () => {
 });
 
 test("已交付分期订单可从页面登记退款，手机操作随分期结清状态更新", async ({ page, request }) => {
-  const created = await request.post(`${base}/orders`, { headers, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: "2026-10-17",
     account_snapshot: { game_account: `e2e-refund-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
@@ -406,7 +406,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
   test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
     const gameAccount = `e2e-sale-rebate-${Date.now()}`;
     const sourceOrder = await request.post(`${base}/orders`, {
-      headers,
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
       data: { order_type: "DG", trade_date: "2026-10-17",
         account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
         form_extra: { business_responsible_ids: [1] } },

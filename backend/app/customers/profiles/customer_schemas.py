@@ -128,6 +128,7 @@ class CustomerInstallmentOut(BaseModel):
     order_no: str | None = None
     contract_type: str
     status: str
+    display_status: str
     principal: Decimal
     total_receivable: Decimal
     paid_amount: Decimal

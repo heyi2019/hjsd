@@ -167,9 +167,9 @@ def test_concurrent_overdue_sync_creates_one_notification(v1_engine):
 def test_unmarked_overdue_matches_dashboard_list_and_reminder(seeded_client, seeded_db, headers):
     past = date.today() - timedelta(days=1)
     order, period = _schedule(seeded_db, 1, due=past)
-    _schedule(seeded_db, 2, due=date.today())
-    _schedule(seeded_db, 3, due=past, received="80", waived="20")
-    _schedule(seeded_db, 4, due=past, status="CANCELLED")
+    due_today, _ = _schedule(seeded_db, 2, due=date.today())
+    covered, _ = _schedule(seeded_db, 3, due=past, received="80", waived="20", status="OVERDUE")
+    cancelled, _ = _schedule(seeded_db, 4, due=past, status="CANCELLED")
     seeded_db.add(InstallmentSchedule(installment_id=period.installment_id, period_no=2, due_on=past,
                                       due_amount=20, received_amount=5, waived_amount=0))
     seeded_db.flush()
@@ -184,3 +184,10 @@ def test_unmarked_overdue_matches_dashboard_list_and_reminder(seeded_client, see
     item = page["items"][0]
     assert item["display_status"] == "OVERDUE"
     assert [row["display_status"] for row in item["schedules"]] == ["OVERDUE", "OVERDUE"]
+    ledger = seeded_client.get("/api/orders", headers=headers)
+    assert ledger.status_code == 200, ledger.text
+    statuses = {row["id"]: (row["installment_status"], row["installment_display_status"]) for row in ledger.json()["items"]}
+    assert statuses[order.id] == ("PENDING", "OVERDUE")
+    assert statuses[due_today.id] == ("PENDING", "ACTIVE")
+    assert statuses[covered.id] == ("OVERDUE", "ACTIVE")
+    assert statuses[cancelled.id] == ("CANCELLED", "CANCELLED")

@@ -4,7 +4,6 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";
-import { markMobileHiddenColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, ExportButton, PermissionButton, PermissionGate, StatRow } from "../../shared/ui";
 import { CustomerCreateModal } from "./CustomerCreateModal";
 import { CustomerDetailDrawer } from "./CustomerDetailDrawer";
@@ -15,9 +14,6 @@ import { useCustomerList } from "./useCustomerList";
 import { useSession } from "../../shared/state/session";
 import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
-
-/** ≤640px 隐藏：联系方式与建立时间，详情里可看；状态与操作必须常驻。 */
-const CUSTOMER_MOBILE_HIDDEN_KEYS = ["phone", "wechat", "qq", "created_at"] as const;
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const { username } = useSession();
@@ -126,8 +122,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       >
         <DataTable<Customer>
           mobileSummary={["display_name", "customer_no", "status", "actions"]}
-          // 移动端隐藏按列 key 绑定，不随「设置 → 列表字段」的过滤/排序而错位。
-          columns={markMobileHiddenColumns(arrangeColumns(columns), CUSTOMER_MOBILE_HIDDEN_KEYS)}
+          columns={arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={tableLoading}
           showHeaderWhileLoading

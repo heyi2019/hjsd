@@ -90,7 +90,7 @@ def test_create_order_initial_cost_requires_buy_on_hs_th(seeded_db):
         initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(Validation, match="初始费用仅适用于同时提交初始买入的回收或提号订单"):
-        create_order_endpoint(payload, db=seeded_db, user=_admin())
+        create_order_endpoint(payload, db=seeded_db, user=_admin(), idempotency_key="create-admin")
 
 # ---- create_order 权限拦截分支 ----
 
@@ -102,7 +102,7 @@ def test_create_order_hs_initial_buy_requires_event_perm(seeded_db):
         initial_buy=InitialBuyCreate(amount=Decimal("0"), occurred_on=TODAY),
     )
     with pytest.raises(PermissionDenied, match="无权登记买入事件"):
-        create_order_endpoint(payload, db=seeded_db, user=_auditor())
+        create_order_endpoint(payload, db=seeded_db, user=_auditor(), idempotency_key="create-auditor")
 
 def test_create_order_hs_initial_cost_requires_event_perm(seeded_db):
     # 378: HS 初始费用需 order.event.post（财务仅可登记买卖事件）
@@ -113,7 +113,7 @@ def test_create_order_hs_initial_cost_requires_event_perm(seeded_db):
         initial_costs=[InitialCostCreate(amount=Decimal("0"), occurred_on=TODAY)],
     )
     with pytest.raises(PermissionDenied, match="无权登记费用事件"):
-        create_order_endpoint(payload, db=seeded_db, user=_finance())
+        create_order_endpoint(payload, db=seeded_db, user=_finance(), idempotency_key="create-finance")
 
 
 def test_create_order_service_checks_funding_permission_before_creating_customer(seeded_db):

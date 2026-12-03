@@ -100,7 +100,7 @@ class TestOrdersApi:
                 "trade_date": D.isoformat(),
                 "customer_roles": [{"role": "SELLER"}],
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 422, response.text
 
@@ -115,7 +115,7 @@ class TestOrdersApi:
                 "trade_date": D.isoformat(),
                 "account_snapshot": {"game_account": "th-snapshot-api"},
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
         body = created.json()
@@ -133,7 +133,7 @@ class TestOrdersApi:
                 "account_snapshot": {"game_account": "th-snapshot-api"},
                 "game_account": "th-flat-api",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 422, created.text
         assert any(
@@ -161,7 +161,7 @@ class TestOrdersApi:
 
     def test_create_order_rejects_retired_top_level_extra_values(self, seeded_client, headers):
         response = seeded_client.post(
-            "/api/orders", headers=headers,
+            "/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex},
             json={"order_type": "TH", "trade_date": D.isoformat(), "extra_values": {}},
         )
         assert response.status_code == 422
@@ -176,7 +176,7 @@ class TestOrdersApi:
         created = seeded_client.post(
             "/api/orders",
             json={"order_type": "HS", "trade_date": D.isoformat()},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
         order_id = created.json()["id"]
@@ -219,7 +219,7 @@ class TestOrdersApi:
                 "trade_date": D.isoformat(),
                 "owner_id": 1,
             },
-            headers=scoped_headers,
+            headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 201, response.text
         assert response.json()["owner_id"] == user.id
@@ -230,7 +230,7 @@ class TestOrdersApi:
         response = seeded_client.post(
             "/api/orders",
             json={"order_type": "HS", "trade_date": D.isoformat()},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
 
         assert response.status_code == 201, response.text
@@ -249,7 +249,7 @@ class TestOrdersApi:
                 "service_fee": "120.00",
                 "expected_settlement_date": "2026-10-20",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
 
         assert response.status_code == 422, response.text
@@ -277,7 +277,7 @@ class TestOrdersApi:
                     ],
                 },
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 422, response.text
 

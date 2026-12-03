@@ -58,9 +58,11 @@ function withBackendActions<T extends {
     if (row.status === "OVERDUE") acts.push("default");
     return {
       ...row,
+      display_status: row.status,
       available_actions: acts,
       schedules: (row.schedules ?? []).map((s) => ({
         ...s,
+        display_status: s.status,
         available_actions: ["CANCELLED", "CLOSED", "DELIVERED", "SETTLED"].includes(row.status) || ["PAID", "WAIVED"].includes(s.status) ? [] : ["waive", "extend"],
       })),
     } as unknown as Installment;

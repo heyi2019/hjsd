@@ -169,7 +169,7 @@ def test_import_revert_checks_reconciliation_date_boundary(seeded_client, seeded
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert imported.status_code == 200, imported.text
     create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date.fromisoformat(reconciled_on),
-                          account_label="日期边界", statement_balance="0", reason="核对", actor="admin")
+                          statement_balance="0", reason="核对", actor="admin")
     seeded_db.commit()
 
     result = seeded_client.post(f"/api/order-imports/history/{imported.json()['batch_id']}/revert", headers=headers)
@@ -237,7 +237,7 @@ def test_import_revert_waits_for_concurrent_reconciliation(v1_engine):
             session.commit()
         with factory() as reconciliation, ThreadPoolExecutor(max_workers=1) as executor:
             create_reconciliation(reconciliation, pool_id=pool_id, reconciled_on=date(2026, 8, 3),
-                                  account_label="并发对账", statement_balance="50", actor="admin")
+                                  statement_balance="50", actor="admin")
             future = executor.submit(revert, batch_id, user)
             try:
                 assert reached.wait(10), "撤回未到达账户锁或对账检查"

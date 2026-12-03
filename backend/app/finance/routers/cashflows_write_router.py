@@ -127,12 +127,11 @@ def update_cashflow(
 @router.delete("/cashflows/{cashflow_id}", status_code=204, response_model=None)
 def delete_cashflow(
     cashflow_id: int,
+    payload: StudioCashflowDelete,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
-    payload: StudioCashflowDelete | None = None,
 ) -> None:
-    finance_delete_cashflow(db, cashflow_id, actor=_actor(user), user=user,
-                            expected=payload.expected if payload is not None else None)
+    finance_delete_cashflow(db, cashflow_id, expected=payload.expected, actor=_actor(user), user=user)
 
 
 @router.post("/cashflows/{cashflow_id}/reverse", response_model=CashflowOut)

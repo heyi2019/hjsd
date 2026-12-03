@@ -383,7 +383,7 @@ class TestBusinessFinanceIntegrationApi:
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert order_response.status_code == 201, order_response.text
         order = order_response.json()
@@ -454,7 +454,7 @@ class TestBusinessFinanceIntegrationApi:
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
         inventory = seeded_client.get(

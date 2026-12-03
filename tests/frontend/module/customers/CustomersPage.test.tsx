@@ -12,10 +12,12 @@ import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -116,7 +118,8 @@ beforeEach(() => {
       order_id: 10,
       order_no: "HS-2026-0010",
       contract_type: "STOCK_SALE",
-      status: "OVERDUE",
+      status: "PENDING",
+      display_status: "OVERDUE",
       principal: "1000.00",
       total_receivable: "1000.00",
       paid_amount: "100.00",
@@ -771,6 +774,46 @@ describe("CustomersPage：客户档案", () => {
 });
 
 describe("CustomersPage：联系方式直接展示", () => {
+  it("客户列配置在桌面排序、手机摘要和更多字段中保持生效", async ({ onTestFinished }) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const scope = { code: "CUSTOMER", label: "客户" };
+    const config = { ...scope, columns: [
+      { key: "wechat", label: "微信", is_visible: true, locked: false, sort_order: 0 },
+      { key: "phone", label: "手机", is_visible: true, locked: false, sort_order: 1 },
+      { key: "qq", label: "QQ", is_visible: false, locked: false, sort_order: 2 },
+      { key: "customer_no", label: "客户编号", is_visible: false, locked: false, sort_order: 3 },
+    ] };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([config]);
+    updateListColumnScope(config);
+    onTestFinished(() => {
+      vi.mocked(listColumnsApi.all).mockReset();
+      act(() => updateListColumnScope({ ...scope, columns: [] }));
+    });
+    vi.mocked(customerRows).mockResolvedValue([customers[0]]);
+    const desktop = renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("张三");
+    expect(screen.getAllByRole("columnheader").slice(0, 2).map((cell) => cell.textContent)).toEqual(["微信", "手机"]);
+    expect(screen.getByRole("cell", { name: "13800008888" })).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: "QQ" })).toBeNull();
+    desktop.unmount();
+
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<CustomersPage />, { user: "admin" });
+    const row = within(await screen.findByRole("row", { name: /张三/ }));
+    expect(row.getByRole("button", { name: "详情" })).toBeVisible();
+    expect(row.getByText("状态")).toBeVisible();
+    expect(row.queryByText("CUS-0001")).toBeNull();
+    expect(row.queryByText("13800008888")).toBeNull();
+    await user.click(row.getByRole("button", { name: "更多字段" }));
+    expect(row.getByText("13800008888")).toBeVisible();
+    expect(row.getByText("zhangsan").compareDocumentPosition(row.getByText("13800008888"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row.queryByText("10001")).toBeNull();
+    expect(row.queryByText("CUS-0001")).toBeNull();
+  });
+
   it("列表直接展示完整联系方式，不提供额外揭示动作", async () => {
     vi.mocked(customerRows).mockResolvedValue([customers[0]]);
     renderLight(<CustomersPage />, { user: "admin" });
@@ -835,7 +878,7 @@ describe("CustomersPage：行内动作", () => {
     customer: customers[0],
     overview: { order_count: 1, active_order_count: 1, completed_order_count: 0, cancelled_order_count: 0, last_trade_date: "2026-10-18", cumulative_profit: "250.00", installment_paid_total: "100.00", installment_receivable_total: "1000.00", installment_remaining_total: "900.00", overdue_period_count: 1 },
     business: [{ order_id: 10, order_no: "HS-2026-0010", order_type: "HS", status: "ACTIVE", trade_date: "2026-10-18", roles: ["BUYER"] }],
-    installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
+    installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "PENDING", display_status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
     audit: [],
   };
 
@@ -1205,7 +1248,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {
       overview: { order_count: 1, active_order_count: 1, completed_order_count: 0, cancelled_order_count: 0, last_trade_date: "2026-10-18", cumulative_profit: "250.00", installment_paid_total: "100.00", installment_receivable_total: "1000.00", installment_remaining_total: "900.00", overdue_period_count: 1 },
       business: [{ order_id: 10, order_no: "HS-2026-0010", order_type: "HS", status: "ACTIVE", trade_date: "2026-10-18", roles: ["BUYER"] }],
-      installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
+      installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "PENDING", display_status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
     }));
   });
 
@@ -1287,6 +1330,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     expect(within(drawer).getAllByText("关联订单").length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getAllByText("HS-2026-0010").length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getByText("分期收款")).toBeInTheDocument();
+    expect(within(drawer).getByRole("cell", { name: "逾期" })).toBeVisible();
     expect(within(drawer).getByText("逾期 1 期")).toBeInTheDocument();
   });
 

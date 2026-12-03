@@ -812,6 +812,35 @@ describe("OrderDetail", () => {
   });
 
   it.each([
+    ["买家", "customer", "BUYER", "C002"],
+    ["合作方", "counterparty", "PEER", "CP002"],
+  ])("%s 同名时按档案编号选择后才关联", async (label, kind, role, number) => {
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH",
+      customers: [{ id: 7, display_name: "原买家", role: "BUYER" }],
+      counterparties: [{ id: 8, display_name: "原合作方", role: "PEER" }], events: [] }],
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    vi.mocked(customersApi.options).mockImplementation(async (_name, exact) => exact ? [
+      { id: 1, customer_no: "C001", display_name: "同名甲" }, { id: 2, customer_no: "C002", display_name: "同名甲" },
+    ] : []);
+    vi.mocked(counterpartiesApi.options).mockImplementation(async (_type, _name, exact) => exact ? [
+      { id: 1, counterparty_no: "CP001", display_name: "同名甲" }, { id: 2, counterparty_no: "CP002", display_name: "同名甲" },
+    ] : []);
+    const onPartyEdit = vi.fn();
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} onPartyEdit={onPartyEdit} />);
+    const select = await screen.findByRole("combobox", { name: `选择${label}` });
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.type(select, "同名甲");
+    await userEvent.click(screen.getByRole("button", { name: `新建${label}：同名甲` }));
+    expect(onPartyEdit).not.toHaveBeenCalled();
+    expect(screen.getByText(`原${label}`, { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: `原${label}` })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("option", { name: new RegExp(number) }));
+    expect(onPartyEdit).toHaveBeenCalledTimes(1);
+    expect(onPartyEdit).toHaveBeenCalledWith(22, expect.objectContaining({ entity_type: kind, entity_id: 2, role }));
+  });
+
+  it.each([
     { kind: "客户", select: "选择买家", button: "新建买家", fail: "客户创建失败" },
     { kind: "合作方", select: "选择合作方", button: "新建合作方", fail: "合作方创建失败" },
   ])("$kind 创建失败在参与方区域显示并允许重试", async ({ kind, select, button, fail }) => {

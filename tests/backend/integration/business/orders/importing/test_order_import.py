@@ -1,6 +1,8 @@
 """ORDERIMPORT-06 订单导入创建与更新。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from io import BytesIO
 import pytest
 from _execution_snapshot import event_original
@@ -777,7 +779,7 @@ def test_import_without_game_account_preserves_game_type(seeded_client, seeded_d
 
 def test_optional_import_account_does_not_change_regular_order_validation(seeded_client, headers):
     response = seeded_client.post(
-        "/api/orders", headers=headers,
+        "/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"order_type": "DG", "trade_date": "2026-10-17", "account_snapshot": {"game_type": "手游"}},
     )
     assert response.status_code == 422
@@ -809,12 +811,12 @@ def test_order_creation_keeps_account_description_on_inventory_and_enforces_scop
 
     payload = {"order_type": "DG", "trade_date": "2026-10-17",
                "account_snapshot": {"game_account": "普通建单-描述", "account_description": "代挂介绍"}}
-    created = seeded_client.post("/api/orders", headers=headers, json=payload)
+    created = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert created.status_code == 201, created.text
     assert seeded_db.get(Account, created.json()["account_id"]).account_description == "代挂介绍"
     payload["order_type"] = "TH"
     payload["account_snapshot"]["game_account"] = "提号-描述不允许"
-    denied = seeded_client.post("/api/orders", headers=headers, json=payload)
+    denied = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert denied.status_code == 422, denied.text
     assert "仅适用于回收或代挂" in denied.text
 

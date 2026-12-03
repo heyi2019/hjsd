@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.shared.installment_amounts import remaining_receivable, total_receivable
+from app.shared.installment_overdue import installment_display_status
 
 
 class InstallmentTotalsOut(BaseModel):
@@ -42,7 +43,7 @@ class ScheduleOut(BaseModel):
     received_amount: Decimal
     waived_amount: Decimal
     status: str
-    display_status: str | None = None
+    display_status: str
     # 后端下发的期次可用动作（waive/extend）；前端只回显，不再按 status 判定
     available_actions: list[str] = Field(default_factory=list)
 
@@ -110,9 +111,7 @@ class InstallmentOut(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def display_status(self) -> str:
-        if self.is_overdue:
-            return "OVERDUE"
-        return "ACTIVE" if self.status in ("PENDING", "OVERDUE") else self.status
+        return installment_display_status(self.status, is_overdue=self.is_overdue)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

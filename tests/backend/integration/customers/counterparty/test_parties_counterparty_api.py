@@ -157,7 +157,8 @@ class TestCounterpartyGuards:
             for index in range(25)
         ])
         exact = Counterparty(counterparty_no="CPXEXACT", display_name="渠道", type="PLATFORM")
-        seeded_db.add_all([exact, Counterparty(counterparty_no="CPXOTHER", display_name="渠道", type="PEER"),
+        same_name = Counterparty(counterparty_no="CPXDUP", display_name="渠道", type="PLATFORM")
+        seeded_db.add_all([exact, same_name, Counterparty(counterparty_no="CPXOTHER", display_name="渠道", type="PEER"),
                            Counterparty(counterparty_no="CPXINACTIVE", display_name="渠道", type="PLATFORM", status="DISABLED")])
         seeded_db.flush()
         headers = {"X-Dev-User": "admin"}
@@ -167,7 +168,8 @@ class TestCounterpartyGuards:
         assert exact.id not in {row["id"] for row in options.json()}
         match = seeded_client.get(f"{COUNTERPARTIES}/options", params={"type": "PLATFORM", "keyword": "渠道", "exact": "true"}, headers=headers)
         assert match.status_code == 200, match.text
-        assert match.json() == [{"id": exact.id, "counterparty_no": "CPXEXACT", "display_name": "渠道"}]
+        assert match.json() == [{"id": exact.id, "counterparty_no": "CPXEXACT", "display_name": "渠道"},
+                                {"id": same_name.id, "counterparty_no": "CPXDUP", "display_name": "渠道"}]
         literal = seeded_client.get(f"{COUNTERPARTIES}/options", params={"type": "PLATFORM", "keyword": "%"}, headers=headers)
         assert literal.json() == []
 

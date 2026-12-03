@@ -66,6 +66,7 @@ class OrderListOut(OrderBaseOut):
     installment_paid: Decimal | None = None
     installment_periods: int | None = None
     installment_status: str | None = None
+    installment_display_status: str | None = None
     profit_allocation_allowed: bool = False
     profit_allocation_block_reason: str | None = None
 

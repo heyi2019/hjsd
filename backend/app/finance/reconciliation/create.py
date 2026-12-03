@@ -38,7 +38,6 @@ def create_reconciliation(
     *,
     pool_id: int,
     reconciled_on: date,
-    account_label: str | None = None,
     statement_balance: Any,
     actor: str,
     unmatched_flow_ids: Iterable[int] | None = None,
@@ -51,9 +50,6 @@ def create_reconciliation(
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)
-    # 旧客户端可能仍发送账户标签；账户归属和名称均由所选资金池决定。
-    if account_label is not None and not isinstance(account_label, str):
-        raise Validation("对账账户必须为文本", details={"field": "account_label"})
     statement = non_negative_amount(statement_balance, field="statement_balance")
     # 同账户的对账检查与首次快照写入必须串行；不阻塞流水外键检查。
     pool_name = session.scalar(

@@ -19,6 +19,12 @@ def period_is_overdue(schedule, as_of: date):
     return (schedule.due_on < as_of) & (schedule.received_amount + schedule.waived_amount < schedule.due_amount)
 
 
+def installment_display_status(status: str, *, is_overdue: bool) -> str:
+    if status in COLLECTIBLE_STATUSES:
+        return "OVERDUE" if is_overdue else "ACTIVE"
+    return status
+
+
 def overdue_contract_condition(as_of: date):
     unpaid_period = select(InstallmentSchedule.id).where(
         InstallmentSchedule.installment_id == Installment.id,

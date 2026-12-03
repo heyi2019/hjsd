@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
+import { MobileOrdersList } from "@/business/orders/ledger/mobile/MobileOrdersList";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
 import { CashflowModal } from "@/finance/cashflow/cashflow-modal";
 import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";
@@ -193,6 +194,7 @@ const installment: Installment = {
   total_receivable: "12000.00",
   remaining_receivable: "12000.00",
   status: "ACTIVE",
+  display_status: "ACTIVE",
   operation_operators: [],
   order: {
     id: 3,
@@ -309,6 +311,14 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("手机订单列表显示实时合约状态，保留尚未手工标记的逾期", async () => {
+    renderLight(<MobileOrdersList
+      rows={[{ ...order3, status: "INSTALLMENT", installment_status: "PENDING", installment_display_status: "OVERDUE" }]}
+      columns={[{ dataIndex: "order_no" }]} loading={false} error={false} page={1} pageSize={10} total={1}
+      onPageChange={() => {}} onOpen={() => {}}
+    />);
+    expect(await screen.findByRole("button", { name: /HS-2026-0003/ })).toHaveTextContent("合约状态 逾期");
+  });
   it("分润入口以服务端许可为准，缺少许可时不按售出状态推断", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
       { ...order1, sale_at: "2026-10-03T00:00:00", profit_allocation_allowed: undefined },

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status, period_is_overdue
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
@@ -174,6 +174,7 @@ def get_customer_detail(
                 "order_no": order_no_by_id.get(item.order_id),
                 "contract_type": item.contract_type,
                 "status": item.status,
+                "display_status": installment_display_status(item.status, is_overdue=overdue_periods > 0),
                 "principal": to_money(item.principal),
                 "total_receivable": receivable,
                 "paid_amount": paid,

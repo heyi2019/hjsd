@@ -69,54 +69,6 @@ export function columnKey(column: { key?: unknown; dataIndex?: unknown }): strin
   return "";
 }
 
-/** ≤640px 隐藏列的标记 class。th 靠 column.className、td 靠 onCell，antd 必须双写。 */
-export const MOBILE_HIDE_CLASS = "ui-col-mobile-hide";
-
-/** 按列 key 给列打移动端隐藏标记。
- *  必须在 arrange() / applyColumnConfig() 之后调用：列表列配置会过滤 + 排序，
- *  用 nth-child 物理序号隐藏会随配置错位（曾把「状态」列藏掉、把联系方式露出来）。
- *  已有 className / onCell 会被保留并合并，不覆盖列定义自身的行为。 */
-export function markMobileHiddenColumns<T extends { key?: unknown; dataIndex?: unknown }>(
-  columns: T[],
-  hiddenKeys: readonly string[],
-): T[] {
-  const hidden = new Set(hiddenKeys);
-  return columns.map((column) => {
-    if (!hidden.has(columnKey(column))) return column;
-    const source = column as T & {
-      className?: string;
-      onCell?: (record: unknown, index?: number) => Record<string, unknown>;
-    };
-    const baseClassName = source.className ?? "";
-    const baseOnCell = source.onCell;
-    return {
-      ...column,
-      className: [baseClassName, MOBILE_HIDE_CLASS].filter(Boolean).join(" "),
-      onCell: (record: unknown, index?: number) => {
-        const cell: Record<string, unknown> = (baseOnCell ? baseOnCell(record, index) : {}) ?? {};
-        const cellClass = typeof cell.className === "string" ? cell.className : "";
-        return { ...cell, className: [cellClass, MOBILE_HIDE_CLASS].filter(Boolean).join(" ") };
-      },
-    } as T;
-  });
-}
-
-/** 移动端固定优先标识列；用户隐藏该列时退回首个仍可见的列。 */
-export function markMobileIdentityColumn<T extends { key?: unknown; dataIndex?: unknown }>(columns: T[], preferredKey: string): T[] {
-  const available = columns.filter((column) => !String((column as T & { className?: string }).className ?? "").split(/\s+/).includes(MOBILE_HIDE_CLASS));
-  const target = available.find((column) => columnKey(column) === preferredKey) ?? available[0];
-  if (!target) return columns;
-  const source = target as T & { className?: string; onCell?: (record: unknown, index?: number) => Record<string, unknown> };
-  return columns.map((column) => column !== target ? column : {
-    ...column,
-    className: [source.className, "ui-col-mobile-identity"].filter(Boolean).join(" "),
-    onCell: (record: unknown, index?: number) => {
-      const cell = source.onCell?.(record, index) ?? {};
-      return { ...cell, className: [cell.className, "ui-col-mobile-identity"].filter(Boolean).join(" ") };
-    },
-  } as T);
-}
-
 export interface ListViewColumns {
   /** 配置是否已加载（未加载时按原样渲染，避免闪烁） */
   ready: boolean;
@@ -207,10 +159,7 @@ function buildCustomColumns<T extends { key?: unknown; dataIndex?: unknown }>(
   return config.columns
     .filter((column) => column.custom && column.source_key)
     .map((column) => {
-      // 从零构造的列对象不继承任何 T 的字段，而 T 可能是嵌套 ColumnsType，
-      // 故此处必须经 unknown 中转（as T 会报 TS2352 无足够重叠）。这是泛型边界
-      // 的必要断言，与下方 markMobileHiddenColumns / applyColumnConfig 的 spread
-      // 后可安全 as T 不同——那两处结果继承 T 字段，双重断言是多余的。
+      // 自定义列从配置生成，无法从已有列继承泛型 T 的字段。
       const custom = {
         key: column.key,
         title: column.label,

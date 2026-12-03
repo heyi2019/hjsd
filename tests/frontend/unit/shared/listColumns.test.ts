@@ -2,7 +2,7 @@
 /** applyColumnConfig：按列表列配置过滤 + 排序的纯函数。
  *  口径：无配置原样返回；未知列视为可见并排末尾；隐藏列剔除。 */
 import { describe, expect, it } from "vitest";
-import { MOBILE_HIDE_CLASS, applyColumnConfig, columnKey, formatCustomValue, markMobileHiddenColumns, markMobileIdentityColumn, readCustomValue } from "@/shared/lib/listColumns";
+import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
 const config: ListScopeConfig = {
@@ -19,73 +19,6 @@ const columns = [
   { dataIndex: "trade_date" },
   { dataIndex: "unknown_new" },
 ];
-
-describe("markMobileHiddenColumns", () => {
-  // 显式标注列类型：字面量数组会被 TS 推断成「onCell 零参数、返回 { "data-x": string }」，
-  // 与真实 ColumnType 不符，调用 onCell(record, index) / 读 cell.className 会误报 TS2554/TS2339。
-  type MarkTestColumn = {
-    key?: string;
-    dataIndex?: string;
-    className?: string;
-    onCell?: (record: unknown, index?: number) => Record<string, unknown>;
-  };
-  const cols: MarkTestColumn[] = [
-    { key: "customer_no" },
-    { key: "phone", className: "keep", onCell: () => ({ "data-x": "1" }) },
-    { key: "status" },
-    { dataIndex: "created_at" },
-  ];
-  const hidden = ["phone", "created_at"];
-
-  it("按 key 双写 th/td 标记，保留已有 className 与 onCell", () => {
-    const result = markMobileHiddenColumns(cols, hidden);
-    expect(result[0]).toEqual({ key: "customer_no" });
-    expect(result[2]).toEqual({ key: "status" });
-    expect(result[1].className).toBe(`keep ${MOBILE_HIDE_CLASS}`);
-    const cell = result[1].onCell!({}, 0);
-    expect(cell["data-x"]).toBe("1");
-    expect(cell.className).toContain(MOBILE_HIDE_CLASS);
-    expect(result[3].className).toContain(MOBILE_HIDE_CLASS);
-  });
-
-  it("列配置隐藏首列 + 调序后，被隐藏的仍是同一批 key（nth-child 会错位）", () => {
-    const cfg: ListScopeConfig = {
-      code: "CUSTOMER", label: "客户档案",
-      columns: [
-        { key: "status", label: "状态", locked: false, is_visible: true, sort_order: 0 },
-        { key: "phone", label: "手机", locked: false, is_visible: true, sort_order: 10 },
-        { key: "created_at", label: "建立时间", locked: false, is_visible: true, sort_order: 20 },
-        { key: "customer_no", label: "客户编号", locked: false, is_visible: false, sort_order: 30 },
-      ],
-    };
-    const arranged = applyColumnConfig(cols, cfg);
-    const marked = markMobileHiddenColumns(arranged, hidden);
-    expect(marked.map(columnKey)).toEqual(["status", "phone", "created_at"]);
-    expect(marked.filter((c) => String((c as { className?: string }).className).includes(MOBILE_HIDE_CLASS)).map(columnKey))
-      .toEqual(["phone", "created_at"]);
-  });
-});
-
-describe("markMobileIdentityColumn", () => {
-  it("优先固定订单号，并保留单元格原有属性", () => {
-    const marked = markMobileIdentityColumn([
-      { key: "date", className: "other", onCell: (_: unknown) => ({}) },
-      { key: "order_no", className: "original", onCell: (_: unknown) => ({ className: "cell", title: "订单" }) },
-    ], "order_no");
-    expect(marked[0].className).toBe("other");
-    expect(marked[1].className).toBe("original ui-col-mobile-identity");
-    expect(marked[1].onCell({})).toEqual({ className: "cell ui-col-mobile-identity", title: "订单" });
-  });
-
-  it("首选列隐藏时固定首个移动端可见列", () => {
-    const marked = markMobileIdentityColumn([
-      { key: "order_no", className: `original ${MOBILE_HIDE_CLASS}` },
-      { key: "date", className: "date" },
-    ], "order_no");
-    expect(marked[0].className).not.toContain("ui-col-mobile-identity");
-    expect(marked[1].className).toContain("ui-col-mobile-identity");
-  });
-});
 
 describe("applyColumnConfig", () => {
   it("自定义列优先显示订单保存的历史选项名称", () => {

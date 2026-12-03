@@ -50,7 +50,7 @@ test("三类业务建单并按业务规则取消", async ({ request }) => {
   const created: number[] = [];
   for (const orderType of ["HS", "TH", "DG"]) {
     const response = await request.post(`${apiBase}/orders`, {
-      headers,
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
       data: { order_type: orderType, trade_date: "2026-10-17",
         account_snapshot: { game_account: `e2e-${orderType}-${Date.now()}`, game_type: "王者荣耀" },
         form_extra: { business_responsible_ids: [1] } },
@@ -136,7 +136,7 @@ test("客户需求池：新建、查询与转单", async ({ request }) => {
   });
   expect(customerResponse.status()).toBe(201);
   const customer = (await customerResponse.json()).customer;
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status()).toBe(201);
   const order = await orderResponse.json();
   const created = await request.post(`${apiBase}/leads`, {
@@ -163,7 +163,7 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   const customerResponse = await request.post(`${apiBase}/customers`, { headers, data: { display_name: customerName } });
   expect(customerResponse.status(), await customerResponse.text()).toBe(201);
   const customer = (await customerResponse.json()).customer;
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status(), await orderResponse.text()).toBe(201);
   const order = await orderResponse.json();
   const leads = [];
@@ -227,7 +227,7 @@ test("治理能力：报表导出与订单附件闭环", async ({ request }) => 
   const report = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers, params: { from: "2026-01-01", to: "2026-12-31" } });
   expect(report.status()).toBe(200);
   expect(report.headers()["content-type"]).toContain("text/csv");
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status()).toBe(201);
   const order = await orderResponse.json();
   const attachmentContent = `E2E ATTACH ${order.order_no} ${Date.now()}`;
@@ -261,7 +261,7 @@ test("治理权限：viewer 拒绝报表导出，审计可追溯业务操作", a
   const viewerExport = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers: { "X-Dev-User": "viewer" } });
   expect(viewerExport.status()).toBe(403);
   const adminHeaders = { "X-Dev-User": "admin" };
-  const created = await request.post(`${apiBase}/orders`, { headers: adminHeaders, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const created = await request.post(`${apiBase}/orders`, { headers: { ...adminHeaders, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
   const adminAudit = await request.get(`${apiBase}/audit-logs`, { headers: adminHeaders, params: { entity_type: "order", entity_id: order.order_no, action: "ORDER_CREATE" } });

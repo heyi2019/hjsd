@@ -488,7 +488,9 @@ def test_replaying_creation_of_deleted_studio_flow_does_not_return_a_live_entry(
             "ledger_type": "STUDIO", "category": "房租", "amount": "100"}
     created = seeded_client.post("/api/cashflows", headers=request_headers, json=data)
     assert created.status_code == 201, created.text
-    removed = seeded_client.delete(f"/api/cashflows/{created.json()['id']}", headers=headers)
+    confirmation = {key: data[key] for key in ("pool_id", "occurred_on", "direction", "amount")}
+    removed = seeded_client.request("DELETE", f"/api/cashflows/{created.json()['id']}",
+                                    headers=headers, json={"expected": confirmation})
     assert removed.status_code == 204, removed.text
     replay = seeded_client.post("/api/cashflows", headers=request_headers, json=data)
     assert replay.status_code == 404, replay.text

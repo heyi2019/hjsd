@@ -16,6 +16,8 @@ import {
   type OrderDetailMeta,
 } from "./OrderDetail.shared";
 
+type SameNameMatches = { name: string; role: string; options: { value: number; label: string }[] };
+
 /** 板块6：参与方信息 = 参与方链接（客户 / 合作方）+ PARTICIPANT 自定义字段。复用既有渲染（meta.orderParties 与 orderExtras）。 */
 export function OrderDetailPartySection({
   meta,
@@ -52,12 +54,16 @@ export function OrderDetailPartySection({
   selectedCounterpartyRef.current = selectedCounterpartyIds;
   const [newCustomerNames, setNewCustomerNames] = useState<Record<string, string>>({});
   const [newCounterpartyName, setNewCounterpartyName] = useState("");
+  const [sameNameMatches, setSameNameMatches] = useState<SameNameMatches | null>(null);
+  const matchesFor = (role: string | null, name: string) =>
+    sameNameMatches && sameNameMatches.role === role && sameNameMatches.name === name.trim() ? sameNameMatches : null;
   const { customers, setCustomers, customersReady, customersError, retryCustomers, searchCustomers,
     counterparties, setCounterparties, counterpartiesReady, counterpartiesError, retryCounterparties,
     searchCounterparties: searchCounterpartyOptions } = usePartyOptions(
       editing, meta.orderId, counterpartyRole, selectedCustomersRef, selectedCounterpartyRef,
     );
   const searchCounterparties = (keyword: string) => {
+    setSameNameMatches(null);
     setNewCounterpartyName(keyword);
     searchCounterpartyOptions(keyword);
   };
@@ -87,6 +93,7 @@ export function OrderDetailPartySection({
     setNewCustomerNames({});
     setCustomerCreateError(null);
     setCounterpartyCreateError(null);
+    setSameNameMatches(null);
   }, [editing, meta.orderId]);
 
   useEffect(() => {
@@ -106,8 +113,13 @@ export function OrderDetailPartySection({
     await customerCreate.run(async () => {
       setCustomerCreateError(null);
       try {
-        const existing = (await customersApi.options(name, true))[0];
+        const candidates = await customersApi.options(name, true);
         if (!session.isCurrent(submittedSession)) return;
+        if (candidates.length > 1) {
+          setSameNameMatches({ name, role, options: buildCustomerOptions([], candidates) });
+          return;
+        }
+        const [existing] = candidates;
         const customer = existing
           ?? (await customersApi.create({ display_name: name })).customer;
         if (!session.isCurrent(submittedSession)) {
@@ -139,8 +151,15 @@ export function OrderDetailPartySection({
       setCounterpartyCreateError(null);
       try {
         if (!counterpartyRole) return;
-        const [existing] = await counterpartiesApi.options(counterpartyRole, name, true);
+        const candidates = await counterpartiesApi.options(counterpartyRole, name, true);
         if (!session.isCurrent(submittedSession)) return;
+        if (candidates.length > 1) {
+          setSameNameMatches({ name, role: counterpartyRole, options: candidates.map((item) => ({
+            value: item.id, label: `${item.counterparty_no} · ${item.display_name}`,
+          })) });
+          return;
+        }
+        const [existing] = candidates;
         const counterparty = existing
           ?? (await counterpartiesApi.create({ display_name: name, type: counterpartyRole }));
         if (!session.isCurrent(submittedSession)) {
@@ -173,6 +192,10 @@ export function OrderDetailPartySection({
       : [{ key: "empty-participant", label: "参与方", value: "-", className: undefined }];
   }, [meta.orderExtras, meta.orderParties]);
 
+  const counterpartyMatches = matchesFor(counterpartyRole, newCounterpartyName);
+  const displayedCounterparties = counterpartyMatches?.options ?? counterpartyOptions;
+  const sameNameNotice = <div role="status">找到多个同名档案，请按档案编号选择</div>;
+
   return (
     <div className="order-detail__section order-detail__section--party">
       <OrderSectionHeading title="参与方信息" />
@@ -196,6 +219,8 @@ export function OrderDetailPartySection({
             <ErrorBanner error={counterpartyCreateError} />
             {customerRoles.map(({ role, label }) => {
               const selected = selectedCustomers[role] ?? [];
+              const matches = matchesFor(role, newCustomerNames[role] ?? "");
+              const displayedCustomers = matches?.options ?? customerOptions;
               return <div className="order-detail__party-row" key={role}>
                 <span className="order-detail__party-label">{label}</span>
                 <Select
@@ -210,16 +235,29 @@ export function OrderDetailPartySection({
                   placeholder={`输入或选择${label}，可多选`}
                   searchValue={newCustomerNames[role] ?? ""}
                   onFocus={() => searchCustomers(newCustomerNames[role] ?? "", true)}
-                  onSearch={(value) => { setNewCustomerNames((current) => ({ ...current, [role]: value })); searchCustomers(value); }}
-                  popupRender={(menu) => <>{menu}{newCustomerNames[role]?.trim() ? <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}><PermissionButton permission="customer.create" disabled={!customersReady} loading={customerCreate.pending} type="link" onClick={() => void addCustomer(role)}>{`新建${label}：${newCustomerNames[role].trim()}`}</PermissionButton></div> : null}</>}
-                  options={customerOptions}
+                  onSearch={(value) => {
+                    setSameNameMatches(null);
+                    setNewCustomerNames((current) => ({ ...current, [role]: value }));
+                    searchCustomers(value);
+                  }}
+                  popupRender={(menu) => <>
+                    {matches && sameNameNotice}
+                    {menu}
+                    {!matches && newCustomerNames[role]?.trim() && <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}>
+                      <PermissionButton permission="customer.create" disabled={!customersReady} loading={customerCreate.pending} type="link" onClick={() => void addCustomer(role)}>
+                        {`新建${label}：${newCustomerNames[role].trim()}`}
+                      </PermissionButton>
+                    </div>}
+                  </>}
+                  options={displayedCustomers}
                   onChange={(ids: number[]) => {
                     const { added, removed } = getPartySelectionDelta(selected, ids);
+                    setSameNameMatches(null);
                     selectedCustomersRef.current = { ...selectedCustomersRef.current, [role]: ids };
                     setSelectedCustomers((current) => ({ ...current, [role]: ids }));
                     setNewCustomerNames((current) => ({ ...current, [role]: "" }));
                     searchCustomers("");
-                    added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, display_name: customerOptions.find((option) => option.value === id)?.label }));
+                    added.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, display_name: displayedCustomers.find((option) => option.value === id)?.label }));
                     removed.forEach((id) => onPartyEdit?.(meta.orderId!, { entity_type: "customer", entity_id: id, role, operation: "remove" }));
                   }}
                 />
@@ -239,31 +277,39 @@ export function OrderDetailPartySection({
                   placeholder="输入或选择合作方，可多选"
                   searchValue={newCounterpartyName}
                   onSearch={searchCounterparties}
-                  popupRender={(menu) => <>{menu}{newCounterpartyName.trim() ? <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}><PermissionButton permission="counterparty.manage" disabled={!counterpartiesReady} loading={counterpartyCreate.pending} type="link" onClick={() => void addCounterparty()}>{`新建合作方：${newCounterpartyName.trim()}`}</PermissionButton></div> : null}</>}
-                  options={counterpartyOptions}
+                  popupRender={(menu) => <>
+                    {counterpartyMatches && sameNameNotice}
+                    {menu}
+                    {!counterpartyMatches && newCounterpartyName.trim() && <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}>
+                      <PermissionButton permission="counterparty.manage" disabled={!counterpartiesReady} loading={counterpartyCreate.pending} type="link" onClick={() => void addCounterparty()}>
+                        {`新建合作方：${newCounterpartyName.trim()}`}
+                      </PermissionButton>
+                    </div>}
+                  </>}
+                  options={displayedCounterparties}
                   onChange={(ids: number[]) => {
-                  const { added, removed } = getPartySelectionDelta(selectedCounterpartyIds, ids);
+                    const { added, removed } = getPartySelectionDelta(selectedCounterpartyIds, ids);
                     selectedCounterpartyRef.current = ids;
                     setSelectedCounterpartyIds(ids);
                     searchCounterparties("");
-                  const rolesById = new Map<number, Set<string>>();
-                  for (const item of order?.counterparties ?? []) {
-                    if (Number.isNaN(item.id)) continue;
-                    const roles = rolesById.get(item.id) ?? new Set<string>();
-                    roles.add(item.role);
-                    rolesById.set(item.id, roles);
-                  }
-                  for (const item of partyDrafts ?? []) {
-                    if (item.entity_type !== "counterparty" || item.operation === "remove") continue;
-                    const roles = rolesById.get(item.entity_id) ?? new Set<string>();
-                    roles.add(item.role);
-                    rolesById.set(item.entity_id, roles);
-                  }
-                  const rolesFor = (id: number) => {
-                    return [...(rolesById.get(id) ?? [counterpartyRole])];
-                  };
-                  added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name: counterpartyOptions.find((option) => option.value === id)?.label })));
-                  removed.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, operation: "remove" })));
+                    const rolesById = new Map<number, Set<string>>();
+                    for (const item of order?.counterparties ?? []) {
+                      if (Number.isNaN(item.id)) continue;
+                      const roles = rolesById.get(item.id) ?? new Set<string>();
+                      roles.add(item.role);
+                      rolesById.set(item.id, roles);
+                    }
+                    for (const item of partyDrafts ?? []) {
+                      if (item.entity_type !== "counterparty" || item.operation === "remove") continue;
+                      const roles = rolesById.get(item.entity_id) ?? new Set<string>();
+                      roles.add(item.role);
+                      rolesById.set(item.entity_id, roles);
+                    }
+                    const rolesFor = (id: number) => {
+                      return [...(rolesById.get(id) ?? [counterpartyRole])];
+                    };
+                    added.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, display_name: displayedCounterparties.find((option) => option.value === id)?.label })));
+                    removed.forEach((id) => rolesFor(id).forEach((role) => onPartyEdit?.(meta.orderId!, { entity_type: "counterparty", entity_id: id, role, operation: "remove" })));
                   }}
                 />
               </div> : null}

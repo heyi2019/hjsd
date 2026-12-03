@@ -62,7 +62,6 @@ class TestReconciliation:
                 seeded_db,
                 pool_id=invest.id,
                 reconciled_on=TODAY,
-                account_label="招商银行卡",
                 statement_balance=Decimal("0.00"),
                 unmatched_flow_ids=raw_ids,
                 actor="finance",
@@ -100,7 +99,6 @@ class TestReconciliation:
             seeded_db,
             pool_id=invest.id,
             reconciled_on=TODAY,
-            account_label="招商银行卡",
             statement_balance=Decimal("90.00"),
             unmatched_flow_ids=[flow.id],
             reason="银行手续费尚未入账",
@@ -146,7 +144,6 @@ class TestReconciliation:
                 seeded_db,
                 pool_id=invest.id,
                 reconciled_on=TODAY,
-                account_label="银行卡",
                 statement_balance=Decimal("1.00"),
                 actor="finance",
             )

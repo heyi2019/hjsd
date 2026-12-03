@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import pytest
 from sqlalchemy import select
@@ -246,7 +246,7 @@ class TestListAndGetCustomers:
             down_payment=100,
             periods=4,
             per_period=100,
-            first_due_on=date(2026, 9, 1),
+            first_due_on=date.today() + timedelta(days=30),
             actor="pytest",
         )
         overdue = seeded_db.scalar(
@@ -256,11 +256,13 @@ class TestListAndGetCustomers:
             )
         )
         overdue.status = ScheduleStatus.OVERDUE.value
+        overdue.due_on = date.today() - timedelta(days=1)
         second = seeded_db.scalar(select(InstallmentSchedule).where(
             InstallmentSchedule.installment_id == installment.id,
             InstallmentSchedule.period_no == 2,
         ))
         second.status = ScheduleStatus.OVERDUE.value
+        second.due_on = date.today() - timedelta(days=1)
         seeded_db.flush()
         from sqlalchemy import event
         schedule_rows = []
@@ -754,22 +756,25 @@ class TestCustomerDetailRemaining:
         seeded_db.flush()
         return inst
 
-    def test_cancelled_contract_does_not_contribute_overdue_periods(self, seeded_db):
+    def test_cancelled_contract_does_not_contribute_overdue_periods(self, seeded_db, seeded_client, headers):
         customer = _customer(seeded_db, "取消合约客户")
         active = self._installment(seeded_db, customer, paid="0")
         cancelled = self._installment(seeded_db, customer, paid="0")
         cancelled.status = "CANCELLED"
         schedules = seeded_db.scalars(select(InstallmentSchedule).where(
             InstallmentSchedule.installment_id.in_([active.id, cancelled.id]),
-            InstallmentSchedule.period_no == 1,
         )).all()
         for schedule in schedules:
-            schedule.status = ScheduleStatus.OVERDUE.value
+            schedule.due_on = date.today() - timedelta(days=1) if schedule.period_no == 1 else date.today()
         seeded_db.flush()
 
-        detail = get_customer_detail(seeded_db, customer.id)
+        response = seeded_client.get(f"/api/customers/{customer.id}/detail", headers=headers)
+        assert response.status_code == 200, response.text
+        detail = response.json()
         counts = {item["id"]: item["overdue_periods"] for item in detail["installments"]}
         assert counts == {active.id: 1, cancelled.id: 0}
+        statuses = {item["id"]: (item["status"], item["display_status"]) for item in detail["installments"]}
+        assert statuses == {active.id: ("PENDING", "OVERDUE"), cancelled.id: ("CANCELLED", "CANCELLED")}
         assert detail["overview"]["overdue_period_count"] == 1
 
     def test_customer_detail_remaining_clamps_after_waiver(self, seeded_db):

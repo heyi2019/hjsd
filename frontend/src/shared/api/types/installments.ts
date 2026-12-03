@@ -24,7 +24,7 @@ export interface Installment {
   remaining_receivable: string;
   is_overdue?: boolean;
   status: string;
-  display_status?: string | null;
+  display_status: string;
   operator?: string | null;
   delivered_on?: string | null;
   note?: string | null;
@@ -88,7 +88,7 @@ export interface Schedule {
   received_amount: string;
   waived_amount?: string;
   status: string;
-  display_status?: string | null;
+  display_status: string;
   /** 后端下发的期次可用动作（waive/extend）；前端只回显 */
   available_actions: string[];
 }

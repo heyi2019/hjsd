@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { renderLight } from "@fixtures/render";
 import { ChangePasswordPage } from "@/settings/auth/ChangePasswordPage";
 
@@ -15,6 +16,9 @@ vi.mock("@/shared/state/session", async (importOriginal) => {
 });
 
 let ui: ReturnType<typeof userEvent.setup>;
+function renderPage() {
+  return renderLight(<MemoryRouter><ChangePasswordPage /></MemoryRouter>);
+}
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
@@ -24,14 +28,14 @@ beforeEach(() => {
 
 describe("ChangePasswordPage：首次登录改密", () => {
   it("首次登录改密复用登录页的品牌布局", () => {
-    renderLight(<ChangePasswordPage />);
+    renderPage();
     expect(screen.getByRole("region", { name: "产品介绍" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "首次登录设置密码" })).toBeInTheDocument();
     expect(screen.getByLabelText("当前密码")).not.toHaveFocus();
   });
 
   it("两次新密码不一致给出错误提示", async () => {
-    renderLight(<ChangePasswordPage />);
+    renderPage();
     await ui.type(screen.getByLabelText("当前密码"), "old");
     await ui.type(screen.getByLabelText("新密码"), "newpassword");
     await ui.type(screen.getByLabelText("确认新密码"), "different");
@@ -41,7 +45,7 @@ describe("ChangePasswordPage：首次登录改密", () => {
   });
 
   it("提交成功调用 changePassword", async () => {
-    renderLight(<ChangePasswordPage />);
+    renderPage();
     await ui.type(screen.getByLabelText("当前密码"), "old");
     await ui.type(screen.getByLabelText("新密码"), "newpassword");
     await ui.type(screen.getByLabelText("确认新密码"), "newpassword");
@@ -51,7 +55,7 @@ describe("ChangePasswordPage：首次登录改密", () => {
 
   it("提交失败展示后端错误", async () => {
     changePassword.mockRejectedValue(new Error("原密码错误"));
-    renderLight(<ChangePasswordPage />);
+    renderPage();
     await ui.type(screen.getByLabelText("当前密码"), "old");
     await ui.type(screen.getByLabelText("新密码"), "newpassword");
     await ui.type(screen.getByLabelText("确认新密码"), "newpassword");
@@ -60,8 +64,12 @@ describe("ChangePasswordPage：首次登录改密", () => {
   });
 
   it("退出登录调用 logout", async () => {
-    renderLight(<ChangePasswordPage />);
+    const router = createMemoryRouter([{ path: "*", element: <ChangePasswordPage /> }], {
+      initialEntries: ["/business/ledger?keyword=HS0022"],
+    });
+    renderLight(<RouterProvider router={router} />);
     await ui.click(screen.getByRole("button", { name: /退出登录/ }));
     await waitFor(() => expect(logout).toHaveBeenCalled());
+    expect(router.state.location).toMatchObject({ pathname: "/workbench", search: "" });
   });
 });

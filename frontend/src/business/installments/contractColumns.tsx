@@ -4,7 +4,7 @@ import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
 import type { Installment, Schedule } from "../../shared/api/types/installments";
-import { INSTALLMENT_STATUS_LABEL, installmentDisplayStatus, today } from "../../shared/lib/format";
+import { INSTALLMENT_STATUS_LABEL, today } from "../../shared/lib/format";
 import { orderTypeLabel, BUSINESS_MODE_LABEL, ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
@@ -117,10 +117,8 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       dataIndex: "remaining_receivable",
       render: (value: string) => <MoneyText value={value ?? "0.00"} />,
     },
-    { title: "状态", dataIndex: "status", render: (value: string, row) => {
-      const status = row.display_status ?? installmentDisplayStatus(value);
-      return <StatusTag status={status} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} />;
-    } },
+    { title: "状态", key: "status", dataIndex: "display_status", render: (status: string) =>
+      <StatusTag status={status} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} /> },
     { title: "操作人", key: "operator", dataIndex: "operator", render: (v: string | null | undefined) => v || "-" },
     {
       title: "操作",
@@ -210,10 +208,8 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       align: "right",
       render: (v: string | undefined) => (v == null || v === "" ? "—" : `${v}%`),
     },
-    { title: "状态", dataIndex: "status", render: (value: string, row) => {
-      const status = row.display_status ?? value;
-      return <StatusTag status={status} label={configurableLabel("SCHEDULE_STATUS", status, SCHEDULE_STATUS_LABEL)} />;
-    } },
+    { title: "状态", key: "status", dataIndex: "display_status", render: (status: string) =>
+      <StatusTag status={status} label={configurableLabel("SCHEDULE_STATUS", status, SCHEDULE_STATUS_LABEL)} /> },
     {
       title: "操作",
       key: "actions",

@@ -175,7 +175,7 @@ def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access
     from app.settings.auth.session import get_current_user
 
     create_reconciliation(seeded_db, pool_id=1, reconciled_on=TODAY,
-                          account_label="权限测试", statement_balance="0", actor="pytest")
+                          statement_balance="0", actor="pytest")
     employee = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: employee
     try:

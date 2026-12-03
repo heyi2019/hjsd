@@ -19,7 +19,7 @@ const TRADE_DATE = "2026-10-17";
 
 test("工作台分润消息在弹窗打开后才已读", async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: TRADE_DATE,
     account_snapshot: { game_account: `e2e-notification-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
@@ -56,7 +56,7 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
 
 test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: TRADE_DATE,
     account_snapshot: { game_account: `e2e-mobile-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
@@ -87,7 +87,7 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
 
 test("订单台账下架弹窗使用后端当前上架记录", async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "DG", trade_date: TRADE_DATE,
     account_snapshot: { game_account: `e2e-consignment-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
@@ -118,7 +118,7 @@ test("订单完整生命周期：建单→详情可见→编辑→取消并保�
 
   // 建单
   const created = await request.post(`${base}/orders`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_type: "HS", trade_date: TRADE_DATE,
       account_snapshot: { game_account: `e2e-order-${Date.now()}`, game_type: "王者荣耀" },
@@ -163,7 +163,7 @@ test("订单完整生命周期：建单→详情可见→编辑→取消并保�
 test("库存页面可选择导出可见列或完整明细", async ({ page, request }) => {
   const base = apiBase();
   const gameAccount = `e2e-export-${Date.now()}`;
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: TRADE_DATE,
     account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
@@ -202,7 +202,7 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
 
 test("分润比例即时换算并按最新利润保存", async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: TRADE_DATE,
     account_snapshot: { game_account: `e2e-allocation-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
@@ -279,7 +279,7 @@ test("经营中心切换我的收益和全员分润，导出遵循时序", async
 
 test("编辑订单资金明细时金额和长备注完整可见", async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: ADMIN, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: TRADE_DATE,
     account_snapshot: { game_account: `e2e-finance-display-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },

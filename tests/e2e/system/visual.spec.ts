@@ -488,7 +488,7 @@ test.describe("UI visual baseline", () => {
       const items = [
         { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28" },
         { id: 102, order_no: "TH0102", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: null, sale_amount: "0.00", profit_base: "0.00" },
-        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "OVERDUE", installment_paid: "35.54" },
+        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "PENDING", installment_display_status: "OVERDUE", installment_paid: "35.54" },
         { id: 104, order_no: "TH0104", order_type: "TH", business_type: "PICKUP", status: "ACTIVE", account_game_account: "12345678", inventory_entry_at: "2026-11-25T09:50:00", cost_amount: "81.17" },
         { id: 105, order_no: "DG0105", order_type: "DG", business_type: "CONSIGNMENT", status: "ACTIVE", business_operator: "代挂经办人" },
         { id: 106, order_no: "HS0106", order_type: "HS", business_type: "RECOVERY", status: "CANCELLED", business_operator: "撤单经办人" },
@@ -935,6 +935,14 @@ test.describe("UI visual baseline", () => {
     await expect(page.getByLabel("用户名")).toBeVisible();
     await expect(page.getByLabel("密码", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "登录", exact: true })).toBeInViewport();
+    const bookmark = "/#/business/ledger?keyword=HS0001";
+    await page.goto(bookmark);
+    await expect(page.getByRole("heading", { name: "登录工作台" })).toBeVisible();
+    await page.getByLabel("用户名", { exact: true }).fill("admin");
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    const ledger = page.getByRole("tabpanel", { name: "订单台账", exact: true });
+    await expect(ledger.getByRole("searchbox")).toHaveValue("HS0001");
+    await expect(page).toHaveURL(bookmark);
   });
 
   test("登录页 mobile", async ({ page }) => {

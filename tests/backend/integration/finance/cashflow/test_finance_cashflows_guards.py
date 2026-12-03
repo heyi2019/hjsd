@@ -18,6 +18,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
+from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
@@ -237,8 +238,20 @@ def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
         direction="IN", category="REBATE",
         amount=Decimal("50"), actor="pytest",
     )
+    expected = StudioCashflowDeleteExpected.model_validate(flow, from_attributes=True)
     with pytest.raises(Validation, match="仅工作室手工收支可删除"):
-        delete_cashflow(seeded_db, flow.id, actor="pytest")
+        delete_cashflow(seeded_db, flow.id, expected=expected, actor="pytest")
+
+
+def test_delete_studio_cashflow_requires_confirmation(seeded_client, seeded_db, headers):
+    flow = _studio_flow(seeded_db, direction="OUT", amount="20.00")
+    response = seeded_client.delete(f"/api/cashflows/{flow.id}", headers=headers)
+    assert response.status_code == 422, response.text
+    seeded_db.refresh(flow)
+    assert flow.deleted_at is None
+    assert seeded_db.scalar(select(AuditLog.id).where(
+        AuditLog.entity_id == flow.flow_no, AuditLog.action == "CASHFLOW_DELETE",
+    )) is None
 
 
 @pytest.mark.parametrize(("field", "old_value"), [
@@ -274,8 +287,10 @@ def test_studio_actions_reject_business_ledger_cashflows(seeded_client, seeded_d
                "accounting_attribute": attribute, "category": "房租", "amount": "80"}
     response = seeded_client.put(f"/api/cashflows/{flow.id}", headers=headers, json=payload)
     assert response.status_code == 422, response.text
-    response = seeded_client.delete(f"/api/cashflows/{flow.id}", headers=headers)
+    confirmation = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": direction, "amount": "50"}
+    response = seeded_client.request("DELETE", f"/api/cashflows/{flow.id}", headers=headers, json={"expected": confirmation})
     assert response.status_code == 422, response.text
+    assert "仅工作室手工收支可删除" in response.text
     seeded_db.expire_all()
     saved = seeded_db.get(Cashflow, flow.id)
     assert saved is not None
@@ -436,7 +451,7 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
     reconciliations = [
         create_reconciliation(
             seeded_db, pool_id=pool, reconciled_on=date(2026, 10, day),
-            account_label=f"scope-{day}", statement_balance=Decimal("0"),
+            statement_balance=Decimal("0"),
             reason="范围测试", actor="pytest",
         )
         for pool, day in ((1, 15), (2, 16), (1, 17))

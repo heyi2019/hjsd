@@ -48,7 +48,7 @@ def _post_hs_recycle(seeded_client, headers, *, game_account: str):
                 "game_type": "王者荣耀",
             },
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()

@@ -7,7 +7,6 @@ export const cashflowsApi = {
   update: (id: number, data: Record<string, unknown>) => api.put<Cashflow>(`/cashflows/${id}`, data).then(r => r.data),
   remove: (id: number, data: { expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>
     api.delete<void>(`/cashflows/${id}`, { data }).then(() => undefined),
-  reverse: (id: number, data: {reversed_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}) => api.post<Cashflow>(`/cashflows/${id}/reverse`, data).then(r => r.data),
   list: (params?: {
     pool_id?: number;
     order_id?: number;

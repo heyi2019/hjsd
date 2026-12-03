@@ -70,16 +70,14 @@ def create_order(
     payload: OrderCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = create_orders,
-    *, idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> OrderOut:
-    record = None
-    if idempotency_key is not None:
-        record, previous = reserve_idempotency(db, user_id=user.id, scope="order.create", key=idempotency_key, payload=payload)
-        if previous is not None:
-            return _order_output(orders_get_order(db, previous["id"], user))
+    record, previous = reserve_idempotency(db, user_id=user.id, scope="order.create", key=idempotency_key, payload=payload)
+    if previous is not None:
+        return _order_output(orders_get_order(db, previous["id"], user))
     order = create_order_transaction(db, payload, user=user)
-    if record is not None:
-        record.response = {"id": order.id}
+    assert record is not None
+    record.response = {"id": order.id}
     return _order_output(order)
 
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)

@@ -77,7 +77,6 @@ def test_create_reconciliation_rejects_duplicate(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 17),
-        account_label="对账svc",
         statement_balance=Decimal("70"),
         actor="pytest",
     )
@@ -86,7 +85,6 @@ def test_create_reconciliation_rejects_duplicate(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
         )
@@ -99,7 +97,6 @@ def test_create_reconciliation_rejects_non_iterable_unmatched(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
             unmatched_flow_ids=123,
@@ -113,7 +110,6 @@ def test_create_reconciliation_rejects_duplicate_flow_ids(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
             unmatched_flow_ids=[1, 1],
@@ -127,7 +123,6 @@ def test_create_reconciliation_rejects_missing_flow(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
             unmatched_flow_ids=[999999],
@@ -156,7 +151,6 @@ def test_create_reconciliation_rejects_flow_outside_pool(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
             unmatched_flow_ids=[flow2.id, future.id],
@@ -170,7 +164,6 @@ def test_create_reconciliation_with_difference_and_reason(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 17),
-        account_label="差异对账",
         statement_balance=Decimal("100"),
         actor="pytest",
         reason="差异说明",
@@ -199,7 +192,6 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 18),
-        account_label="小数对账-系统带角分",
         statement_balance=Decimal("70.30"),
         actor="pytest",
         reason="银行手续费",
@@ -212,7 +204,6 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 19),
-        account_label="小数对账-报表带角分",
         statement_balance=Decimal("70.00"),
         actor="pytest",
         reason="在途利息",
@@ -224,7 +215,6 @@ def test_create_reconciliation_survives_decimal_balances(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 20),
-        account_label="小数对账-零差异",
         statement_balance=Decimal("70.10"),
         actor="pytest",
     )
@@ -238,7 +228,6 @@ def test_create_reconciliation_rejects_user_not_visible(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="x",
             statement_balance=Decimal("0"),
             actor="pytest",
             user=_restricted_user(),
@@ -256,7 +245,6 @@ def test_get_reconciliation_rejects_user_not_visible(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 17),
-        account_label="可见测试",
         statement_balance=Decimal("70"),
         actor="pytest",
     )
@@ -270,7 +258,6 @@ def test_list_reconciliations_user_filter(seeded_db):
         seeded_db,
         pool_id=pool.id,
         reconciled_on=date(2026, 10, 17),
-        account_label="list测试",
         statement_balance=Decimal("70"),
         actor="pytest",
     )
@@ -309,7 +296,6 @@ def test_create_reconciliation_rejects_difference_without_reason(seeded_db):
             seeded_db,
             pool_id=pool.id,
             reconciled_on=date(2026, 10, 17),
-            account_label="差异无原因",
             statement_balance=Decimal("100"),
             actor="pytest",
         )
@@ -318,26 +304,29 @@ def test_create_reconciliation_rejects_difference_without_reason(seeded_db):
 # ----------------------------------------------------------- 按资金池和日期判重
 
 
-def test_create_reconciliation_rejects_distinct_label_same_pool_date(seeded_db):
+def test_create_reconciliation_rejects_distinct_label_same_pool_date(seeded_client, seeded_db, headers):
     """同池同日的旧账户名称不能绕过判重。"""
     pool = _seed_recon(seeded_db)
-    create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                          account_label="账户A", statement_balance=Decimal("70"), actor="pytest")
-    with pytest.raises(Validation, match="同一资金池"):
-        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                              account_label="账户B", statement_balance=Decimal("70"), actor="pytest")
+    payload = {"pool_id": pool.id, "reconciled_on": "2026-10-17", "statement_balance": "70", "account_label": "账户A"}
+    invalid = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": 123})
+    assert invalid.status_code == 422, invalid.text
+    created = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()["account_label"] == pool.name
+    duplicate = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "账户B"})
+    assert duplicate.status_code == 422 and "同一资金池" in duplicate.text
 
 
-def test_create_reconciliation_allows_same_label_distinct_date(seeded_db):
-    """同池同账户不同日期可对账（幂等键不跨日期）。"""
+def test_create_reconciliation_allows_same_pool_distinct_dates(seeded_db):
+    """同一资金池可以在不同日期对账。"""
     pool = _seed_recon(seeded_db)
     a = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="x", statement_balance=Decimal("70"), actor="pytest",
+        statement_balance=Decimal("70"), actor="pytest",
     )
     b = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 18),
-        account_label="x", statement_balance=Decimal("70"), actor="pytest",
+        statement_balance=Decimal("70"), actor="pytest",
     )
     assert a.id != b.id
 
@@ -361,7 +350,7 @@ def test_reconciliation_system_balance_excludes_deposit_loss(seeded_db):
 
     item = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="押金损失口径", statement_balance=Decimal("1000"), actor="pytest",
+        statement_balance=Decimal("1000"), actor="pytest",
     )
 
     assert item.system_balance == overview_balance == Decimal("1000.00")
@@ -373,7 +362,7 @@ def test_reconciliation_creates_balance_snapshot(seeded_db):
     pool = _seed_recon(seeded_db)  # 两笔 IN = 70
     item = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="快照生成", statement_balance=Decimal("70"), actor="pytest",
+        statement_balance=Decimal("70"), actor="pytest",
     )
     snapshot = seeded_db.scalar(
         select(BalanceSnapshot).where(
@@ -392,11 +381,11 @@ def test_balance_snapshot_idempotent_same_pool_date(seeded_db):
     pool = _seed_recon(seeded_db)
     first = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="账户A", statement_balance=Decimal("70"), actor="pytest",
+        statement_balance=Decimal("70"), actor="pytest",
     )
     with pytest.raises(Validation, match="同一资金池"):
         create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                              account_label="账户B", statement_balance=Decimal("70"), actor="pytest")
+                              statement_balance=Decimal("70"), actor="pytest")
     snapshots = seeded_db.scalars(
         select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)
     ).all()
@@ -453,7 +442,7 @@ def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):
 
     for pool_id, day in ((1, 15), (2, 16), (1, 17)):
         create_reconciliation(seeded_db, pool_id=pool_id, reconciled_on=date(2026, 10, day),
-                              account_label=f"账户{day}", statement_balance=Decimal("0"), actor="pytest")
+                              statement_balance=Decimal("0"), actor="pytest")
     user = CurrentUser(id=42, username="scoped", roles=(), permissions=frozenset(),
                        pool_ids=frozenset({1}), owner_scope="SELF")
     rows = list_balance_snapshots(seeded_db, user=user)

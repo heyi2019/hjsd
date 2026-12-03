@@ -1,7 +1,7 @@
 """business.orders.router_outputs.list_payload：订单列表摘要装配。"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from sqlalchemy import func, select
@@ -16,6 +16,7 @@ from app.domain.parties import (
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.users import User
+from app.shared.installment_overdue import installment_display_status, overdue_contract_condition
 from app.shared.option_snapshots import option_label_maps
 from app.shared.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
@@ -84,7 +85,8 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         item.order_id: item
         for item in db.execute(
             select(Installment.order_id, Installment.principal, Installment.paid_amount,
-                   Installment.periods, Installment.status, Installment.created_at)
+                   Installment.periods, Installment.status, Installment.created_at,
+                   overdue_contract_condition(date.today()).label("is_overdue"))
             .where(Installment.id.in_(
                 select(func.max(Installment.id))
                 .where(Installment.order_id.in_(order_ids))
@@ -177,6 +179,9 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "installment_paid": installment.paid_amount if installment else None,
             "installment_periods": installment.periods if installment else None,
             "installment_status": installment.status if installment else None,
+            "installment_display_status": installment_display_status(
+                installment.status, is_overdue=installment.is_overdue,
+            ) if installment else None,
             "profit_allocation_allowed": block_reason is None,
             "profit_allocation_block_reason": block_reason,
         })

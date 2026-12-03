@@ -9,7 +9,7 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   test.setTimeout(90_000);
   const gameAccount = `e2e-rebate-inline-${Date.now()}`;
   const orderRes = await request.post(`${API_BASE}/orders`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { order_type: "HS", account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] }, trade_date: "2026-11-01" },
   });

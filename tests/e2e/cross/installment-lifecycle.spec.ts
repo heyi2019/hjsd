@@ -23,7 +23,7 @@ const money = (v: unknown): number => Number(String(v));
 /** 建 HS 回收单并入库（BUY 事件），返回 order id。 */
 async function createBoughtHsOrder(request: any): Promise<number> {
   const orderRes = await request.post(`${apiBase()}/orders`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_type: "HS", trade_date: TRADE_DATE,
       account_snapshot: { game_account: `e2e-installment-${Date.now()}`, game_type: "王者荣耀" },
@@ -113,7 +113,7 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
 test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({ request }) => {
   const base = apiBase();
   const orderRes = await request.post(`${base}/orders`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_type: "DG", trade_date: TRADE_DATE,
       account_snapshot: { game_account: `e2e-installment-dg-${Date.now()}`, game_type: "王者荣耀" },

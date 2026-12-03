@@ -217,7 +217,7 @@ def test_shift_crosses_reconciled_period_without_rewriting_snapshot(seeded_db):
     )
     mid = date(2026, 10, 1)
     recon = create_reconciliation(seeded_db, pool_id=1, reconciled_on=mid,
-                                  account_label="test-account", statement_balance="0",
+                                  statement_balance="0",
                                   reason="核对", actor="pytest")
     snapshot = seeded_db.scalar(select(BalanceSnapshot).where(BalanceSnapshot.reconciliation_id == recon.id))
     assert snapshot.balance == recon.system_balance == Decimal("-100.00")

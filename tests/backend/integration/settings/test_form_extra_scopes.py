@@ -185,13 +185,13 @@ def test_order_account_custom_fields_do_not_mix_order_types(seeded_client, seede
     payload = {"order_type": order_type, "trade_date": D, "account_snapshot": {
         "game_account": f"scope-test-{order_type}", "extra_values": {"shared_value": value},
     }}
-    created = seeded_client.post("/api/orders", json=payload, headers=headers)
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert created.status_code == 201, created.text
     account = seeded_db.get(Account, created.json()["account_id"])
     assert account.form_extra["shared_value"] == value
     invalid = seeded_client.post("/api/orders", json={**payload, "account_snapshot": {
         "game_account": f"scope-invalid-{order_type}", "extra_values": {"shared_value": other_value},
-    }}, headers=headers)
+    }}, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert invalid.status_code == 422, invalid.text
 
 
@@ -299,7 +299,7 @@ def _create_order(seeded_client, headers) -> dict:
             "account_snapshot": {"game_account": f"form-extra-{D}"},
             "initial_buy": {"amount": "100", "occurred_on": D},
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -331,7 +331,7 @@ def test_cancel_order_merges_form_extra_into_order(seeded_client, seeded_db, hea
     response = seeded_client.post(
         "/api/orders",
         json={"order_type": "HS", "trade_date": D, "account_snapshot": {"game_account": f"cancel-extra-{D}"}},
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert response.status_code == 201, response.text
     order_id = response.json()["id"]

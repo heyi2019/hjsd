@@ -3,7 +3,7 @@ import { Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "../../../../shared/api/types/orders";
 import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
-import { INSTALLMENT_STATUS_LABEL, installmentDisplayStatus, money } from "../../../../shared/lib/format";
+import { INSTALLMENT_STATUS_LABEL, money } from "../../../../shared/lib/format";
 import { columnKey } from "../../../../shared/lib/listColumns";
 import { useOptionSetWithHistory } from "../../../../shared/lib/optionSets";
 import { StatusTag } from "../../../../shared/ui";
@@ -39,7 +39,7 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
           {visible.has("profit_base") && <span>利润 {amount(getLedgerProfit(order))}</span>}
         </>;
       case "INSTALLMENT": {
-        const status = installmentDisplayStatus(order.installment_status ?? "");
+        const status = order.installment_display_status ?? "";
         const label = contractStatuses?.find((option) => option.value === status)?.label;
         return <>
           <span>合约状态 {label ?? INSTALLMENT_STATUS_LABEL[status] ?? (status || "—")}</span>

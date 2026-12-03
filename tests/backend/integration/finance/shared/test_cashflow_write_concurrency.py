@@ -28,6 +28,7 @@ from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
+from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.settings.field_definitions.seeds import seed_foundation
 from app.business.orders.creation.create import create_order
@@ -310,7 +311,7 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
                 else:
                     update_rebate(session, rebate_id, amount="200", actor="pytest", user=user)
             else:
-                create_reconciliation(session, pool_id=pool_id, reconciled_on=day, account_label="并发账户",
+                create_reconciliation(session, pool_id=pool_id, reconciled_on=day,
                                       statement_balance="0", reason="核对", actor="pytest")
 
         def second_action():
@@ -560,8 +561,7 @@ def test_concurrent_rebate_corrections_create_only_one_reversal(v1_engine, concu
         admin.dispose()
 
 
-@pytest.mark.parametrize("same_account", [True, False])
-def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concurrency_schema_template, same_account):
+def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concurrency_schema_template):
     database = f"heijin_recon_concurrency_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
@@ -592,7 +592,6 @@ def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concur
                 event.listen(connection, "after_cursor_execute", after)
                 try:
                     create_reconciliation(session, pool_id=pool_id, reconciled_on=day,
-                                          account_label="甲" if same_account else "乙",
                                           statement_balance="0", actor="pytest")
                     session.commit()
                     return "accepted"
@@ -602,7 +601,7 @@ def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concur
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
             create_reconciliation(first, pool_id=pool_id, reconciled_on=day,
-                                  account_label="甲", statement_balance="0", actor="pytest")
+                                  statement_balance="0", actor="pytest")
             future = executor.submit(second)
             try:
                 assert reached.wait(10), "第二次对账未到达检查"
@@ -803,6 +802,7 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
             flow = create_cashflow(session, pool_id=pool.id, occurred_on=date(2026, 11, 1),
                                    ledger_type="STUDIO", direction="OUT", category="房租", amount="100", actor="pytest")
             flow_id, flow_no, pool_id = flow.id, flow.flow_no, pool.id
+            expected = StudioCashflowDeleteExpected.model_validate(flow, from_attributes=True)
             session.commit()
 
         waiting = Event()
@@ -831,7 +831,7 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                         update_cashflow(session, flow_id, pool_id=pool_id, occurred_on=date(2026, 11, 1),
                                         direction="OUT", category="房租", amount="200", actor="pytest")
                     else:
-                        delete_cashflow(session, flow_id, actor="pytest")
+                        delete_cashflow(session, flow_id, expected=expected, actor="pytest")
                     session.commit()
                     return "accepted"
                 except AppError:
@@ -842,7 +842,7 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
             if first_action == "reverse":
                 reverse_cashflow(first, flow_id, reversed_on=date(2026, 11, 2), actor="pytest", reason="错录")
             else:
-                delete_cashflow(first, flow_id, actor="pytest")
+                delete_cashflow(first, flow_id, expected=expected, actor="pytest")
             future = executor.submit(competing_action)
             assert waiting.wait(10), "并发请求未到达流水校验"
             first.commit()
@@ -1642,7 +1642,7 @@ def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurren
         with factory() as shifting, factory() as reconciling:
             update_order(shifting, order_id, trade_date=new_day, actor="pytest")
             recon = create_reconciliation(reconciling, pool_id=pool_id, reconciled_on=cutoff,
-                                          account_label="并发快照", statement_balance="0", reason="核对", actor="pytest")
+                                          statement_balance="0", reason="核对", actor="pytest")
             assert recon.system_balance == -50
             recon_id = recon.id
             shifting.commit()

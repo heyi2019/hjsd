@@ -35,7 +35,7 @@ class TestOrdersApi:
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
 
@@ -67,7 +67,7 @@ class TestOrdersApi:
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201
         order = created.json()
@@ -121,7 +121,7 @@ class TestOrdersApi:
         order = seeded_client.post(
             "/api/orders",
             json={"order_type": "HS", "trade_date": TODAY.isoformat()},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         ).json()
         response = seeded_client.post(
             f"/api/orders/{order['id']}/events",

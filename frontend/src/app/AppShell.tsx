@@ -25,9 +25,8 @@ const UserCenterPage = lazy(() => import("../settings/auth/UserCenterPage").then
 
 export function AppShell() {
   const { authenticated, mustChangePassword } = useSession();
-  const { pathname, search, hash } = useLocation();
-  const atWorkbench = pathname === "/workbench" && !search && !hash;
-  if (!pathname || pathname === "/" || (!authenticated && !atWorkbench)) {
+  const { pathname } = useLocation();
+  if (!pathname || pathname === "/") {
     return <Navigate to="/workbench" replace />;
   }
   if (!authenticated) return <LoginPage />;

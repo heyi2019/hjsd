@@ -31,7 +31,7 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
 test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
-  const created = await request.post(`${base}/orders`, { headers, data: {
+  const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", trade_date: "2026-10-17",
     account_snapshot: { game_account: `e2e-instal-ui-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },

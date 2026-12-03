@@ -242,7 +242,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
 
     // 买号返点关联 HS 订单；用唯一账号快照建单，避免依赖共享库存夹具。
     const order = await request.post(`${API_BASE}/orders`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { order_type: "HS", account_snapshot: { game_account: `e2e-rebate-${Date.now()}`, game_type: "王者荣耀" }, trade_date: "2026-10-21", form_extra: { business_responsible_ids: [1] } },
     });
     expect(order.status(), await order.text()).toBe(201);
@@ -277,7 +277,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
 
     // 每次创建独立账号，保留测试凭证后仍可重复运行。
     const order = await request.post(`${API_BASE}/orders`, {
-      headers: ADMIN,
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: {
         order_type: "HS", trade_date: "2026-10-21",
         account_snapshot: { game_account: `e2e-payment-${Date.now()}`, game_type: "王者荣耀" },

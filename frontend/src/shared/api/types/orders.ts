@@ -58,6 +58,7 @@ export interface Order {
   installment_paid?: string | null;
   installment_periods?: number | null;
   installment_status?: string | null;
+  installment_display_status?: string | null;
   profit_allocation_allowed?: boolean;
   profit_allocation_block_reason?: string | null;
   events?: OrderEvent[];

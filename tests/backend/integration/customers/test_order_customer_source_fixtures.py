@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 from datetime import date
 
@@ -59,7 +61,7 @@ def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, head
     payload = _base_payload(order_type)
     payload["form_extra"] = {key: free_value}
 
-    resp = seeded_client.post("/api/orders", json=payload, headers=headers)
+    resp = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert resp.status_code == 201, resp.text
 
     order = seeded_db.get(Order, resp.json()["id"])
@@ -71,7 +73,7 @@ def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, head
 def test_customer_source_optional_when_omitted(seeded_client, headers, order_type):
     """选填：不传客户来源字段也能成功建单（字段为选填，不因 required=1 在后端拦）。"""
     resp = seeded_client.post(
-        "/api/orders", json=_base_payload(order_type), headers=headers
+        "/api/orders", json=_base_payload(order_type), headers={**headers, "Idempotency-Key": uuid4().hex}
     )
     assert resp.status_code == 201, resp.text
 
@@ -81,7 +83,7 @@ def test_customer_source_explicit_empty_string_accepted(seeded_client, headers, 
     key = CUSTOMER_SOURCE_KEY[order_type]
     payload = _base_payload(order_type)
     payload["form_extra"] = {key: ""}
-    resp = seeded_client.post("/api/orders", json=payload, headers=headers)
+    resp = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert resp.status_code == 201, resp.text
 
 # ------------------------------------------------------------------ 三类建单：落库级断言
@@ -98,7 +100,7 @@ def test_order_lands_with_inline_inventory_account(
 ):
     """HS/TH/DG 建单（带 game_account）→ Order 行 + 内联库存 Account 行均落库。"""
     resp = seeded_client.post(
-        "/api/orders", json=_base_payload(order_type), headers=headers
+        "/api/orders", json=_base_payload(order_type), headers={**headers, "Idempotency-Key": uuid4().hex}
     )
     assert resp.status_code == 201, resp.text
     order_id = resp.json()["id"]
@@ -120,7 +122,7 @@ def test_four_order_types_all_persist_distinct_rows(seeded_client, seeded_db, he
     created = []
     for ot in ("HS", "TH", "DG"):
         resp = seeded_client.post(
-            "/api/orders", json=_base_payload(ot), headers=headers
+            "/api/orders", json=_base_payload(ot), headers={**headers, "Idempotency-Key": uuid4().hex}
         )
         assert resp.status_code == 201, resp.text
         created.append((ot, resp.json()["order_no"]))
@@ -154,7 +156,7 @@ def test_order_inline_customer_updates_unique_matching_name(
         "phone": "13900000000",
     }
 
-    conflict = seeded_client.post("/api/orders", json=payload, headers=headers)
+    conflict = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert conflict.status_code == 409
     candidate, = conflict.json()["details"]["candidates"]
     assert "contacts" not in candidate
@@ -162,7 +164,7 @@ def test_order_inline_customer_updates_unique_matching_name(
     assert stored["phone"] == "13800000000"
     payload["customer_input"]["resolution"] = {"action": "UPDATE", "record_id": candidate["id"],
                                                 "expected_contacts": {k: stored[k] for k in ("contact_name", "phone", "wechat", "qq")}}
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
 
     assert response.status_code == 201, response.text
     customers = seeded_db.scalars(
@@ -177,7 +179,7 @@ def test_order_inline_supplier_updates_existing_contact(seeded_client, seeded_db
     supplier = create_counterparty(seeded_db, display_name="同行甲", type="PEER", phone="旧电话", wechat="原微信", actor="pytest")
     payload = _base_payload("TH")
     payload["counterparty_input"] = {"display_name": "同行甲", "type": "PEER", "role": "PEER", "phone": "新电话"}
-    conflict = seeded_client.post("/api/orders", json=payload, headers=headers)
+    conflict = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert conflict.status_code == 409
     candidate, = conflict.json()["details"]["candidates"]
     stored = seeded_client.get(f"/api/counterparties/{candidate['id']}", headers=headers).json()
@@ -185,11 +187,11 @@ def test_order_inline_supplier_updates_existing_contact(seeded_client, seeded_db
                                                     "expected_contacts": {k: stored[k] for k in ("contact_name", "phone", "wechat", "qq")}}
     supplier.wechat = "其他人刚更新的微信"
     seeded_db.flush()
-    stale = seeded_client.post("/api/orders", json=payload, headers=headers)
+    stale = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert stale.status_code == 409
     assert supplier.phone == "旧电话"
     payload["counterparty_input"]["resolution"]["expected_contacts"]["wechat"] = supplier.wechat
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     seeded_db.refresh(supplier)
     assert (supplier.phone, supplier.wechat) == ("新电话", "其他人刚更新的微信")
@@ -201,7 +203,7 @@ def test_order_rejects_ambiguous_same_name_customer(seeded_client, seeded_db, he
         create_customer(seeded_db, display_name="重名客户", phone=phone, actor="pytest")
     payload = _base_payload("HS")
     payload["customer_input"] = {"display_name": "重名客户", "role": "SELLER", "phone": "333"}
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 409
     assert len(response.json()["details"]["candidates"]) == 2
     assert sorted(c.phone for c in seeded_db.scalars(select(Customer).where(Customer.display_name == "重名客户")).all()) == ["111", "222"]
@@ -223,7 +225,7 @@ def test_order_failure_rolls_back_contact_update(seeded_client, seeded_db, heade
     payload["order_type"] = "UNKNOWN"
     payload.pop("initial_buy")
     payload.pop("initial_costs")
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 422
     seeded_db.refresh(customer)
     assert customer.phone == "旧电话"
@@ -235,7 +237,7 @@ def test_supplier_update_requires_manage_permission(seeded_client, seeded_db):
     payload["counterparty_input"] = {"display_name": "受保护同行", "type": "PEER", "role": "PEER", "phone": "新电话"}
     payload["counterparty_input"]["resolution"] = {"action": "UPDATE", "record_id": supplier.id,
                                                     "expected_contacts": {"phone": "旧电话"}}
-    response = seeded_client.post("/api/orders", json=payload, headers={"X-Dev-User": "operator"})
+    response = seeded_client.post("/api/orders", json=payload, headers={"X-Dev-User": "operator", "Idempotency-Key": uuid4().hex})
     assert response.status_code == 403
     seeded_db.refresh(supplier)
     assert supplier.phone == "旧电话"
@@ -246,7 +248,7 @@ def test_order_rejects_snapshot_and_existing_account_together(seeded_client, hea
     payload = _base_payload("HS")
     payload["account_id"] = 999999
 
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
 
     assert response.status_code == 422
     assert "账号快照与库存账号不能同时提交" in response.text
@@ -264,7 +266,7 @@ def test_order_inline_customer_inherits_operator_scope(seeded_client, seeded_db,
     hidden = create_customer(seeded_db, display_name="新客", phone="其他人", owner_id=1, actor="pytest")
     payload = _base_payload(kind)
     payload["customer_input"] = {"display_name": "新客", "role": "SELLER" if kind == "HS" else "CONSIGNOR"}
-    response = seeded_client.post("/api/orders", json=payload, headers={"Authorization": f"Bearer {build_access_token(user)}"})
+    response = seeded_client.post("/api/orders", json=payload, headers={"Authorization": f"Bearer {build_access_token(user)}", "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     assert seeded_db.scalar(select(Customer.owner_id).where(Customer.display_name == "新客", Customer.id != hidden.id)) == 9
 
@@ -273,7 +275,7 @@ def test_confirm_separate_customer_preserves_original(seeded_client, seeded_db, 
     original = create_customer(seeded_db, display_name="重名", phone="111", actor="pytest")
     payload = _base_payload("HS")
     payload["customer_input"] = {"display_name": "重名", "phone": "222", "role": "SELLER", "resolution": {"action": "NEW"}}
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     seeded_db.refresh(original)
     assert original.phone == "111"
@@ -290,6 +292,8 @@ def test_order_create_retries_return_same_order_and_cashflows(seeded_client, see
             yield seeded_db
     seeded_client.app.dependency_overrides[get_db] = request_transaction
     payload = _base_payload("HS")
+    missing_key = seeded_client.post("/api/orders", headers=headers, json=payload)
+    assert missing_key.status_code == 422
     keyed = {**headers, "Idempotency-Key": "same-order-retry"}
     first = seeded_client.post("/api/orders", headers=keyed, json=payload)
     retry = seeded_client.post("/api/orders", headers=keyed, json=payload)
@@ -314,9 +318,9 @@ def test_initial_payment_pool_controls_required_receipt(seeded_client, seeded_db
     payload = _base_payload("HS")
     payload["initial_buy"]["pool_id"] = 2
     payload["form_extra"] = {"payment_pool_id": 1}
-    required = seeded_client.post("/api/orders", json=payload, headers=headers)
+    required = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert required.status_code == 422 and "付款凭据" in required.text
     payload.pop("form_extra")
     del payload["initial_buy"]["pool_id"]  # 使用默认资金账户 1
-    saved = seeded_client.post("/api/orders", json=payload, headers=headers)
+    saved = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert saved.status_code == 201, saved.text

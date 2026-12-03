@@ -51,11 +51,6 @@ export const INSTALLMENT_STATUS_LABEL: Record<string, string> = {
   CANCELLED: "已取消",
 };
 
-/** PENDING 是合约落库的内部初始化值，业务界面按还款中展示，不作为筛选项暴露。 */
-export function installmentDisplayStatus(status: string): string {
-  return status === "PENDING" ? "ACTIVE" : status;
-}
-
 export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   WAITING: "在库",
   SOLD: "已售",

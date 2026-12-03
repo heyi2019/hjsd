@@ -20,7 +20,6 @@ def test_reconciliation_module_creates_snapshot(seeded_db):
         seeded_db,
         pool_id=1,
         reconciled_on=TODAY,
-        account_label="测试账户",
         statement_balance=Decimal("0"),
         actor="pytest",
     )

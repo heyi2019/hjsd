@@ -86,7 +86,7 @@ class TestPools:
         from app.finance.reconciliation.create import create_reconciliation
 
         pool = create_pool(seeded_db, name="已对账空账户", actor="pytest")
-        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 11, 1), account_label="银行", statement_balance="0", actor="pytest")
+        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=date(2026, 11, 1), statement_balance="0", actor="pytest")
         seeded_db.commit()
         with pytest.raises(AppError, match="关联业务记录"):
             delete_pool(seeded_db, pool.id, actor="pytest")

@@ -40,7 +40,7 @@ def _post_hs_sell_order(seeded_client, headers, *, game_account: str):
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {"game_account": game_account, "game_type": "王者荣耀"},
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()

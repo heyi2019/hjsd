@@ -328,9 +328,10 @@ def test_router_update_cashflow_endpoint(seeded_db):
 def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, viewer_headers):
     flow = _studio_flow(seeded_db, direction="IN", category="货款")
     path = f"/api/cashflows/{flow.id}"
-    assert seeded_client.delete(path, headers=viewer_headers).status_code == 403
-    assert seeded_client.delete(path, headers=headers).status_code == 204
-    assert seeded_client.delete(path, headers=headers).status_code == 404
+    body = {"expected": {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN", "amount": "20"}}
+    assert seeded_client.request("DELETE", path, headers=viewer_headers, json=body).status_code == 403
+    assert seeded_client.request("DELETE", path, headers=headers, json=body).status_code == 204
+    assert seeded_client.request("DELETE", path, headers=headers, json=body).status_code == 404
     response = seeded_client.post(f"{path}/reverse", headers=headers, json={
         "reversed_on": TODAY.isoformat(), "reason": "重复处理",
     })

@@ -57,7 +57,7 @@ def test_order_create_uses_account_snapshot_as_the_only_account_input():
 
 
 def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers):
-    response = seeded_client.post("/api/orders", headers=headers, json={
+    response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "order_type": "HS", "trade_date": D.isoformat(),
         "account_snapshot": {"game_account": "cost-portion-invalid"},
         "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},
@@ -77,7 +77,7 @@ def test_initial_payment_rejects_invalid_pool_without_creating_order(seeded_clie
         "initial_costs": [{"amount": "10", "occurred_on": D.isoformat()}],
     }
     (payload[field][0] if field == "initial_costs" else payload[field])["pool_id"] = invalid_pool
-    response = seeded_client.post("/api/orders", headers=headers, json=payload)
+    response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert response.status_code == 422
     assert seeded_db.scalar(select(Account.id).where(Account.game_account == f"invalid-pool-{field}")) is None
 
@@ -176,7 +176,7 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
     if order_type != "DG":
         payload["initial_buy"] = {"amount": "100", "occurred_on": D.isoformat()}
         payload["initial_costs"] = [{"amount": "10", "occurred_on": D.isoformat(), "flow_category": "FEE"}]
-    response = seeded_client.post("/api/orders", json=payload, headers=headers)
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     account = seeded_db.get(Account, response.json()["account_id"])
     assert account is not None
@@ -221,7 +221,7 @@ def test_initial_costs_resolve_default_once_and_honor_explicit_pool(seeded_clien
     connection = seeded_db.connection()
     event.listen(connection, "before_cursor_execute", count_default_reads)
     try:
-        response = seeded_client.post("/api/orders", headers=headers, json={
+        response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_type": "HS", "trade_date": D.isoformat(),
             "account_snapshot": {"game_account": "cost-default-snapshot"},
             "initial_buy": {"amount": "100", "occurred_on": D.isoformat(), "pool_id": default.id},
@@ -318,7 +318,7 @@ def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_e
 
     monkeypatch.setattr(database, "get_session_factory", lambda: sessionmaker(bind=v1_engine))
     with TestClient(app) as client:
-        response = client.post("/api/orders", headers=headers, json={
+        response = client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "order_type": "HS", "trade_date": D.isoformat(),
             "account_snapshot": {"game_account": "rollback-inline"},
             "initial_buy": {"amount": "100", "occurred_on": D.isoformat()},

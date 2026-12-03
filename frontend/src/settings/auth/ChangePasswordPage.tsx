@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
 import { LoginAside } from "./LoginAside";
+import { useLogoutToWorkbench } from "./useLogoutToWorkbench";
 
 type ChangePasswordFormValues = {
   old_password: string;
@@ -11,7 +12,8 @@ type ChangePasswordFormValues = {
 };
 
 export function ChangePasswordPage() {
-  const { changePassword, logout } = useSession();
+  const { changePassword } = useSession();
+  const logout = useLogoutToWorkbench();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 

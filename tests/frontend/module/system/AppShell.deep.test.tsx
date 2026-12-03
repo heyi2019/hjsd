@@ -48,7 +48,7 @@ vi.mock("@/shared/api/transfers.api");
 import { renderApp } from "@fixtures/render";
 import { cashflowPage, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
 import { AppShell } from "@/app/AppShell";
-import { MemoryRouter } from "react-router-dom";
+import { HashRouter, MemoryRouter } from "react-router-dom";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -252,6 +252,42 @@ describe("AppShell：「我的」账户与导航", () => {
 });
 
 describe("AppShell：退出登录", () => {
+  it("未登录打开收藏的订单台账，完成首次改密后按原查询条件进入", async () => {
+    vi.stubEnv("DEV", false);
+    const original = window.location.href;
+    const bookmark = "#/business/ledger?status=COMPLETED&keyword=HS0022";
+    try {
+      window.history.replaceState(null, "", bookmark);
+      vi.spyOn(authClient, "checkBackendHealth").mockResolvedValueOnce(undefined);
+      vi.spyOn(authClient, "login").mockResolvedValueOnce({
+        id: 1, username: "admin", role: "ADMIN", display_name: "管理员", must_change_password: true,
+      });
+      vi.spyOn(authClient, "changePassword").mockResolvedValueOnce(undefined);
+      renderApp(<HashRouter><AppShell /></HashRouter>);
+      expect(await screen.findByRole("heading", { name: "登录工作台" })).toBeVisible();
+      expect(window.location.hash).toBe(bookmark);
+      expect(ordersApi.listPage).not.toHaveBeenCalled();
+      await ui.type(screen.getByPlaceholderText("请输入用户名"), "admin");
+      await ui.type(screen.getByPlaceholderText("请输入密码"), "test-password");
+      await ui.click(screen.getByRole("button", { name: "登录" }));
+      expect(await screen.findByRole("heading", { name: "首次登录设置密码" })).toBeVisible();
+      expect(ordersApi.listPage).not.toHaveBeenCalled();
+      await ui.type(screen.getByLabelText("当前密码"), "test-password");
+      await ui.type(screen.getByLabelText("新密码"), "changed-password");
+      await ui.type(screen.getByLabelText("确认新密码"), "changed-password");
+      await ui.click(screen.getByRole("button", { name: "保存新密码" }));
+      expect(await screen.findByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "true");
+      expect(window.location.hash).toBe(bookmark);
+      await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({
+        status: "COMPLETED", keyword: "HS0022",
+      })));
+    } finally {
+      cleanup();
+      window.history.replaceState(null, "", original);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("点退出登录弹出确认，确认后落登录页", async () => {
     await renderShell({ user: "admin" });
     await ui.click(screen.getByRole("button", { name: "退出登录" }));
@@ -262,13 +298,14 @@ describe("AppShell：退出登录", () => {
   });
 
   it("重新登录后为新侧栏绑定滚动边缘效果", async () => {
-    await renderShell({ user: "admin" });
+    await renderShell({ user: "admin", initialPath: "/business/ledger?keyword=HS0022" });
     await ui.click(screen.getByRole("button", { name: "退出登录" }));
     const desc = await screen.findByText("退出后需要重新登录才能继续操作。");
     await ui.click(within(desc.closest(".ant-popconfirm") as HTMLElement).getByRole("button", { name: /退出/ }));
     await ui.type(await screen.findByPlaceholderText("请输入用户名"), "admin");
     await ui.click(screen.getByRole("button", { name: "登录" }));
     const nav = await screen.findByRole("navigation", { name: "主导航" });
+    expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page");
     await waitFor(() => expect(nav.style.getPropertyValue("--edge-top")).toBe("0px"));
     Object.defineProperty(nav, "scrollHeight", { configurable: true, value: 200 });
     Object.defineProperty(nav, "clientHeight", { configurable: true, value: 100 });

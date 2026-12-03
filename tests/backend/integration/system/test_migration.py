@@ -423,7 +423,7 @@ def test_reconciliation_exact_difference_migration_preserves_existing_record(mig
         session.flush()
         pool = create_pool(session, name="对账迁移账户", actor="pytest")
         item = create_reconciliation(session, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                                     account_label="测试账户", statement_balance=Decimal("0.30"), actor="pytest", reason="差额")
+                                     statement_balance=Decimal("0.30"), actor="pytest", reason="差额")
         item_id = item.id
         session.commit()
     with engine.begin() as connection:
@@ -455,7 +455,7 @@ def test_reconciliation_exact_difference_migration_rejects_inconsistent_history(
         session.flush()
         pool = create_pool(session, name="历史差额账户", actor="pytest")
         item = create_reconciliation(session, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-                                     account_label="测试账户", statement_balance="0.30", actor="pytest", reason="差额")
+                                     statement_balance="0.30", actor="pytest", reason="差额")
         item_id = item.id
         session.commit()
     with engine.begin() as connection:

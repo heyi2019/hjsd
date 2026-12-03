@@ -69,6 +69,7 @@ export interface CustomerInstallment {
   order_no?: string | null;
   contract_type: string;
   status: string;
+  display_status: string;
   principal: string;
   total_receivable: string;
   paid_amount: string;

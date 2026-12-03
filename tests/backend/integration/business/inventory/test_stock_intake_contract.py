@@ -21,6 +21,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from datetime import date
 
 from sqlalchemy import func, select
@@ -83,7 +85,7 @@ def test_hs_intake_creates_inventory_account_and_writes_entry_at(
                 "game_type": "王者荣耀",
             },
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -121,7 +123,7 @@ def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
                 "game_type": "王者荣耀",
             },
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code == 422, resp.text
     assert resp.json()["code"] == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
@@ -151,7 +153,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
                 "game_type": "王者荣耀",
             },
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert rejected.status_code == 422, rejected.text
     assert rejected.json()["code"] == ErrorCode.REPURCHASE_CONFIRM_REQUIRED
@@ -168,7 +170,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
                 "game_type": "王者荣耀",
             },
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert confirmed.status_code == 201, confirmed.text
     new_account_id = confirmed.json()["account_id"]
@@ -185,7 +187,7 @@ def test_unknown_order_type_rejected(seeded_client, headers):
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {"game_account": "x", "game_type": "王者荣耀"},
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert resp.status_code == 422, resp.text
     assert resp.json()["code"] == ErrorCode.VALIDATION_ERROR

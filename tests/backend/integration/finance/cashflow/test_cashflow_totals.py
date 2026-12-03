@@ -130,6 +130,7 @@ def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_cli
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.cashflow.writes.reverse import reverse_cashflow
     from app.finance.cashflow.writes.studio import delete_cashflow
+    from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 
     client, engine = committed_finance_client
     with Session(engine) as setup:
@@ -142,8 +143,9 @@ def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_cli
 
     # 写事务已完成变更，读取首条流水 SQL 返回后才提交，确定性跨越读快照边界。
     with Session(engine) as writer:
-        delete_cashflow(writer, duplicate_id, actor="pytest")
-        delete_cashflow(writer, expense_id, actor="pytest")
+        for flow_id, direction, amount in [(duplicate_id, "IN", "100"), (expense_id, "OUT", "30")]:
+            expected = StudioCashflowDeleteExpected(pool_id=1, occurred_on=TODAY, direction=direction, amount=amount)
+            delete_cashflow(writer, flow_id, expected=expected, actor="pytest")
         reversal_id = reverse_cashflow(writer, income_id, reversed_on=TODAY, reason="误录", actor="pytest").id
         committed = False
 

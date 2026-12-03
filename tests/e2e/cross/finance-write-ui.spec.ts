@@ -51,7 +51,7 @@ async function fillByLabel(dialog: Locator, label: string, value: string): Promi
 }
 
 test.describe("资金/返点/分期 UI 主写路径", () => {
-  test("资金中心·工作室收入登记、展示并删除误登记", async ({ page }) => {
+  test("资金中心·工作室收入登记、展示并删除误登记", async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
@@ -113,10 +113,41 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await originalRow.getByRole("button", { name: "删除" }).click();
     const deleteDialog = page.getByRole("dialog", { name: "删除工作室收支" });
     await expect(deleteDialog).toContainText(flow.flow_no);
-    const deleted = page.waitForResponse((r) => r.url().endsWith(`/cashflows/${flow.id}`) && r.request().method() === "DELETE");
+    await expect(deleteDialog).toContainText("10.00");
+    const edit = await request.put(`${API_BASE}/cashflows/${flow.id}`, {
+      headers: ADMIN,
+      data: {
+        pool_id: flow.pool_id, occurred_on: flow.occurred_on, direction: flow.direction,
+        accounting_attribute: flow.accounting_attribute, category: flow.category, amount: "25.00", note,
+      },
+    });
+    expect(edit.status(), await edit.text()).toBe(200);
+    const deletePath = `/api/cashflows/${flow.id}`;
+    const waitForDelete = () => page.waitForResponse(
+      (r) => new URL(r.url()).pathname === deletePath && r.request().method() === "DELETE",
+    );
+    const conflict = waitForDelete();
     await deleteDialog.getByRole("button", { name: "确认删除" }).click();
-    expect((await deleted).status()).toBe(204);
-    await expect(page.getByText("工作室收支已删除")).toBeVisible();
+    expect((await conflict).status()).toBe(409);
+    await expect(deleteDialog).toHaveCount(0);
+    await expect(originalRow).toContainText("25.00");
+
+    await originalRow.getByRole("button", { name: "删除" }).click();
+    await expect(deleteDialog).toContainText("25.00");
+    let deleteStatus: number | undefined;
+    await page.route((url) => url.pathname === deletePath, async (route) => {
+      if (deleteStatus !== undefined || route.request().method() !== "DELETE") return route.fallback();
+      deleteStatus = (await route.fetch()).status();
+      await route.abort("timedout");
+    });
+    await deleteDialog.getByRole("button", { name: "确认删除" }).click();
+    await expect(deleteDialog.getByRole("alert")).toBeVisible();
+    expect(deleteStatus).toBe(204);
+
+    const retry = waitForDelete();
+    await deleteDialog.getByRole("button", { name: "确认删除" }).click();
+    expect((await retry).status()).toBe(404);
+    await expect(deleteDialog).toHaveCount(0);
     await expect(originalRow).toHaveCount(0);
     await page.getByRole("tab", { name: "资金明细" }).click();
     await expect(page.getByText("暂无资金流水")).toBeVisible();

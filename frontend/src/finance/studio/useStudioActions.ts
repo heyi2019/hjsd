@@ -2,6 +2,7 @@ import { Form } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState, type MutableRefObject } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { clearApiCache, normalizeError } from "../../shared/api/client";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
@@ -77,10 +78,20 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
     if (!deleteTarget) return;
     const token = deleteSession.current();
     await write.run(async () => {
-      await cashflowsApi.remove(deleteTarget.id);
+      const { id, pool_id, occurred_on, direction, amount, flow_no } = deleteTarget;
+      try {
+        await cashflowsApi.remove(id, { expected: { pool_id, occurred_on, direction, amount } });
+        appMessage.success("工作室收支已删除");
+      } catch (error) {
+        const { code } = normalizeError(error);
+        if (code !== "VERSION_CONFLICT" && code !== "RESOURCE_NOT_FOUND") throw error;
+        clearApiCache();
+        appMessage.warning(code === "VERSION_CONFLICT"
+          ? `流水 ${flow_no} 已被修改，请重新核对后再删除`
+          : `流水 ${flow_no} 已不可见`);
+      }
       if (deleteSession.isCurrent(token)) setDeleteTarget(null);
-      appMessage.success("工作室收支已删除");
-      refreshAfterWrite("工作室收支已删除，但刷新失败，请手动刷新");
+      refreshAfterWrite("工作室收支刷新失败，请手动刷新");
     });
   };
 

@@ -91,6 +91,17 @@ class CashflowUpdate(RequestModel):
     form_extra: dict[str, Any] | None = None
 
 
+class StudioCashflowDeleteExpected(RequestModel):
+    pool_id: DatabaseId
+    occurred_on: date
+    direction: Literal["IN", "OUT"]
+    amount: Decimal
+
+
+class StudioCashflowDelete(RequestModel):
+    expected: StudioCashflowDeleteExpected
+
+
 class CashflowReverse(RequestModel):
     reversed_on: date
     reason: str

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
-from app.core.errors import NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.core.time import now_second
@@ -27,6 +27,7 @@ from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.finance._common import _text
 from app.finance.cashflow.writes._shared import _get_cashflow
+from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 
 
 def _assert_editable_studio_cashflow(
@@ -182,8 +183,16 @@ def delete_cashflow(
     *,
     actor: str,
     user: CurrentUser | None = None,
+    expected: StudioCashflowDeleteExpected | None = None,
 ) -> None:
     flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="删除")
+    if expected is not None and (
+        flow.pool_id != expected.pool_id
+        or flow.occurred_on != expected.occurred_on
+        or flow.direction != expected.direction
+        or flow.amount != expected.amount
+    ):
+        raise Conflict("工作室收支已被修改，请刷新后重新确认删除", code=ErrorCode.VERSION_CONFLICT)
     flow.deleted_at = now_second()
     flow.updated_by = actor
     record_audit(

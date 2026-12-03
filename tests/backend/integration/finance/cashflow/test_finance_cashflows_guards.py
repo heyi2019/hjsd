@@ -13,6 +13,7 @@ from app.core.errors import NotFound, Validation
 from app.shared.numbering import allocate_flow_no
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
@@ -238,6 +239,28 @@ def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
     )
     with pytest.raises(Validation, match="仅工作室手工收支可删除"):
         delete_cashflow(seeded_db, flow.id, actor="pytest")
+
+
+@pytest.mark.parametrize(("field", "old_value"), [
+    ("pool_id", 2), ("occurred_on", "2026-10-16"), ("direction", "IN"), ("amount", "20.01"),
+])
+def test_delete_studio_cashflow_rejects_stale_confirmation(seeded_client, seeded_db, headers, field, old_value):
+    flow = _studio_flow(seeded_db, direction="OUT", amount="20.00")
+    path = f"/api/cashflows/{flow.id}"
+    current = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "amount": "20.0"}
+    stale = {**current, field: old_value}
+
+    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": stale})
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "VERSION_CONFLICT"
+    seeded_db.refresh(flow)
+    assert flow.deleted_at is None
+    assert seeded_db.scalar(select(AuditLog.id).where(
+        AuditLog.entity_id == flow.flow_no, AuditLog.action == "CASHFLOW_DELETE",
+    )) is None
+
+    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": current})
+    assert response.status_code == 204, response.text
 
 
 @pytest.mark.parametrize(("direction", "attribute"), [("OUT", "OPERATING_EXPENSE"), ("IN", "SELF_REVENUE")])

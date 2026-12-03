@@ -5,6 +5,7 @@ import { Form } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
+import * as apiClient from "@/shared/api/client";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -501,6 +502,8 @@ describe("StudioExpensePanel：工作室支出", () => {
     const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
     expect(modal).toHaveTextContent("CF-001");
     expect(modal).toHaveTextContent("3,000.00");
+    expect(modal).toHaveTextContent("经营主池");
+    expect(modal).toHaveTextContent("2026-10-20");
     await ui.click(within(modal).getByRole("button", { name: "取消" }));
     expect(cashflowsApi.remove).not.toHaveBeenCalled();
     expect(row).toBeVisible();
@@ -523,7 +526,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
     const confirm = within(modal).getByRole("button", { name: "确认删除" });
     await ui.dblClick(confirm);
-    expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51);
+    expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51, { expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
     await ui.keyboard("{Escape}");
     expect(modal).toBeVisible();
     const callsBeforeRefresh = summary.mock.calls.length;
@@ -546,7 +549,47 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(row).toBeInTheDocument();
     await ui.click(confirm);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除工作室收支" })).toBeNull());
-    expect(cashflowsApi.remove).toHaveBeenLastCalledWith(51);
+    expect(cashflowsApi.remove).toHaveBeenLastCalledWith(51, { expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
+  });
+
+  it.each([
+    ["VERSION_CONFLICT", 409],
+    ["RESOURCE_NOT_FOUND", 404],
+  ] as const)("删除遇到 %s 后关闭旧确认并重新读取流水", async (code, status) => {
+    const clearCache = vi.spyOn(apiClient, "clearApiCache");
+    const success = vi.spyOn(appMessage, "success");
+    const warning = vi.spyOn(appMessage, "warning");
+    try {
+      renderLight(<TestStudioExpensePanel />, { user: "admin" });
+      const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+      await ui.click(within(row).getByRole("button", { name: "删除" }));
+      const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+      vi.mocked(cashflowsApi.remove).mockRejectedValueOnce({
+        isAxiosError: true, response: { status, data: { code, message: "流水状态已变化", details: { cashflow_id: 51 } } },
+      });
+      const updated = code === "VERSION_CONFLICT" ? [{ ...expenseFlows[0], amount: "1200.00" }] : [];
+      vi.mocked(studioExpensesApi.summary).mockImplementationOnce(async () => {
+        expect(clearCache).toHaveBeenCalled();
+        return studioExpenseSummary(updated as never);
+      });
+      await ui.click(within(modal).getByRole("button", { name: "确认删除" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除工作室收支" })).toBeNull());
+      if (code === "VERSION_CONFLICT") {
+        const updatedRow = (await screen.findByText("1,200.00")).closest("tr") as HTMLElement;
+        await ui.click(within(updatedRow).getByRole("button", { name: "删除" }));
+        expect(await screen.findByRole("dialog", { name: "删除工作室收支" })).toHaveTextContent("1,200.00");
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("重新核对"));
+      } else {
+        expect(await screen.findByText("暂无工作室收支")).toBeVisible();
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("不可见"));
+      }
+      expect(cashflowsApi.remove).toHaveBeenCalledTimes(1);
+      expect(success).not.toHaveBeenCalled();
+    } finally {
+      clearCache.mockRestore();
+      success.mockRestore();
+      warning.mockRestore();
+    }
   });
 
   it("编辑失败后关闭并重新打开时不残留错误", async () => {

@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.errors import NotFound, Validation
 from app.core.security import PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.cashflow_schemas import CashflowCreate, CashflowOut, CashflowReverse, CashflowUpdate
+from app.finance.cashflow_schemas import CashflowCreate, CashflowOut, CashflowReverse, CashflowUpdate, StudioCashflowDelete
 from app.finance.cashflow.output import cashflow_model_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow as finance_reverse_cashflow
@@ -129,8 +129,10 @@ def delete_cashflow(
     cashflow_id: int,
     db: Session = Depends(get_db),
     user: CurrentUser = post_deposit,
+    payload: StudioCashflowDelete | None = None,
 ) -> None:
-    finance_delete_cashflow(db, cashflow_id, actor=_actor(user), user=user)
+    finance_delete_cashflow(db, cashflow_id, actor=_actor(user), user=user,
+                            expected=payload.expected if payload is not None else None)
 
 
 @router.post("/cashflows/{cashflow_id}/reverse", response_model=CashflowOut)

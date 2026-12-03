@@ -114,11 +114,8 @@ def _set_equal_allocations(seeded_db, order) -> None:
         {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
     ], actor="pytest")
 
-from app.finance.rebate.rebate_create import create_rebate  # noqa: E402
 
-from app.operations.reports.export import report_for_export  # noqa: E402
 
-from app.operations.router import business_pnl  # noqa: E402
 
 def _pool1_user(seeded_db) -> CurrentUser:
     """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""

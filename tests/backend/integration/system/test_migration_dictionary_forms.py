@@ -23,7 +23,6 @@ import pytest
 from sqlalchemy import select, text
 
 
-import _repo  # 仓库根解析：向上找 pytest.ini，避免写死 parents[N]
 
 pytestmark = pytest.mark.db
 

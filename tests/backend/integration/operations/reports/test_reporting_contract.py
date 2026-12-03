@@ -291,8 +291,6 @@ class TestReports:
 
 
 # ----------------------------------------------------- 覆盖补口：池作用域与日期窗口
-from app.finance.rebate.rebate_create import create_rebate  # noqa: E402
-from app.operations.reports.export import report_for_export  # noqa: E402
 from app.operations.router import business_pnl  # noqa: E402
 
 

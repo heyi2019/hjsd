@@ -8,10 +8,12 @@ from sqlalchemy import select
 
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import BalanceSnapshot
+from app.domain.foundation import AuditLog, Pool
+from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
+from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import _get_reconciliation, resolve_reconciliation
@@ -145,7 +147,11 @@ def test_create_reconciliation_rejects_flow_outside_pool(seeded_db):
         amount=Decimal("5"),
         actor="pytest",
     )
-    with pytest.raises(Validation, match="未达流水必须属于当前资金账户且不晚于对账日"):
+    future = create_cashflow(
+        seeded_db, pool_id=pool.id, occurred_on=date(2026, 10, 18), direction="IN",
+        accounting_attribute="OTHER_INCOME", category="OTHER", amount=Decimal("10"), actor="pytest",
+    )
+    with pytest.raises(Validation, match="未达流水必须属于当前资金账户且不晚于对账日") as error:
         create_reconciliation(
             seeded_db,
             pool_id=pool.id,
@@ -153,8 +159,9 @@ def test_create_reconciliation_rejects_flow_outside_pool(seeded_db):
             account_label="对账svc",
             statement_balance=Decimal("70"),
             actor="pytest",
-            unmatched_flow_ids=[flow2.id],
+            unmatched_flow_ids=[flow2.id, future.id],
         )
+    assert error.value.details["invalid"] == [flow2.id, future.id]
 
 
 def test_create_reconciliation_with_difference_and_reason(seeded_db):
@@ -397,28 +404,48 @@ def test_balance_snapshot_idempotent_same_pool_date(seeded_db):
     assert snapshots[0].reconciliation_id == first.id
 
 
-def test_balance_snapshot_excludes_deposit_loss(seeded_db):
-    """快照余额排除押金损失重分类流水，与对账口径一致。"""
+def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, headers):
+    """押金占用、退回和取消可以关联，损失既不改变余额也不能作为未达流水。"""
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+    day = date(2026, 10, 17)
     create_cashflow(
-        seeded_db, pool_id=pool.id, occurred_on=date(2026, 10, 17),
+        seeded_db, pool_id=pool.id, occurred_on=day,
         direction="IN", accounting_attribute="OTHER_INCOME", category="OTHER",
         amount=Decimal("1000"), actor="pytest",
     )
-    create_cashflow(
-        seeded_db, pool_id=pool.id, occurred_on=date(2026, 10, 17),
-        direction="OUT", accounting_attribute="DEPOSIT", category="DEPOSIT_LOSS",
-        amount=Decimal("300"), actor="pytest",
+    deposit = create_deposit(
+        seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=day, ledger_type="STUDIO", actor="pytest",
     )
-    seeded_db.flush()
-    create_reconciliation(
-        seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),
-        account_label="快照口径", statement_balance=Decimal("1000"), actor="pytest",
+    return_deposit(seeded_db, deposit.id, amount=Decimal("10"), released_on=day, actor="pytest")
+    loss = lose_deposit(
+        seeded_db, deposit.id, amount=Decimal("20"), lost_on=day, category="平台扣费", reason="损失", actor="pytest",
     )
-    snapshot = seeded_db.scalar(
-        select(BalanceSnapshot).where(BalanceSnapshot.pool_id == pool.id)
+    cancelled = create_deposit(
+        seeded_db, pool_id=pool.id, amount=Decimal("40"), paid_on=day, ledger_type="STUDIO", actor="pytest",
     )
-    assert snapshot.balance == Decimal("1000.00")
+    cancel_deposit(seeded_db, cancelled.id, cancelled_on=day, reason="已取消", actor="pytest")
+    cash_ids = seeded_db.scalars(select(Cashflow.id).where(
+        Cashflow.pool_id == pool.id, Cashflow.category.in_(["DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL"]),
+    ).order_by(Cashflow.id)).all()
+    assert len(cash_ids) == 4
+
+    data = {"pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": "900", "reason": "银行未达"}
+    audit_query = select(AuditLog).where(AuditLog.action == "RECONCILIATION_CREATE")
+    response = seeded_client.post("/api/reconciliations", headers=headers, json={
+        **data, "unmatched_flow_ids": [*cash_ids, loss.id],
+    })
+    assert response.status_code == 422, response.text
+    assert response.json()["details"] == {"field": "unmatched_flow_ids", "invalid": [loss.id]}
+    assert seeded_db.scalar(select(Reconciliation.id)) is None
+    assert seeded_db.scalar(select(BalanceSnapshot.id)) is None
+    assert seeded_db.scalar(audit_query) is None
+
+    response = seeded_client.post("/api/reconciliations", headers=headers, json={**data, "unmatched_flow_ids": cash_ids})
+    assert response.status_code == 201, response.text
+    assert response.json()["unmatched_flow_ids"] == cash_ids
+    assert Decimal(response.json()["system_balance"]) == Decimal("910.00")
+    assert seeded_db.scalar(select(BalanceSnapshot.balance)) == Decimal("910.00")
+    assert seeded_db.scalar(audit_query).after_json["unmatched_flow_ids"] == cash_ids
 
 
 def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):

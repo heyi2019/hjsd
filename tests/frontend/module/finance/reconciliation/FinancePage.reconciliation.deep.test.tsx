@@ -4,6 +4,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/financePageDeepSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { today } from "@/shared/lib/format";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -25,9 +26,23 @@ vi.mock("@/shared/api/stocks.api");;
 vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
+function disableReasonField() {
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDRECON" ? [{
+    id: 60, order_type_code: scope, field_key: "reason", label: "对账差异说明", field_type: "TEXT",
+    required: false, is_active: false, sort_order: 60, locked: false, is_custom: false, section: "FINANCE",
+  }] : []);
+}
+
+const reasonError = {
+  isAxiosError: true, response: { status: 422, data: {
+    code: "VALIDATION_ERROR", message: "存在差异时必须填写差异原因", details: { field: "reason" },
+  } },
+};
+
 describe("FinancePage：资金对账深覆盖", () => {
   it("选择资金池后显示余额，并按分计算实际余额的差异", async () => {
     Object.assign(reconciliationsApi, { preview: vi.fn().mockResolvedValue({ system_balance: "800.10" }) });
+    disableReasonField();
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
@@ -35,8 +50,14 @@ describe("FinancePage：资金对账深覆盖", () => {
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     expect(await within(modal).findByText("800.10")).toBeInTheDocument();
-    await ui.type(within(modal).getByLabelText("账面余额"), "800.30");
+    const statement = within(modal).getByLabelText("账面余额");
+    await ui.type(statement, "800.10");
+    expect(await within(modal).findByText("0.00")).toBeInTheDocument();
+    expect(within(modal).queryByLabelText("对账差异说明")).toBeNull();
+    await ui.clear(statement);
+    await ui.type(statement, "800.30");
     expect(await within(modal).findByText("0.20")).toBeInTheDocument();
+    expect(within(modal).getByLabelText("对账差异说明")).toBeEnabled();
   });
 
   it("切换资金池后，较晚返回的旧余额不能覆盖当前余额", async () => {
@@ -57,22 +78,42 @@ describe("FinancePage：资金对账深覆盖", () => {
   });
 
   it("系统余额加载失败后可重试并显示余额", async () => {
-    Object.assign(reconciliationsApi, { preview: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ system_balance: "25.00" }) });
+    disableReasonField();
+    vi.mocked(reconciliationsApi.preview)
+      .mockResolvedValueOnce({ system_balance: "25.00" })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ system_balance: "29.00" })
+      .mockResolvedValueOnce({ system_balance: "25.00" });
+    vi.mocked(reconciliationsApi.create).mockRejectedValueOnce(reasonError);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
-    await ui.click(await within(modal).findByRole("button", { name: "重试" }));
     expect(await within(modal).findByText("25.00")).toBeInTheDocument();
+    await ui.type(within(modal).getByLabelText("账面余额"), "25");
+    await ui.click(within(modal).getByRole("button", { name: /提交对账/ }));
+    const retry = await within(modal).findByRole("button", { name: "重试" });
+    expect(await within(modal).findByText("存在差异时必须填写差异原因")).toBeInTheDocument();
+    await ui.type(within(modal).getByLabelText("对账差异说明"), "待核实");
+    await ui.click(retry);
+    expect(await within(modal).findByText("-4.00")).toBeInTheDocument();
+    expect(within(modal).getByLabelText("对账差异说明")).toHaveValue("待核实");
+    await pickSelect(modal, 0, /押金池/);
+    expect(await within(modal).findByText("0.00")).toBeInTheDocument();
+    expect(within(modal).queryByLabelText("对账差异说明")).toBeNull();
+    expect(within(modal).queryByText("存在差异时必须填写差异原因")).toBeNull();
   });
 
   it("新增对账提交配置的自定义字段", async () => {
     customReceipt("FUNDRECON");
-    vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({
-      id: 1, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营主池", status: "RESOLVED",
-      system_balance: "800.00", statement_balance: "800.00", difference: "0.00", auto_matched: true,
+    const preview = vi.mocked(reconciliationsApi.preview)
+      .mockResolvedValueOnce({ system_balance: "800.00" })
+      .mockResolvedValueOnce({ system_balance: "820.00" });
+    const create = vi.mocked(reconciliationsApi.create).mockRejectedValueOnce(reasonError).mockResolvedValueOnce({
+      id: 1, pool_id: 1, reconciled_on: today(), account_label: "经营主池", status: "OPEN",
+      system_balance: "820.00", statement_balance: "800.00", difference: "-20.00", auto_matched: false,
     });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -83,10 +124,20 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(within(modal).queryByLabelText("对账账户")).toBeNull();
     await ui.type(within(modal).getByLabelText("账面余额"), "800");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "对账凭据");
+    expect(await within(modal).findByText("0.00")).toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: /提交对账/ }));
-    await waitFor(() => expect(vi.mocked(reconciliationsApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ form_extra: { receipt: "对账凭据" } }),
-    ));
+    expect(await within(modal).findByText("存在差异时必须填写差异原因")).toBeInTheDocument();
+    expect(await within(modal).findByText("-20.00")).toBeInTheDocument();
+    expect(within(modal).getByText("820.00")).toBeInTheDocument();
+    expect(preview).toHaveBeenLastCalledWith(1, today());
+    expect(create).toHaveBeenCalledTimes(1);
+    await ui.type(within(modal).getByLabelText("差异原因"), "刚补记收入");
+    await ui.click(within(modal).getByRole("button", { name: /提交对账/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
+      pool_id: 1, reconciled_on: today(), statement_balance: "800", reason: "刚补记收入",
+      form_extra: { receipt: "对账凭据" },
+    }));
   });
 
   it("核销对账提交配置的自定义字段", async () => {

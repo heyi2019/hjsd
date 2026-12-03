@@ -99,8 +99,9 @@ test("资金明细展示接口登记的真实流水", async ({ page, request }) 
 
 test("资金对账页面提交差异并核销", async ({ page, request }) => {
   const poolName = `对账验收-${crypto.randomUUID()}`;
+  const headers = { "X-Dev-User": "admin" };
   const pool = await request.post(`${process.env.ERP_E2E_API_BASE}/pools`, {
-    headers: { "X-Dev-User": "admin" }, data: { name: poolName },
+    headers, data: { name: poolName },
   });
   expect(pool.status()).toBe(201);
   await page.goto("/");
@@ -109,16 +110,39 @@ test("资金对账页面提交差异并核销", async ({ page, request }) => {
   await page.getByRole("button", { name: "新增对账" }).click();
   const dialog = page.getByRole("dialog", { name: "新增资金对账" });
   await dialog.getByRole("combobox", { name: "资金账户" }).click();
+  const preview = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/reconciliations/preview"));
   await page.getByTitle(poolName, { exact: true }).last().click();
+  const previewResponse = await preview;
+  expect(previewResponse.status()).toBe(200);
   await expect(dialog.getByLabel("对账账户")).toHaveCount(0);
-  await dialog.getByLabel("账面余额").fill("100.00");
+  await dialog.getByLabel("账面余额").fill("0");
+  const difference = dialog.locator(".reconciliation-modal__difference strong");
+  await expect(difference).toHaveText("0.00");
+  const receipt = await request.post(`${process.env.ERP_E2E_API_BASE}/cashflows`, {
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+    data: {
+      pool_id: (await pool.json()).id,
+      occurred_on: new URL(previewResponse.url()).searchParams.get("reconciled_on"),
+      direction: "IN", category: "OTHER", amount: "20.00",
+    },
+  });
+  expect(receipt.status()).toBe(201);
+  const rejected = page.waitForResponse(r => r.url().endsWith("/reconciliations") && r.request().method() === "POST");
+  await dialog.getByRole("button", { name: "提交对账" }).click();
+  expect((await rejected).status()).toBe(422);
+  await expect(difference).toHaveText("-20.00");
   await dialog.getByLabel("差异原因").fill("页面联调对账差异");
   const create = page.waitForResponse(r => r.url().endsWith("/reconciliations") && r.request().method() === "POST");
   await dialog.getByRole("button", { name: "提交对账" }).click();
   const created = await create;
   expect(created.status()).toBe(201);
   const reconciliation = await created.json();
-  expect(reconciliation.status).toBe("OPEN");
+  expect(reconciliation).toMatchObject({ status: "OPEN", system_balance: "20.00", statement_balance: "0.00", difference: "-20.00" });
+  const snapshots = await request.get(`${process.env.ERP_E2E_API_BASE}/balance-snapshots`, {
+    headers, params: { pool_id: reconciliation.pool_id },
+  });
+  expect(snapshots.status()).toBe(200);
+  expect(await snapshots.json()).toEqual([expect.objectContaining({ reconciliation_id: reconciliation.id, balance: "20.00" })]);
   await expect(dialog).toBeHidden();
   const row = page.getByRole("row").filter({ hasText: poolName });
   await row.getByRole("button", { name: /核\s*销/ }).click();

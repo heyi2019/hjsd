@@ -14,7 +14,7 @@ class ReconciliationCreate(RequestModel):
     account_label: str | None = Field(default=None, deprecated=True, description="旧客户端字段；账户由资金池确定")
     statement_balance: Decimal
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    unmatched_flow_ids: list[int] = Field(default_factory=list)
+    unmatched_flow_ids: list[DatabaseId] = Field(default_factory=list)
     reason: str | None = None
     note: str | None = None
     form_extra: dict[str, Any] | None = None

@@ -2,6 +2,7 @@ import { Form } from "antd";
 import { useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
+import { normalizeError } from "../../shared/api/client";
 import type { Reconciliation } from "../../shared/api/types/finance";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
@@ -25,7 +26,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
     setReconciliationOpen(true);
   };
 
-  const submitReconciliation = async (values: Record<string, unknown>) => {
+  const submitReconciliation = async (values: Record<string, unknown>, onReasonError: () => void) => {
     const poolId = Number(values.pool_id);
     const reconciledOn = values.reconciled_on as string;
     if (
@@ -47,6 +48,10 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
+      }).catch((error: unknown) => {
+        const { code, details } = normalizeError(error);
+        if (code === "VALIDATION_ERROR" && details?.field === "reason") onReasonError();
+        throw error;
       });
       appMessage.success(result.auto_matched ? "资金池余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);

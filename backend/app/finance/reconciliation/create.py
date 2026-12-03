@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount
@@ -14,12 +14,14 @@ from app.shared.audit import record_audit
 from app.finance.balances import cashflow_totals_query
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
+from app.core.schemas import MAX_DATABASE_ID
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, ReconciliationStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.shared.form_field_rules import validate_form_extra
+from app.shared.order_amounts import business_cashflow_filter
 from app.settings.field_definitions.pools import assert_pool_usable
 
 from .._common import _text
@@ -76,35 +78,34 @@ def create_reconciliation(
     invalid_ids = [
         flow_id
         for flow_id in raw_ids
-        if isinstance(flow_id, bool) or not isinstance(flow_id, int) or flow_id <= 0
+        if isinstance(flow_id, bool) or not isinstance(flow_id, int) or not 0 < flow_id <= MAX_DATABASE_ID
     ]
     if invalid_ids:
         raise Validation(
-            "未达流水 ID 必须为正整数",
+            "未达流水 ID 必须为数据库范围内的正整数",
             details={"field": "unmatched_flow_ids", "invalid": invalid_ids},
         )
     if len(raw_ids) != len(set(raw_ids)):
         raise Validation("未达流水不能重复", details={"field": "unmatched_flow_ids"})
     if raw_ids:
-        flows = session.scalars(
-            select(Cashflow).where(Cashflow.id.in_(raw_ids), Cashflow.deleted_at.is_(None))
-            .order_by(Cashflow.id).with_for_update(read=True).execution_options(populate_existing=True)
-        ).all()
-        by_id = {flow.id: flow for flow in flows}
-        missing = [flow_id for flow_id in raw_ids if flow_id not in by_id]
+        eligible = and_(
+            Cashflow.pool_id == pool.id, Cashflow.occurred_on <= reconciled_on, business_cashflow_filter(),
+        )
+        eligibility_by_id = dict(session.execute(
+            select(Cashflow.id, eligible)
+            .where(Cashflow.id.in_(raw_ids), Cashflow.deleted_at.is_(None))
+            .order_by(Cashflow.id).with_for_update(read=True)
+        ).all())
+        missing = [flow_id for flow_id in raw_ids if flow_id not in eligibility_by_id]
         if missing:
             raise Validation(
                 "未达流水不存在",
                 details={"field": "unmatched_flow_ids", "missing": missing},
             )
-        invalid = [
-            flow.id
-            for flow in flows
-            if flow.pool_id != pool.id or flow.occurred_on > reconciled_on
-        ]
+        invalid = [flow_id for flow_id, allowed in eligibility_by_id.items() if not allowed]
         if invalid:
             raise Validation(
-                "未达流水必须属于当前资金账户且不晚于对账日",
+                "未达流水必须属于当前资金账户且不晚于对账日，并计入系统余额",
                 details={"field": "unmatched_flow_ids", "invalid": invalid},
             )
 

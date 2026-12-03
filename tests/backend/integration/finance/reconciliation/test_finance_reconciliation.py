@@ -51,9 +51,9 @@ def _active_order(seeded_db) -> int:
 
 
 class TestReconciliation:
-    @pytest.mark.parametrize("raw_ids", [[[1]], [0], [True], ["1"]])
+    @pytest.mark.parametrize("raw_ids", [[[1]], [0], [True], ["1"], [1.0], [2147483648]])
     def test_reconciliation_rejects_invalid_unmatched_flow_ids(
-        self, seeded_db, raw_ids
+        self, seeded_db, seeded_client, headers, raw_ids
     ):
         invest = _pool(seeded_db, "pool_01")
 
@@ -67,6 +67,19 @@ class TestReconciliation:
                 unmatched_flow_ids=raw_ids,
                 actor="finance",
             )
+
+        seeded_db.add(Cashflow(
+            id=1, flow_no="SR00001", pool_id=invest.id, occurred_on=TODAY,
+            category="OTHER", direction="IN", amount=Decimal("100.00"),
+            created_by="pytest", updated_by="pytest",
+        ))
+        seeded_db.flush()
+        response = seeded_client.post("/api/reconciliations", headers=headers, json={
+            "pool_id": invest.id, "reconciled_on": TODAY.isoformat(),
+            "statement_balance": "100.00", "unmatched_flow_ids": raw_ids,
+        })
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "VALIDATION_ERROR"
 
     def test_reconciliation_snapshots_difference_and_unmatched_flows(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")

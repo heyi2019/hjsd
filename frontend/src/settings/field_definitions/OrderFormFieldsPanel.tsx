@@ -34,6 +34,7 @@ export function OrderFormFieldsPanel({
     columns,
     changeScope,
     editingId,
+    editorRef,
     editorForm,
     error,
     groupedScopeOptions,
@@ -112,7 +113,17 @@ export function OrderFormFieldsPanel({
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],
             showExpandColumn: false,
-            expandedRowRender: (row) => <div aria-label={`编辑区${row.label}`} className="order-form-fields__edit-container">{editorForm}</div>,
+            expandedRowRender: (row) => (
+              <div
+                ref={row.id === editingId ? editorRef : undefined}
+                tabIndex={-1}
+                role="group"
+                aria-label={`编辑区${row.label}`}
+                className="order-form-fields__edit-container"
+              >
+                {editorForm}
+              </div>
+            ),
           }}
         />
       </div>

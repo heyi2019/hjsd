@@ -30,6 +30,7 @@ interface FundsActionModalProps {
   write: WriteState;
   permission: Permission;
   submitLabel: string;
+  submitDisabled?: boolean;
   danger?: boolean;
   /** 错误提示之后、表单之前的说明（押金释放/损失/取消的风险提示）。 */
   intro?: ReactNode;
@@ -61,6 +62,7 @@ export function FundsActionModal({
   write,
   permission,
   submitLabel,
+  submitDisabled,
   danger,
   intro,
   children,
@@ -76,7 +78,7 @@ export function FundsActionModal({
   const openVersion = useOpenVersion(open);
   const submitButton = <PermissionButton
     permission={permission} type="primary" danger={danger} htmlType="submit"
-    loading={write.pending} disabled={(showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
+    loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
     <Modal title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}

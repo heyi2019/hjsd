@@ -30,17 +30,6 @@
   font: var(--font-body-s);
 }
 
-/* 历史订单的描述表把标签和值放在同一格。 */
-.orders-ledger-mobile-detail .order-detail > .ant-descriptions .ant-descriptions-view > table > tbody {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (orientation: landscape) {
-  .orders-ledger-mobile-detail .order-detail > .ant-descriptions .ant-descriptions-view > table > tbody {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .orders-ledger-mobile-detail) > .ant-tabs-nav {
   display: none;
 }

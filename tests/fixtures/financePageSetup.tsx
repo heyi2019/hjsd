@@ -6,6 +6,7 @@ import { cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtu
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { counterpartiesApi } from "@/shared/api/customers.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -40,7 +41,7 @@ export const balance = {
   available: "700.00",
 };
 export const deposits = [
-  { id: 11, pool_id: 1, counterparty_id: 99, source_order_id: 7, ledger_type: "BUSINESS", paid_on: "2026-10-01", paid_amount: "500.00", returned_amount: "200.00", remaining_amount: "300.00", status: "PARTIALLY_RETURNED", available_actions: ["RETURN", "LOSS"], expected_release_on: "2026-11-01" },
+  { id: 11, pool_id: 1, counterparty_id: 99, counterparty_no: "CP0016", source_order_id: 7, ledger_type: "BUSINESS", paid_on: "2026-10-01", paid_amount: "500.00", returned_amount: "200.00", remaining_amount: "300.00", status: "PARTIALLY_RETURNED", available_actions: ["RETURN", "LOSS"], expected_release_on: "2026-11-01" },
 ];
 export const cashflows = [
   { id: 1, flow_no: "ZC00001", pool_id: 1, occurred_on: "2026-10-17", category: "BUY", direction: "OUT", amount: "500.00", order_no: "HS0001", source_type: "ORDER_EVENT", source_id: "HS0001-EV-BUY-01", source: "ORDER_EVENT", ledger_type: "BUSINESS", accounting_attribute: "SELF_DIRECT_COST" },
@@ -77,6 +78,7 @@ beforeEach(() => {
     }), available: result.totals.available, deposit_held: result.totals.deposit_held,
     in_transit_cost: "0.00", total_funds: result.totals.cash_balance };
   });
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 99, counterparty_no: "CP0016", display_name: "合作平台" }]);
   resolveMock(vi.mocked(depositRows), deposits);
   resolveMock(vi.mocked(cashflowsApi.list), cashflowPage(cashflows, { total_in: "800.00", total_out: "500.00" }));
   vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([]));

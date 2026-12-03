@@ -73,7 +73,9 @@
   font-variant-numeric: tabular-nums;
 }
 .ui-stat__hint { font: var(--font-caption-2); }
-@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px),
+  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .ui-stat-row,
   .ui-entry-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 业务创建弹窗：所有入口都明确指定业务类型，账号信息只在订单快照或库存关联中出现。 */
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { ParticipantChoice, useParticipantChoice } from "../forms/ParticipantChoice";
+import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useEffect, useRef, useState } from "react";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus, type FieldConfigMap } from "../../../shared/forms/configurable-field/context";

@@ -72,11 +72,14 @@ class CustomerDraftInput(ParticipantDraft):
     note: str | None = None
 
 
-class CounterpartyDraftInput(ParticipantDraft):
-    """建单时内联输入的供货方；后端在同一事务内复用或建档。"""
-
+class CounterpartyIdentityInput(ParticipantDraft):
     display_name: str = Field(min_length=1, max_length=128)
     type: str = Field(min_length=1, max_length=32)
+
+
+class CounterpartyDraftInput(CounterpartyIdentityInput):
+    """建单时内联输入的供货方；后端在同一事务内复用或建档。"""
+
     role: str = Field(min_length=1, max_length=64)
     contact_name: str | None = Field(default=None, max_length=64)
     phone: str | None = Field(default=None, max_length=64)

@@ -1,10 +1,10 @@
 import { Alert, Radio, Space, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErrorBanner } from "../../../shared/ui/ErrorBanner";
-import { normalizeError, type NormalizedError } from "../../../shared/api/client";
-import { counterpartiesApi, customersApi } from "../../../shared/api/customers.api";
-import type { ParticipantResolution, PartyContacts } from "../../../shared/api/orders-api/orders";
-import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { ErrorBanner } from "../ui/ErrorBanner";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { counterpartiesApi, customersApi } from "../api/customers.api";
+import type { ParticipantResolution, PartyContacts } from "../api/types/customers";
+import { useRequestSession } from "../hooks/useLatestRequest";
 
 type Candidate = { id: number; number: string; status: string };
 type ChoicePrompt = {
@@ -70,13 +70,17 @@ function CandidateOption({ prompt, candidate, choose, disabled }: {
   </div>;
 }
 
-export function ParticipantChoice({ choice, disabled }: { choice: ReturnType<typeof useParticipantChoice>; disabled: boolean }) {
+export function ParticipantChoice({ choice, disabled, counterpartyLabel = "供货方" }: {
+  choice: ReturnType<typeof useParticipantChoice>;
+  disabled: boolean;
+  counterpartyLabel?: string;
+}) {
   const { prompt, decision, choose } = choice;
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => { if (prompt) container.current?.focus(); }, [prompt]);
   if (!prompt) return null;
   const value = decision && (decision.action === "NEW" ? "NEW" : `${decision.action}-${decision.record_id}`);
-  return <div ref={container} tabIndex={-1}><Alert type="warning" showIcon message={`核对同名${prompt.kind === "customer" ? "客户" : "供货方"}「${prompt.entered.display_name}」`}
+  return <div ref={container} tabIndex={-1}><Alert type="warning" showIcon message={`核对同名${prompt.kind === "customer" ? "客户" : counterpartyLabel}「${prompt.entered.display_name}」`}
     description={<Space direction="vertical">
       <div>本次填写 · {describe(prompt.entered, prompt.kind)}</div>
       <Radio.Group value={value} disabled={disabled}>

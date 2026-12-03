@@ -7,7 +7,7 @@ from typing import Never
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.business.orders.participant_schema import ContactSnapshot, CounterpartyDraftInput, CustomerDraftInput
+from app.business.orders.participant_schema import ContactSnapshot, CounterpartyIdentityInput, CustomerDraftInput
 from app.core.errors import Conflict, ErrorCode, PermissionDenied
 from app.core.security import (
     CurrentUser, PERM_COUNTERPARTY_MANAGE, PERM_COUNTERPARTY_READ, PERM_CUSTOMER_CONTACT_WRITE,
@@ -16,18 +16,20 @@ from app.core.security import (
 from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.customers.profiles.customer_ops.writes import create_customer, update_customer
 from app.domain.parties import Counterparty, Customer
+from app.domain.enums import CounterpartyStatus
 from app.shared.scope import owner_scope_filter
 
 
 def _choose[T: (Customer, Counterparty)](
-    session: Session, model: type[T], draft: CustomerDraftInput | CounterpartyDraftInput, *,
+    session: Session, model: type[T], draft: CustomerDraftInput | CounterpartyIdentityInput, *,
     user: CurrentUser, allow_new: bool, allow_update: bool, fill_contacts: bool,
+    confirm_disabled_match: bool = False,
 ) -> tuple[T | None, dict[str, str]]:
     kind = "customer" if model is Customer else "counterparty"
     lock_key = int.from_bytes(sha256(f"order-{kind}:{draft.display_name}".encode()).digest()[:8], "big", signed=True)
     session.execute(select(func.pg_advisory_xact_lock(lock_key)))
     stmt = select(model).where(model.display_name == draft.display_name)
-    if isinstance(draft, CounterpartyDraftInput):
+    if isinstance(draft, CounterpartyIdentityInput):
         stmt = stmt.where(Counterparty.type == draft.type)
     else:
         scope = owner_scope_filter(Customer.owner_id, user, session)
@@ -49,7 +51,7 @@ def _choose[T: (Customer, Counterparty)](
                             "status": row.status} for row in candidates],
         })
 
-    supplied = {key: value for key in ContactSnapshot.model_fields if (value := getattr(draft, key))}
+    supplied = {key: value for key in ContactSnapshot.model_fields if (value := getattr(draft, key, None))}
     if resolution:
         row = next((item for item in candidates if item.id == resolution.record_id), None)
         if row is None:
@@ -70,6 +72,8 @@ def _choose[T: (Customer, Counterparty)](
         )]
         if len(candidates) == 1:
             row = candidates[0]
+            if confirm_disabled_match and row.status == CounterpartyStatus.DISABLED.value:
+                require_choice()
         elif len(matches) == 1:
             row = matches[0]
         else:
@@ -103,17 +107,16 @@ def resolve_customer_role(
     return customer.id, draft.role
 
 
-def resolve_counterparty_role(
-    session: Session, draft: CounterpartyDraftInput | None, user: CurrentUser
-) -> tuple[int, str] | None:
-    if draft is None:
-        return None
+def resolve_counterparty(
+    session: Session, draft: CounterpartyIdentityInput, user: CurrentUser, *, update_contacts: bool,
+) -> int:
     counterparty, changes = _choose(
         session, Counterparty, draft, user=user, allow_new=True,
-        allow_update=user.has(PERM_COUNTERPARTY_MANAGE), fill_contacts=True,
+        allow_update=update_contacts and user.has(PERM_COUNTERPARTY_MANAGE), fill_contacts=update_contacts,
+        confirm_disabled_match=not update_contacts,
     )
     if counterparty is None:
         counterparty = create_counterparty(session, **draft.model_dump(exclude={"role", "resolution"}), actor=user.username)
     elif changes:
         update_counterparty(session, counterparty.id, actor=user.username, **changes)
-    return counterparty.id, draft.role
+    return counterparty.id

@@ -43,11 +43,15 @@ beforeEach(() => {
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
   it.each([
-    ["coarse", /查看库存账号/],
-    ["fine", /售出库存账号/],
-  ] as const)("横屏下按主指针 %s 展示员工库存入口", async (pointer, name) => {
-    // 同样是 844 × 390，只有触屏手机应沿用 H5 入口。
-    const features = new Set(["(orientation: landscape)", "(max-height: 500px)", `(pointer: ${pointer})`]);
+    ["coarse", "none", 390, /查看库存账号/],
+    ["coarse", "hover", 390, /查看库存账号/],
+    ["fine", "hover", 308, /售出库存账号/],
+    ["fine", "none", 308, /查看库存账号/],
+    ["fine", "none", 768, /售出库存账号/],
+    ["fine", "hover", 768, /售出库存账号/],
+  ] as const)("宽屏按指针 %s、悬停 %s 和视口高度 %i 展示员工库存入口", async (pointer, hover, height, name) => {
+    const features = new Set(["(orientation: landscape)", `(pointer: ${pointer})`, `(hover: ${hover})`]);
+    if (height <= 500) features.add("(max-height: 500px)");
     const base = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((media) => ({
       ...base, media, matches: media.split(",").some((branch) =>

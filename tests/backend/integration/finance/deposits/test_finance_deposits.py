@@ -16,6 +16,7 @@ from app.business.inventory.account_create import create_account
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.core.errors import NotFound, Validation
 from app.domain.foundation import Pool
+from app.domain.parties import Counterparty
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
@@ -61,6 +62,83 @@ def _active_order(seeded_db) -> int:
 
 
 class TestDepositQueries:
+    def test_finance_inline_counterparty_create_retry_conflict_and_rollback(self, seeded_db, seeded_client):
+        from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+        from app.core.database import get_db
+        from app.core.security import CurrentUser
+        from app.settings.auth.session import get_current_user
+
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        user = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], pool_ids=frozenset({1}))
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+        draft = {"display_name": "押金平台甲", "type": "PLATFORM"}
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
+                   "operator_user_ids": [1], "counterparty_input": draft}
+        headers = {"Idempotency-Key": uuid4().hex}
+        assert seeded_client.post("/api/counterparties", json=draft).status_code == 403
+        both = seeded_client.post("/api/deposits", headers=headers, json={**payload, "counterparty_id": 1})
+        assert both.status_code == 422 and "只能选择" in both.json()["message"]
+        failed = seeded_client.post("/api/deposits", headers=headers, json={**payload, "operator_user_ids": [999999]})
+        assert failed.status_code == 422 and failed.json()["details"]["field"] == "operator_user_ids"
+        assert seeded_db.scalar(select(Counterparty.id).where(Counterparty.display_name == draft["display_name"])) is None
+        create_order_form_field(seeded_db, order_type_code="COUNTERPARTY", field_key="region", label="地区",
+                                required=True, actor="pytest")
+        missing = seeded_client.post("/api/deposits", headers=headers, json=payload)
+        assert missing.status_code == 422 and missing.json()["details"]["fields"] == ["region"]
+        assert seeded_db.scalar(select(Counterparty.id).where(Counterparty.display_name == draft["display_name"])) is None
+        draft["extra_values"] = {"region": "上海"}
+        created = seeded_client.post("/api/deposits", headers=headers, json=payload)
+        assert created.status_code == 201, created.text
+        replay = seeded_client.post("/api/deposits", headers=headers, json=payload)
+        assert replay.status_code == 201 and replay.json() == created.json()
+        parties = seeded_db.scalars(select(Counterparty).where(Counterparty.display_name == draft["display_name"])).all()
+        assert [(party.id, party.counterparty_no, party.type) for party in parties] == [
+            (created.json()["counterparty_id"], created.json()["counterparty_no"], "PLATFORM")
+        ]
+        assert list(seeded_db.scalars(select(Deposit.id))) == [created.json()["id"]]
+        assert list(seeded_db.scalars(select(Cashflow.source_id).where(Cashflow.category == "DEPOSIT_HOLD"))) == [str(created.json()["id"])]
+        draft["extra_values"] = {"region": "北京"}
+        reused = seeded_client.put(f"/api/deposits/{created.json()['id']}", headers=headers, json=payload)
+        assert reused.status_code == 200 and reused.json()["counterparty_id"] == parties[0].id
+        seeded_db.refresh(parties[0])
+        assert parties[0].form_extra == {"region": "上海"}
+
+    def test_deposit_inline_counterparty_edit_resolves_choices_and_replays_explicit_new(self, seeded_db, seeded_client, headers):
+        first = create_counterparty(seeded_db, display_name="同名供货方", type="SUPPLIER", actor="pytest")
+        same = create_counterparty(seeded_db, display_name="同名供货方", type="PEER", actor="pytest")
+        deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest", counterparty_id=same.id)
+        path = f"/api/deposits/{deposit.id}"
+        draft = {"display_name": first.display_name, "type": first.type}
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "counterparty_input": draft}
+        reused = seeded_client.put(path, headers=headers, json=payload)
+        assert reused.status_code == 200, reused.text
+        assert reused.json()["counterparty_id"] == first.id
+        set_counterparty_status(seeded_db, first.id, False, actor="pytest")
+        disabled = seeded_client.put(path, headers=headers, json=payload)
+        assert disabled.status_code == 409 and disabled.json()["details"]["candidates"][0]["status"] == "DISABLED"
+        set_counterparty_status(seeded_db, first.id, True, actor="pytest")
+        second = create_counterparty(seeded_db, display_name=first.display_name, type=first.type, actor="pytest")
+        ambiguous = seeded_client.put(path, headers=headers, json=payload)
+        assert ambiguous.status_code == 409 and ambiguous.json()["code"] == "PARTICIPANT_CHOICE_REQUIRED"
+        details = ambiguous.json()["details"]
+        assert {row["id"] for row in details["candidates"]} == {first.id, second.id}
+        assert details["allow_new"] and not details["allow_update"]
+        draft["resolution"] = {"action": "USE", "record_id": same.id}
+        assert seeded_client.put(path, headers=headers, json=payload).status_code == 409
+        draft["resolution"]["record_id"] = second.id
+        selected = seeded_client.put(path, headers=headers, json=payload)
+        assert selected.status_code == 200 and selected.json()["counterparty_id"] == second.id
+        draft["resolution"] = {"action": "NEW"}
+        keyed = {**headers, "Idempotency-Key": uuid4().hex}
+        edited = seeded_client.put(path, headers=keyed, json=payload)
+        assert edited.status_code == 200 and edited.json()["counterparty_id"] not in {first.id, second.id}
+        replay = seeded_client.put(path, headers=keyed, json=payload)
+        assert replay.status_code == 200 and replay.json() == edited.json()
+
     def test_deposit_returned_and_lost_amount_cannot_exceed_paid_amount(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
@@ -208,6 +286,24 @@ class TestDepositQueries:
                 actor="pytest",
                 counterparty_id=999999,
             )
+
+    def test_deposit_api_returns_archived_counterparty_number(self, seeded_db, seeded_client, headers):
+        first = create_counterparty(seeded_db, display_name="平台甲", type="PLATFORM", actor="pytest")
+        second = create_counterparty(seeded_db, display_name="渠道乙", type="SUPPLIER", actor="pytest")
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
+        response = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                      json={**payload, "counterparty_id": first.id})
+        assert response.status_code == 201, response.text
+        deposit_id = response.json()["id"]
+        assert response.json()["counterparty_no"] == first.counterparty_no
+
+        edited = seeded_client.put(f"/api/deposits/{deposit_id}", headers=headers,
+                                   json={**payload, "counterparty_id": second.id})
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["counterparty_no"] == second.counterparty_no
+        set_counterparty_status(seeded_db, second.id, False, actor="pytest")
+        rows = seeded_client.get("/api/deposits/page", headers=headers).json()["items"]
+        assert [(row["id"], row["counterparty_no"]) for row in rows] == [(deposit_id, second.counterparty_no)]
 
     def test_deposit_rejects_disabled_counterparty(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")

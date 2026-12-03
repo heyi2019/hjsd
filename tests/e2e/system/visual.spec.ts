@@ -266,6 +266,42 @@ test.describe("UI visual baseline", () => {
       }).toBe(true);
     }
 
+    test("手机从订单利润打开详情，完整查看账号并滚动到末尾后关闭", async ({ page }) => {
+      const gameAccount = "mobile-order-account-123456789012345678901234567890";
+      const total = { income: "100.00", cost: "80.00", rebate: "0.00", net_profit: "20.00" };
+      await page.route("**/api/reports/order-profit?*", (route) => route.fulfill({ json: {
+        total, count: 1, items: [{ order_id: 875, order_no: "HS0875", order_type: "HS", status: "COMPLETED", ...total }],
+      } }));
+      await page.route("**/api/orders/875/execution-detail?*", (route) => route.fulfill({ json: {
+        account: { id: 875, source_order_id: 875, game_account: gameAccount, camp_account: "营地验收账号" },
+        orders: [{ order_id: 875, order_no: "HS0875", order_type: "HS", events: [], active_consignments: [] }],
+      } }));
+      await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({ json: [] }));
+      await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "订单利润" }).tap();
+      const order = page.getByRole("button", { name: "HS0875" });
+      for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await order.tap();
+        const dialog = page.getByRole("dialog", { name: "订单详情" });
+        const account = dialog.getByText(gameAccount, { exact: true });
+        await expect(account).toBeVisible();
+        await expect.poll(() => account.evaluate((node) => {
+          const section = node.closest(".ant-descriptions-view")!;
+          return section.scrollWidth <= section.clientWidth + 1;
+        })).toBe(true);
+        await dialog.getByRole("button", { name: "复制游戏账号 / 产品" }).tap({ trial: true });
+        const body = dialog.locator(".ant-modal-body");
+        await expect(body).toBeInViewport({ ratio: 1 });
+        await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+        await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        const close = dialog.getByRole("button", { name: /close|关闭/i });
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await close.tap();
+        await expect(dialog).toBeHidden();
+      }
+    });
+
     test("手机数据卡每行两张，长金额保留在卡片内", async ({ page }) => {
       await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
         order_count: 10, active_order_count: 2, sold_cost: "9876543212345.67",
@@ -349,20 +385,22 @@ test.describe("UI visual baseline", () => {
     test("手机横竖屏可直接查看分期合约并操作期次", async ({ page }) => {
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
-          id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", order: { order_no: "HS0001", order_type: "HS" },
+          id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE", order: { order_no: "HS0001", order_type: "HS" },
           total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
           available_actions: ["pay"], dispositions: [], schedules: [{
             id: 1, period_no: 1, due_on: "2026-10-01", due_amount: "100.00", received_amount: "0.00",
-            status: "PENDING", available_actions: ["extend"],
+            status: "PENDING", display_status: "OVERDUE", available_actions: ["extend"],
           }],
         }],
       } }));
       await page.goto("/#/business/collections");
       const contract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
+      await expect(contract.getByText("逾期", { exact: true })).toBeVisible();
       const payment = contract.getByRole("button", { name: "登记收款", exact: true });
       await expect(payment).toBeEnabled();
       await contract.getByRole("button", { name: /展开|Expand/i }).tap();
       const detail = page.locator(".installment-detail-stack");
+      await expect(detail.getByText("逾期", { exact: true })).toBeVisible();
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
@@ -381,6 +419,41 @@ test.describe("UI visual baseline", () => {
       }
       await extension.tap();
       await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
+    });
+
+    test("手机从游戏列表编辑时直接看到所选游戏的编辑区", async ({ page }) => {
+      const games = Array.from({ length: 8 }, (_, i) => ({
+        id: i + 1, value: `G${i + 1}`, name: `测试游戏${i + 1}`, sort_order: i,
+        is_active: true, is_default: false, channel_regions: [],
+      }));
+      await page.route("**/api/game-types*", (route) => route.fulfill({ json: games }));
+      for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/settings/config-center/master/game-types");
+        await page.getByRole("button", { name: "编辑测试游戏2", exact: true }).tap();
+        const heading = page.getByRole("heading", { name: "编辑游戏类型", exact: true });
+        const name = page.locator('input[name="game_type_name"]');
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        await expect(heading).toBeFocused();
+        await expect(name).toBeInViewport({ ratio: 1 });
+        await expect(name).toHaveValue("测试游戏2");
+        await expect(name).not.toBeFocused();
+        await page.getByRole("button", { name: "取消编辑", exact: true }).tap();
+        await expect(heading).toBeHidden();
+      }
+    });
+
+    test("手机编辑表单字段后直接看到本行的编辑内容", async ({ page }) => {
+      for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/settings/config-center/field/form-fields");
+        await page.getByRole("button", { name: "编辑游戏类型", exact: true }).tap();
+        const editor = page.getByRole("group", { name: "编辑区游戏类型", exact: true });
+        await expect(editor).toBeFocused();
+        const label = editor.getByPlaceholder("页面显示名");
+        await expect(label).toBeInViewport({ ratio: 1 });
+        await expect(label).not.toBeFocused();
+      }
     });
 
     test("手机列表字段可勾选，记录和行操作占据主要可用宽度", async ({ page }) => {

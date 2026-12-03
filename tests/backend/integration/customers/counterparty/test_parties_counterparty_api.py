@@ -173,6 +173,25 @@ class TestCounterpartyGuards:
         literal = seeded_client.get(f"{COUNTERPARTIES}/options", params={"type": "PLATFORM", "keyword": "%"}, headers=headers)
         assert literal.json() == []
 
+    def test_counterparty_options_across_types_rank_full_number_before_name_matches(self, seeded_client, seeded_db, headers):
+        from app.domain.parties import Counterparty
+
+        disabled = Counterparty(counterparty_no="CP0015", display_name="cp0016", type="PEER", status="DISABLED")
+        seeded_db.add(disabled)
+        seeded_db.add_all([
+            Counterparty(counterparty_no=f"CP{index:04d}", display_name=f"cp0016 渠道 {index}", type="SUPPLIER")
+            for index in range(20, 45)
+        ])
+        exact = Counterparty(counterparty_no="CP0016", display_name="平台甲", type="PLATFORM")
+        seeded_db.add(exact)
+        seeded_db.flush()
+        options = seeded_client.get(f"{COUNTERPARTIES}/options", params={"keyword": "cp0016"}, headers=headers)
+        assert options.status_code == 200, options.text
+        rows = options.json()
+        assert len(rows) == 20
+        assert rows[0] == {"id": exact.id, "counterparty_no": "CP0016", "display_name": "平台甲"}
+        assert disabled.id not in {row["id"] for row in rows}
+
     def test_get_counterparty_notfound(self, seeded_db):
         with pytest.raises(NotFound):
             get_counterparty(seeded_db, 999999)

@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
-import { isConditionActive, useConditionFieldValue } from "./rules";
+import { isConditionActive, useConditionFieldValue, type NestedFormRecord } from "./rules";
 import { requiredTextRules } from "../../lib/validators";
 
 const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, string> = {
@@ -91,10 +91,10 @@ export function resolveOptionItems(
 }
 
 /** 默认将值归集到 form_extra；flat 用于已有的平铺字段表单。 */
-export function CustomFormField({ def, flat = false }: { def: OrderFormField; flat?: boolean }): ReactElement {
-  const name = flat ? def.field_key : ["form_extra", def.field_key] as [string, string];
+export function CustomFormField({ def, flat = false, nested }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord }): ReactElement {
+  const name = nested ? [nested.field, nested.extras, def.field_key] : flat ? def.field_key : ["form_extra", def.field_key];
   const condField = def.required_when?.field;
-  const depValue = useConditionFieldValue(condField);
+  const depValue = useConditionFieldValue(condField, nested);
   const required =
     def.required ||
     isConditionActive(def.required_when, condField ? { [condField]: depValue } : undefined);

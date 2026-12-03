@@ -322,7 +322,9 @@
   transform-origin: top left;
 }
 
-@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px),
+  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   /* 手机日历贴近屏幕底部，覆盖组件按输入框位置计算的内联坐标。 */
   .compact-date-range-picker.ant-picker-dropdown {
     position: fixed;
@@ -343,7 +345,9 @@
   }
 }
 
-@media (max-width: 640px), (max-width: 670px) and (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px),
+  (max-width: 670px) and (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (max-width: 670px) and (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .compact-date-range-picker .ant-picker-panels {
     flex-direction: column;
   }

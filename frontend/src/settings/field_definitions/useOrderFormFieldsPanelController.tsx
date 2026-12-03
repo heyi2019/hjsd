@@ -6,6 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "../formScopes";
 import { distinguishFieldLabels } from "../fieldOptionLabels";
+import { useMobileEditorFocus } from "../mobile/useMobileEditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
   MANAGED_OPTION_FIELD_KEYS,
@@ -29,6 +30,7 @@ export function useOrderFormFieldsPanelController({
   onConfigurePartySources,
 }: OrderFormFieldsPanelProps = {}) {
   const editorFormId = "order-form-field-editor";
+  const { editorRef, focusEditor } = useMobileEditorFocus<HTMLDivElement>();
   // 字段类型必须来自后端词典。
   const fieldTypeOptions = useOptionSet("FIELD_TYPE") ?? [];
   // 作用域清单以后端注册表为唯一事实源。
@@ -166,6 +168,7 @@ export function useOrderFormFieldsPanelController({
       section: row.section ?? "EXTRA",
       flow_direction: row.flow_direction ?? undefined,
     });
+    focusEditor();
   };
 
   const cancelEditing = () => {
@@ -197,6 +200,7 @@ export function useOrderFormFieldsPanelController({
     rowsLoading,
     rowsError,
     editingId,
+    editorRef,
     sectionFilter,
     setSectionFilter,
     activeFilter,

@@ -69,7 +69,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("占用金额"), "100");
-    await ui.type(within(modal).getByLabelText("合作方编号"), "99");
+    await pickSelect(modal, 2, /CP0016 · 合作平台/);
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "押金凭据");
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalledWith(
@@ -87,7 +87,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    const row = screen.getByText("#99").closest("tr") as HTMLElement;
+    const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     const receipt = await screen.findByLabelText("自定义凭据");
     expect(receipt).toHaveValue("原始凭据");
@@ -113,7 +113,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(within(screen.getByText("#99").closest("tr") as HTMLElement).getByRole("button", { name: "编辑" }));
+    await ui.click(within(screen.getByText("CP0016").closest("tr") as HTMLElement).getByRole("button", { name: "编辑" }));
     const optionalNumber = await screen.findByLabelText("可选数字");
     expect(optionalNumber).toHaveValue("17");
     await ui.clear(optionalNumber);
@@ -137,7 +137,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(within(screen.getByText("#99").closest("tr") as HTMLElement).getByRole("button", { name: "编辑" }));
+    await ui.click(within(screen.getByText("CP0016").closest("tr") as HTMLElement).getByRole("button", { name: "编辑" }));
     await ui.clear(await screen.findByLabelText("可选数字"));
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(vi.mocked(depositsApi.update)).toHaveBeenCalledWith(11,

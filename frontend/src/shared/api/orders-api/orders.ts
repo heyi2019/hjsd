@@ -2,6 +2,7 @@ import { api } from "../client";
 import type { CacheAwareRequestConfig } from "../getCache";
 import { idempotencyConfig } from "../idempotency";
 import type { PageResponse } from "../types/common";
+import type { ParticipantResolution } from "../types/customers";
 import type { EventPostResult } from "../types/order-events";
 import type { Order } from "../types/orders";
 import type { AccountExecutionDetail } from "../types/account-execution";
@@ -34,12 +35,6 @@ export type OrderExecutionEditPayload = {
   orders?: { order_id: number; expected: Record<string, unknown>; occurred_at?: string; note?: string | null; form_extra?: Record<string, unknown> }[];
   parties?: { order_id: number; entity_type: "customer" | "counterparty"; entity_id: number; role: string; operation?: "add" | "remove" }[];
 };
-
-export type PartyContacts = Partial<Record<"contact_name" | "phone" | "wechat" | "qq", string | null>>;
-export type ParticipantResolution =
-  | { action: "NEW" }
-  | { action: "USE"; record_id: number }
-  | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
 
 export type SaleCustomerInput = {
   resolution?: ParticipantResolution;

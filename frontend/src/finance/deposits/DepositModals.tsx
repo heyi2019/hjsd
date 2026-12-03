@@ -3,9 +3,12 @@ import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValue
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
 import { compareMoney } from "../../shared/lib/money";
-import { positiveIntegerRules, requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
+import { DepositCounterpartyField } from "./DepositCounterpartyField";
+import { DepositSourceOrderField } from "./DepositSourceOrderField";
+import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 
 function actionDateRules(paidOn?: string) {
   return [
@@ -19,11 +22,16 @@ function actionDateRules(paidOn?: string) {
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
+  const mode = Form.useWatch("counterparty_mode", depositForm);
+  const draft = Form.useWatch("counterparty_input", depositForm);
+  const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type]) : null);
   return (
     <FundsActionModal
       title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={9} wrapClassName="deposit-modal"
       open={depositOpen} onCancel={closeDeposit}
-      scope="FUNDDEPOSIT" form={depositForm} onFinish={submitDeposit}
+      scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice)}
+      submitDisabled={choice.needsChoice}
+      intro={<ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} />}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
       write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
@@ -33,7 +41,9 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
         <Select aria-label="资金账户" options={poolOptions(pools)} />
       </CfgItem>
       <Form.Item name="ledger_type" label="押金性质" rules={[{ required: true }]}>
-        <Select aria-label="押金性质" options={[
+        <Select aria-label="押金性质" onChange={(ledger) => {
+          if (ledger === "STUDIO") depositForm.setFieldValue("source_order_id", undefined);
+        }} options={[
           { value: "BUSINESS", label: "业务押金" },
           { value: "STUDIO", label: "工作室运营押金" },
         ]} />
@@ -41,14 +51,8 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       <CfgItem name="amount" label="占用金额" rules={requiredMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
-      <CfgItem name="counterparty_id" label="合作方编号" alwaysActive alwaysRequired={businessDeposit}
-        rules={[...(businessDeposit ? [{ required: true, message: "业务押金必须填写合作方" }] : []), ...positiveIntegerRules("合作方编号")]}
-        extra={businessDeposit ? "填写已建档合作方编号" : "可选，填写已建档合作方编号"}>
-        <Input inputMode="numeric" />
-      </CfgItem>
-      <CfgItem name="source_order_id" label="来源订单编号" rules={positiveIntegerRules("来源订单编号")} extra="可选，填写关联订单编号">
-        <Input inputMode="numeric" />
-      </CfgItem>
+      {depositOpen && <DepositCounterpartyField key={depositEditTarget?.id ?? "create"} required={businessDeposit} deposit={depositEditTarget} />}
+      {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
       <CfgItem name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
       </CfgItem>

@@ -24,7 +24,7 @@
       "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
         "files": 143,
-        "cases": 3061,
+        "cases": 3065,
         "kinds": {
           "unit": {
             "files": 30,
@@ -40,7 +40,7 @@
           },
           "integration": {
             "files": 113,
-            "cases": 2487,
+            "cases": 2491,
             "byArea": {
               "business": 50,
               "customers": 8,
@@ -74,8 +74,8 @@
         },
         "cases": {
           "fast": 242,
-          "quick": 205,
-          "react": 1226,
+          "quick": 209,
+          "react": 1231,
           "deep": 155
         },
         "byArea": {
@@ -152,7 +152,7 @@
       "config": "frontend/playwright.config.ts",
       "expected": {
         "files": 15,
-        "cases": 89,
+        "cases": 93,
         "byArea": {
           "system": 5,
           "finance": 1,

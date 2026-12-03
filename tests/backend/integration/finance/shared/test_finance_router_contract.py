@@ -156,6 +156,7 @@ def test_router_return_deposit_not_found(seeded_db):
         return_deposit(
             999999,
             payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
+            idempotency_key="deposit-access-contract",
             db=seeded_db,
             user=_all_scope_user(),
         )
@@ -169,6 +170,7 @@ def test_router_return_deposit_not_visible(seeded_db):
         return_deposit(
             deposit.id,
             payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
+            idempotency_key="deposit-access-contract",
             db=seeded_db,
             user=_restricted_user(),
         )
@@ -181,6 +183,7 @@ def test_router_lose_deposit_not_found(seeded_db):
             payload=DepositLoss(
                 amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
             ),
+            idempotency_key="deposit-access-contract",
             db=seeded_db,
             user=_all_scope_user(),
         )
@@ -196,6 +199,7 @@ def test_router_lose_deposit_not_visible(seeded_db):
             payload=DepositLoss(
                 amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"
             ),
+            idempotency_key="deposit-access-contract",
             db=seeded_db,
             user=_restricted_user(),
         )

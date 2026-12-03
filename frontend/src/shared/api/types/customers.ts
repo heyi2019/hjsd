@@ -2,6 +2,12 @@
  * 按领域拆分的独立类型模块；从本文件路径直接导入。
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
+export type PartyContacts = Partial<Record<"contact_name" | "phone" | "wechat" | "qq", string | null>>;
+export type ParticipantResolution =
+  | { action: "NEW" }
+  | { action: "USE"; record_id: number }
+  | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
+
 export interface Customer {
   id: number;
   customer_no: string;

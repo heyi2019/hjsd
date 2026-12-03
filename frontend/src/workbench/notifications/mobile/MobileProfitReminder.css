@@ -1,4 +1,6 @@
-@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px),
+  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .workbench-reminder {
     border: var(--border-w) solid var(--glass-border);
     border-radius: var(--radius-lg);

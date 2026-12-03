@@ -42,7 +42,9 @@
 }
 
 /* 手机横竖屏共用底部导航，与 useMobileViewport 的判定一致。 */
-@media (max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 640px),
+  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .app-shell { display: block; }
   .sidebar.glass {
     position: fixed;

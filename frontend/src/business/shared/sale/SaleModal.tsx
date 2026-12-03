@@ -14,7 +14,7 @@ import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, PermissionB
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
-import { ParticipantChoice, useParticipantChoice } from "../forms/ParticipantChoice";
+import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { collectFullPayment, collectInstallmentPayment } from "./receiver";

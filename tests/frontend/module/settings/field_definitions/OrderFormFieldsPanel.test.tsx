@@ -76,6 +76,27 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("手机重复编辑和切换字段时，焦点跟随所选字段的编辑区", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 301, field_key: "first", label: "首字段" }),
+      makeField({ id: 302, field_key: "second", label: "次字段" }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+
+    for (const label of ["首字段", "首字段", "次字段", "首字段"]) {
+      const edit = await screen.findByRole("button", { name: `编辑${label}` });
+      await waitFor(() => expect(edit).toBeEnabled());
+      await ui.click(edit);
+      const editor = screen.getByLabelText(`编辑区${label}`);
+      await waitFor(() => expect(editor).toHaveFocus());
+      expect(within(editor).getByPlaceholderText("页面显示名")).toHaveValue(label);
+    }
+  });
+
   it.each(["改名称", "改板块键"])("%s保存后响应异常时提示重新读取，不重复保存", async (mode) => {
     vi.mocked(orderFormFieldsApi.saveSectionLabels).mockResolvedValue(undefined as never);
     vi.mocked(orderFormFieldsApi.renameSection).mockResolvedValue(undefined as never);

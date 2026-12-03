@@ -44,6 +44,7 @@ MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_
 MOBILE_ORDER_LEDGER_SPECS = (
     "tests/e2e/cross/orders-lifecycle.spec.ts", "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC,
 )
+MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
     ("frontend/src/business/inventory/InventoryPanel/mobile/", MOBILE_INVENTORY_SPECS),
     ("frontend/src/business/orders/ledger/mobile/", MOBILE_ORDER_LEDGER_SPECS),
@@ -51,6 +52,7 @@ SOURCE_PREFIXES = (
     ("frontend/src/business/orders/", ORDER_SPECS),
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
+    ("frontend/src/business/shared/order_detail/mobile/", MOBILE_ORDER_DETAIL_SPECS),
     ("frontend/src/business/shared/order_detail/", (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts")),
     ("backend/app/business/orders/", ORDER_SPECS),
     ("backend/app/business/shared/operations/", ORDER_SPECS),
@@ -66,6 +68,8 @@ SOURCE_FILES = {
     "frontend/src/finance/cashflow/CashflowDetails.tsx": (
         *FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/inventory-rebate-nest.spec.ts",
     ),
+    "frontend/src/business/shared/order_detail/OrderDetailDialog.tsx": MOBILE_ORDER_DETAIL_SPECS,
+    "frontend/src/business/shared/order_detail/OrderDetailDialog.css": MOBILE_ORDER_DETAIL_SPECS,
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx": (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts"),
     "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
     "frontend/src/business/installments/InstallmentsPanel.tsx": (VISUAL_SPEC,),
@@ -75,6 +79,7 @@ SOURCE_FILES = {
     "frontend/src/customers/profiles/CustomerCreateModal.tsx": (VISUAL_SPEC,),
     "frontend/src/customers/profiles/CustomerPanel.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/ReportsPage.tsx": (VISUAL_SPEC,),
+    "frontend/src/operations/reports/OrderProfitReport.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/BusinessPnlReport.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/MonthlyPnlReport.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/OperatingPnlReport.tsx": (VISUAL_SPEC,),
@@ -82,6 +87,9 @@ SOURCE_FILES = {
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/auth/LogoutButton.tsx": (*AUTH_SPECS, VISUAL_SPEC),
     "frontend/src/settings/auth/useLogoutToWorkbench.ts": (*AUTH_SPECS, VISUAL_SPEC),
+    "frontend/src/settings/field_definitions/GameTypeSettingsPanel.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/field_definitions/OrderFormFieldsPanel.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/field_definitions/useOrderFormFieldsPanelController.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/lists/ListColumnsPanel.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/panels/useConfigGroups.ts": (VISUAL_SPEC,),
 }

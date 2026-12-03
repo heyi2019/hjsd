@@ -34,7 +34,8 @@
   white-space: normal;
 }
 
-@media (max-width: 640px) and (orientation: landscape) and (pointer: coarse) {
+@media (max-width: 640px) and (orientation: landscape) and (pointer: coarse),
+  (max-width: 640px) and (orientation: landscape) and (pointer: fine) and (hover: none) {
   .main:has(.page-enter .ant-tabs-tabpane-active .ui-list-card--mobile) > .topbar {
     flex-wrap: nowrap;
     padding-block: env(safe-area-inset-top) 0;

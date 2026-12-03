@@ -64,7 +64,7 @@ export function MobileOrderLedgerDetail({ orderId, orders, listLoading, columns,
   const loading = <Spin aria-label="正在加载订单详情" />;
 
   return (
-    <section className="orders-ledger-mobile-detail mobile-drilldown-page">
+    <section className="orders-ledger-mobile-detail mobile-drilldown-page mobile-order-detail">
       <MobilePageHeader title={editing ? "编辑订单" : "订单详情"} parent={parent} parentLabel="订单列表"
         action={order && actionColumn?.render?.(undefined, order, 0) as ReactNode} />
       {!valid ? <p role="status">未找到这条订单</p> : directError ? (

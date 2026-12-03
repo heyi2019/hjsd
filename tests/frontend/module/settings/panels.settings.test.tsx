@@ -224,6 +224,21 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).create).toHaveBeenCalledWith({ name: "和平精英", sort_order: 0, channel_regions: [] }));
   });
 
+  it("手机点击编辑会把焦点移到游戏编辑区，重复选择同一条也会定位", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑原神" });
+    await ui.click(edit);
+    const heading = screen.getByRole("heading", { name: "编辑游戏类型" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByPlaceholderText("如：王者荣耀")).toHaveValue("原神");
+    await ui.click(edit);
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
   it("管理员可编辑游戏类型名称和排序", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 

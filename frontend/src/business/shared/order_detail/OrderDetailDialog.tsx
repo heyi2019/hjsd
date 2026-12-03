@@ -9,9 +9,11 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
 import { UnboundOrderDetail } from "../../orders/UnboundOrderDetail";
 
 export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
+  const mobile = useMobileViewport();
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +56,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   }, [orderId, attempt, session]);
 
   return (
-    <Modal open wrapClassName="order-detail-dialog" title="订单详情" onCancel={onClose} footer={null} width={1200} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }} destroyOnHidden>
+    <Modal open wrapClassName={mobile ? "order-detail-dialog mobile-order-detail" : "order-detail-dialog"} title="订单详情" onCancel={onClose} footer={null} width={mobile ? "100%" : 1200} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <div><Typography.Text type="warning">{error ?? "订单详情加载失败"}</Typography.Text><Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button></div>
       ) : <OrderDetail onCashflowChanged={() => {

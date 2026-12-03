@@ -3,12 +3,23 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_serializer
+from app.business.orders.participant_schema import CounterpartyIdentityInput, ParticipantResolution
 from app.core.money import to_money
 from app.core.schemas import DatabaseId, RequestModel
-from app.domain.enums import CashflowLedgerType
+from app.domain.enums import CashflowLedgerType, CounterpartyType
 from app.finance.deposits._shared import deposit_available_actions
 from app.finance.operation_schemas import DepositOperationOperatorOut
+
+
+class DepositCounterpartyResolution(ParticipantResolution):
+    action: Literal["USE", "NEW"]
+
+
+class DepositCounterpartyInput(CounterpartyIdentityInput):
+    type: CounterpartyType
+    extra_values: dict[str, Any] | None = None
+    resolution: DepositCounterpartyResolution | None = None
 
 
 class DepositCreate(RequestModel):
@@ -18,10 +29,19 @@ class DepositCreate(RequestModel):
     ledger_type: str = CashflowLedgerType.BUSINESS.value
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     counterparty_id: int | None = None
+    counterparty_input: DepositCounterpartyInput | None = None
     source_order_id: int | None = None
     expected_release_on: date | None = None
     note: str | None = None
     form_extra: dict[str, Any] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_deposit(self, handler):
+        data = handler(self)
+        # 仅选择已有档案的请求沿用升级前的幂等摘要。
+        if self.counterparty_input is None:
+            data.pop("counterparty_input", None)
+        return data
 
 
 class DepositUpdate(DepositCreate):
@@ -67,6 +87,7 @@ class DepositOut(BaseModel):
     pool_id: int
     ledger_type: str
     counterparty_id: int | None = None
+    counterparty_no: str | None = None
     source_order_id: int | None = None
     paid_amount: Decimal
     returned_amount: Decimal

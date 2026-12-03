@@ -12,7 +12,7 @@ from app.business.orders.creation.create_schema import OrderCreate
 from app.business.orders.creation.create_inputs import order_create_form_context
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.initial_costs import post_initial_costs
-from app.business.orders.participants import resolve_counterparty_role, resolve_customer_role
+from app.business.orders.participants import resolve_counterparty, resolve_customer_role
 
 
 def create_order_transaction(db: Session, payload: OrderCreate, *, user: CurrentUser) -> Order:
@@ -36,11 +36,11 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         (role.counterparty_id, role.role) for role in payload.counterparty_roles
     ]
     customer_role = resolve_customer_role(db, payload.customer_input, user, update_existing=True)
-    counterparty_role = resolve_counterparty_role(db, payload.counterparty_input, user)
     if customer_role is not None:
         customer_roles.append(customer_role)
-    if counterparty_role is not None:
-        counterparty_roles.append(counterparty_role)
+    if payload.counterparty_input is not None:
+        counterparty_id = resolve_counterparty(db, payload.counterparty_input, user, update_contacts=True)
+        counterparty_roles.append((counterparty_id, payload.counterparty_input.role))
     payment_pool_id = None
     if payload.initial_buy is not None:
         payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id

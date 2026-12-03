@@ -48,7 +48,7 @@ export const customersApi = {
 };
 
 export const counterpartiesApi = {
-  options: (type: string, keyword = "", exact = false) => {
+  options: (type?: string, keyword = "", exact = false) => {
     const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { bypassCache: true } : {}) };
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },

@@ -236,6 +236,103 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(errors).toEqual([]);
   });
 
+  test("财务随押金新建合作方、引用同一档案并结清部分退回的押金", async ({ page, request, baseURL }) => {
+    const suffix = Date.now();
+    const poolName = `押金账户-${suffix}`;
+    const partyName = `押金平台-${suffix}`;
+    const username = `deposit_fin_${suffix}`;
+    const poolResponse = await request.post(`${API_BASE}/pools`, { headers: ADMIN, data: { name: poolName } });
+    expect(poolResponse.status()).toBe(201);
+    const pool = await poolResponse.json();
+    const userResponse = await request.post(`${API_BASE}/users`, { headers: ADMIN, data: {
+      username, display_name: "押金验收财务", password: "initial-deposit-123", role: "FINANCE", pool_ids: [pool.id],
+    } });
+    expect(userResponse.status()).toBe(201);
+    const login = await request.post(`${API_BASE}/auth/login`, { data: { username, password: "initial-deposit-123" } });
+    expect(login.status()).toBe(200);
+    const changed = await request.post(`${API_BASE}/auth/change-password`, {
+      headers: { Authorization: `Bearer ${(await login.json()).access_token}` },
+      data: { old_password: "initial-deposit-123", new_password: "changed-deposit-123" },
+    });
+    expect(changed.status()).toBe(200);
+    const headers = { Authorization: `Bearer ${(await changed.json()).access_token}` };
+    // E2E 前端采用开发态角色标识。实际 API 调用始终使用仅授权本账户的财务凭证。
+    await page.addInitScript(() => localStorage.setItem("hj.dev-user", "finance"));
+    await page.route((url) => url.origin === new URL(baseURL!).origin && url.pathname.startsWith("/api/"),
+      (route) => route.continue({ headers: { ...route.request().headers(), ...headers } }));
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "押金", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "新增押金占用" });
+    async function openDeposit(amount: string) {
+      await page.getByRole("button", { name: "新增占用" }).click();
+      await dialog.getByRole("combobox", { name: /资金(池|账户)/ }).click();
+      await page.getByTitle(poolName, { exact: true }).click();
+      await dialog.getByLabel("占用金额").fill(amount);
+      await expect(dialog.getByLabel("占用金额")).toHaveValue(amount);
+    }
+    async function submitDeposit() {
+      const posted = page.waitForResponse((r) => r.url().endsWith("/api/deposits") && r.request().method() === "POST");
+      await dialog.getByRole("button", { name: "提交" }).click();
+      const response = await posted;
+      expect(response.status(), await response.text()).toBe(201);
+      await expect(dialog).toBeHidden();
+      return response.json();
+    }
+
+    await openDeposit("1000.00");
+    await dialog.getByText("新建合作方", { exact: true }).click();
+    await dialog.getByLabel("合作方名称").fill(partyName);
+    await dialog.getByRole("combobox", { name: "合作方类型" }).click();
+    await page.getByTitle("平台", { exact: true }).click();
+    await expect(dialog.getByLabel("占用金额")).toHaveValue("1000.00");
+    const first = await submitDeposit();
+    expect(first).toMatchObject({ ledger_type: "BUSINESS", paid_amount: "1000.00", remaining_amount: "1000.00", status: "PAID" });
+    expect(first.counterparty_no).toMatch(/^CP\d+$/);
+    const hold = first.action_history.find((action: { action: string }) => action.action === "HOLD");
+    const firstRow = page.getByRole("row").filter({ hasText: hold.flow_no });
+    await expect(firstRow).toContainText(first.counterparty_no);
+
+    await openDeposit("50.00");
+    const search = dialog.getByRole("combobox", { name: /合作方/ });
+    await search.click();
+    await search.fill(first.counterparty_no);
+    await page.getByTitle(`${first.counterparty_no} · ${partyName}`, { exact: true }).click();
+    const second = await submitDeposit();
+    expect(second.id).not.toBe(first.id);
+    expect(second).toMatchObject({ counterparty_id: first.counterparty_id, counterparty_no: first.counterparty_no });
+    const archived = await request.get(`${API_BASE}/counterparties/page`, { headers, params: { keyword: partyName } });
+    expect(archived.ok()).toBeTruthy();
+    expect((await archived.json()).total).toBe(1);
+
+    await firstRow.getByRole("button", { name: "释放" }).click();
+    const release = page.getByRole("dialog", { name: "押金释放" });
+    await release.getByLabel("释放金额").fill("800.00");
+    await release.getByRole("button", { name: "确认释放" }).click();
+    await expect(firstRow).toContainText(/部分退[还回]/);
+    await firstRow.getByRole("button", { name: "登记损失" }).click();
+    const loss = page.getByRole("dialog", { name: "登记押金损失" });
+    await loss.getByLabel("损失金额").fill("200.00");
+    await loss.getByLabel("费用分类").fill("平台违约金");
+    await loss.getByLabel("损失原因").fill("平台扣留剩余保证金");
+    await loss.getByRole("button", { name: "确认损失" }).click();
+    await expect(firstRow).toContainText("已损失");
+    await expect(firstRow.getByRole("button", { name: "释放" })).toBeDisabled();
+    const ledger = await request.get(`${API_BASE}/deposits/page`, { headers });
+    expect(ledger.ok()).toBeTruthy();
+    const settled = (await ledger.json()).items.find((item: { id: number }) => item.id === first.id);
+    expect(settled).toMatchObject({
+      returned_amount: "800.00", lost_amount: "200.00", remaining_amount: "0.00", status: "LOST", available_actions: [],
+    });
+    expect(settled.action_history.map((item: { action: string; amount: string }) => [item.action, item.amount]))
+      .toEqual([["HOLD", "1000.00"], ["RETURN", "800.00"], ["LOSS", "200.00"]]);
+    const balances = await request.get(`${API_BASE}/pools/balances`, { headers });
+    expect(balances.ok()).toBeTruthy();
+    // 结清的第一笔净支出 200 元，第二笔仍占用 50 元。
+    expect((await balances.json()).items).toEqual([expect.objectContaining({
+      pool_id: pool.id, expense: "1050.00", income: "800.00", cash_balance: "-250.00", deposit_held: "50.00",
+    })]);
+  });
+
   test("订单台账登记返点并生成收入流水", async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

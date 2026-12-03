@@ -9,11 +9,13 @@ import type { GameTypeOption } from "../../shared/api/types/org";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
+import { useMobileEditorFocus } from "../mobile/useMobileEditorFocus";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 import "../panels/SettingsSubpanel.css";
 import "./GameTypeSettingsPanel.css";
 
 export function GameTypeSettingsPanel() {
+  const { editorRef, focusEditor } = useMobileEditorFocus<HTMLHeadingElement>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingSnapshot, setEditingSnapshot] = useState<GameTypeOption | null>(null);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
@@ -68,6 +70,7 @@ export function GameTypeSettingsPanel() {
     setEditingId(row.id);
     setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
     form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
+    focusEditor();
   };
 
   const cancelEditing = () => {
@@ -187,7 +190,7 @@ export function GameTypeSettingsPanel() {
       </div>
       <PermissionGate permission="order-type.manage">
         <div className="settings-subpanel game-type-settings__container">
-          <Typography.Title level={5}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
+          <Typography.Title level={5} ref={editorRef} tabIndex={-1}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
         <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={busy} initialValues={{ sort_order: 0 }}>
             <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />

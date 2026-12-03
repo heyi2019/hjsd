@@ -1,0 +1,67 @@
+import { Form } from "antd";
+import { useEffect, useState } from "react";
+import { ordersApi } from "../../shared/api/orders-api/orders";
+import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { ErrorBanner, Select } from "../../shared/ui";
+import { useDepositOptionSearch } from "./useDepositOptionSearch";
+
+async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
+  const limit = 20;
+  const page = await ordersApi.listPage({ keyword, limit });
+  const number = keyword.toUpperCase();
+  // 台账关键词也会匹配备注等字段，完整订单号可能不在第一批结果里。
+  if (/^(HS|TH|DG)\d{4,}$/.test(number)) {
+    let current = page;
+    let offset = 0;
+    while (isCurrent()) {
+      const match = current.items.find((row) => row.order_no === number);
+      if (match) return [match];
+      offset += current.items.length;
+      if (!current.items.length || offset >= current.total) return [];
+      current = await ordersApi.listPage({ keyword, limit, offset });
+    }
+    return [];
+  }
+  return page.items;
+}
+
+export function DepositSourceOrderField() {
+  const form = Form.useFormInstance();
+  const value = Form.useWatch<number | undefined>("source_order_id", form);
+  const [open, setOpen] = useState(false);
+  const options = useDepositOptionSearch(findSourceOrders, open);
+  const [selected, setSelected] = useState<{ id: number; label: string } | null>(null);
+  const session = useRequestSession(value);
+  useEffect(() => {
+    if (value == null || selected?.id === value) return;
+    const token = session.start();
+    async function loadLabel(id: number) {
+      let label = `#${id}`;
+      try {
+        const order = await ordersApi.ledgerRow(id);
+        if (order.id === id) label = order.order_no;
+      } catch {
+        // 原订单不在当前可见范围时，保留押金记录已有的关联。
+      }
+      if (session.isCurrent(token)) setSelected({ id, label });
+    }
+    void loadLabel(value);
+  }, [value, selected?.id, session]);
+
+  return (
+    <CfgItem name="source_order_id" fixedLabel="来源订单编号"
+      extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
+      <Select showSearch allowClear filterOption={false} placeholder="输入订单编号搜索"
+        onOpenChange={setOpen} onSearch={options.search} loading={options.loading}
+        notFoundContent={options.loading ? "正在搜索…" : options.error ? "订单搜索失败" : "未找到匹配的订单"}
+        options={options.rows.map((row) => ({ value: row.id, label: row.order_no }))}
+        onChange={(id) => {
+          const row = options.rows.find((item) => item.id === id);
+          setSelected(row ? { id: row.id, label: row.order_no } : null);
+        }}
+        labelRender={({ value: id, label }) => label ?? (selected?.id === id ? selected.label : `#${id}`)}
+      />
+    </CfgItem>
+  );
+}

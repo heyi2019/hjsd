@@ -64,7 +64,7 @@ def list_counterparties_page(
 
 @router.get("/counterparties/options", response_model=list[CounterpartyOptionOut])
 def counterparty_options(
-    type: str = Query(...),
+    type: str | None = Query(default=None),
     keyword: str = Query(default="", max_length=128),
     exact: bool = Query(default=False),
     db: Session = Depends(get_db),

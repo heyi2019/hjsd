@@ -9,9 +9,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.orders.participants import resolve_counterparty
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
-from app.core.errors import NotFound, Validation
+from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
@@ -29,6 +30,7 @@ from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.customers.counterparty.counterparties import assert_counterparty_usable
+from app.finance.deposit_schemas import DepositCounterpartyInput
 
 from .flows import new_deposit_flow
 from ._shared import (
@@ -42,17 +44,28 @@ from ._shared import (
 
 
 # --------------------------------------------------------------------- 押金
-def _validate_counterparty(session: Session, ledger_type: str, counterparty_id: int | None) -> None:
+def _deposit_counterparty_id(
+    session: Session, ledger_type: str, counterparty_id: int | None,
+    draft: DepositCounterpartyInput | None, user: CurrentUser | None,
+) -> int | None:
+    if draft is not None:
+        if counterparty_id is not None:
+            raise Validation("合作方只能选择已有档案或填写新建资料", details={"field": "counterparty_id"})
+        if user is None:
+            raise PermissionDenied("请登录后登记合作方")
+        counterparty_id = resolve_counterparty(session, draft, user, update_contacts=False)
     if ledger_type == CashflowLedgerType.BUSINESS.value and counterparty_id is None:
         raise Validation("业务押金必须填写合作方", details={"field": "counterparty_id"})
     if counterparty_id is not None:
         assert_counterparty_usable(session, counterparty_id)
+    return counterparty_id
 
 
 def _validate_deposit_input(
     session: Session, *, pool_id: int, amount: Any, ledger_type: str,
     counterparty_id: int | None, source_order_id: int | None, user: CurrentUser | None,
-) -> tuple[Decimal, str, Pool]:
+    counterparty_input: DepositCounterpartyInput | None,
+) -> tuple[Decimal, str, Pool, int | None]:
     money = positive_amount(amount, field="amount")
     normalized_ledger_type = _normalize_ledger_type(
         ledger_type, source_order_id=source_order_id
@@ -60,13 +73,13 @@ def _validate_deposit_input(
     if not _can_see_pool(user, pool_id):
         raise _out_of_scope_error(pool_id)
     pool = assert_pool_usable(session, pool_id)
-    _validate_counterparty(session, normalized_ledger_type, counterparty_id)
     if source_order_id is not None:
         try:
             get_order(session, source_order_id, user)
         except NotFound as exc:
             raise _source_order_not_found(source_order_id) from exc
-    return money, normalized_ledger_type, pool
+    resolved_id = _deposit_counterparty_id(session, normalized_ledger_type, counterparty_id, counterparty_input, user)
+    return money, normalized_ledger_type, pool, resolved_id
 
 
 def create_deposit(
@@ -78,6 +91,7 @@ def create_deposit(
     actor: str,
     ledger_type: str = CashflowLedgerType.BUSINESS.value,
     counterparty_id: int | None = None,
+    counterparty_input: DepositCounterpartyInput | None = None,
     source_order_id: int | None = None,
     expected_release_on: date | None = None,
     note: str | None = None,
@@ -85,9 +99,9 @@ def create_deposit(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> Deposit:
-    money, normalized_ledger_type, pool = _validate_deposit_input(
+    money, normalized_ledger_type, pool, counterparty_id = _validate_deposit_input(
         session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
-        counterparty_id=counterparty_id, source_order_id=source_order_id, user=user,
+        counterparty_id=counterparty_id, counterparty_input=counterparty_input, source_order_id=source_order_id, user=user,
     )
     deposit = Deposit(
         pool_id=pool.id,
@@ -171,6 +185,7 @@ def update_deposit(
     actor: str,
     ledger_type: str = CashflowLedgerType.BUSINESS.value,
     counterparty_id: int | None = None,
+    counterparty_input: DepositCounterpartyInput | None = None,
     source_order_id: int | None = None,
     expected_release_on: date | None = None,
     note: str | None = None,
@@ -179,9 +194,9 @@ def update_deposit(
     user: CurrentUser | None = None,
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
-    money, normalized_ledger_type, pool = _validate_deposit_input(
+    money, normalized_ledger_type, pool, counterparty_id = _validate_deposit_input(
         session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
-        counterparty_id=counterparty_id, source_order_id=source_order_id, user=user,
+        counterparty_id=counterparty_id, counterparty_input=counterparty_input, source_order_id=source_order_id, user=user,
     )
 
     hold = session.scalar(

@@ -289,8 +289,11 @@ describe("FinancePage：资金总览", () => {
     expect(result.current.reconciliations.reconciliations).toHaveLength(1);
   });
   it("押金和对账翻页读取服务端下一页", async () => {
-    const first = Array.from({ length: 10 }, (_, index) => ({ ...deposits[0], id: 100 + index }));
-    const second = { ...deposits[0], id: 200, counterparty_id: 888 };
+    const first = [
+      { ...deposits[0], id: 100, counterparty_id: 301, counterparty_no: null },
+      ...Array.from({ length: 9 }, (_, index) => ({ ...deposits[0], id: 101 + index })),
+    ];
+    const second = { ...deposits[0], id: 200, counterparty_id: 888, counterparty_no: "CP0082" };
     vi.mocked(depositsApi.page).mockImplementation(async ({ limit, offset }) => ({
       items: offset ? [second] : first, total: 11, limit, offset,
     }));
@@ -301,11 +304,12 @@ describe("FinancePage：资金总览", () => {
     }));
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(await screen.findByRole("tab", { name: "押金" }));
-    await screen.findAllByText("#99");
+    await screen.findAllByText("CP0016");
+    expect(screen.getByText("#301")).toBeInTheDocument();
     const next = document.querySelector(".ant-pagination-next");
     expect(next).not.toBeNull();
     await ui.click(next!);
-    expect(await screen.findByText("#888")).toBeInTheDocument();
+    expect(await screen.findByText("CP0082")).toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await screen.findAllByText("第一页账户");
     const reconciliationNext = screen.getByRole("tabpanel").querySelector(".ant-pagination-next");
@@ -497,7 +501,7 @@ describe("FinancePage：资金总览", () => {
 
     try {
       await ui.click(screen.getByRole("tab", { name: "押金" }));
-      expect(await screen.findByText("#99")).toBeInTheDocument();
+      expect(await screen.findByText("CP0016")).toBeInTheDocument();
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "新增占用" })).toBeEnabled();
     } finally {
@@ -523,7 +527,7 @@ describe("FinancePage：资金总览", () => {
       await act(async () => { finishDeposits(deposits); await pending; });
     }
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(await screen.findByText("#99")).toBeInTheDocument();
+    expect(await screen.findByText("CP0016")).toBeInTheDocument();
   });
 
   it.each(["押金", "对账"])("%s加载失败时，资金流水仍独立可用", async (kind) => {
@@ -587,7 +591,7 @@ describe("FinancePage：资金总览", () => {
 
     await act(async () => {
       finishPools([{ ...pools[0], name: "旧资金账户" }]);
-      finishDeposits([{ ...deposits[0], counterparty_id: 888 }]);
+      finishDeposits([{ ...deposits[0], counterparty_id: 888, counterparty_no: "CP0082" }]);
       finishReconciliations([{ ...reconciliation, account_label: "旧对账账户" }]);
       await Promise.all([oldPools, oldDeposits, oldReconciliations]);
     });
@@ -595,8 +599,8 @@ describe("FinancePage：资金总览", () => {
     expect(screen.queryByText("旧资金账户")).not.toBeInTheDocument();
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.getByText("#99")).toBeInTheDocument();
-    expect(screen.queryByText("#888")).not.toBeInTheDocument();
+    expect(screen.getByText("CP0016")).toBeInTheDocument();
+    expect(screen.queryByText("CP0082")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     expect(screen.getByText("新对账账户")).toBeInTheDocument();
     expect(screen.queryByText("旧对账账户")).not.toBeInTheDocument();
@@ -645,7 +649,7 @@ describe("FinancePage：资金总览", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("押金加载失败");
       expect(screen.getByRole("button", { name: "新增占用" })).toBeDisabled();
       await ui.click(screen.getByRole("button", { name: "重新加载" }));
-      expect(await screen.findByText("#99")).toBeInTheDocument();
+      expect(await screen.findByText("CP0016")).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "新增占用" })).toBeEnabled());
       expect(reconciliationsApi.page).toHaveBeenCalledTimes(1);
     } finally {

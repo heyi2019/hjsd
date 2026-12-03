@@ -83,22 +83,25 @@ export function resolveRules(
   return stripped;
 }
 
-/** 条件可以依赖普通字段，也可以依赖 form_extra 中的自定义字段。 */
-export function useConditionFieldValue(condField: string | undefined): unknown {
+export type NestedFormRecord = { field: string; extras: string };
+
+/** 在同一份业务记录内读取普通字段或自定义字段作为条件值。 */
+export function useConditionFieldValue(condField: string | undefined, nested?: NestedFormRecord): unknown {
   const form = Form.useFormInstance();
   const fieldRef = useRef(condField);
   fieldRef.current = condField;
+  const recordKey = nested?.field;
+  const extraKey = nested?.extras ?? "form_extra";
   const selectValue = useCallback((values: Record<string, unknown>) => {
     const field = fieldRef.current;
     if (!field) return undefined;
-    const directValue = values?.[field];
-    const extra = values?.form_extra as Record<string, unknown> | undefined;
+    const record = (recordKey ? values?.[recordKey] : values) as Record<string, unknown> | undefined;
+    const directValue = record?.[field];
+    const extra = record?.[extraKey] as Record<string, unknown> | undefined;
     return { field, value: directValue === undefined ? extra?.[field] : directValue };
-  }, []);
+  }, [recordKey, extraKey]);
   Form.useWatch(selectValue, form);
-  if (!condField || !form) return undefined;
-  const directValue = form.getFieldValue(condField);
-  return directValue === undefined ? form.getFieldValue(["form_extra", condField]) : directValue;
+  return condField && form ? selectValue(form.getFieldsValue(true))?.value : undefined;
 }
 
 /** 订阅条件依赖字段的当前值；无条件时返回 undefined。 */

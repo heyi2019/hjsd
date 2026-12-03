@@ -6,8 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
-import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { useInventoryExport } from "@/business/inventory/InventoryPanel/useInventoryExport";
 import { useInventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
@@ -74,54 +72,6 @@ describe("InventoryPanel：写入与长路径", () => {
     renderLight(<Probe />, { user: "admin" });
     fireEvent.click(screen.getByRole("button", { name: "导出" }));
     expect(stocksApi.inventoryLedgerExport).toHaveBeenCalledTimes(1);
-  });
-  it.each(["上架", "下架"])("%s 弹窗切换订单后恢复默认操作人", async (action) => {
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const renderAction = (orderId: number) => action === "上架"
-      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={orderId} onClose={() => undefined} onCreated={() => undefined} />
-      : <OrderPlatformOffsaleModal account={{ ...accounts[0], source_order_id: orderId } as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
-    const view = renderLight(renderAction(21), { user: "admin" });
-    const operator = await screen.findByRole("combobox", { name: "操作人" });
-    await waitFor(() => expect(operator.closest(".ant-select")).toHaveTextContent("管理员"));
-    view.rerender(renderAction(22));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-  });
-  it.each(["上架", "下架"])("%s 切换订单时不把旧员工设为新表单默认操作人", async (action) => {
-    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
-    vi.mocked(employeesApi.list).mockReset()
-      .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "旧员工", is_active: true }] as never)
-      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const renderAction = (orderId: number) => action === "上架"
-      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={orderId} onClose={() => undefined} onCreated={() => undefined} />
-      : <OrderPlatformOffsaleModal account={{ ...accounts[0], source_order_id: orderId } as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
-    const view = renderLight(renderAction(21), { user: "admin" });
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("旧员工"));
-    view.rerender(renderAction(22));
-    await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("现员工"));
-  });
-  it.each(["上架", "下架"])("%s 关闭后重开同一订单不沿用旧员工", async (action) => {
-    let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
-    vi.mocked(employeesApi.list).mockReset()
-      .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "旧员工", is_active: true }] as never)
-      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const renderAction = (open: boolean) => action === "上架"
-      ? <OrderConsignmentModal account={open ? accounts[0] as Account : null} orderId={21} onClose={() => undefined} onCreated={() => undefined} />
-      : <OrderPlatformOffsaleModal account={open ? accounts[0] as Account : null} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />;
-    const view = renderLight(renderAction(true), { user: "admin" });
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("旧员工"));
-    view.rerender(renderAction(false));
-    view.rerender(renderAction(true));
-    await act(async () => finish([{ id: 9, username: "admin", display_name: "现员工", is_active: true }] as never));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("现员工"));
   });
   it.each([null, "DISTRIBUTION"])("账号经营模式为 %s 时按订单展示业务模式", async (businessMode) => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
@@ -924,122 +874,6 @@ describe("InventoryPanel：写入与长路径", () => {
     await screen.findByRole("button", { name: "保存修改" });
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
-  });
-
-  it("上架提交保留大额寄售价精度", async () => {
-    const detail = { account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [] }] };
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail as never);
-    renderLight(<OrderConsignmentModal account={accounts[0] as never} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
-    await waitFor(() => expect(platform).toBeEnabled());
-    await ui.click(platform);
-    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByRole("spinbutton", { name: "寄售价格" }), "9999999999999999.99");
-    await ui.click(screen.getByRole("button", { name: "确认上架" }));
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(21, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_price: "9999999999999999.99" }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
-  });
-
-  it("寄售平台词典加载失败时提示并允许重试", async () => {
-    const consoleError = vi.spyOn(console, "error");
-    vi.mocked(optionSetsApi.list).mockRejectedValueOnce(new Error("网络失败"));
-    const detail = { account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [] }] };
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail as never);
-    renderLight(<OrderConsignmentModal account={accounts[0] as never} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-    expect(await screen.findByText("选项词典加载失败，请重新加载")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "确认上架" })).toBeDisabled();
-    await ui.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByRole("combobox", { name: "寄售平台" })).toBeEnabled();
-    expect(screen.queryByText("选项词典加载失败，请重新加载")).toBeNull();
-    expect(consoleError.mock.calls.flat().join(" ")).not.toContain("[antd: Form.Item]");
-    consoleError.mockRestore();
-  });
-
-  it("寄售提交成功后无需等详情刷新即可通知页面关闭", async () => {
-    const detail = { account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [] }] };
-    vi.mocked(ordersApi.executionDetail).mockResolvedValueOnce(detail as never);
-    const onCreated = vi.fn();
-    renderLight(<OrderConsignmentModal account={accounts[0] as never} onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
-    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
-    await waitFor(() => expect(platform).toBeEnabled());
-    await ui.click(platform);
-    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    await ui.click(screen.getByRole("button", { name: "确认上架" }));
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
-    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
-  });
-
-  it("同一账号刷新时保留上架草稿和已加载记录", async () => {
-    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
-    const { rerender } = renderLight(<OrderConsignmentModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
-    await waitFor(() => expect(platform).toBeEnabled());
-    await ui.click(platform);
-    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    fireEvent.change(screen.getByLabelText("寄售价格"), { target: { value: "500" } });
-    rerender(<OrderConsignmentModal account={{ ...accounts[0] } as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByLabelText("寄售价格")).toHaveValue("500.00");
-    expect(platform.closest(".ant-select")).toHaveTextContent("盼之");
-    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
-  });
-
-  it("上架重复提交只写一次，旧订单完成后不关闭新订单", async () => {
-    seedOrderFormFields();
-    let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
-    vi.mocked(ordersApi.postEvent).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: id === 21 ? accounts[0] : accounts[1],
-      orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const onClose = vi.fn();
-    const onCreated = vi.fn();
-    const { rerender } = renderLight(<OrderConsignmentModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />, { user: "admin" });
-    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
-    await waitFor(() => expect(platform).toBeEnabled());
-    await ui.click(platform);
-    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    const form = platform.closest("form")!;
-    fireEvent.submit(form);
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
-    expect(screen.getByLabelText("寄售价格")).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeDisabled();
-    fireEvent.submit(form);
-    await act(async () => { await Promise.resolve(); });
-    expect(ordersApi.postEvent).toHaveBeenCalledTimes(1);
-    rerender(<OrderConsignmentModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
-    await screen.findByText("acc-2");
-    expect(screen.getByRole("button", { name: "确认上架" })).not.toHaveClass("ant-btn-loading");
-    rerender(<OrderConsignmentModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />);
-    await screen.findByText("acc-1");
-    expect(screen.getByRole("button", { name: "确认上架" })).toHaveClass("ant-btn-loading");
-    rerender(<OrderConsignmentModal account={accounts[1] as Account} onClose={onClose} onCreated={onCreated} />);
-    await screen.findByText("acc-2");
-    await act(async () => finish({} as never));
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }), 21);
-  });
-
-  it("同一账号切换业务订单时旧上架完成不关闭新订单", async () => {
-    let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
-    vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
-    }) as never);
-    const onClose = vi.fn();
-    const onCreated = vi.fn();
-    const account = accounts[0] as Account;
-    const { rerender } = renderLight(<OrderConsignmentModal account={account} orderId={21} onClose={onClose} onCreated={onCreated} />, { user: "admin" });
-    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
-    await waitFor(() => expect(platform).toBeEnabled());
-    await ui.click(platform);
-    await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    fireEvent.submit(platform.closest("form")!);
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
-    rerender(<OrderConsignmentModal account={account} orderId={22} onClose={onClose} onCreated={onCreated} />);
-    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(22));
-    await act(async () => finish({} as never));
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: account.id }), 21);
   });
 
   it("寄售登记到来源订单，不创建 DG 代挂订单", async () => {

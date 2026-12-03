@@ -58,8 +58,11 @@ def test_feature_catalog_columns_and_risk_are_aligned():
         assert row["关联旧编号(BIZ)"] not in {"高", "中", "低"}, row["功能编号"]
 
 
-def test_backend_result_does_not_claim_missing_log(tmp_path, monkeypatch):
-    import conftest as recorder
+def test_backend_result_does_not_claim_missing_log(tmp_path, monkeypatch, request):
+    recorder = next(
+        plugin for plugin in request.config.pluginmanager.get_plugins()
+        if getattr(plugin, "__file__", None) == str(BE_TESTS / "conftest.py")
+    )
 
     result = tmp_path / "results.jsonl"
     monkeypatch.setattr(recorder, "_RESULTS_JSONL", result)

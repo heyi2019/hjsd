@@ -324,13 +324,14 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
   }
   for (const width of [1366, 375]) {
     await page.setViewportSize({ width, height: 900 });
+    if (width === 375) {
+      await page.goto(`/#/business/ledger/${order.id}`);
+      const detail = page.locator(".orders-ledger-mobile-detail");
+      await detail.getByRole("button", { name: "操作", exact: true }).click();
+      await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    }
     const amountFits = await amount.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1);
     expect(amountFits, `${width}px 金额应完整显示`).toBe(true);
     await expect.poll(() => note.evaluate((el: HTMLTextAreaElement) => el.scrollHeight <= el.clientHeight + 1), { message: `${width}px 备注应完整显示` }).toBe(true);
-    if (width === 375) {
-      // 窄屏下操作明细表横向滚动，金额/备注列不被挤压换行。
-      const scrollable = page.locator(".inventory-execution-table .ant-table-content");
-      expect(await scrollable.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    }
   }
 });

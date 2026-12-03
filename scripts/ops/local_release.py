@@ -300,7 +300,7 @@ def gate_commands() -> list[tuple[str, Path, list[str]]]:
         ("导入分层", backend, [str(venv / "lint-imports")]),
         ("共享层检查", backend, [str(venv / "python3"), "scripts/check_shared_layer.py"]),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
-        ("后端全量", backend, [PY313, "run_regression.py", "ci", "--backend-only"]),
+        ("后端全量", backend, [PY313, "run_regression.py", "ci", "--backend-only", "--parallel"]),
         ("前端类型检查", frontend, ["npm", "run", "check"]),
         ("前端全量", frontend, ["npm", "run", "test:full:all"]),
         ("浏览器 E2E", frontend, ["npm", "run", "test:e2e", "--", "--workers=1"]),

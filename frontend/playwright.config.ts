@@ -26,6 +26,7 @@ if (process.env.HEIJIN_EPHEMERAL_E2E !== "1") {
 }
 const E2E_FRONTEND_PORT = process.env.ERP_E2E_FRONTEND_PORT ?? "5181";
 const E2E_FRONTEND_BASE = `http://127.0.0.1:${E2E_FRONTEND_PORT}`;
+const E2E_BUILD_DIR = process.env.ERP_E2E_BUILD_DIR;
 // 真实后端联调用例（auth-login / business-write / finance-write-ui 等）的 API 基址：
 // 直接打 E2E 独立后端（8124），而非常驻 dev 后端（8123），避免误连业务库。
 // 必须为绝对地址——`request` 夹具不绑定 baseURL，相对路径会失败。
@@ -81,7 +82,7 @@ export default defineConfig({
       // 无竞争，E2E 更稳。VITE_API_BASE=/api 由 preview 代理（preview.proxy）转到本套
       // E2E 后端（8124）。reuseExistingServer:false 确保每次新构建的 preview，不误复用
       // 常驻 dev server（5173）或残留实例。
-      command: `ERP_E2E_BACKEND_PORT=${E2E_BACKEND_PORT} VITE_API_BASE=/api npx vite build --mode e2e && npx vite preview --port ${E2E_FRONTEND_PORT} --strictPort`,
+      command: `ERP_E2E_BACKEND_PORT=${E2E_BACKEND_PORT} VITE_API_BASE=/api npx vite build --mode e2e ${E2E_BUILD_DIR ? '--outDir "$ERP_E2E_BUILD_DIR"' : ""} && npx vite preview ${E2E_BUILD_DIR ? '--outDir "$ERP_E2E_BUILD_DIR"' : ""} --port ${E2E_FRONTEND_PORT} --strictPort`,
       ...(process.env.NO_COLOR !== undefined ? { env: { FORCE_COLOR: "0" } } : {}),
       url: E2E_FRONTEND_BASE,
       reuseExistingServer: false,

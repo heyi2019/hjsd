@@ -71,6 +71,10 @@ def test_backend_result_does_not_claim_missing_log(tmp_path, monkeypatch):
     record = json.loads(result.read_text(encoding="utf-8"))
     assert record["status"] == "PASS"
     assert record["evidence"] == ""
+    recorder._RUN_STATE["rows"] = {}
+    report = pytest.TestReport("tests/example.py::test_one", ("tests/example.py", 0, "test_one"), {}, "passed", None, "call", duration=0.5)
+    recorder.pytest_runtest_logreport(report)
+    assert recorder._RUN_STATE["rows"][report.nodeid]["status"] == "PASS"
 
 
 def test_report_archive_preserves_same_date_files(tmp_path, monkeypatch):

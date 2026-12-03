@@ -718,8 +718,7 @@ def _mask_db(url: str) -> str:
 
 def pytest_sessionstart(session):  # noqa: D401
     try:
-        # xdist worker 各自跑在独立库，并发写同一份 results.jsonl 会交错损坏；
-        # 并行模式下的执行结果不落结果库（本就是 best-effort 旁路，非测试结论依据）。
+        # 并行时仅由主进程接收报告并写入结果库，避免 worker 并发写文件。
         if os.environ.get("PYTEST_XDIST_WORKER"):
             _RUN_STATE["run_id"] = None
             return
@@ -736,16 +735,11 @@ def pytest_sessionstart(session):  # noqa: D401
         _RUN_STATE["run_id"] = None
 
 
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item, call):  # noqa: D401
-    outcome = yield
-    try:
-        rep = outcome.get_result()
-    except Exception:
-        return
+def pytest_runtest_logreport(report):  # noqa: D401
+    rep = report
     if _RUN_STATE.get("run_id") is None:
         return
-    nodeid = item.nodeid
+    nodeid = rep.nodeid
     when = rep.when
     existing = _RUN_STATE["rows"].get(nodeid, {})
     # 以更严重的状态覆盖：ERROR > FAIL > SKIP > PASS

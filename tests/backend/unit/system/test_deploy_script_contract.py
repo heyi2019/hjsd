@@ -208,6 +208,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    backend_gate = next(args for name, _, args in module.gate_commands() if name == "后端全量")
+    assert "--parallel" in backend_gate
     commit = "a" * 40
     monkeypatch.setattr(module, "ROOT", tmp_path)
     monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)

@@ -161,6 +161,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "RECONCILIATION_CREATE": "登记对账",
         "RECONCILIATION_RESOLVE": "处置对账差异",
         "CASHFLOW_CREATE": "登记资金流水",
+        "CASHFLOW_DELETE": "删除资金流水",
         "CASHFLOW_REVERSE": "冲销流水",
         "TRANSFER_CREATE": "发起资金划转",
         "TRANSFER_REPAIR": "修复单边划转",

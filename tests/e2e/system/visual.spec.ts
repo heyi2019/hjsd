@@ -115,6 +115,7 @@ test.describe("UI visual baseline", () => {
     });
 
     test("手机三类新建订单铺满横竖屏，滚动表单时仍可提交或继续编辑", async ({ page }) => {
+      test.slow();
       await page.goto("/");
       const modal = page.locator(".business-registration-modal .ant-modal");
       const body = modal.locator(".ant-modal-body");

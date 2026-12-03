@@ -1,0 +1,161 @@
+import { act, screen, waitFor } from "@testing-library/react";
+import { useRef } from "react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderLight } from "@fixtures/render";
+import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
+import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
+import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
+import { stocksApi } from "@/shared/api/stocks.api";
+import { inventoryLedgerResponse } from "@fixtures/api-responses";
+
+vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/orderCashflows.api");
+vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/installments.api");
+vi.mock("@/shared/api/misc.api");
+vi.mock("@/shared/api/options.api");
+vi.mock("@/shared/api/orders-api/orders");
+vi.mock("@/shared/api/orders-api/order-types");
+vi.mock("@/shared/api/orders-api/order-form-fields");
+vi.mock("@/shared/api/orders-api/list-columns");
+vi.mock("@/shared/api/org.api");
+vi.mock("@/shared/api/profitAllocation.api");
+vi.mock("@/shared/api/pools.api");
+vi.mock("@/shared/api/rebates.api");
+vi.mock("@/shared/api/reports.api");
+vi.mock("@/shared/api/stocks.api");
+
+let ui: ReturnType<typeof userEvent.setup>;
+
+beforeEach(() => {
+  ui = setupInventoryWrite();
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+});
+
+describe("InventoryPanel：写入与长路径", () => {
+  it("售出移除后切换页面，不因其他页缺少该账号而重新显示旧库存", async () => {
+    const stale = inventoryLedgerResponse([{
+      account: accounts[0],
+      order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
+    }]);
+    let serverVisible = true;
+    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async (params) => (
+      params.offset ? inventoryLedgerResponse([], { total: 11 }) : !serverVisible ? inventoryLedgerResponse([]) : stale
+    ) as never);
+    function ListProbe() {
+      const list = useInventoryList({});
+      return <><button onClick={() => { list.markLocallyRemoved(1); list.setRows([]); }}>售出</button>
+        <button onClick={() => list.setPage(2)}>第二页</button><button onClick={() => list.setPage(1)}>第一页</button>
+        <button onClick={() => { serverVisible = false; void list.load(); }}>确认售出</button>
+        <button onClick={() => { serverVisible = true; void list.load(); }}>恢复库存</button>
+        <span>{list.rows.map((row) => row.account.game_account).join(",")}</span></>;
+    }
+    renderLight(<ListProbe />, { user: "admin" });
+    expect(await screen.findByText("acc-1")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "售出" }));
+    await ui.click(screen.getByRole("button", { name: "第二页" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
+    await ui.click(screen.getByRole("button", { name: "第一页" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "确认售出" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4));
+    await ui.click(screen.getByRole("button", { name: "恢复库存" }));
+    expect(await screen.findByText("acc-1")).toBeInTheDocument();
+  });
+
+  it("库存末页售出后回到仍有数据的最后一页", async () => {
+    let total = 11;
+    const row = (index: number) => ({
+      account: accounts[index],
+      order: { id: 21 + index, order_no: `HS000${index + 1}`, order_type: "HS", account_id: index + 1, status: "ACTIVE" },
+    });
+    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async ({ offset }) => (
+      inventoryLedgerResponse(offset ? (total > 10 ? [row(1)] : []) : [row(0)], { total })
+    ) as never);
+    function ListProbe() {
+      const list = useInventoryList({});
+      return <><button onClick={() => list.setPage(2)}>第二页</button>
+        <button onClick={() => { total = 10; void list.load(); }}>售出后刷新</button>
+        <span>{`第${list.page}页:${list.rows.map((item) => item.account.game_account).join(",")}`}</span></>;
+    }
+    renderLight(<ListProbe />, { user: "admin" });
+    await screen.findByText("第1页:acc-1");
+    await ui.click(screen.getByRole("button", { name: "第二页" }));
+    await screen.findByText("第2页:acc-2");
+    await ui.click(screen.getByRole("button", { name: "售出后刷新" }));
+    await screen.findByText("第1页:acc-1");
+  });
+
+  it("库存写入完成时按当前筛选刷新，不恢复提交前的旧列表", async () => {
+    const row = (index: number) => ({
+      account: accounts[index],
+      order: { id: 21 + index, order_no: `HS000${index + 1}`, order_type: "HS", account_id: index + 1, status: "ACTIVE" },
+    });
+    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async ({ sort_desc }) => (
+      inventoryLedgerResponse([row(sort_desc ? 0 : 1)])
+    ) as never);
+    function ListProbe() {
+      const list = useInventoryList({});
+      const pendingRefresh = useRef<(() => Promise<void>) | undefined>(undefined);
+      return <><button onClick={() => { pendingRefresh.current = list.load; }}>开始写入</button>
+        <button onClick={() => list.setSortDesc(false)}>切换排序</button>
+        <button onClick={() => void pendingRefresh.current?.()}>写入完成</button>
+        <span>{`库存:${list.rows.map((item) => item.account.game_account).join(",")}`}</span></>;
+    }
+    renderLight(<ListProbe />, { user: "admin" });
+    await screen.findByText("库存:acc-1");
+    await ui.click(screen.getByRole("button", { name: "开始写入" }));
+    await ui.click(screen.getByRole("button", { name: "切换排序" }));
+    await screen.findByText("库存:acc-2");
+    await ui.click(screen.getByRole("button", { name: "写入完成" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ sort_desc: false })));
+    expect(screen.getByText("库存:acc-2")).toBeInTheDocument();
+  });
+
+  it("重新进入库存时先恢复第一页和默认库龄，再发一次请求", async () => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([], { total: 11 }) as never);
+    function ListProbe({ active }: { active: boolean }) {
+      const list = useInventoryList({ active, initialAgeGtDays: 30 });
+      return <><button onClick={() => list.setAgeGtDays(7)}>选择库龄</button>
+        <button onClick={() => list.setPage(2)}>第二页</button></>;
+    }
+    const view = renderLight(<ListProbe active />, { user: "admin" });
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
+    await ui.click(screen.getByRole("button", { name: "选择库龄" }));
+    await ui.click(screen.getByRole("button", { name: "第二页" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 10 })));
+    view.rerender(<ListProbe active={false} />);
+    vi.mocked(stocksApi.inventoryLedger).mockClear();
+    view.rerender(<ListProbe active />);
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+  });
+  it.each(["success", "failure"])("库存筛选切换后忽略较旧请求的%s结果", async (oldResult) => {
+    let resolveOld!: (value: Awaited<ReturnType<typeof stocksApi.inventoryLedger>>) => void;
+    let rejectOld!: (error: Error) => void;
+    const oldRequest = new Promise<Awaited<ReturnType<typeof stocksApi.inventoryLedger>>>((resolve, reject) => { resolveOld = resolve; rejectOld = reject; });
+    vi.mocked(stocksApi.inventoryLedger).mockReturnValueOnce(oldRequest).mockResolvedValueOnce(inventoryLedgerResponse([{
+      account: { ...accounts[0], game_account: "新结果" },
+      order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
+    }], { stats: { account_count: 1, in_transit_cost: "100", over_7d_count: 0, over_30d_count: 0 } }) as never);
+    function ListProbe() {
+      const list = useInventoryList({});
+      return <><button onClick={() => list.setKeyword("新条件")}>筛选</button>
+        <span>{list.rows.map((row) => row.account.game_account).join(",")}</span>
+        <span>{list.error?.message ?? "无错误"}</span></>;
+    }
+    renderLight(<ListProbe />, { user: "admin" });
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1));
+    await ui.click(screen.getByRole("button", { name: "筛选" }));
+    expect(await screen.findByText("新结果")).toBeInTheDocument();
+    await act(async () => {
+      if (oldResult === "failure") rejectOld(new Error("旧请求失败"));
+      else resolveOld(inventoryLedgerResponse([{ account: { ...accounts[0], game_account: "旧结果" }, order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" } }]) as never);
+    });
+    expect(screen.getByText("新结果")).toBeInTheDocument();
+    expect(screen.getByText("无错误")).toBeInTheDocument();
+    expect(screen.queryByText("旧结果")).not.toBeInTheDocument();
+  });
+});

@@ -52,6 +52,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         ]}
       />
       <DataTable<MonthlyPnlRow>
+        mobileSummary={["month", "operating_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

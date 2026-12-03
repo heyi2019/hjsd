@@ -232,6 +232,33 @@ const tableColumns = [
 const tableRows: TableRow[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `第${i + 1}行` }));
 
 describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
+  it("手机摘要保留行操作，次要字段与业务详情可以独立展开", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const onCollect = vi.fn();
+    render(<DataTable<{ id: number; detail: { note: string } }>
+      columns={[
+        { title: "合约号", dataIndex: "id" },
+        { title: "备注", dataIndex: ["detail", "note"] },
+        { title: "操作", key: "actions", render: (_, row) => <button onClick={() => onCollect(row.id)}>登记收款</button> },
+      ]}
+      mobileSummary={["id", "actions"]} rows={[{ id: 17, detail: { note: "现场结算" } }]}
+      expandable={{ expandRowByClick: true, expandedRowRender: () => <span>第 1 期</span> }}
+      page={1} pageSize={10} total={1} onPageChange={() => {}}
+    />);
+    expect(screen.queryByText("现场结算")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "登记收款" }));
+    expect(onCollect).toHaveBeenCalledWith(17);
+    expect(screen.queryByText("第 1 期")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "更多字段" }));
+    expect(screen.getByText("现场结算")).toBeVisible();
+    expect(screen.queryByText("第 1 期")).not.toBeInTheDocument();
+    await ui.click(screen.getByText("17"));
+    expect(screen.getByText("第 1 期")).toBeVisible();
+  });
+
   it("loading 时渲染加载态，不渲染表格", () => {
     const { container } = render(
       <DataTable columns={tableColumns} rows={tableRows} loading page={1} pageSize={10} total={12} onPageChange={() => {}} />,

@@ -345,7 +345,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机旋转后仍可在合约详情内横滑查看期次操作", async ({ page }) => {
+    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page }) => {
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
           id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", order: { order_no: "HS0001", order_type: "HS" },
@@ -357,18 +357,50 @@ test.describe("UI visual baseline", () => {
         }],
       } }));
       await page.goto("/#/business/collections");
-      await page.getByRole("row").filter({ hasText: "HS0001-INS01" }).getByRole("button", { name: /展开|Expand/i }).tap();
+      const contract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
+      const payment = contract.getByRole("button", { name: "登记收款", exact: true });
+      await expect(payment).toBeEnabled();
+      await contract.getByRole("button", { name: /展开|Expand/i }).tap();
       const detail = page.locator(".installment-detail-stack");
+      const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        await expect.poll(() => detail.evaluate((node) => {
-          const rect = node.getBoundingClientRect();
-          return rect.left >= 0 && rect.right <= window.innerWidth;
-        })).toBe(true);
-        const schedule = detail.locator(".ant-table-content").first();
-        await schedule.scrollIntoViewIfNeeded();
-        await schedule.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
-        await expect(detail.getByRole("button", { name: "展期" })).toBeInViewport();
+        for (const control of [payment, extension]) {
+          await expect.poll(() => control.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            if (rect.width <= 0 || rect.left < 0 || rect.right > window.innerWidth) return false;
+            for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (getComputedStyle(ancestor).overflowX === "visible") continue;
+              const left = ancestor.getBoundingClientRect().left + ancestor.clientLeft;
+              if (rect.left < left - 1 || rect.right > left + ancestor.clientWidth + 1) return false;
+            }
+            return true;
+          })).toBe(true);
+        }
+      }
+      await extension.tap();
+      await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
+    });
+
+    test("手机列表字段可勾选，记录和行操作占据主要可用宽度", async ({ page }) => {
+      await page.goto("/#/settings/config-center/field/list-columns");
+      const row = page.getByTestId("list-columns-detail").locator(".ant-table-row").first();
+      const checkbox = row.getByRole("checkbox");
+      const keys = page.getByRole("checkbox", { name: "查看字段键" });
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(checkbox).toBeVisible();
+        const selection = await row.getByRole("cell").filter({ has: page.getByRole("checkbox") }).boundingBox();
+        expect(selection!.width).toBeLessThanOrEqual(44);
+        await checkbox.check();
+        await expect(page.getByRole("button", { name: "隐藏所选列" })).toBeEnabled();
+        await expect(row.getByRole("button", { name: /^下移_/ })).toBeVisible();
+        await checkbox.uncheck();
+        await expect(page.getByRole("button", { name: "隐藏所选列" })).toBeDisabled();
+        await keys.check();
+        await expect(row.getByText("字段键", { exact: true })).toBeVisible();
+        await keys.uncheck();
+        await expect(row.getByText("字段键", { exact: true })).toBeHidden();
       }
     });
 

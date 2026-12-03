@@ -58,6 +58,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         ]}
       />
       <DataTable<BusinessPnlRow>
+        mobileSummary={["order_type", "main_profit", "business_mode", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}
         rows={data?.items ?? []}
         loading={loading}

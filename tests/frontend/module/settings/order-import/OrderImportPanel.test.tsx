@@ -17,6 +17,27 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: [] });
 });
 
+it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const media = window.matchMedia("screen");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...media, media: query, matches: query.includes("(max-width: 640px)"),
+  }));
+  vi.mocked(api.get).mockResolvedValue({ data: [{
+    id: 18, file_name: "历史订单.csv", actor_display_name: "登记员工",
+    imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0,
+    status: "imported", reversible: true,
+  }] });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await screen.findByText("历史订单.csv");
+  const revert = screen.getByRole("button", { name: "撤回" });
+  expect(revert).toBeVisible();
+  await ui.click(screen.getByText(/更多字段/));
+  expect(screen.getByText("登记员工")).toBeVisible();
+  await ui.click(revert);
+  expect(await screen.findByRole("button", { name: "确认撤回" })).toBeVisible();
+});
+
 it("订单导入记录展示批次并在撤回后更新状态", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   let reverted = false;

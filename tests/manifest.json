@@ -74,8 +74,8 @@
         },
         "cases": {
           "fast": 246,
-          "quick": 197,
-          "react": 1217,
+          "quick": 198,
+          "react": 1219,
           "deep": 138
         },
         "byArea": {
@@ -152,7 +152,7 @@
       "config": "frontend/playwright.config.ts",
       "expected": {
         "files": 15,
-        "cases": 69,
+        "cases": 70,
         "byArea": {
           "system": 5,
           "finance": 1,

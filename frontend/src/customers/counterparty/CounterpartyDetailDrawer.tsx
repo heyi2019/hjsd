@@ -54,7 +54,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
         title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}
-        width={640}
+        width="min(640px, 100%)"
         destroyOnHidden
         extra={
           detailData && detailTarget && detailTarget.status === "ACTIVE" ? (
@@ -95,13 +95,15 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
           ) : null}
           <Typography.Title level={5} className="ui-title-spaced">成单明细</Typography.Title>
           <DataTable
+            rowKey="order_id"
+            mobileSummary={["order_no", "status", "trade_date", "profit"]}
             columns={[
               { title: "订单", dataIndex: "order_no" },
               { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
               { title: "角色", render: (_value, row) => row.roles.map((role) => configurableLabel("COUNTERPARTY_TYPE", role)).join("、") || "-" },
-              { title: "状态", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
+              { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
               { title: "日期", dataIndex: "trade_date" },
-              { title: "利润", render: (_value, row) => money(row.profit) },
+              { title: "利润", dataIndex: "profit", render: (_value, row) => money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
             page={1}

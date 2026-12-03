@@ -120,7 +120,7 @@ export function PoolsPanel() {
     { title: "类型", dataIndex: "pool_type", render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
     { title: "默认", dataIndex: "is_default", width: 70, render: (v: boolean | undefined) => (v ? <StatusTag status="ACTIVE" label="默认" /> : null) },
     { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="POOL_STATUS" /> },
-    { title: "操作", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
+    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"
               title={row.status === "ACTIVE" ? "停用该资金账户" : "启用该资金账户"}
@@ -147,6 +147,7 @@ export function PoolsPanel() {
     <Card className="glass" title="资金账户主数据">
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<Pool>
+        mobileSummary={["name", "pool_type", "status", "actions"]}
         columns={columns}
         rows={rows}
         loading={loading}
@@ -160,7 +161,7 @@ export function PoolsPanel() {
         permission="pool.manage"
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
-        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={creating}>
+        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
           <CfgItem name="name" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>

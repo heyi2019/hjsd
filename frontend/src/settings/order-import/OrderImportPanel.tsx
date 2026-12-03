@@ -20,7 +20,7 @@ export function OrderImportPanel() {
     changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
   } = useOrderImport();
   return (
-    <Card className="glass" title="订单导入">
+    <Card className="glass order-import-panel" title="订单导入">
       <div className="ui-stack">
         <Typography.Text type="secondary">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。</Typography.Text>
         <Typography.Text type="secondary">代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</Typography.Text>
@@ -50,24 +50,26 @@ export function OrderImportPanel() {
         {preview && <>
           <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? "预检发现问题，请修正文件后重新预检" : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
-          <DataTable<ImportRow> size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
-            { title: "位置", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
+          <DataTable<ImportRow> mobileSummary={["position", "order_no", "action", "issues"]}
+            size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
+            { title: "位置", key: "position", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
             { title: "订单号", dataIndex: "order_no" },
-            { title: "处理", render: (_, row) => ACTION_LABEL[row.action] },
-            { title: "问题与提示", render: (_, row) => <Space direction="vertical" size={0}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
+            { title: "处理", key: "action", render: (_, row) => ACTION_LABEL[row.action] },
+            { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={0}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />
         </>}
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={5}>导入记录</Typography.Title>
         {historyError && <Alert type="error" showIcon message={historyError} />}
-        <DataTable<ImportHistory> size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
+        <DataTable<ImportHistory> mobileSummary={["file_name", "imported_at", "status", "actions"]}
+          size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} scroll={{ x: 820 }} columns={[
             { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },
             { title: "文件", dataIndex: "file_name" },
             { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
             { title: "处理结果", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
-            { title: "状态", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
-            { title: "操作", render: (_, row) => row.reversible ? <ConfirmButton
+            { title: "状态", key: "status", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
+            { title: "操作", key: "actions", render: (_, row) => row.reversible ? <ConfirmButton
               permission="order.create"
               title="确认撤回本次导入？"
               description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"

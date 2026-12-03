@@ -9,6 +9,8 @@
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useMobileViewport } from "../hooks/useMobileViewport";
+import { mobileRecordColumns } from "./mobile/MobileTableRecord";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
 
@@ -19,6 +21,8 @@ export function DataTableLoadingProvider({ children, enabled = true, preparing =
 
 export function DataTable<T>(props: {
   columns: ColumnsType<T>;
+  /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
+  mobileSummary?: readonly string[];
   rows: T[];
   loading?: boolean;
   /** 首次加载或空列表刷新时保留表头，在表格内容区显示加载状态。 */
@@ -49,6 +53,7 @@ export function DataTable<T>(props: {
   size?: TableProps<T>["size"];
 }) {
   const loadingMode = useContext(TableLoadingContext);
+  const mobile = useMobileViewport(Boolean(props.mobileSummary));
   const loading = Boolean(props.loading || loadingMode === "preparing");
   const showHeaderWhileLoading = props.showHeaderWhileLoading ?? loadingMode !== "default";
   const defaultRowKey = (row: T) => {
@@ -127,19 +132,22 @@ export function DataTable<T>(props: {
         },
       };
   const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
-  const tableScroll = displayedRows.length > 0 ? (props.scroll ?? { x: "max-content" }) : undefined;
+  const recordLayout = mobile && props.mobileSummary;
+  const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
 
   return (
-    <div className={`ui-table-wrap ui-datatable${props.className ? ` ${props.className}` : ""}`}>
+    <div className={`ui-table-wrap ui-datatable${recordLayout ? " ui-datatable--records" : ""}${props.className ? ` ${props.className}` : ""}`}>
       <div ref={tableContent} aria-hidden={refreshing || undefined} aria-busy={loading || undefined}>
         <Table<T>
           aria-label={props.ariaLabel}
           size={props.size ?? "small"}
-          columns={props.columns}
+          columns={recordLayout ? mobileRecordColumns(props.columns, recordLayout) : props.columns}
+          showHeader={!recordLayout || Boolean(props.rowSelection)}
+          tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}
           rowKey={props.rowKey ?? defaultRowKey}
-          expandable={props.expandable}
-          rowSelection={props.rowSelection}
+          expandable={recordLayout && props.expandable ? { columnWidth: 36, ...props.expandable } : props.expandable}
+          rowSelection={recordLayout && props.rowSelection ? { columnWidth: 36, ...props.rowSelection } : props.rowSelection}
           onRow={props.onRow}
           // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或
           // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。

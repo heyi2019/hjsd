@@ -50,7 +50,7 @@ export function renderOrderFormFieldEditorForm(params: {
         layout="inline"
         onFinish={submit}
         disabled={editorDisabled}
-        className="ui-form-spaced"
+        className="settings-editor"
         initialValues={{ field_type: "TEXT", sort_order: 0, section: "EXTRA" }}
       >
         {editingId === null && (
@@ -88,7 +88,7 @@ export function renderOrderFormFieldEditorForm(params: {
               {(fields, { add, remove }) => (
                 <Space direction="vertical" className="ui-control-full">
                   {fields.map(({ key, name, ...restField }) => (
-                    <Space key={key} align="baseline">
+                    <Space key={key} align="baseline" wrap>
                       <Form.Item {...restField} name={[name, "value"]} hidden><Input /></Form.Item>
                       <Form.Item {...restField} name={[name, "label"]} noStyle rules={[{ required: true, whitespace: true, message: "请输入选项名称" }]}>
                         <Input placeholder="选项名称" className="ui-control-width-200" />

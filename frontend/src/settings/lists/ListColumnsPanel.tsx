@@ -234,6 +234,7 @@ export function ListColumnsPanel() {
 
       <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
+          mobileSummary={["label", "key", "position", "is_visible", "actions"]}
           columns={columns}
           rows={rows}
           rowKey="key"

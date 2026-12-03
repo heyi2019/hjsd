@@ -55,6 +55,7 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <Typography.Text type="secondary">系统余额是创建对账时截至对账日期的已入账流水累计净额。之后修改流水或押金不会改变已保存的对账和首次快照。</Typography.Text>
       <DataTable<Reconciliation>
+        mobileSummary={["pool", "difference", "reconciled_on", "status", "actions"]}
         columns={arrangeReconciliationColumns(reconciliationColumns)}
         rows={reconciliationUnavailable ? [] : reconciliations}
         controlledPaging

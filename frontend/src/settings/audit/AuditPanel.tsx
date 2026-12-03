@@ -1,6 +1,6 @@
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { Card, Input } from "antd";
+import { Input } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,6 +29,7 @@ const CONFIG_ITEM_OPTIONS = [
 const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 const ACTION_FALLBACK = Object.entries(AUDIT_ACTION_LABEL).map(([value, label]) => ({ value, label }));
 import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
 export function AuditPanel() {
@@ -97,8 +98,9 @@ export function AuditPanel() {
   return (
     <section className="ui-stack">
       <ErrorBanner error={error} onRetry={() => void load()} />
-      <Card className="glass" title="审计记录">
-        <div className="ui-filter-bar audit-filter-bar">
+      <ListPanelCard title="审计记录" filterLayout="flex" filterClassName="audit-filter-bar"
+        activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
+        filters={<>
           <Select
             allowClear
             showSearch
@@ -150,9 +152,10 @@ export function AuditPanel() {
             value={toDate ? dayjs(toDate) : null}
             onChange={(value) => setToDate(value?.format("YYYY-MM-DD") ?? "")}
           />
-        </div>
-        <DataTable<AuditLogRow> columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
-      </Card>
+        </>}>
+        <DataTable<AuditLogRow> mobileSummary={["action", "occurred_at", "actor", "entity_type"]}
+          columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
+      </ListPanelCard>
     </section>
   );
 }

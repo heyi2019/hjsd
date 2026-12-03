@@ -150,6 +150,7 @@ function ContractTable({
       >
         <DataTable<Installment>
           columns={columns}
+          mobileSummary={["inst_no", "status", "party", "remaining", "actions"]}
           rows={rows}
           loading={loading}
           page={page}
@@ -165,6 +166,7 @@ function ContractTable({
               return (
                 <div className="installment-detail-stack">
                   <DataTable<Schedule>
+                    mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
                     rows={row.schedules}
                     page={1}
                     pageSize={20}
@@ -177,6 +179,7 @@ function ContractTable({
                     <div>
                       <Typography.Text strong>动作操作人</Typography.Text>
                       <DataTable
+                        mobileSummary={["operation_key", "operator_user_ids", "occurred_at"]}
                         rows={operationOperators}
                         page={1}
                         pageSize={20}

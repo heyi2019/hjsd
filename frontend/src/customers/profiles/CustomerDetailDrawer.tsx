@@ -60,7 +60,7 @@ export function CustomerDetailDrawer({
         title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}
-        width={720}
+        width="min(720px, 100%)"
         destroyOnHidden
         extra={
           customer && customer.status === "ACTIVE" ? (
@@ -135,17 +135,20 @@ export function CustomerDetailDrawer({
                 />
                 <Typography.Title level={5} className="ui-title-spaced">关联订单</Typography.Title>
                 <DataTable<CustomerBusiness>
+                  rowKey="order_id"
+                  mobileSummary={["order_no", "status", "roles", "trade_date"]}
                   columns={[
                     { title: "订单", dataIndex: "order_no" },
                     { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
                     {
                       title: "角色",
+                      dataIndex: "roles",
                       render: (_value, row) =>
                         row.roles
                           .map((role) => configurableLabel("ORDER_CUSTOMER_ROLE", role))
                           .join("、") || "-",
                     },
-                    { title: "状态", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
+                    { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
                     { title: "日期", dataIndex: "trade_date" },
                   ]}
                   rows={detailData.business}
@@ -158,13 +161,14 @@ export function CustomerDetailDrawer({
                />
                 <Typography.Title level={5} className="ui-title-spaced">分期收款</Typography.Title>
                 <DataTable<CustomerInstallment>
+                  mobileSummary={["inst_no", "status", "remaining_amount", "overdue_periods"]}
                   columns={[
                     { title: "合约", dataIndex: "inst_no" },
                     { title: "订单", dataIndex: "order_no" },
-                    { title: "状态", render: (_value, row) => <StatusTag status={row.status} optionSet="INSTALLMENT_STATUS" /> },
+                    { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="INSTALLMENT_STATUS" /> },
                     { title: "已收", render: (_value, row) => `¥${money(row.paid_amount)}` },
-                    { title: "剩余", render: (_value, row) => `¥${money(row.remaining_amount)}` },
-                    { title: "逾期", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : "-" },
+                    { title: "剩余", dataIndex: "remaining_amount", render: (_value, row) => `¥${money(row.remaining_amount)}` },
+                    { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : "-" },
                   ]}
                   rows={detailData.installments}
                   page={1}

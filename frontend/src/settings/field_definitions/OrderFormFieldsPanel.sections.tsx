@@ -27,6 +27,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
       <Card className="glass order-form-section-management" title="板块管理">
         <div data-testid="form-section-management">
           <DataTable<SectionManagementRow>
+            mobileSummary={["label", "count", "actions"]}
             className="order-form-section-management__table"
             columns={[
               { title: "板块键", dataIndex: "value", render: (value: string) => <Typography.Text code>{value}</Typography.Text>, width: 150 },
@@ -39,6 +40,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
               { title: "排序", render: (_value, row) => row.index + 1, width: 72 },
               {
                 title: "操作",
+                key: "actions",
                 render: (_value, row) => (
                   <PermissionGate permission="field-definition.manage">
                     <Space size={2}>

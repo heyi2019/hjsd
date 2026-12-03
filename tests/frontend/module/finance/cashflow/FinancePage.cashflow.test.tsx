@@ -29,6 +29,24 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金流水", () => {
+  it("手机资金明细直接显示收支金额，展开后可查看流水备注", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
+      { ...cashflows[0], note: "平台核账凭证" },
+    ]));
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const panel = screen.getByRole("tabpanel", { name: "资金明细" });
+    await within(panel).findByText("ZC00001");
+    expect(within(panel).getByText("支出", { exact: true })).toBeVisible();
+    expect(within(panel).getByText("500.00", { exact: true })).toBeVisible();
+    await ui.click(within(panel).getByRole("button", { name: /更多字段/ }));
+    expect(within(panel).getByText("平台核账凭证")).toBeVisible();
+  });
+
   it("进入总览不请求流水，打开资金明细后才加载", async () => {
     renderLight(<><PeriodReadyProbe /><FinancePage /></>, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });

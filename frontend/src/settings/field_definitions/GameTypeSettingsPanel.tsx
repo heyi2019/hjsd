@@ -95,7 +95,7 @@ export function GameTypeSettingsPanel() {
 
   const columns: ColumnsType<GameTypeOption> = [
     { title: "游戏类型", dataIndex: "name" },
-    { title: "渠道／区服", render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
+    { title: "渠道／区服", key: "channel_regions", render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
     { title: "排序", dataIndex: "sort_order" },
     {
       title: "默认",
@@ -116,6 +116,7 @@ export function GameTypeSettingsPanel() {
     },
     {
       title: "操作",
+      key: "actions",
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>
@@ -170,6 +171,7 @@ export function GameTypeSettingsPanel() {
       <div className="settings-subpanel game-type-settings__container">
         <Typography.Title level={5}>已配置游戏类型</Typography.Title>
         <DataTable<GameTypeOption>
+          mobileSummary={["name", "channel_regions", "is_active", "actions"]}
           size="small"
           rowKey="id"
           columns={columns}
@@ -186,7 +188,7 @@ export function GameTypeSettingsPanel() {
       <PermissionGate permission="order-type.manage">
         <div className="settings-subpanel game-type-settings__container">
           <Typography.Title level={5}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
-        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={busy} initialValues={{ sort_order: 0 }}>
+        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={busy} initialValues={{ sort_order: 0 }}>
             <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
@@ -196,7 +198,7 @@ export function GameTypeSettingsPanel() {
             <CfgGroup name="channel_regions" label="渠道／区服">
               <Form.List name="channel_regions">
                 {(fields, { add, remove }) => <Space direction="vertical">
-                  {fields.map(({ key, name, ...restField }, index) => <Space key={key}>
+                  {fields.map(({ key, name, ...restField }, index) => <Space key={key} wrap>
                     <Form.Item {...restField} name={[name, "value"]} hidden><Input /></Form.Item>
                     <Form.Item {...restField} name={[name, "label"]} noStyle rules={[{ required: true, whitespace: true, message: "请输入渠道名称" }]}>
                       <Input aria-label={`渠道名称 ${index + 1}`} placeholder="例如：安卓QQ" className="ui-control-width-200" />

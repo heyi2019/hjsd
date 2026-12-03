@@ -153,6 +153,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       }
     >
       <DataTable<Lead>
+        mobileSummary={["customer_display_name", "target", "status", "budget", "actions"]}
         columns={arrangeColumns(columns)}
         rows={error ? [] : rows}
         loading={loading}

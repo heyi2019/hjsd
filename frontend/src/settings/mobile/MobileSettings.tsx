@@ -3,6 +3,7 @@ import { MobileNavLink, MobilePageHeader } from "../../shared/ui/MobileNavigatio
 import { TeamsPanel } from "../users/TeamsPanel";
 import { UsersPanel } from "../users/UsersPanel";
 import { MobileConfigCenterPanel } from "./MobileConfigCenterPanel";
+import "./MobileSettings.css";
 
 interface TabItem {
   key: string;
@@ -13,7 +14,7 @@ interface TabItem {
 export function MobileSettings({ items }: { items: TabItem[] }) {
   const organization = items.find((item) => item.key === "organization");
   return (
-    <section className="ui-stack mobile-drilldown-page">
+    <section className="ui-stack mobile-drilldown-page mobile-settings">
       <Routes>
         <Route path="/settings" element={<>
           <MobilePageHeader title="设置" parent="/me" parentLabel="我的" />

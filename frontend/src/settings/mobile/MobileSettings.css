@@ -1,0 +1,65 @@
+.mobile-settings .settings-editor.ant-form-inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.mobile-settings .settings-editor .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+
+.mobile-settings .settings-editor .ant-form-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mobile-settings .settings-editor .ant-form-item-label {
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+
+.mobile-settings .settings-editor :is(.ant-select, .ant-input-number, .ant-form-item-control) {
+  min-width: 0;
+  width: 100%;
+}
+
+.mobile-settings .settings-editor :is(.ant-space, .ant-space-item, .ant-input) {
+  max-width: 100%;
+}
+
+.mobile-settings .order-form-section-management__editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.mobile-settings .order-form-section-management__editor input {
+  width: 100%;
+}
+
+.mobile-settings .order-import-panel :is(.ant-space-item, input[type="file"]) {
+  max-width: 100%;
+}
+
+.mobile-settings .order-import-panel label:has(input[type="file"]) {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.mobile-settings .audit-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.mobile-settings .audit-filter-bar :is(.audit-filter-select, .audit-filter-field, .audit-filter-date) {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+}
+
+.mobile-settings .audit-filter-field .audit-filter-input {
+  min-width: 0;
+}

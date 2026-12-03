@@ -163,6 +163,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       }
     >
       <DataTable<Cashflow>
+        mobileSummary={["flow_no", "amount", "direction", "occurred_on", "pool_name"]}
         columns={arrangeCashflowColumns(cashflowColumns)}
         rows={cashflowUnavailable ? [] : cashflows}
         page={cashflowPage}

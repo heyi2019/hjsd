@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-export function useMobileViewport() {
-  const [viewport] = useState(() => window.matchMedia(
+export function useMobileViewport(enabled = true) {
+  const viewport = useMemo(() => enabled ? window.matchMedia(
     "(max-width: 640px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)",
-  ));
-  const [mobile, setMobile] = useState(viewport.matches);
+  ) : null, [enabled]);
+  const [mobile, setMobile] = useState(viewport?.matches ?? false);
   useEffect(() => {
+    if (!viewport) return;
     const sync = () => setMobile(viewport.matches);
     viewport.addEventListener("change", sync);
     sync();
     return () => viewport.removeEventListener("change", sync);
   }, [viewport]);
-  return mobile;
+  return enabled && mobile;
 }

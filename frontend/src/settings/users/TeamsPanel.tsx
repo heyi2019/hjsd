@@ -35,6 +35,7 @@ export function TeamsPanel() {
   return <Card className="glass" title="团队管理">
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team>
+      mobileSummary={["name", "is_active", "actions"]}
       className="ui-admin-table"
       rows={rows}
       page={1}
@@ -48,7 +49,7 @@ export function TeamsPanel() {
         { title: "团队名称", dataIndex: "name" },
         { title: "说明", dataIndex: "description" },
         { title: "状态", dataIndex: "is_active", render: (value: boolean) => value ? "启用" : "停用" },
-        { title: "操作", render: (_: unknown, team: Team) => <ConfirmButton
+        { title: "操作", key: "actions", render: (_: unknown, team: Team) => <ConfirmButton
               permission="user.manage"
               size="small"
               title={team.is_active ? "停用该团队" : "启用该团队"}
@@ -60,7 +61,7 @@ export function TeamsPanel() {
             </ConfirmButton> },
       ]}
     />
-    <BusinessRegistrationForm form={form} layout="inline" onFinish={submit} disabled={creating}>
+    <BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" rules={[{ required: true }]}><Input placeholder="团队名称" /></Form.Item>
       <Form.Item name="description"><Input placeholder="说明（可选）" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>新增团队</PermissionButton>

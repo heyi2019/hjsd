@@ -110,6 +110,7 @@ export function buildOrderFormFieldColumns(params: {
     },
     {
       title: "操作",
+      key: "actions",
       render: (_v, row) => (
         <PermissionGate permission="field-definition.manage">
           <Space size={2}>

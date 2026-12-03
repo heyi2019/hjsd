@@ -75,6 +75,7 @@ SOURCE_FILES = {
     "frontend/src/operations/reports/OperatingPnlReport.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/ReportExportButton.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/lists/ListColumnsPanel.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/panels/useConfigGroups.ts": (VISUAL_SPEC,),
 }
 

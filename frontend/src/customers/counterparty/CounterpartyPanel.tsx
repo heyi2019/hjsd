@@ -125,6 +125,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
         }
       >
         <DataTable<Counterparty>
+          mobileSummary={["display_name", "counterparty_no", "type", "status", "actions"]}
           columns={arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={loading || (rows === null && !error)}

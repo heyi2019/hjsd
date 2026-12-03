@@ -125,6 +125,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
       >
         <DataTable<Customer>
+          mobileSummary={["display_name", "customer_no", "status", "actions"]}
           // 移动端隐藏按列 key 绑定，不随「设置 → 列表字段」的过滤/排序而错位。
           columns={markMobileHiddenColumns(arrangeColumns(columns), CUSTOMER_MOBILE_HIDDEN_KEYS)}
           rows={error ? [] : rows ?? []}

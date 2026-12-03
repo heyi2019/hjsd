@@ -98,6 +98,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     { title: "日期", dataIndex: "occurred_on" },
     {
       title: "资金账户",
+      key: "pool_name",
       render: (_v, row) => ((ctrl?.fundsReady ?? true) ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? row.pool_id,
     },
     {
@@ -119,6 +120,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
     {
       title: "操作",
+      key: "actions",
       width: 150,
       render: (_v, row) => (
         row.source_type !== "MANUAL" || row.is_reversed ? null : (
@@ -182,6 +184,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         }
       >
         <DataTable<Cashflow>
+          mobileSummary={["category", "amount", "direction", "occurred_on", "pool_name", "actions"]}
           columns={columns}
           rows={error ? [] : flows}
           page={page}

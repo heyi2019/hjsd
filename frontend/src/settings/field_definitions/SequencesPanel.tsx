@@ -97,6 +97,7 @@ export function SequencesPanel() {
       ) : (
         <>
           <DataTable<SequenceRow>
+            mobileSummary={["label", "current_value", "next_number"]}
             ariaLabel="编号序列"
             columns={columns}
             rows={sequenceRows}

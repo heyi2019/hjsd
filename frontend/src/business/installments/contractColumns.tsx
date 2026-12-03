@@ -184,7 +184,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ];
 
   const scheduleColumns: ColumnsType<Schedule> = [
-    { title: "期次", render: (_v, s) => (s.period_no === 0 ? "首付" : `第 ${s.period_no} 期`) },
+    { title: "期次", dataIndex: "period_no", render: (_v, s) => (s.period_no === 0 ? "首付" : `第 ${s.period_no} 期`) },
     { title: "到期日", dataIndex: "due_on" },
     {
       title: "应收",
@@ -216,6 +216,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     } },
     {
       title: "操作",
+      key: "actions",
       render: (_v, schedule) => (
         <Space size={2}>
           <PermissionButton

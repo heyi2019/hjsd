@@ -18,7 +18,6 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.core.database import get_db
 
-pytestmark = pytest.mark.db
 
 
 def _cashflow_original(flow, *fields):

@@ -118,6 +118,8 @@ def test_perf_probe_source_must_match_container_port(monkeypatch, url, valid):
 DECLARED_DB_FILES = {
     "test_core_contract.py",
     "test_migration.py",
+    "test_migration_dictionary_forms.py",
+    "test_migration_finance_profit.py",
     "test_numbering.py",
     # 并发测试额外创建临时数据库并使用独立连接，必须排除在不连库通道之外。
     "test_installment_payment_concurrency.py",
@@ -125,8 +127,13 @@ DECLARED_DB_FILES = {
     "test_inventory_offsale_atomic.py",  # 下架事务测试自建临时数据库
     "test_orders_roles.py",  # 角色并发测试自建临时数据库
     "test_order_execution_listing.py",  # 上下架并发测试自建临时数据库
-    "test_option_sets_api.py",  # 字典并发及迁移测试自建临时数据库
+    "test_option_sets_api.py",
+    "test_business_dictionary_contract.py",
+    "test_option_sets_concurrency.py",  # 字典并发及迁移测试自建临时数据库
     "test_cashflow_write_concurrency.py",
+    "test_rebate_reconciliation_concurrency.py",
+    "test_pool_transfer_concurrency.py",
+    "test_order_finance_date_concurrency.py",
     "test_order_execution_edit.py",  # 账号编辑并发测试使用独立临时数据库
     "test_leads_contract.py",  # 客户合并和需求状态并发使用独立临时数据库
     "test_cashflow_totals.py",  # 导出快照并发验证使用独立连接

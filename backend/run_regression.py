@@ -228,6 +228,9 @@ GROUPS = {
         "tests/backend/integration/business/installments/test_installment_payment_api.py",
         "tests/backend/integration/business/installments/test_installment_recovery_api.py",
         "tests/backend/integration/operations/reports/test_reporting_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_monthly_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_commission_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_order_profit_contract.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
     ],
     "foundation": [
@@ -245,6 +248,8 @@ GROUPS = {
         "tests/backend/integration/settings/field_definitions/test_game_types.py",
         "tests/backend/integration/settings/field_definitions/test_game_types_contract.py",
         "tests/backend/integration/settings/options/test_option_sets_api.py",
+        "tests/backend/integration/settings/options/test_business_dictionary_contract.py",
+        "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
     ],
     "accounts": [
@@ -352,6 +357,9 @@ GROUPS = {
         "tests/backend/integration/business/shared/test_flow_distribution.py",
         "tests/backend/integration/finance/cashflow/test_cashflow_totals.py",
         "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py",
+        "tests/backend/integration/finance/shared/test_rebate_reconciliation_concurrency.py",
+        "tests/backend/integration/finance/shared/test_pool_transfer_concurrency.py",
+        "tests/backend/integration/finance/shared/test_order_finance_date_concurrency.py",
         "tests/backend/integration/finance/test_pool_balances_batch.py",
         "tests/backend/integration/finance/cashflow/test_studio_cashflow_summary.py",
         # 2026-11-12 金额链路/裁决批次（资金两方向、金额大类口径）
@@ -370,6 +378,9 @@ GROUPS = {
     ],
     "reporting": [
         "tests/backend/integration/operations/reports/test_reporting_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_monthly_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_commission_contract.py",
+        "tests/backend/integration/operations/reports/test_reporting_order_profit_contract.py",
         "tests/backend/unit/operations/reports/test_report_export_columns.py",
         "tests/backend/unit/operations/test_xlsx_sheet_capacity.py",
         "tests/backend/integration/operations/reports/test_reporting_service.py",
@@ -378,6 +389,9 @@ GROUPS = {
         "tests/backend/integration/operations/reports/test_profit_monthly_accounting.py",
         "tests/backend/integration/operations/reports/test_data_center_summary.py",
         "tests/backend/integration/operations/test_list_export_csv.py",
+        "tests/backend/integration/operations/test_order_export_history_labels.py",
+        "tests/backend/integration/operations/test_order_export_workbook.py",
+        "tests/backend/integration/operations/test_other_list_exports.py",
         "tests/backend/unit/settings/lists/test_list_scope_ui_parity.py",
     ],
     "profit-allocation": [
@@ -395,6 +409,8 @@ GROUPS = {
     ],
     "migration": [
         "tests/backend/integration/system/test_migration.py",
+        "tests/backend/integration/system/test_migration_dictionary_forms.py",
+        "tests/backend/integration/system/test_migration_finance_profit.py",
     ],
     # 跨域基建板块：列表列/导出、部署脚本、覆盖率与迁移基线——改动常横跨多域。
     "platform": [
@@ -402,6 +418,9 @@ GROUPS = {
         "tests/backend/integration/settings/lists/test_list_columns.py",
         "tests/backend/integration/settings/lists/test_list_custom_columns.py",
         "tests/backend/integration/operations/test_list_export_csv.py",
+        "tests/backend/integration/operations/test_order_export_history_labels.py",
+        "tests/backend/integration/operations/test_order_export_workbook.py",
+        "tests/backend/integration/operations/test_other_list_exports.py",
         "tests/backend/unit/system/test_deploy_script_contract.py",
         "tests/backend/unit/system/test_release_local_contract.py",
         "tests/backend/unit/system/test_deploy_migration_contract.py",

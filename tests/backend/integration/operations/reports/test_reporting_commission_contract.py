@@ -1,0 +1,469 @@
+"""REPORT-01 报表功能契约：月度损益、分润对账、业务损益 与订单利润口径。"""
+
+from __future__ import annotations
+
+
+import csv
+
+import io
+
+from datetime import date, datetime
+
+from decimal import Decimal
+
+
+from uuid import uuid4
+
+import pytest
+
+from sqlalchemy import select
+
+from app.business.inventory.account_create import create_account
+
+from app.core.errors import PermissionDenied
+
+
+from app.core.security import CurrentUser
+
+from app.core.tokens import build_access_token
+
+from app.domain.enums import (
+    OrderStatus,
+)
+
+from app.domain.foundation import Pool
+
+from app.domain.trade_models.account import Account
+
+
+from app.domain.users import User
+
+from app.finance.cashflow.writes.create import create_cashflow
+
+
+
+
+from app.business.orders.creation.create import create_order
+
+from app.business.orders.event_processing.events import post_event
+
+from app.business.profit_allocation import write as policy_allocations
+
+
+
+from app.operations.reports.commission import commission_reconciliation
+
+
+from app.shared.order_amounts import order_amounts
+
+D = date(2026, 10, 4)        # 主测试日（与 m4 一致）
+
+EARLY = date(2026, 9, 15)    # 月初侧样本（用于 from 过滤）
+
+MID_GATE = date(2026, 10, 1)  # 月份闸门
+
+def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
+    if account_id is None:
+        account_id = create_account(
+            seeded_db,
+            game_account=f"report-{uuid4().hex[:12]}",
+            business_mode="SELF",
+            inventory_type="RECOVERY",
+            actor="pytest",
+        ).id
+    return create_order(
+        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        account_id=account_id,
+    )
+
+def _month_item(data: dict, month: str) -> dict:
+    matched = [item for item in data["items"] if item["month"] == month]
+    assert matched, f"月份 {month} 不在报表中: {[i['month'] for i in data['items']]}"
+    return matched[0]
+
+def _commission_details(data: dict) -> list[dict]:
+    return [
+        detail
+        for order in data["order_groups"]
+        for detail in order["orders"]
+    ]
+
+def _direct_cost(seeded_db, order_id: int, amount: str, occurred_on: date) -> None:
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+    assert pool is not None
+    create_cashflow(
+        seeded_db,
+        pool_id=pool.id,
+        occurred_on=occurred_on,
+        direction="OUT",
+        accounting_attribute="SELF_DIRECT_COST",
+        category="OTHER",
+        amount=Decimal(amount),
+        actor="pytest",
+        order_id=order_id,
+        note="订单直接支出",
+    )
+
+def _set_equal_allocations(seeded_db, order) -> None:
+    profit = order_amounts(seeded_db, order.id)["PROFIT"]
+    company_rate = Decimal("50") if profit < 0 else Decimal("40")
+    person_rate = (Decimal("100") - company_rate) / 2
+    policy_allocations.set_allocations(seeded_db, order.id, items=[
+        {"user_id": 7, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": 8, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
+    ], actor="pytest")
+
+from app.finance.rebate.rebate_create import create_rebate  # noqa: E402
+
+from app.operations.reports.export import report_for_export  # noqa: E402
+
+from app.operations.router import business_pnl  # noqa: E402
+
+def _pool1_user(seeded_db) -> CurrentUser:
+    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    from app.core.tokens import hash_password
+    from app.domain.users import User
+
+    row = User(
+        username=f"r2scope-{uuid4().hex[:8]}",
+        display_name="月度损益 Scope",
+        password_hash=hash_password("scope-pass-123"),
+        role="OPERATOR",
+        owner_scope="SELF",
+        pool_ids=[1],
+        team_ids=[],
+        is_active=True,
+    )
+    seeded_db.add(row)
+    seeded_db.flush()
+    return CurrentUser(
+        id=row.id,
+        username=row.username,
+        roles=(),
+        permissions=frozenset(),
+        pool_ids=frozenset({1}),
+        owner_scope="SELF",
+    )
+
+def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seeded_client, headers):
+    orders = []
+    for trade_day in (EARLY, D, D):
+        order = _order(seeded_db, trade_date=trade_day)
+        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=trade_day, actor="pytest")
+        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=trade_day, actor="pytest")
+        _set_equal_allocations(seeded_db, order)
+        orders.append(order)
+    params = {"all_people": "true", "user_id": 7, "limit": 1, "offset": 1, "sort_desc": "true"}
+    page = seeded_client.get("/api/reports/commission", params=params, headers=headers)
+    assert page.status_code == 200, page.text
+    result = page.json()
+    assert [group["order_id"] for group in result["order_groups"]] == [orders[1].id]
+    assert result["total"] == {"order_count": 3, "profit_base": "54.00"}
+    assert {person["user_id"] for person in result["people"]} == {7, 8}
+    assert all(row["user_id"] == 7 for row in _commission_details(result))
+    ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)
+    assert [group["order_id"] for group in ascending.json()["order_groups"]] == [orders[0].id, orders[1].id]
+    exported = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true", "user_id": 7, "sort_desc": "true"}, headers=headers)
+    all_rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
+    assert "订单数" in all_rows[0] and "order_count" not in all_rows[0]
+    assert next(row for row in all_rows if row["行类型"] == "合计")["订单数"] == "3"
+    rows = [row for row in all_rows if row["行类型"] == "明细"]
+    assert [row["订单号"] for row in rows] == [order.order_no for order in reversed(orders)]
+
+class TestCommission:
+    def test_personal_commission_total_reuses_rounding_without_detail_queries(self, seeded_db):
+        from sqlalchemy import event
+        from app.workbench.overview.service import workbench_summary
+
+        for sale in ("100.01", "90.00"):
+            order = _order(seeded_db)
+            post_event(seeded_db, order.id, event_type="BUY", amount="100.00", occurred_on=D, actor="pytest")
+            post_event(seeded_db, order.id, event_type="SELL", amount=sale, occurred_on=D, actor="pytest")
+            _set_equal_allocations(seeded_db, order)
+
+        user = CurrentUser.build(id=7, username="seeduser7", roles=["OPERATOR"], owner_scope="SELF")
+        report = commission_reconciliation(seeded_db, user=user, mine=True, from_date=MID_GATE, to_date=D)
+        statements = []
+        connection = seeded_db.connection()
+
+        def record(_connection, _cursor, statement, _params, _context, _executemany):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(" ".join(statement.lower().split()))
+
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            summary = workbench_summary(seeded_db, user=user, from_date=MID_GATE, to_date=D)
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+        # 盈利一分钱时，人员池四舍五入为一分钱；先配置的 30% 取整为零，
+        # 最后配置的人员取得一分钱。亏损单本人承担 2.50 元。
+        assert summary["personal_earnings"] == report["total"]["profit_base"] == Decimal("-2.50")
+        assert not any("from accounts where accounts.id in" in sql for sql in statements)
+        # personal_commission_total 只取本人分润总额，不得装配 commission_reconciliation
+        # 那种「两列 + join orders」逐单查最新售出日期的报表明细 SQL（N+1 风险）。
+        # 注意：order_amounts.cashflow_totals_by_order 算「回收收入」会发一条三列批量查询
+        # （order_id, occurred_on, amount ... where order_id in (...)）——它是口径必需的
+        # 单条批量查询，不是逐单明细，故此处只匹配「occurred_on 后直接 from」的明细形态，放行它。
+        assert not any(
+            "select order_events.order_id, order_events.occurred_on from" in sql
+            for sql in statements
+        ), [sql for sql in statements if "order_events.order_id, order_events.occurred_on" in sql]
+
+    def test_commission_limits_profit_calculation_to_order_date_range(self, seeded_db, monkeypatch):
+        import app.operations.reports.commission as commission_service
+
+        orders = []
+        for trade_day in (EARLY, D, date(2026, 11, 4)):
+            order = _order(seeded_db, trade_date=trade_day)
+            post_event(seeded_db, order.id, event_type="BUY", amount="1000.00", occurred_on=trade_day, actor="pytest")
+            post_event(seeded_db, order.id, event_type="SELL", amount="1300.00", occurred_on=trade_day, actor="pytest")
+            _set_equal_allocations(seeded_db, order)
+            orders.append(order)
+
+        user = CurrentUser.build(id=7, username="seeduser7", roles=["OPERATOR"], owner_scope="SELF")
+        calculate = commission_service.cashflow_totals_by_order
+        calculated_ids = []
+
+        def track_calculation(session, *, order_ids):
+            calculated_ids.append(set(order_ids))
+            return calculate(session, order_ids=order_ids)
+
+        monkeypatch.setattr(commission_service, "cashflow_totals_by_order", track_calculation)
+        result = commission_reconciliation(seeded_db, user=user, mine=True, from_date=MID_GATE, to_date=D)
+        assert calculated_ids == [{orders[1].id}]
+        assert result["total"] == {"order_count": 1, "profit_base": Decimal("90.00")}
+        assert {item["user_id"] for item in _commission_details(result)} == {7}
+
+        calculated_ids.clear()
+        all_time = commission_reconciliation(seeded_db, user=user, mine=True)
+        assert calculated_ids == [{order.id for order in orders}]
+        assert all_time["total"] == {"order_count": 3, "profit_base": Decimal("270.00")}
+
+    def test_my_commission_only_returns_the_logged_in_users_allocations(self, seeded_db):
+        order = create_order(
+            seeded_db,
+            order_type="HS",
+            trade_date=date.today(),
+            actor="seeduser7",
+            owner_id=8,
+            account_snapshot={"game_account": "my-commission-account"},
+        )
+        post_event(
+            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            occurred_on=D, actor="seeduser7",
+        )
+        post_event(
+            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            occurred_on=D, actor="seeduser7",
+        )
+        _set_equal_allocations(seeded_db, order)
+
+        user = CurrentUser.build(
+            id=7,
+            username="seeduser7",
+            roles=["OPERATOR"],
+            owner_scope="SELF",
+            display_name="种子用户7",
+        )
+        data = commission_reconciliation(
+            seeded_db, user=user, mine=True
+        )
+
+        assert {item["user_id"] for item in _commission_details(data)} == {7}
+        assert data["total"]["order_count"] == 1
+        assert data["total"]["profit_base"] == Decimal("90.00")
+        assert commission_reconciliation(seeded_db, user=user)["total"]["order_count"] == 0
+        assert commission_reconciliation(seeded_db, user=user, mine=True, user_id=8)["total"]["order_count"] == 0
+        from app.workbench.overview.service import workbench_summary
+        assert workbench_summary(seeded_db, user=user, from_date=D, to_date=D)["personal_earnings"] == Decimal("90.00")
+
+    def test_all_people_commission_can_be_filtered_back_to_one_person(self, seeded_db, seeded_client, headers):
+        order = _order(seeded_db)
+        post_event(
+            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        post_event(
+            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        _set_equal_allocations(seeded_db, order)
+        former_employee = seeded_db.get(User, 7)
+        assert former_employee is not None
+        former_employee.display_name = "离职同事"
+        former_employee.is_active = False
+        seeded_db.flush()
+        # 全员分润需全量数据范围（2026-11-29 收紧门槛）：本用例验证的是历史离职
+        # 分润可筛选，不是权限拒绝，故用 ALL 范围用户承载业务断言。
+        scoped_user = CurrentUser.build(
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="ALL"
+        )
+
+        all_people = commission_reconciliation(
+            seeded_db, user=scoped_user, all_people=True
+        )
+        assert {item["user_id"] for item in _commission_details(all_people)} == {7, 8, None}
+        assert next(item for item in _commission_details(all_people) if item["user_id"] == 7)["user_name"] == "离职同事"
+        assert next(person for person in all_people["people"] if person["user_id"] == 7) == {
+            "user_id": 7, "user_name": "离职同事", "is_active": False,
+        }
+
+        one_person = commission_reconciliation(
+            seeded_db, user=scoped_user, all_people=True, user_id=8
+        )
+        assert {item["user_id"] for item in _commission_details(one_person)} == {8}
+        assert {person["user_id"] for person in one_person["people"]} == {7, 8}
+
+        personal = commission_reconciliation(seeded_db, user=scoped_user, mine=True)
+        assert {person["user_id"] for person in personal["people"]} == {7}
+        response = seeded_client.get("/api/reports/commission", params={"all_people": "true", "user_id": 7}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert _commission_details(response.json())[0]["user_name"] == "离职同事"
+        assert {person["user_id"] for person in response.json()["people"]} == {7, 8}
+        options = seeded_client.get("/api/users/options", headers=headers)
+        assert options.status_code == 200
+        assert 7 not in {person["id"] for person in options.json()}
+
+    def test_all_people_commission_requires_full_data_scope(self, seeded_db):
+        """全员分润门槛（2026-11-29 收紧）：SELF/TEAM 用户不得解除 owner_scope。"""
+        scoped = CurrentUser.build(
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="SELF"
+        )
+        with pytest.raises(PermissionDenied, match="当前数据范围无权查看全员分润"):
+            commission_reconciliation(seeded_db, user=scoped, all_people=True)
+        # 同为 VIEWER 但全量范围：放行，证明门槛按数据范围而非角色收紧。
+        full = CurrentUser.build(
+            id=7, username="seeduser7", roles=["VIEWER"], owner_scope="ALL"
+        )
+        commission_reconciliation(seeded_db, user=full, all_people=True)
+
+    def test_allocations_drill_down_and_date_filters(self, seeded_db):
+        order = _order(seeded_db)
+        post_event(
+            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        post_event(
+            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        policy_allocations.set_allocations(
+            seeded_db, order.id,
+            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 60 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
+            actor="pytest",
+        )
+
+        data = commission_reconciliation(seeded_db)
+        assert data["total"]["order_count"] == 1
+        assert len(data["order_groups"]) == 1
+        assert data["order_groups"][0]["order_no"] == order.order_no
+        assert len(data["order_groups"][0]["orders"]) == 4
+        assert all(item["user_name"] == "公司" for item in _commission_details(data) if item["user_id"] is None)
+        account = seeded_db.get(Account, order.account_id)
+        assert account is not None
+        account.inventory_entry_at = datetime(2026, 10, 2, 9, 30)
+        seeded_db.flush()
+        data = commission_reconciliation(seeded_db)
+        assert data["order_groups"][0]["inventory_date"] == date(2026, 10, 2)
+        assert data["order_groups"][0]["outbound_date"] == D
+        person = next(item for item in _commission_details(data) if item["user_id"] == 7)
+        assert person["profit_base"] == 180
+        assert person["rate"] == 60
+
+        # 已完成订单与进行中订单都属于有效提成对账范围。
+        completed = _order(seeded_db)
+        post_event(
+            seeded_db, completed.id, event_type="BUY", amount="500.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        post_event(
+            seeded_db, completed.id, event_type="SELL", amount="800.00",
+            occurred_on=D, actor="seeduser1",
+        )
+        completed.status = OrderStatus.COMPLETED.value
+        policy_allocations.set_allocations(
+            seeded_db, completed.id,
+            items=[{"allocation_type": kind, "user_id": 7 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 60 if kind == "OPERATION" else 0} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")],
+            actor="pytest",
+        )
+
+        data = commission_reconciliation(seeded_db)
+        person_orders = [item for item in _commission_details(data) if item["user_id"] == 7]
+        assert len(person_orders) == 2
+        assert {item["order_id"] for item in person_orders} == {
+            order.id,
+            completed.id,
+        }
+
+        # 日期过滤：交易日在区间外 → continue，无数据
+        assert (
+            commission_reconciliation(
+                seeded_db, to_date=date(2026, 10, 1)
+            )["order_groups"]
+            == []
+        )
+        assert (
+            commission_reconciliation(
+                seeded_db, from_date=date(2026, 10, 10)
+            )["order_groups"]
+            == []
+        )
+
+    def test_commission_export_honors_mine_and_user_id(self, seeded_db, seeded_client, headers):
+        """分润对账 导出必须跟随页面的「我的收益/指定员工」，不能恒定默认全员口径。"""
+        import csv
+        import io
+
+        order = _order(seeded_db)
+        post_event(
+            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            occurred_on=D, actor="pytest",
+        )
+        post_event(
+            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            occurred_on=D, actor="pytest",
+        )
+        _set_equal_allocations(seeded_db, order)
+
+        def exported_user_ids(query: dict, auth: dict) -> set[int]:
+            response = seeded_client.get(
+                "/api/reports/commission/export.csv", params=query, headers=auth
+            )
+            assert response.status_code == 200, response.text
+            rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+            person_index = rows[0].index("人员 ID")
+            return {int(row[person_index]) for row in rows[1:] if row[0] == "明细" and row[person_index]}
+
+        assert exported_user_ids({"all_people": "true"}, headers) == {7, 8}
+        # 指定员工：修复前 user_id 被导出接口忽略，仍导出两人。
+        assert exported_user_ids({"all_people": "true", "user_id": "8"}, headers) == {8}
+
+        mine_user = CurrentUser.build(
+            id=7, username="seeduser7", roles=["ADMIN"], display_name="种子用户7"
+        )
+        mine_headers = {"Authorization": f"Bearer {build_access_token(mine_user)}"}
+        # 我的收益：修复前 mine 被导出接口忽略，仍导出两人。
+        assert exported_user_ids({"mine": "true"}, mine_headers) == {7}
+
+        former_employee = seeded_db.get(User, 7)
+        assert former_employee is not None
+        former_employee.display_name = "离职同事"
+        former_employee.is_active = False
+        seeded_db.flush()
+        response = seeded_client.get(
+            "/api/reports/commission/export.csv", params={"all_people": "true", "user_id": 7}, headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        name_index = rows[0].index("分润人员")
+        assert [row[name_index] for row in rows[1:] if row[0] == "明细"] == ["离职同事"]
+
+class TestReports:
+    def test_commission_drills_down_to_orders(self, seeded_db):
+        data = commission_reconciliation(seeded_db)
+        assert set(data["total"]) == {"order_count", "profit_base"}
+        for order in data["order_groups"]:
+            assert order["orders"]
+            assert sum(o["profit_base"] for o in order["orders"]) == order["profit_base"]
+        assert data["total"]["order_count"] == len(data["order_groups"])

@@ -1,0 +1,410 @@
+"""REPORT-01 报表功能契约：月度损益、分润对账、业务损益 与订单利润口径。"""
+
+from __future__ import annotations
+
+from _deposit_test_data import deposit_counterparty
+
+import csv
+
+import io
+
+from datetime import date
+
+from decimal import Decimal
+
+
+from uuid import uuid4
+
+import pytest
+
+from sqlalchemy import select
+
+from app.business.inventory.account_create import create_account
+
+from app.core.errors import Validation
+
+
+from app.core.security import CurrentUser
+
+
+
+from app.domain.foundation import Pool
+
+
+
+
+from app.finance.cashflow.writes.create import create_cashflow
+
+from app.finance.cashflow.writes.reverse import reverse_cashflow
+
+from app.finance.deposits.lifecycle import lose_deposit
+
+from app.finance.deposits.writes import create_deposit
+
+from app.business.orders.creation.create import create_order
+
+from app.business.orders.event_processing.events import post_event
+
+from app.business.profit_allocation import write as policy_allocations
+
+from app.operations.reports.profit import order_profit_detail
+
+from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+
+from app.operations.reports.business_pnl import business_pnl_report
+
+from app.shared.order_amounts import order_amounts
+
+D = date(2026, 10, 4)        # 主测试日（与 m4 一致）
+
+EARLY = date(2026, 9, 15)    # 月初侧样本（用于 from 过滤）
+
+MID_GATE = date(2026, 10, 1)  # 月份闸门
+
+def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
+    if account_id is None:
+        account_id = create_account(
+            seeded_db,
+            game_account=f"report-{uuid4().hex[:12]}",
+            business_mode="SELF",
+            inventory_type="RECOVERY",
+            actor="pytest",
+        ).id
+    return create_order(
+        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        account_id=account_id,
+    )
+
+def _month_item(data: dict, month: str) -> dict:
+    matched = [item for item in data["items"] if item["month"] == month]
+    assert matched, f"月份 {month} 不在报表中: {[i['month'] for i in data['items']]}"
+    return matched[0]
+
+def _commission_details(data: dict) -> list[dict]:
+    return [
+        detail
+        for order in data["order_groups"]
+        for detail in order["orders"]
+    ]
+
+def _direct_cost(seeded_db, order_id: int, amount: str, occurred_on: date) -> None:
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+    assert pool is not None
+    create_cashflow(
+        seeded_db,
+        pool_id=pool.id,
+        occurred_on=occurred_on,
+        direction="OUT",
+        accounting_attribute="SELF_DIRECT_COST",
+        category="OTHER",
+        amount=Decimal(amount),
+        actor="pytest",
+        order_id=order_id,
+        note="订单直接支出",
+    )
+
+def _set_equal_allocations(seeded_db, order) -> None:
+    profit = order_amounts(seeded_db, order.id)["PROFIT"]
+    company_rate = Decimal("50") if profit < 0 else Decimal("40")
+    person_rate = (Decimal("100") - company_rate) / 2
+    policy_allocations.set_allocations(seeded_db, order.id, items=[
+        {"user_id": 7, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": 8, "role": "OWNER", "allocation_rate": person_rate},
+        {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
+    ], actor="pytest")
+
+from app.finance.rebate.rebate_create import create_rebate  # noqa: E402
+
+from app.operations.reports.export import report_for_export  # noqa: E402
+
+from app.operations.router import business_pnl  # noqa: E402
+
+def _pool1_user(seeded_db) -> CurrentUser:
+    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    from app.core.tokens import hash_password
+    from app.domain.users import User
+
+    row = User(
+        username=f"r2scope-{uuid4().hex[:8]}",
+        display_name="月度损益 Scope",
+        password_hash=hash_password("scope-pass-123"),
+        role="OPERATOR",
+        owner_scope="SELF",
+        pool_ids=[1],
+        team_ids=[],
+        is_active=True,
+    )
+    seeded_db.add(row)
+    seeded_db.flush()
+    return CurrentUser(
+        id=row.id,
+        username=row.username,
+        roles=(),
+        permissions=frozenset(),
+        pool_ids=frozenset({1}),
+        owner_scope="SELF",
+    )
+
+def test_monthly_pool_scope_and_date_window_filters(seeded_db):
+    """池作用域用户：返点/运营费只认授权池，且发生日窗口外的行被跳过。"""
+    user = _pool1_user(seeded_db)
+    account_id = create_account(
+        seeded_db,
+        game_account=f"r2-scope-{uuid4().hex[:8]}",
+        business_mode="SELF",
+        inventory_type="RECOVERY",
+        actor="pytest",
+    ).id
+    order = create_order(
+        seeded_db, order_type="HS", trade_date=D, actor="pytest",
+        account_id=account_id,
+    )
+    order.owner_id = user.id
+    seeded_db.flush()
+    late = date(2026, 11, 20)
+    # 窗口 [2026-10-01, 2026-10-31] 两侧各一笔返点：早于 from / 晚于 to
+    create_rebate(
+        seeded_db, source_order_id=order.id, rebate_type="BUY",
+        amount=Decimal("30"), collected_on=EARLY, actor="pytest",
+    )
+    create_rebate(
+        seeded_db, source_order_id=order.id, rebate_type="BUY",
+        amount=Decimal("40"), collected_on=late, actor="pytest",
+    )
+    # 运营费用：池1窗口内 + 池2（无授权） + 池1窗口外两侧
+    for occurred_on, pool_id, amount in (
+        (D, 1, Decimal("10")),
+        (D, 2, Decimal("99")),
+        (EARLY, 1, Decimal("5")),
+        (late, 1, Decimal("7")),
+    ):
+        create_cashflow(
+            seeded_db, pool_id=pool_id, occurred_on=occurred_on,
+            direction="OUT", accounting_attribute="OPERATING_EXPENSE", category="OFFICE",
+            amount=amount, actor="pytest",
+        )
+    data = monthly_pnl_report(
+        seeded_db, from_date=date(2026, 10, 1), to_date=date(2026, 10, 31),
+        user=user,
+    )
+    oct_item = _month_item(data, "2026-10")
+    assert oct_item["operating_expense"] == Decimal("10")
+    # 窗口外返点不进「其中返点」：仅窗口内（无）→ 2026-10 该列为 0
+    assert oct_item["rebate_income"] == Decimal("0")
+
+class TestMonthlyPnl:
+    def test_studio_income_and_cost_are_included_once_and_cross_period_reversals_follow_their_dates(self, seeded_db, seeded_client, headers):
+        order = _order(seeded_db)
+        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest")
+        post_event(seeded_db, order.id, event_type="SELL", amount="160", occurred_on=D, actor="pytest")
+        pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+        income = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=D, direction="IN", ledger_type="STUDIO",
+            accounting_attribute="SELF_REVENUE", category="OTHER", amount="20", actor="pytest")
+        expense = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=D, direction="OUT", ledger_type="STUDIO",
+            accounting_attribute="OPERATING_EXPENSE", category="RENT", amount="30", actor="pytest")
+        later = date(2026, 11, 2)
+        reverse_cashflow(seeded_db, income.id, reversed_on=later, actor="pytest", reason="修正")
+        reverse_cashflow(seeded_db, expense.id, reversed_on=later, actor="pytest", reason="修正")
+
+        october = _month_item(monthly_pnl_report(seeded_db, from_date=D, to_date=D), "2026-10")
+        assert october["sales_income"] == Decimal("160.00")
+        assert october["studio_other_income"] == Decimal("20.00")
+        assert october["cost"] == Decimal("100.00")
+        assert october["operating_expense"] == Decimal("30.00")
+        assert october["operating_profit"] == Decimal("50.00")
+
+        november = _month_item(monthly_pnl_report(seeded_db, from_date=later, to_date=later), "2026-11")
+        assert november["studio_other_income"] == Decimal("-20.00")
+        assert november["operating_expense"] == Decimal("-30.00")
+        assert november["operating_profit"] == Decimal("10.00")
+
+        for day, income, cost, profit in (
+            (D, "20.00", "30.00", "50.00"),
+            (later, "-20.00", "-30.00", "10.00"),
+        ):
+            summary = seeded_client.get(
+                "/api/reports/data-center",
+                params={"from": day.isoformat(), "to": day.isoformat()},
+                headers=headers,
+            )
+            assert summary.status_code == 200, summary.text
+            assert summary.json()["studio_other_income"] == income
+            assert summary.json()["studio_cost"] == cost
+            assert summary.json()["profit"] == profit
+
+        params = {"from": D.isoformat(), "to": D.isoformat()}
+        api = seeded_client.get("/api/reports/monthly-pnl", params=params, headers=headers)
+        assert api.status_code == 200, api.text
+        assert api.json()["items"][0]["studio_other_income"] == "20.00"
+        exported = seeded_client.get("/api/reports/monthly-pnl/export.csv", params=params, headers=headers)
+        assert exported.status_code == 200, exported.text
+        exported_rows = list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))
+        assert exported_rows[0]["工作室其他收入"] == "20.00"
+        assert exported_rows[0]["经营利润"] == "50.00"
+
+    @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])
+    def test_deposit_loss_does_not_increase_operating_expense(self, seeded_db, ledger_type):
+        pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+        assert pool is not None
+        deposit = create_deposit(
+            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=D,
+            ledger_type=ledger_type, actor="pytest",
+        )
+        lose_deposit(
+            seeded_db, deposit.id, amount=Decimal("50"), lost_on=D,
+            category="OPERATING_COST", reason="押金部分损失", actor="pytest",
+        )
+        create_cashflow(
+            seeded_db, pool_id=pool.id, occurred_on=D, direction="OUT",
+            ledger_type="STUDIO", accounting_attribute="OPERATING_EXPENSE",
+            category="RENT", amount=Decimal("25"), actor="pytest",
+        )
+
+        month = _month_item(monthly_pnl_report(seeded_db, from_date=D, to_date=D), "2026-10")
+        assert month["operating_expense"] == Decimal("25.00")
+        assert month["operating_profit"] == Decimal("-25.00")
+
+    def test_rejects_reversed_date_range(self, seeded_db):
+        with pytest.raises(Validation, match="开始日期不能晚于结束日期"):
+            monthly_pnl_report(
+                seeded_db,
+                from_date=date(2026, 10, 31),
+                to_date=date(2026, 10, 1),
+            )
+
+    def test_sell_revenue_and_sale_date_filters(self, seeded_db):
+        order = _order(seeded_db)
+        post_event(
+            seeded_db, order.id, event_type="BUY", amount="1000.00",
+            occurred_on=D, actor="pytest",
+        )
+        _direct_cost(seeded_db, order.id, "200.00", EARLY)
+        post_event(
+            seeded_db, order.id, event_type="SELL", amount="1300.00",
+            occurred_on=D, actor="pytest",
+        )
+
+        full = monthly_pnl_report(seeded_db)
+        oct_item = _month_item(full, "2026-10")
+        assert oct_item["sales_income"] == 1300
+        assert oct_item["cost"] == 1200
+        assert not any(item["month"] == "2026-09" for item in full["items"])
+
+        # 按售出日期筛选时，早于售出的成本仍归该订单售出月份。
+        gated = monthly_pnl_report(seeded_db, from_date=MID_GATE)
+        assert [i["month"] for i in gated["items"]] == ["2026-10"]
+        assert gated["total"]["sales_income"] == 1300
+        assert gated["total"]["operating_profit"] == 100
+        early_only = monthly_pnl_report(
+            seeded_db, to_date=date(2026, 9, 30)
+        )
+        assert early_only["items"] == []
+
+    def test_cancelled_sell_is_reversed_in_reports(self, seeded_db, seeded_client, headers):
+        order = _order(seeded_db)
+        post_event(
+            seeded_db,
+            order.id,
+            event_type="BUY",
+            amount="500.00",
+            occurred_on=D,
+            actor="pytest",
+        )
+        sell, _ = post_event(
+            seeded_db,
+            order.id,
+            event_type="SELL",
+            amount="800.00",
+            occurred_on=D,
+            actor="pytest",
+        )
+        post_event(
+            seeded_db,
+            order.id,
+            event_type="CANCEL",
+            amount="800.00",
+            occurred_on=date(2026, 11, 2),
+            actor="pytest",
+            offset_event_id=sell.id,
+            reason="售出撤销",
+        )
+
+        from app.operations.data_center import data_center_summary
+
+        assert order_profit_detail(seeded_db)["items"] == []
+        assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == 0
+        assert business_pnl_report(seeded_db)["total"]["main_profit"] == 0
+        summary = data_center_summary(seeded_db)
+        assert summary["account_sale_profit"] == 0
+        assert summary["in_transit_cost"] == 500
+        assert summary["sold_cost"] == 0
+
+        resale_day = date(2026, 12, 2)
+        post_event(seeded_db, order.id, event_type="SELL", amount="900.00",
+                   occurred_on=resale_day, actor="pytest")
+        monthly = monthly_pnl_report(seeded_db)
+        assert [item["month"] for item in monthly["items"]] == ["2026-12"]
+        assert monthly["total"]["operating_profit"] == 400
+        detail, = order_profit_detail(seeded_db)["items"]
+        assert detail["sale_date"] == resale_day.isoformat()
+        assert (detail["income"], detail["cost"], detail["net_profit"]) == (1700, 1300, 400)
+        summary = data_center_summary(seeded_db)
+        assert summary["in_transit_cost"] == 0
+        assert summary["sold_cost"] == 500
+
+        for day, expected in ((D, "0.00"), (resale_day, "400.00")):
+            response = seeded_client.get(
+                "/api/reports/data-center",
+                params={"from": day.isoformat(), "to": day.isoformat()},
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["account_sale_profit"] == expected
+
+class TestReports:
+    def test_monthly_operating_expense_excludes_account_direct_cashflow(self, seeded_db):
+        """账号直接支出资金明细进入直接成本，不进入运营费用（月度损益 验收口径）。"""
+        from datetime import date
+
+        account = create_account(
+            seeded_db,
+            game_account="m4-r2-account",
+            business_mode="SELF",
+            inventory_type="RECOVERY",
+            actor="pytest",
+        )
+        order = create_order(
+            seeded_db,
+            order_type="HS",
+            trade_date=date(2026, 10, 4),
+            actor="pytest",
+            account_id=account.id,
+        )
+        post_event(
+            seeded_db,
+            order.id,
+            event_type="BUY",
+            amount="1000.00",
+            occurred_on=date(2026, 10, 4),
+            actor="pytest",
+        )
+        post_event(seeded_db, order.id, event_type="SELL", amount="1500", occurred_on=D, actor="pytest")
+        pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+        create_cashflow(
+            seeded_db,
+            pool_id=pool.id,
+            occurred_on=date(2026, 10, 4),
+            direction="OUT",
+            accounting_attribute="SELF_DIRECT_COST",
+            category="OTHER",
+            amount=Decimal("300.00"),
+            actor="pytest",
+            order_id=order.id,
+            note="账号直接支出",
+        )
+        data = monthly_pnl_report(seeded_db)
+        month = [i for i in data["items"] if i["month"] == "2026-10"]
+        assert month
+        assert month[0]["cost"] == 1300
+        assert month[0]["operating_expense"] == 0

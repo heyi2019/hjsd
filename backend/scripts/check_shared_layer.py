@@ -34,6 +34,7 @@ REGISTRY: dict[str, str] = {
     "form_field_value": "单值校验纯函数，经 form_values/form_field_rules 间接服务多域",
     "form_values": "form_extra 读写，business/customers/finance/operations/settings 共用",
     "game_references": "游戏与渠道编码、历史名称映射，business/settings 共用",
+    "installment_overdue": "分期逾期判断和展示状态，business、customers、workbench 共用",
     "idempotency": "写入幂等提交键，business 与 finance 共用",
     "installment_amounts": "分期应收款口径，business/customers 共用",
     "numbering": "通用编号序列发放，business/customers/finance/settings/workbench 共用",

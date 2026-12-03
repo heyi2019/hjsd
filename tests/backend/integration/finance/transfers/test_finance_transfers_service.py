@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -329,3 +330,162 @@ def test_transfer_module_creates_symmetric_cashflows(seeded_db):
 
     assert result["amount"] == Decimal("25.00")
     assert {flow.direction for flow in result["cashflows"]} == {"IN", "OUT"}
+
+
+TODAY = date(2026, 10, 4)
+
+
+class TestTransferApi:
+    def test_create_transfer_posts_symmetric_internal_cashflows(
+        self, seeded_client, seeded_db, headers
+    ):
+        invest, profit = _pools(seeded_db)
+        create_cashflow(
+            seeded_db,
+            pool_id=invest.id,
+            occurred_on=TODAY,
+            direction="IN",
+            accounting_attribute="SELF_REVENUE",
+            category="OTHER",
+            amount="200.00",
+            actor="pytest",
+        )
+        source_before = pool_balance(seeded_db, invest.id)
+        target_before = pool_balance(seeded_db, profit.id)
+
+        response = seeded_client.post(
+            "/api/transfers",
+            json={
+                "source_pool_id": invest.id,
+                "target_pool_id": profit.id,
+                "amount": "125.50",
+                "occurred_on": TODAY.isoformat(),
+                "note": "补充买号资金",
+            },
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+
+        assert response.status_code == 201, response.text
+        payload = response.json()
+        assert payload["amount"] == "125.50"
+        assert payload["operator"] == "admin"
+        assert payload["created_at"]
+        assert len(payload["cashflows"]) == 2
+        assert {row["direction"] for row in payload["cashflows"]} == {"IN", "OUT"}
+        assert len({row["source_id"] for row in payload["cashflows"]}) == 1
+        source_balance = pool_balance(seeded_db, invest.id)
+        target_balance = pool_balance(seeded_db, profit.id)
+        assert source_balance["cash_balance"] == source_before["cash_balance"] - Decimal("125.50")
+        assert target_balance["cash_balance"] == target_before["cash_balance"] + Decimal("125.50")
+        assert source_balance["transfer_in"] == Decimal("0.00")
+        assert source_balance["transfer_out"] == Decimal("125.50")
+        assert target_balance["transfer_in"] == Decimal("125.50")
+        assert target_balance["transfer_out"] == Decimal("0.00")
+        assert source_balance["cash_balance"] + target_balance["cash_balance"] == (
+            source_before["cash_balance"] + target_before["cash_balance"]
+        )
+
+    def test_transfer_service_respects_pool_scope(self, seeded_db):
+        scoped_finance = CurrentUser.build(
+            id=3,
+            username="scoped-finance",
+            roles=["FINANCE"],
+            owner_scope="SELF",
+            pool_ids=frozenset({1}),
+        )
+        with pytest.raises(NotFound, match="资金账户不存在"):
+            transfer_create.create_transfer(
+                seeded_db,
+                source_pool_id=2,
+                target_pool_id=1,
+                amount=Decimal("10"),
+                occurred_on=TODAY,
+                actor="scoped-finance",
+                user=scoped_finance,
+            )
+
+    def test_repair_unpaired_transfer_creates_only_missing_side(
+        self, seeded_db
+    ):
+        invest, profit = _pools(seeded_db)
+        seeded_db.add(
+            Cashflow(
+                flow_no="TR-REPAIR-OUT",
+                pool_id=invest.id,
+                occurred_on=TODAY,
+                category="TRANSFER",
+                direction="OUT",
+                amount=Decimal("80"),
+                source_type=CashflowSourceType.TRANSFER.value,
+                source_id="TR-REPAIR",
+                created_by="pytest",
+                updated_by="pytest",
+            )
+        )
+        seeded_db.flush()
+
+        result = transfer_repair.repair_transfer(
+            seeded_db,
+            "TR-REPAIR",
+            counterpart_pool_id=profit.id,
+            actor="finance",
+            reason="补齐历史单边划转",
+            operator_user_ids=[1],
+        )
+
+        assert len(result["cashflows"]) == 2
+        rows = seeded_db.scalars(
+            select(Cashflow).where(
+                Cashflow.source_type == CashflowSourceType.TRANSFER.value,
+                Cashflow.source_id == "TR-REPAIR",
+            )
+        ).all()
+        assert {row.pool_id for row in rows} == {invest.id, profit.id}
+        assert {row.direction for row in rows} == {"IN", "OUT"}
+        assert {row.amount for row in rows} == {Decimal("80.00")}
+
+        with pytest.raises(Validation, match="已完整"):
+            transfer_repair.repair_transfer(
+                seeded_db,
+                "TR-REPAIR",
+                counterpart_pool_id=profit.id,
+                actor="finance",
+                reason="重复修复",
+            )
+
+    def test_repair_transfer_endpoint(self, seeded_client, seeded_db, headers):
+        invest, profit = _pools(seeded_db)
+        seeded_db.add(
+            Cashflow(
+                flow_no="TR-REPAIR-API-OUT",
+                pool_id=invest.id,
+                occurred_on=TODAY,
+                category="TRANSFER",
+                direction="OUT",
+                amount=Decimal("45"),
+                source_type=CashflowSourceType.TRANSFER.value,
+                source_id="TR-REPAIR-API",
+                created_by="pytest",
+                updated_by="pytest",
+            )
+        )
+        seeded_db.flush()
+
+        rejected = seeded_client.post(
+            "/api/transfers/TR-REPAIR-API/repair",
+            json={"counterpart_pool_id": profit.id, "reason": "补齐对端流水", "form_extra": {"legacy_note": "旧字段"}},
+            headers=headers,
+        )
+        assert rejected.status_code == 422
+        assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == "TR-REPAIR-API")).all()) == 1
+
+        response = seeded_client.post(
+            "/api/transfers/TR-REPAIR-API/repair",
+            json={
+                "counterpart_pool_id": profit.id,
+                "reason": "补齐对端流水",
+            },
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        assert len(response.json()["cashflows"]) == 2

@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
+from app.core.security import CurrentUser
 from app.shared.operation_operators import list_operation_operators
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
@@ -178,3 +179,127 @@ class TestReconciliation:
         }
 
 
+def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access(seeded_client, seeded_db, headers):
+    from app.settings.auth.session import get_current_user
+
+    create_reconciliation(seeded_db, pool_id=1, reconciled_on=TODAY,
+                          statement_balance="0", actor="pytest")
+    employee = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: employee
+    try:
+        for path in ("/api/reconciliations/page", "/api/balance-snapshots"):
+            response = seeded_client.get(path, headers=headers, params={"pool_id": 1})
+            assert response.status_code == 403, (path, response.text)
+        response = seeded_client.get("/api/reconciliations/preview", headers=headers, params={"pool_id": 1, "reconciled_on": "2026-10-04"})
+        assert response.status_code == 403
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+    assert seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": 1}).status_code == 200
+
+
+def test_reconciliation_preview_respects_pool_scope(seeded_client, headers):
+    from app.settings.auth.session import get_current_user
+
+    scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: scoped
+    try:
+        params = {"pool_id": 2, "reconciled_on": TODAY.isoformat()}
+        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 404
+        params["pool_id"] = 1
+        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 200
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+
+
+class TestReconciliationApi:
+    def test_reconciliation_endpoints_snapshot_and_resolve(
+        self, seeded_client, seeded_db, headers
+    ):
+        invest = _pool(seeded_db, "pool_01")
+        flow = Cashflow(
+            flow_no="CF-RECON-API-1",
+            pool_id=invest.id,
+            occurred_on=TODAY,
+            category="OTHER",
+            direction="IN",
+            amount=Decimal("100.00"),
+            created_by="pytest",
+            updated_by="pytest",
+        )
+        seeded_db.add(flow)
+        seeded_db.flush()
+
+        created = seeded_client.post(
+            "/api/reconciliations",
+            json={
+                "pool_id": 1,
+                "reconciled_on": TODAY.isoformat(),
+                "account_label": "招商银行卡",
+                "statement_balance": "90.00",
+                "unmatched_flow_ids": [flow.id],
+                "reason": "手续费未入账",
+            },
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+        item = created.json()
+        assert item["system_balance"] == "100.00"
+        assert item["difference"] == "-10.00"
+        assert item["unmatched_flow_ids"] == [flow.id]
+        assert item["operator"] == "admin"
+        assert item["created_at"]
+
+        listed = seeded_client.get(
+            "/api/reconciliations/page",
+            params={"pool_id": invest.id},
+            headers=headers,
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json()["items"][0]["id"] == item["id"]
+
+        resolved = seeded_client.post(
+            f"/api/reconciliations/{item['id']}/resolve",
+            json={"reason": "已核实银行手续费"},
+            headers=headers,
+        )
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["status"] == "RESOLVED"
+
+    def test_balance_snapshot_endpoint(self, seeded_client, seeded_db, headers):
+        """FIN-01-05：对账后可从只读端点查到当日固化余额。"""
+        invest = _pool(seeded_db, "pool_01")
+        seeded_db.add(
+            Cashflow(
+                flow_no="CF-SNAPSHOT-API-1",
+                pool_id=invest.id,
+                occurred_on=TODAY,
+                category="OTHER",
+                direction="IN",
+                amount=Decimal("500.00"),
+                created_by="pytest",
+                updated_by="pytest",
+            )
+        )
+        seeded_db.flush()
+        created = seeded_client.post(
+            "/api/reconciliations",
+            json={
+                "pool_id": invest.id,
+                "reconciled_on": TODAY.isoformat(),
+                "account_label": "快照端点测试",
+                "statement_balance": "500.00",
+            },
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+
+        snaps = seeded_client.get(
+            "/api/balance-snapshots",
+            params={"pool_id": invest.id},
+            headers=headers,
+        )
+        assert snaps.status_code == 200, snaps.text
+        rows = [s for s in snaps.json() if s["snapshot_on"] == TODAY.isoformat()]
+        assert len(rows) == 1
+        assert rows[0]["balance"] == "500.00"
+        assert rows[0]["reconciliation_id"] == created.json()["id"]

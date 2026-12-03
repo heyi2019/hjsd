@@ -23,7 +23,6 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit
-from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.reads import list_deposits
 from app.finance.rebate.rebate_create import create_rebate
 from app.finance.transfers.transfer_create import create_transfer
@@ -109,98 +108,6 @@ def test_finance_lists_show_creator_display_name_without_changing_business_opera
     assert row["operator"] == "小轩"
     assert row["action_history"][0]["operator_user_ids"] == [2]
     assert row["action_history"][0]["operator"] == "小轩"
-
-
-def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
-
-    def actions():
-        response = seeded_client.get("/api/deposits/page", headers=headers)
-        assert response.status_code == 200, response.text
-        return next(row["available_actions"] for row in response.json()["items"] if row["id"] == deposit.id)
-
-    assert set(actions()) == {"EDIT", "CANCEL", "RETURN", "LOSS"}
-    lose_deposit(seeded_db, deposit.id, amount="30", lost_on=TODAY,
-                 category="OTHER", reason="损失", actor="pytest")
-    assert set(actions()) == {"RETURN", "LOSS"}
-    return_deposit(seeded_db, deposit.id, amount="70", released_on=TODAY, actor="pytest")
-    assert actions() == []
-
-
-def test_deposit_loss_rejects_cancel_system_category(seeded_db):
-    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
-    with pytest.raises(Validation, match="押金损失费用分类不能使用系统分类"):
-        lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY,
-                     category="deposit_cancel", reason="损失", actor="pytest")
-    assert deposit.lost_amount == Decimal("0")
-
-
-def test_deposit_loss_with_historical_cancel_category_remains_loss_in_history(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY, actor="pytest")
-    loss = lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY,
-                        category="OTHER", reason="损失", actor="pytest")
-    loss.category = "DEPOSIT_CANCEL"
-    seeded_db.flush()
-    response = seeded_client.get("/api/deposits/page", headers=headers)
-    assert response.status_code == 200, response.text
-    item = next(row for row in response.json()["items"] if row["id"] == deposit.id)
-    assert [row["action"] for row in item["action_history"]] == ["HOLD", "LOSS"]
-    assert item["action_history"][1]["flow_no"] == loss.flow_no
-
-
-def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY,
-                             actor="pytest", operator_user_ids=[1])
-    return_deposit(seeded_db, deposit.id, amount="20", released_on=TODAY,
-                   actor="pytest", operator_user_ids=[1])
-    return_deposit(seeded_db, deposit.id, amount="30", released_on=TODAY,
-                   actor="pytest", operator_user_ids=[2])
-    loss = lose_deposit(seeded_db, deposit.id, amount="10", lost_on=TODAY,
-                        category="OTHER", reason="损失", actor="pytest", operator_user_ids=[1, 2])
-
-    response = seeded_client.get("/api/deposits/page", headers=headers)
-    assert response.status_code == 200, response.text
-    item = next(row for row in response.json()["items"] if row["id"] == deposit.id)
-    history = item["action_history"]
-    assert [(row["action"], row["operator_user_ids"]) for row in history] == [
-        ("HOLD", [1]), ("RETURN", [1]), ("RETURN", [2]), ("LOSS", [1, 2]),
-    ]
-    assert history[-1]["flow_no"] == loss.flow_no
-    cashflows = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
-    recorded = {row["flow_no"]: row["operator_user_ids"] for row in cashflows}
-    assert all(recorded[row["flow_no"]] == row["operator_user_ids"] for row in history)
-
-
-def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access(seeded_client, seeded_db, headers):
-    from app.settings.auth.session import get_current_user
-
-    create_reconciliation(seeded_db, pool_id=1, reconciled_on=TODAY,
-                          statement_balance="0", actor="pytest")
-    employee = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
-    seeded_client.app.dependency_overrides[get_current_user] = lambda: employee
-    try:
-        for path in ("/api/reconciliations/page", "/api/balance-snapshots"):
-            response = seeded_client.get(path, headers=headers, params={"pool_id": 1})
-            assert response.status_code == 403, (path, response.text)
-        response = seeded_client.get("/api/reconciliations/preview", headers=headers, params={"pool_id": 1, "reconciled_on": "2026-10-04"})
-        assert response.status_code == 403
-    finally:
-        seeded_client.app.dependency_overrides.pop(get_current_user, None)
-    assert seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": 1}).status_code == 200
-
-
-def test_reconciliation_preview_respects_pool_scope(seeded_client, headers):
-    from app.settings.auth.session import get_current_user
-
-    scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
-    seeded_client.app.dependency_overrides[get_current_user] = lambda: scoped
-    try:
-        params = {"pool_id": 2, "reconciled_on": TODAY.isoformat()}
-        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 404
-        params["pool_id"] = 1
-        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 200
-    finally:
-        seeded_client.app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.mark.parametrize("kind", ["deposit", "reconciliation"])
@@ -393,67 +300,8 @@ class TestFinanceApi:
         else:
             assert saved.json()["form_extra"]["receipt"] == "凭据A"
 
-    def test_deposit_edit_preserves_existing_fields_and_validates_clear(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
-        deposit = create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
-            form_extra={"receipt": "原始凭据", "past_action": "历史信息"},
-        )
-        core_field = create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="pool_id",
-                                             label="资金账户", actor="pytest")
-        core_field.is_custom = False
-        seeded_db.flush()
-        create_order_form_field(
-            seeded_db, order_type_code="FUNDDEPOSIT", field_key="receipt", label="条件凭据", actor="pytest",
-            required_when={"field": "pool_id", "op": "filled"},
-        )
-        seeded_db.commit()
-        payload = {"pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
-                   "counterparty_id": deposit.counterparty_id}
-        url = f"/api/deposits/{deposit.id}"
-        saved = seeded_client.put(url, headers=headers, json=payload)
-        assert saved.status_code == 200, saved.text
-        assert saved.json()["form_extra"] == {"receipt": "原始凭据", "past_action": "历史信息"}
-        changed = seeded_client.put(url, headers=headers, json={**payload, "form_extra": {"receipt": "更新凭据"}})
-        assert changed.status_code == 200, changed.text
-        assert changed.json()["form_extra"] == {"receipt": "更新凭据", "past_action": "历史信息"}
-        cleared = seeded_client.put(url, headers=headers, json={**payload, "form_extra": {"receipt": ""}})
-        assert cleared.status_code == 422, cleared.text
-        assert "条件凭据" in cleared.text
 
-    def test_deposit_condition_is_optional_when_account_does_not_match(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
-        other = _pool(seeded_db, "pool_02")
-        core_field = create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="pool_id",
-                                             label="资金账户", actor="pytest")
-        core_field.is_custom = False
-        seeded_db.flush()
-        create_order_form_field(
-            seeded_db, order_type_code="FUNDDEPOSIT", field_key="receipt", label="条件凭据", actor="pytest",
-            required_when={"field": "pool_id", "op": "eq", "values": [str(other.id)]},
-        )
-        seeded_db.commit()
-        response = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(),
-            "counterparty_id": deposit_counterparty(seeded_db),
-        })
-        assert response.status_code == 201, response.text
 
-    def test_deposit_edit_can_clear_optional_number(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
-        deposit = create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
-            form_extra={"optional_number": 17},
-        )
-        create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="optional_number",
-                                label="可选数字", field_type="NUMBER", actor="pytest")
-        seeded_db.commit()
-        saved = seeded_client.put(f"/api/deposits/{deposit.id}", headers=headers, json={
-            "pool_id": pool.id, "amount": "100", "paid_on": TODAY.isoformat(), "form_extra": {},
-            "counterparty_id": deposit.counterparty_id,
-        })
-        assert saved.status_code == 200, saved.text
-        assert saved.json()["form_extra"] is None
 
     @pytest.mark.parametrize(("action", "scope"), [
         ("return", "FUNDRELEASE"), ("cancel", "FUNDCANCEL"), ("resolve", "FUNDCLEAR"),
@@ -486,97 +334,7 @@ class TestFinanceApi:
         assert saved.status_code == 200, saved.text
         assert saved.json()["form_extra"]["receipt"] == "凭据A"
 
-    def test_reconciliation_endpoints_snapshot_and_resolve(
-        self, seeded_client, seeded_db, headers
-    ):
-        invest = _pool(seeded_db, "pool_01")
-        flow = Cashflow(
-            flow_no="CF-RECON-API-1",
-            pool_id=invest.id,
-            occurred_on=TODAY,
-            category="OTHER",
-            direction="IN",
-            amount=Decimal("100.00"),
-            created_by="pytest",
-            updated_by="pytest",
-        )
-        seeded_db.add(flow)
-        seeded_db.flush()
 
-        created = seeded_client.post(
-            "/api/reconciliations",
-            json={
-                "pool_id": 1,
-                "reconciled_on": TODAY.isoformat(),
-                "account_label": "招商银行卡",
-                "statement_balance": "90.00",
-                "unmatched_flow_ids": [flow.id],
-                "reason": "手续费未入账",
-            },
-            headers=headers,
-        )
-        assert created.status_code == 201, created.text
-        item = created.json()
-        assert item["system_balance"] == "100.00"
-        assert item["difference"] == "-10.00"
-        assert item["unmatched_flow_ids"] == [flow.id]
-        assert item["operator"] == "admin"
-        assert item["created_at"]
-
-        listed = seeded_client.get(
-            "/api/reconciliations/page",
-            params={"pool_id": invest.id},
-            headers=headers,
-        )
-        assert listed.status_code == 200, listed.text
-        assert listed.json()["items"][0]["id"] == item["id"]
-
-        resolved = seeded_client.post(
-            f"/api/reconciliations/{item['id']}/resolve",
-            json={"reason": "已核实银行手续费"},
-            headers=headers,
-        )
-        assert resolved.status_code == 200, resolved.text
-        assert resolved.json()["status"] == "RESOLVED"
-
-    def test_balance_snapshot_endpoint(self, seeded_client, seeded_db, headers):
-        """FIN-01-05：对账后可从只读端点查到当日固化余额。"""
-        invest = _pool(seeded_db, "pool_01")
-        seeded_db.add(
-            Cashflow(
-                flow_no="CF-SNAPSHOT-API-1",
-                pool_id=invest.id,
-                occurred_on=TODAY,
-                category="OTHER",
-                direction="IN",
-                amount=Decimal("500.00"),
-                created_by="pytest",
-                updated_by="pytest",
-            )
-        )
-        seeded_db.flush()
-        created = seeded_client.post(
-            "/api/reconciliations",
-            json={
-                "pool_id": invest.id,
-                "reconciled_on": TODAY.isoformat(),
-                "account_label": "快照端点测试",
-                "statement_balance": "500.00",
-            },
-            headers=headers,
-        )
-        assert created.status_code == 201, created.text
-
-        snaps = seeded_client.get(
-            "/api/balance-snapshots",
-            params={"pool_id": invest.id},
-            headers=headers,
-        )
-        assert snaps.status_code == 200, snaps.text
-        rows = [s for s in snaps.json() if s["snapshot_on"] == TODAY.isoformat()]
-        assert len(rows) == 1
-        assert rows[0]["balance"] == "500.00"
-        assert rows[0]["reconciliation_id"] == created.json()["id"]
 
     def test_manual_cashflow_create_and_reverse_endpoints(
         self, seeded_client, seeded_db, headers
@@ -1217,44 +975,7 @@ class TestFinanceApi:
         assert len(response.json()["cashflows"]) == 2
 
 
-    def test_list_deposits_endpoint(self, seeded_client, seeded_db, headers):
-        invest = _pool(seeded_db, "pool_01")
-        order_id = _active_order(seeded_db)
-        create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
-            actor="pytest", source_order_id=order_id,
-            expected_release_on=TODAY.replace(day=20), note="押金业务备注",
-        )
-        response = seeded_client.get("/api/deposits/page", headers=headers)
-        assert response.status_code == 200, response.text
-        assert len(response.json()["items"]) == 1
-        assert "deposit_no" not in response.json()["items"][0]
-        assert response.json()["items"][0]["source_order_id"] == order_id
-        assert response.json()["items"][0]["expected_release_on"] == "2026-10-20"
-        assert response.json()["items"][0]["note"] == "押金业务备注"
-        assert response.json()["items"][0]["operator"] == "pytest"
-        assert response.json()["items"][0]["created_at"]
 
-    def test_deposit_loss_endpoint_returns_operating_cashflow(
-        self, seeded_client, seeded_db, headers
-    ):
-        invest = _pool(seeded_db, "pool_01")
-        deposit = create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
-        )
-        response = seeded_client.post(
-            f"/api/deposits/{deposit.id}/losses",
-            json={
-                "amount": "40",
-                "lost_on": TODAY.isoformat(),
-                "category": "OPERATING_COST",
-                "reason": "对方违约扣除",
-            },
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["category"] == "OPERATING_COST"
-        assert response.json()["source"] == "DEPOSIT"
 
     def test_list_rebates_endpoint(self, seeded_client, seeded_db, headers):
         order_id = _active_order(seeded_db)

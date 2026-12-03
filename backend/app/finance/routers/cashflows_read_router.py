@@ -21,6 +21,7 @@ from app.finance.attributes import normalize_cashflow_category
 from app.finance.pool_scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
+from app.finance.cashflow.reads.page import cashflow_page
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
 from app.finance.cashflow.reads.totals import cashflow_totals
 from app.settings.auth.session import require_permissions
@@ -122,14 +123,10 @@ def list_cashflows(
         return empty
 
     filters = _cashflow_filters(locals())
-    items, total = finance_list_cashflows(db, limit=limit, offset=offset, sort_desc=sort_desc, **filters)
-    # 合计与明细同条件、同源：前端不再对当页求和，超 limit 也不会少算。
-    total_in, total_out = cashflow_totals(db, **filters)
+    page = cashflow_page(db, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
     return CashflowListOut(
-        items=_cashflow_outputs(db, items),
-        total=total,
-        total_in=total_in,
-        total_out=total_out,
+        items=_cashflow_outputs(db, page["items"]), total=page["count"],
+        total_in=page["income"], total_out=page["expense"],
     )
 
 

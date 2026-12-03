@@ -15,8 +15,8 @@ from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )
-from ..rows import flow_row
-from ._shared import _apply_cashflow_filters, _direction_sums
+from ._shared import _apply_cashflow_filters
+from .page import cashflow_page
 
 def _studio_scope() -> Any:
     """工作室运营账簿的顶层条件。
@@ -126,14 +126,6 @@ def studio_summary(
                 "count": 0,
             }
 
-    common = {
-        "session": session,
-        "pool_ids": visible_pool_ids,
-        "occurred_from": occurred_from,
-        "occurred_to": occurred_to,
-        "user": user,
-    }
-
     conditions = [_studio_scope()]
     if category is not None:
         # 冲销行的科目固定为 REVERSAL，按原流水科目筛选才能正确抵消金额。
@@ -147,38 +139,10 @@ def studio_summary(
             and_(Cashflow.source_type == CashflowSourceType.REVERSAL.value, original_matches),
         ))
 
-    list_stmt = _apply_cashflow_filters(
-        select(Cashflow, Order.order_no).outerjoin(Order, Order.id == Cashflow.order_id),
-        **common,
-    ).where(*conditions)
-    rows: list[dict[str, Any]] = []
-    for flow, order_no in session.execute(
-        list_stmt.order_by(Cashflow.occurred_on.desc() if sort_desc else Cashflow.occurred_on.asc(), Cashflow.id.desc() if sort_desc else Cashflow.id.asc()).limit(limit).offset(offset)
-    ).all():
-        rows.append(flow_row(flow, order_no))
-
-    # 冲销流水（REVERSAL）的 direction 与原流水相反。若按 direction 直接分组，
-    # 「支出冲销」会被算成收入、「收入冲销」被算成支出，净额虽归零但收入/支出两栏
-    # 各自虚增。按方案 A：把冲销流水方向取反、金额取负，归到原流水方向做反向扣减，
-    # 使冲销真正抵消原流水（净额、收入、支出三栏同时正确）。
-    effective_direction, effective_amount = _effective_studio_values()
-    # 当前流水登记即生效，工作室汇总直接按统一口径聚合。
-    totals_stmt = list_stmt.with_only_columns(
-        effective_direction, func.sum(effective_amount), maintain_column_froms=True,
-    ).group_by(effective_direction)
-    sums = _direction_sums(session, totals_stmt)
-    income = sums.get(Direction.IN.value, Decimal("0.00"))
-    expense = sums.get(Direction.OUT.value, Decimal("0.00"))
-
-    # 笔数按与明细同一套筛选条件做 SQL COUNT，不吃 items 的 limit（与 list_cashflows
-    # 的 total 同范式）。不能用 len(rows)：rows 来自 .limit(limit)，会让超过上限时漏算。
-    count_stmt = list_stmt.with_only_columns(func.count(Cashflow.id), maintain_column_froms=True)
-    count = session.scalar(count_stmt) or 0
-
-    return {
-        "items": rows,
-        "income": income,
-        "expense": expense,
-        "net": income - expense,
-        "count": count,
-    }
+    # 工作室冲销按原收支方向抵减，资金明细仍按实际方向汇总。
+    direction, amount = _effective_studio_values()
+    return cashflow_page(
+        session, sort_desc=sort_desc, limit=limit, offset=offset, conditions=conditions,
+        sum_direction=direction, sum_amount=amount, pool_ids=visible_pool_ids,
+        occurred_from=occurred_from, occurred_to=occurred_to, user=user,
+    )

@@ -15,7 +15,7 @@ from app.shared.operator_display import OperatorDisplay
 
 
 def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[CashflowOut]:
-    numbers = [flow.get("flow_no") for flow in flows]
+    numbers = [flow["flow_no"] for flow in flows if "is_reversed" not in flow]
     labels = OperatorDisplay.load(db, ((flow.get("operator_user_ids"), flow.get("operator")) for flow in flows))
     reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
@@ -26,7 +26,7 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[Cashflow
         results.append(CashflowOut.model_validate({
             **flow,
             "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),
-            "is_reversed": flow["flow_no"] in reversed_numbers,
+            "is_reversed": flow.get("is_reversed", flow["flow_no"] in reversed_numbers),
         }))
     return results
 

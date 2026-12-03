@@ -125,6 +125,59 @@ def _totals(client, headers, **params):
     return Decimal(str(body["total_in"])), Decimal(str(body["total_out"])), body
 
 
+@pytest.mark.parametrize("endpoint", ["/api/cashflows", "/api/cashflows/studio-summary"], ids=["ledger", "studio"])
+def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_client, headers, endpoint):
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.cashflow.writes.reverse import reverse_cashflow
+    from app.finance.cashflow.writes.studio import delete_cashflow
+
+    client, engine = committed_finance_client
+    with Session(engine) as setup:
+        income_id, duplicate_id, expense_id = [
+            create_cashflow(setup, pool_id=1, occurred_on=TODAY, ledger_type="STUDIO", direction=direction,
+                            amount=amount, category="其他", actor="pytest").id
+            for direction, amount in [("IN", "150"), ("IN", "100"), ("OUT", "30")]
+        ]
+        setup.commit()
+
+    # 写事务已完成变更，读取首条流水 SQL 返回后才提交，确定性跨越读快照边界。
+    with Session(engine) as writer:
+        delete_cashflow(writer, duplicate_id, actor="pytest")
+        delete_cashflow(writer, expense_id, actor="pytest")
+        reversal_id = reverse_cashflow(writer, income_id, reversed_on=TODAY, reason="误录", actor="pytest").id
+        committed = False
+
+        def correct_after_first_read(_conn, _cursor, statement, _params, _context, _many):
+            nonlocal committed
+            sql = statement.lstrip().lower()
+            if not committed and "cashflow" in sql and sql.startswith(("select", "with")):
+                writer.commit()
+                committed = True
+
+        event.listen(engine, "after_cursor_execute", correct_after_first_read)
+        try:
+            response = client.get(endpoint, headers=headers)
+        finally:
+            event.remove(engine, "after_cursor_execute", correct_after_first_read)
+        assert committed
+
+    studio = endpoint.endswith("/studio-summary")
+
+    def snapshot(response):
+        assert response.status_code == 200, response.text
+        body = response.json()
+        rows = [(row["id"], row["is_reversed"]) for row in body["items"]]
+        if studio:
+            return rows, (body["count"], Decimal(body["income"]), Decimal(body["expense"]), Decimal(body["net"]))
+        return rows, (body["total"], Decimal(body["total_in"]), Decimal(body["total_out"]))
+
+    old_totals = (3, 250, 30, 220) if studio else (3, 250, 30)
+    new_totals = (2, 0, 0, 0) if studio else (2, 150, 150)
+    assert snapshot(response) == ([(expense_id, False), (duplicate_id, False), (income_id, False)], old_totals)
+    assert snapshot(client.get(endpoint, headers=headers)) == ([(reversal_id, False), (income_id, True)], new_totals)
+    assert snapshot(client.get(endpoint, headers=headers, params={"offset": 2})) == ([], new_totals)
+
+
 def test_totals_cover_all_rows_while_items_respect_limit(seeded_client, headers):
     base_in, base_out, _ = _totals(seeded_client, headers)
 

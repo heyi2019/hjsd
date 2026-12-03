@@ -10,8 +10,11 @@ import pytest
 from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
-from app.core.errors import Validation
+from app.core.errors import NotFound, Validation
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.enums import CashflowSourceType
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.reverse import reverse_cashflow
@@ -158,3 +161,118 @@ class TestCashflowLifecycle:
 
         monthly = monthly_pnl_report(seeded_db)
         assert monthly["items"] == []
+
+
+def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):
+    order_id = _active_order(seeded_db)
+    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
+                           amount="50", collected_on=TODAY, actor="pytest")
+    from app.domain.trade_models.order import OrderEvent
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+
+    response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers,
+                                  json={"reversed_on": TODAY.isoformat(), "reason": "尝试作废返点"})
+    assert response.status_code == 422, response.text
+    assert "返点不可冲销" in response.text
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
+    assert rebate.amount == Decimal("50.00")
+
+
+class TestRebateApi:
+    def test_scoped_operator_cannot_write_rebate_for_other_order(
+        self, seeded_client, seeded_db
+    ):
+        scoped = CurrentUser.build(
+            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
+        )
+        headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
+        other_order = create_order(
+            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
+        )
+
+        response = seeded_client.post(
+            "/api/rebates",
+            json={
+                "source_order_id": other_order.id,
+                "amount": "10",
+                "collected_on": TODAY.isoformat(),
+                "rebate_type": "BUY",
+            },
+            headers={**headers, "Idempotency-Key": "foreign-order-rebate"},
+        )
+        assert response.status_code == 404
+
+    def test_rebate_service_respects_order_scope_when_user_is_supplied(
+        self, seeded_db
+    ):
+        scoped = CurrentUser.build(
+            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
+        )
+        foreign_order = create_order(
+            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
+        )
+        with pytest.raises(NotFound):
+            create_rebate(
+                seeded_db,
+                source_order_id=foreign_order.id,
+                amount=Decimal("10"),
+                collected_on=TODAY,
+                actor="operator",
+                user=scoped,
+            )
+
+    def test_list_rebates_endpoint(self, seeded_client, seeded_db, headers):
+        order_id = _active_order(seeded_db)
+        create_rebate(
+            seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("100"),
+            collected_on=TODAY, actor="pytest", channel="买号返点",
+            note="回收买号返点",
+        )
+        response = seeded_client.get("/api/rebates", headers=headers)
+        assert response.status_code == 200, response.text
+        assert len(response.json()) == 1
+        assert response.json()[0]["rebate_no"].startswith("HS")
+        assert "rebate_group_no" not in response.json()[0]
+        assert response.json()[0]["channel"] == "买号返点"
+        assert response.json()[0]["note"] == "回收买号返点"
+        assert response.json()[0]["operator"] == "pytest"
+        assert response.json()[0]["created_at"]
+
+    def test_rebate_operator_names_match_cashflow_for_multiple_employees(self, seeded_client, seeded_db, headers):
+        from app.domain.users import User
+
+        order_id = _active_order(seeded_db)
+        first, second = (seeded_db.get(User, uid) for uid in (1, 2))
+        first.display_name, second.display_name = "小轩", "小红"
+        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50",
+                               collected_on=TODAY, actor="登记账号", operator_user_ids=[2, 1])
+        second.is_active = False
+        seeded_db.commit()
+
+        listed = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
+        detail = seeded_client.get(f"/api/rebates/{rebate.id}", headers=headers)
+        flows = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+        assert listed.status_code == detail.status_code == flows.status_code == 200
+        flow = next(row for row in flows.json() if row["rebate_id"] == rebate.id)
+        for row in (listed.json()[0], detail.json(), flow):
+            assert row["operator"] == "小红、小轩"
+            assert row["operator_user_ids"] == [2, 1]
+
+    def test_create_rebate_endpoint(self, seeded_client, seeded_db, headers):
+        order_id = _active_order(seeded_db)
+        response = seeded_client.post(
+            "/api/rebates",
+            json={
+                "source_order_id": order_id,
+                "amount": "300",
+                "collected_on": TODAY.isoformat(),
+                "rebate_type": "BUY",
+                "channel": "WECHAT",
+            },
+            headers={**headers, "Idempotency-Key": "create-rebate"},
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["source_order_id"] == order_id
+        assert response.json()["rebate_type"] == "BUY"
+        assert response.json()["channel"] == "WECHAT"

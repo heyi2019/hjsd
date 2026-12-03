@@ -11,7 +11,10 @@ import pytest
 from sqlalchemy import event, select
 
 from app.business.inventory.account_create import create_account
+from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.domain.foundation import Pool
+from app.domain.enums import CashflowSourceType
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebate.rebate_create import create_rebate
@@ -464,3 +467,80 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
     assert seeded_db.get(Cashflow, flow.id).occurred_on == TODAY
     if event is not None:
         assert seeded_db.get(OrderEvent, event.id).posted_at == datetime(2026, 10, 4, 9, 15)
+
+
+class TestOrderCashflowApi:
+    def test_order_cashflow_endpoint_links_income_without_creating_event(
+        self, seeded_client, seeded_db, headers
+    ):
+        order_id = _active_order(seeded_db)
+        created = seeded_client.post(
+            f"/api/orders/{order_id}/cashflows",
+            json={
+                "pool_id": 1,
+                "occurred_on": TODAY.isoformat(),
+                "direction": "IN",
+                "accounting_attribute": "SELF_REVENUE",
+                "category": "OTHER",
+                "amount": "100.00",
+                "note": "补登记收入",
+            },
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert created.status_code == 201, created.text
+        flow = created.json()
+        assert flow["order_id"] == order_id
+        assert flow["direction"] == "IN"
+        assert flow["category"] == "OTHER"
+        assert seeded_db.scalar(
+            select(Cashflow).where(Cashflow.id == flow["id"])
+        ).source_type == CashflowSourceType.MANUAL.value
+
+    def test_order_cashflow_uses_order_cashflow_field_rules(self, seeded_client, seeded_db, headers):
+        order_id = _active_order(seeded_db)
+        for scope, key, label in [
+            ("REFUND", "receipt", "收支凭据"),
+            ("FUNDFLOW", "business_note", "资金明细凭据"),
+        ]:
+            if scope == "FUNDFLOW":
+                seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label=label,
+                                             field_type="TEXT", required=True, is_custom=True,
+                                             created_by="pytest", updated_by="pytest"))
+            else:
+                create_order_form_field(seeded_db, order_type_code=scope, field_key=key, label=label,
+                                        required=True, actor="pytest")
+        seeded_db.commit()
+        payload = {
+            "pool_id": _pool(seeded_db, "pool_01").id,
+            "occurred_on": TODAY.isoformat(), "direction": "OUT",
+            "category": "OTHER", "amount": "25.00",
+        }
+
+        for url, order_link in [
+            (f"/api/orders/{order_id}/cashflows", {}),
+            ("/api/cashflows", {"order_id": order_id}),
+        ]:
+            obsolete = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                **payload, **order_link, "extra_values": {}, "form_extra": {"receipt": "凭据"},
+            })
+            assert obsolete.status_code == 422, obsolete.text
+            bypass = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                **payload, **order_link, "form_extra_scope": "FUNDFLOW",
+                "form_extra": {"business_note": "凭据"},
+            })
+            assert bypass.status_code == 422, bypass.text
+            assert "form_extra_scope" in bypass.text
+
+            for direction, attribute in [("OUT", "OTHER_EXPENSE"), ("IN", "OTHER_INCOME")]:
+                created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                    **payload, **order_link, "direction": direction, "form_extra": {"receipt": "凭据1"},
+                })
+                assert created.status_code == 201, created.text
+                assert created.json()["form_extra"] == {"receipt": "凭据1"}
+                assert "extra_values" not in created.json()
+                assert created.json()["accounting_attribute"] == attribute
+
+        listing = seeded_client.get("/api/cashflows", headers=headers)
+        assert listing.status_code == 200, listing.text
+        rows = [row for row in listing.json()["items"] if row["order_id"] == order_id]
+        assert rows and all("extra_values" not in row for row in rows)

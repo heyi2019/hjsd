@@ -13,7 +13,6 @@ from sqlalchemy import event, select
 
 from app.business.inventory.account_create import create_account
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
@@ -196,20 +195,6 @@ def _active_order(seeded_db) -> int:
     return order.id
 
 
-def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
-    rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
-                           amount="50", collected_on=TODAY, actor="pytest")
-    from app.domain.trade_models.order import OrderEvent
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
-
-    response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers,
-                                  json={"reversed_on": TODAY.isoformat(), "reason": "尝试作废返点"})
-    assert response.status_code == 422, response.text
-    assert "返点不可冲销" in response.text
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
-    assert rebate.amount == Decimal("50.00")
 
 
 class TestFinanceApi:
@@ -362,80 +347,7 @@ class TestFinanceApi:
         assert reversed_flow.json()["source_type"] == CashflowSourceType.REVERSAL.value
         assert reversed_flow.json()["source_id"] == flow["flow_no"]
 
-    def test_order_cashflow_endpoint_links_income_without_creating_event(
-        self, seeded_client, seeded_db, headers
-    ):
-        order_id = _active_order(seeded_db)
-        created = seeded_client.post(
-            f"/api/orders/{order_id}/cashflows",
-            json={
-                "pool_id": 1,
-                "occurred_on": TODAY.isoformat(),
-                "direction": "IN",
-                "accounting_attribute": "SELF_REVENUE",
-                "category": "OTHER",
-                "amount": "100.00",
-                "note": "补登记收入",
-            },
-            headers={**headers, "Idempotency-Key": uuid4().hex},
-        )
-        assert created.status_code == 201, created.text
-        flow = created.json()
-        assert flow["order_id"] == order_id
-        assert flow["direction"] == "IN"
-        assert flow["category"] == "OTHER"
-        assert seeded_db.scalar(
-            select(Cashflow).where(Cashflow.id == flow["id"])
-        ).source_type == CashflowSourceType.MANUAL.value
 
-    def test_order_cashflow_uses_order_cashflow_field_rules(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
-        for scope, key, label in [
-            ("REFUND", "receipt", "收支凭据"),
-            ("FUNDFLOW", "business_note", "资金明细凭据"),
-        ]:
-            if scope == "FUNDFLOW":
-                seeded_db.add(OrderFormField(order_type_code=scope, field_key=key, label=label,
-                                             field_type="TEXT", required=True, is_custom=True,
-                                             created_by="pytest", updated_by="pytest"))
-            else:
-                create_order_form_field(seeded_db, order_type_code=scope, field_key=key, label=label,
-                                        required=True, actor="pytest")
-        seeded_db.commit()
-        payload = {
-            "pool_id": _pool(seeded_db, "pool_01").id,
-            "occurred_on": TODAY.isoformat(), "direction": "OUT",
-            "category": "OTHER", "amount": "25.00",
-        }
-
-        for url, order_link in [
-            (f"/api/orders/{order_id}/cashflows", {}),
-            ("/api/cashflows", {"order_id": order_id}),
-        ]:
-            obsolete = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-                **payload, **order_link, "extra_values": {}, "form_extra": {"receipt": "凭据"},
-            })
-            assert obsolete.status_code == 422, obsolete.text
-            bypass = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-                **payload, **order_link, "form_extra_scope": "FUNDFLOW",
-                "form_extra": {"business_note": "凭据"},
-            })
-            assert bypass.status_code == 422, bypass.text
-            assert "form_extra_scope" in bypass.text
-
-            for direction, attribute in [("OUT", "OTHER_EXPENSE"), ("IN", "OTHER_INCOME")]:
-                created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-                    **payload, **order_link, "direction": direction, "form_extra": {"receipt": "凭据1"},
-                })
-                assert created.status_code == 201, created.text
-                assert created.json()["form_extra"] == {"receipt": "凭据1"}
-                assert "extra_values" not in created.json()
-                assert created.json()["accounting_attribute"] == attribute
-
-        listing = seeded_client.get("/api/cashflows", headers=headers)
-        assert listing.status_code == 200, listing.text
-        rows = [row for row in listing.json()["items"] if row["order_id"] == order_id]
-        assert rows and all("extra_values" not in row for row in rows)
 
     def test_pool_scoped_finance_user_cannot_transfer_or_read_other_pool(
         self, seeded_client, seeded_db
@@ -573,213 +485,10 @@ class TestFinanceApi:
         assert cashflows
         assert {item["pool_id"] for item in cashflows} == {1}
 
-    def test_scoped_cashflow_pagination_is_global_across_allowed_pools(
-        self, seeded_client, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9,
-            username="scoped-finance",
-            roles=["FINANCE"],
-            owner_scope="SELF",
-            pool_ids=frozenset({1, 2}),
-        )
-        scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
-        seeded_db.add_all(
-            [
-                Cashflow(
-                    flow_no="CF-PAGE-1", pool_id=1, occurred_on=date(2026, 10, 1),
-                    category="OTHER", direction="IN", amount=Decimal("1"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-PAGE-2", pool_id=2, occurred_on=date(2026, 10, 2),
-                    category="OTHER", direction="IN", amount=Decimal("2"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-PAGE-3", pool_id=1, occurred_on=date(2026, 10, 3),
-                    category="OTHER", direction="IN", amount=Decimal("3"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-            ]
-        )
-        seeded_db.flush()
 
-        response = seeded_client.get(
-            "/api/cashflows",
-            params={"limit": 2, "offset": 2},
-            headers=scoped_headers,
-        )
-        assert response.status_code == 200, response.text
-        assert [row["flow_no"] for row in response.json()["items"]] == ["CF-PAGE-1"]
 
-    def test_cashflow_list_total_counts_all_matching_rows(
-        self, seeded_client, seeded_db
-    ):
-        """分页响应中的 total 必须等于命中总数（而非本页条数），前端据此判断还有更多。"""
-        scoped = CurrentUser.build(
-            id=11,
-            username="scoped-finance-total",
-            roles=["FINANCE"],
-            owner_scope="SELF",
-            pool_ids=frozenset({1, 2}),
-        )
-        scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
-        seeded_db.add_all(
-            [
-                Cashflow(
-                    flow_no="CF-TOTAL-1", pool_id=1, occurred_on=date(2026, 10, 1),
-                    category="OTHER", direction="IN", amount=Decimal("1"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-TOTAL-2", pool_id=2, occurred_on=date(2026, 10, 2),
-                    category="OTHER", direction="IN", amount=Decimal("2"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-TOTAL-3", pool_id=1, occurred_on=date(2026, 10, 3),
-                    category="OTHER", direction="IN", amount=Decimal("3"),
-                    created_by="pytest", updated_by="pytest",
-                ),
-            ]
-        )
-        seeded_db.flush()
 
-        # 翻完所有页，收集 flow_no，验证 total 一致且不被截断。
-        collected: list[str] = []
-        offset = 0
-        page_total = None
-        while True:
-            page = seeded_client.get(
-                "/api/cashflows",
-                params={"limit": 2, "offset": offset},
-                headers=scoped_headers,
-            )
-            assert page.status_code == 200, page.text
-            body = page.json()
-            if page_total is None:
-                page_total = body["total"]
-            else:
-                assert body["total"] == page_total
-            collected.extend(row["flow_no"] for row in body["items"])
-            if not body["items"] or len(collected) >= page_total:
-                break
-            offset += 2
-        assert page_total is not None and page_total >= 3
-        for expected in ("CF-TOTAL-1", "CF-TOTAL-2", "CF-TOTAL-3"):
-            assert expected in collected
 
-    def test_scoped_cashflow_order_filter_respects_order_owner(
-        self, seeded_client, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9,
-            username="scoped-finance",
-            roles=["FINANCE"],
-            owner_scope="SELF",
-            pool_ids=frozenset({1}),
-        )
-        headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
-        own_order = create_order(
-            seeded_db,
-            order_type="HS",
-            trade_date=TODAY,
-            actor="scoped-finance",
-            owner_id=9,
-        )
-        foreign_order = create_order(
-            seeded_db,
-            order_type="HS",
-            trade_date=TODAY,
-            actor="other",
-            owner_id=8,
-        )
-        seeded_db.add_all(
-            [
-                Cashflow(
-                    flow_no="CF-SCOPE-OWN",
-                    pool_id=1,
-                    occurred_on=TODAY,
-                    category="OTHER",
-                    direction="IN",
-                    amount=Decimal("10"),
-                    order_id=own_order.id,
-                    created_by="pytest",
-                    updated_by="pytest",
-                ),
-                Cashflow(
-                    flow_no="CF-SCOPE-OTHER",
-                    pool_id=1,
-                    occurred_on=TODAY,
-                    category="OTHER",
-                    direction="IN",
-                    amount=Decimal("20"),
-                    order_id=foreign_order.id,
-                    created_by="pytest",
-                    updated_by="pytest",
-                ),
-            ]
-        )
-        seeded_db.flush()
-
-        own = seeded_client.get(
-            "/api/cashflows",
-            params={"order_id": own_order.id},
-            headers=headers,
-        )
-        foreign = seeded_client.get(
-            "/api/cashflows",
-            params={"order_id": foreign_order.id},
-            headers=headers,
-        )
-
-        assert own.status_code == 200, own.text
-        assert [row["flow_no"] for row in own.json()["items"]] == ["CF-SCOPE-OWN"]
-        assert foreign.status_code == 200, foreign.text
-        assert foreign.json()["items"] == []
-
-    def test_scoped_operator_cannot_write_rebate_for_other_order(
-        self, seeded_client, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
-        )
-        headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
-        other_order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
-        )
-
-        response = seeded_client.post(
-            "/api/rebates",
-            json={
-                "source_order_id": other_order.id,
-                "amount": "10",
-                "collected_on": TODAY.isoformat(),
-                "rebate_type": "BUY",
-            },
-            headers={**headers, "Idempotency-Key": "foreign-order-rebate"},
-        )
-        assert response.status_code == 404
-
-    def test_rebate_service_respects_order_scope_when_user_is_supplied(
-        self, seeded_db
-    ):
-        scoped = CurrentUser.build(
-            id=9, username="operator", roles=["OPERATOR"], owner_scope="SELF"
-        )
-        foreign_order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
-        )
-        with pytest.raises(NotFound):
-            create_rebate(
-                seeded_db,
-                source_order_id=foreign_order.id,
-                amount=Decimal("10"),
-                collected_on=TODAY,
-                actor="operator",
-                user=scoped,
-            )
 
     def test_scoped_finance_cannot_attach_deposit_to_foreign_order(
         self, seeded_client, seeded_db
@@ -822,60 +531,8 @@ class TestFinanceApi:
 
 
 
-    def test_list_rebates_endpoint(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
-        create_rebate(
-            seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("100"),
-            collected_on=TODAY, actor="pytest", channel="买号返点",
-            note="回收买号返点",
-        )
-        response = seeded_client.get("/api/rebates", headers=headers)
-        assert response.status_code == 200, response.text
-        assert len(response.json()) == 1
-        assert response.json()[0]["rebate_no"].startswith("HS")
-        assert "rebate_group_no" not in response.json()[0]
-        assert response.json()[0]["channel"] == "买号返点"
-        assert response.json()[0]["note"] == "回收买号返点"
-        assert response.json()[0]["operator"] == "pytest"
-        assert response.json()[0]["created_at"]
 
-    def test_rebate_operator_names_match_cashflow_for_multiple_employees(self, seeded_client, seeded_db, headers):
-        from app.domain.users import User
 
-        order_id = _active_order(seeded_db)
-        first, second = (seeded_db.get(User, uid) for uid in (1, 2))
-        first.display_name, second.display_name = "小轩", "小红"
-        rebate = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="50",
-                               collected_on=TODAY, actor="登记账号", operator_user_ids=[2, 1])
-        second.is_active = False
-        seeded_db.commit()
-
-        listed = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
-        detail = seeded_client.get(f"/api/rebates/{rebate.id}", headers=headers)
-        flows = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
-        assert listed.status_code == detail.status_code == flows.status_code == 200
-        flow = next(row for row in flows.json() if row["rebate_id"] == rebate.id)
-        for row in (listed.json()[0], detail.json(), flow):
-            assert row["operator"] == "小红、小轩"
-            assert row["operator_user_ids"] == [2, 1]
-
-    def test_create_rebate_endpoint(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
-        response = seeded_client.post(
-            "/api/rebates",
-            json={
-                "source_order_id": order_id,
-                "amount": "300",
-                "collected_on": TODAY.isoformat(),
-                "rebate_type": "BUY",
-                "channel": "WECHAT",
-            },
-            headers={**headers, "Idempotency-Key": "create-rebate"},
-        )
-        assert response.status_code == 201, response.text
-        assert response.json()["source_order_id"] == order_id
-        assert response.json()["rebate_type"] == "BUY"
-        assert response.json()["channel"] == "WECHAT"
 
 
 

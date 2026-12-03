@@ -272,5 +272,20 @@
     "nodeid": "tests/frontend/module/business/inventory/InventoryPanel.write.test.tsx::%s 的库存台账不提供物理删除入口",
     "old_id": "IT-SYS12-205",
     "new_id": "IT-B04-528"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/cashflow/test_cashflow_totals.py::TestCashflowListScope::test_scoped_cashflow_pagination_is_global_across_allowed_pools",
+    "old_id": "IT-D01-039",
+    "new_id": "IT-D02-178"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/cashflow/test_cashflow_totals.py::TestCashflowListScope::test_cashflow_list_total_counts_all_matching_rows",
+    "old_id": "IT-D01-005",
+    "new_id": "IT-D02-176"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/cashflow/test_cashflow_totals.py::TestCashflowListScope::test_scoped_cashflow_order_filter_respects_order_owner",
+    "old_id": "IT-D01-038",
+    "new_id": "IT-D02-177"
   }
 ]

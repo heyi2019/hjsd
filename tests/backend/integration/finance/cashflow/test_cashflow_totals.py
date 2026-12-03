@@ -21,6 +21,9 @@ from sqlalchemy import create_engine, event, select, update
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
+from app.business.orders.creation.create import create_order
 from app.domain.base import Base
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
@@ -577,3 +580,171 @@ def test_cashflow_post_write_failure_rolls_back_key_and_business_write(committed
     assert retry.status_code == 201, retry.text
     with Session(engine) as session:
         assert len(session.scalars(select(Cashflow).where(Cashflow.note == "事务回滚")).all()) == 1
+
+
+class TestCashflowListScope:
+    def test_scoped_cashflow_pagination_is_global_across_allowed_pools(
+        self, seeded_client, seeded_db
+    ):
+        scoped = CurrentUser.build(
+            id=9,
+            username="scoped-finance",
+            roles=["FINANCE"],
+            owner_scope="SELF",
+            pool_ids=frozenset({1, 2}),
+        )
+        scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
+        seeded_db.add_all(
+            [
+                Cashflow(
+                    flow_no="CF-PAGE-1", pool_id=1, occurred_on=date(2026, 10, 1),
+                    category="OTHER", direction="IN", amount=Decimal("1"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+                Cashflow(
+                    flow_no="CF-PAGE-2", pool_id=2, occurred_on=date(2026, 10, 2),
+                    category="OTHER", direction="IN", amount=Decimal("2"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+                Cashflow(
+                    flow_no="CF-PAGE-3", pool_id=1, occurred_on=date(2026, 10, 3),
+                    category="OTHER", direction="IN", amount=Decimal("3"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+            ]
+        )
+        seeded_db.flush()
+
+        response = seeded_client.get(
+            "/api/cashflows",
+            params={"limit": 2, "offset": 2},
+            headers=scoped_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert [row["flow_no"] for row in response.json()["items"]] == ["CF-PAGE-1"]
+
+    def test_cashflow_list_total_counts_all_matching_rows(
+        self, seeded_client, seeded_db
+    ):
+        """分页响应中的 total 必须等于命中总数（而非本页条数），前端据此判断还有更多。"""
+        scoped = CurrentUser.build(
+            id=11,
+            username="scoped-finance-total",
+            roles=["FINANCE"],
+            owner_scope="SELF",
+            pool_ids=frozenset({1, 2}),
+        )
+        scoped_headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
+        seeded_db.add_all(
+            [
+                Cashflow(
+                    flow_no="CF-TOTAL-1", pool_id=1, occurred_on=date(2026, 10, 1),
+                    category="OTHER", direction="IN", amount=Decimal("1"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+                Cashflow(
+                    flow_no="CF-TOTAL-2", pool_id=2, occurred_on=date(2026, 10, 2),
+                    category="OTHER", direction="IN", amount=Decimal("2"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+                Cashflow(
+                    flow_no="CF-TOTAL-3", pool_id=1, occurred_on=date(2026, 10, 3),
+                    category="OTHER", direction="IN", amount=Decimal("3"),
+                    created_by="pytest", updated_by="pytest",
+                ),
+            ]
+        )
+        seeded_db.flush()
+
+        # 翻完所有页，收集 flow_no，验证 total 一致且不被截断。
+        collected: list[str] = []
+        offset = 0
+        page_total = None
+        while True:
+            page = seeded_client.get(
+                "/api/cashflows",
+                params={"limit": 2, "offset": offset},
+                headers=scoped_headers,
+            )
+            assert page.status_code == 200, page.text
+            body = page.json()
+            if page_total is None:
+                page_total = body["total"]
+            else:
+                assert body["total"] == page_total
+            collected.extend(row["flow_no"] for row in body["items"])
+            if not body["items"] or len(collected) >= page_total:
+                break
+            offset += 2
+        assert page_total is not None and page_total >= 3
+        for expected in ("CF-TOTAL-1", "CF-TOTAL-2", "CF-TOTAL-3"):
+            assert expected in collected
+
+    def test_scoped_cashflow_order_filter_respects_order_owner(
+        self, seeded_client, seeded_db
+    ):
+        scoped = CurrentUser.build(
+            id=9,
+            username="scoped-finance",
+            roles=["FINANCE"],
+            owner_scope="SELF",
+            pool_ids=frozenset({1}),
+        )
+        headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
+        own_order = create_order(
+            seeded_db,
+            order_type="HS",
+            trade_date=TODAY,
+            actor="scoped-finance",
+            owner_id=9,
+        )
+        foreign_order = create_order(
+            seeded_db,
+            order_type="HS",
+            trade_date=TODAY,
+            actor="other",
+            owner_id=8,
+        )
+        seeded_db.add_all(
+            [
+                Cashflow(
+                    flow_no="CF-SCOPE-OWN",
+                    pool_id=1,
+                    occurred_on=TODAY,
+                    category="OTHER",
+                    direction="IN",
+                    amount=Decimal("10"),
+                    order_id=own_order.id,
+                    created_by="pytest",
+                    updated_by="pytest",
+                ),
+                Cashflow(
+                    flow_no="CF-SCOPE-OTHER",
+                    pool_id=1,
+                    occurred_on=TODAY,
+                    category="OTHER",
+                    direction="IN",
+                    amount=Decimal("20"),
+                    order_id=foreign_order.id,
+                    created_by="pytest",
+                    updated_by="pytest",
+                ),
+            ]
+        )
+        seeded_db.flush()
+
+        own = seeded_client.get(
+            "/api/cashflows",
+            params={"order_id": own_order.id},
+            headers=headers,
+        )
+        foreign = seeded_client.get(
+            "/api/cashflows",
+            params={"order_id": foreign_order.id},
+            headers=headers,
+        )
+
+        assert own.status_code == 200, own.text
+        assert [row["flow_no"] for row in own.json()["items"]] == ["CF-SCOPE-OWN"]
+        assert foreign.status_code == 200, foreign.text
+        assert foreign.json()["items"] == []

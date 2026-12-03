@@ -62,6 +62,10 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),
+    "frontend/src/finance/cashflow/CashflowDetails.tsx": (
+        *FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/inventory-rebate-nest.spec.ts",
+    ),
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx": (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts"),
     "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
     "frontend/src/business/installments/InstallmentsPanel.tsx": (VISUAL_SPEC,),

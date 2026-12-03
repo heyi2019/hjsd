@@ -74,7 +74,8 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
       <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting}>
         <DataTable<Rebate>
           ariaLabel="返点明细表"
-          className="inventory-rebate-table"
+          className="inventory-rebate-table ui-editable-records"
+          mobileSummary={["amount", "rebate_type", "collected_on", "operator", "actions"]}
           columns={arrangeRebateColumns(rebateColumns)}
           rows={rebates}
           rowKey="id"

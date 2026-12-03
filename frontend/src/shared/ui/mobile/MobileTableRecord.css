@@ -52,3 +52,14 @@
   font: inherit;
   cursor: pointer;
 }
+
+.ui-editable-records .mobile-record__fields > div:has(.ant-form-item) {
+  grid-column: 1 / -1;
+}
+.ui-editable-records .mobile-record .ant-form-item-row {
+  display: block;
+}
+.ui-editable-records .mobile-record :is(.ant-picker, .ant-input-number, .ant-select) {
+  width: 100%;
+  min-width: 0;
+}

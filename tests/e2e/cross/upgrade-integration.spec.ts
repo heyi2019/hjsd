@@ -168,7 +168,7 @@ test.describe("手机库存详情", () => {
 test.describe("手机订单台账", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("订单和库存的资金明细每行两张卡且可横滑至末列", async ({ page, request }) => {
+  test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request }) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers, data: {
       order_type: "HS", trade_date: "2026-10-17",
@@ -183,7 +183,6 @@ test.describe("手机订单台账", () => {
       data: { event_type: "BUY", amount: "4650.00", occurred_on: "2026-10-17", operator_user_ids: [1], note },
     });
     expect(buy.status(), await buy.text()).toBe(201);
-    const touch = await page.context().newCDPSession(page);
     for (const entry of ["订单台账", "库存中心"]) {
       await test.step(entry, async () => {
         if (entry === "订单台账") {
@@ -212,24 +211,17 @@ test.describe("手机订单台账", () => {
         const width = page.viewportSize()!.width;
         expect.soft(boxes.every(box => box.left >= 0 && box.right <= width)).toBe(true);
 
-        const first = finance.getByRole("columnheader", { name: "收支备注" });
-        const last = finance.getByRole("columnheader", { name: "操作", exact: true });
-        await expect(finance.getByRole("cell", { name: note })).toBeVisible();
-        await first.evaluate(node => node.scrollIntoView({ block: "center", inline: "nearest" }));
-        await expect.soft(last).not.toBeInViewport({ ratio: 1 });
-        const box = (await first.boundingBox())!;
-        const y = Math.round(box.y + box.height / 2);
-        for (let swipe = 0; swipe < 3; swipe++) {
-          await touch.send("Input.synthesizeScrollGesture", {
-            x: width - 60, y, xDistance: -250, yDistance: 0, speed: 800, gestureSourceType: "touch",
+        const record = finance.locator(".mobile-record").filter({ hasText: note });
+        for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
+          await page.setViewportSize(viewport);
+          await expect(record.getByText("4,650.00")).toBeVisible();
+          await expect(record.getByText("操作", { exact: true })).toBeVisible();
+          const overflow = await record.evaluate(node => {
+            const content = node.closest(".ant-table-content")!;
+            return content.scrollWidth - content.clientWidth;
           });
+          expect(overflow).toBeLessThanOrEqual(1);
         }
-        await expect.soft(last).toBeInViewport({ ratio: 1, timeout: 3000 });
-        expect.soft(await last.evaluate(node => {
-          const bounds = node.getBoundingClientRect();
-          const center = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
-          return node.contains(center);
-        })).toBe(true);
         expect.soft(await page.evaluate(() => window.scrollX === 0 &&
           document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
       });

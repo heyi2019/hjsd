@@ -61,10 +61,6 @@
 :is(.inventory-mobile-detail, .orders-ledger-mobile-detail) .order-finance-summary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-/* 首列是长备注，随流水横滑才能看清右侧的金额和操作。 */
-:is(.inventory-mobile-detail, .orders-ledger-mobile-detail) .cashflow-details-table .ant-table-cell:first-child {
-  position: relative;
-}
 .order-detail__mobile-footer {
   position: fixed;
   z-index: 19;

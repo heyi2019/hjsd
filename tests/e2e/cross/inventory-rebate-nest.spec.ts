@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // 使用隔离测试库，验证库存和台账共用的返点行内编辑及误登记撤销。
 const API_BASE = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
 const ADMIN = { "X-Dev-User": "admin" };
-test.use({ actionTimeout: 8_000 });
+test.use({ actionTimeout: 8_000, hasTouch: true });
 
 test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({ page, request }) => {
   test.setTimeout(90_000);
@@ -82,12 +82,40 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   expect((await save).status()).toBe(200);
   const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
   expect(updatedRebates[0].amount).toBe("132.00");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
-  await row.getByLabel("返点").click();
+  await page.getByRole("button", { name: new RegExp(order.order_no) }).click();
+  const flowCard = page.locator(".cashflow-details-table .mobile-record").filter({ hasText: "买号返点" });
+  await flowCard.getByRole("button", { name: "编辑" }).click();
+  await flowCard.getByLabel("编辑金额", { exact: true }).fill("133.00");
+  await flowCard.getByRole("button", { name: "取消" }).click();
+  await expect(flowCard.getByText("132.00")).toBeVisible();
+  await flowCard.getByRole("button", { name: "编辑" }).click();
+  await flowCard.getByLabel("编辑金额", { exact: true }).fill("134.00");
+  await flowCard.getByRole("button", { name: "保存" }).click();
+  await expect(flowCard.getByText("134.00")).toBeVisible();
+  await page.getByRole("button", { name: "操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "返点", exact: true }).click();
+  const rebateCard = table.locator(".mobile-record").filter({ hasText: "买号返点" });
+  await expect(rebateCard.getByText("134.00")).toBeVisible();
   await table.getByRole("button", { name: "编辑" }).click();
-  await table.getByLabel("编辑返点金额").fill("135.00");
+  await expect(rebateCard.getByLabel("编辑返点时间")).toBeVisible();
+  await expect(rebateCard.getByRole("combobox", { name: "编辑操作人" })).toBeVisible();
+  const mobileAmount = rebateCard.getByLabel("编辑返点金额");
+  await mobileAmount.fill("135.00");
+  for (const viewport of [{ width: 844, height: 390 }, { width: 320, height: 680 }]) {
+    await page.setViewportSize(viewport);
+    await expect(mobileAmount).toHaveValue("135.00");
+    const fits = await rebateCard.evaluate(node => {
+      const content = node.closest(".ant-table-content")!;
+      const bounds = node.getBoundingClientRect();
+      return content.scrollWidth <= content.clientWidth + 1
+        && bounds.left >= -1 && bounds.right <= innerWidth + 1
+        && node.scrollWidth <= node.clientWidth + 1;
+    });
+    expect(fits).toBe(true);
+  }
   await table.getByRole("button", { name: "保存" }).click();
   await expect(table.getByText("135.00")).toBeVisible();
   await table.getByRole("button", { name: "删除" }).click();

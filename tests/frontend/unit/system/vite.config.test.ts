@@ -56,6 +56,8 @@ describe("只读按钮守卫", () => {
         "src/operations/reports/CommissionReport.tsx",
         "src/operations/reports/OrderProfitReport.tsx",
         "src/settings/business_dictionary/BusinessDictionaryPanel.tsx",
+        "src/finance/reconciliation/ReconciliationModals.tsx",
+        "src/finance/shared/FundsActionModal.tsx",
       ];
       const runGuard = () => {
         const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });

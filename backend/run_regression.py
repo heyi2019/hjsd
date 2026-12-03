@@ -328,7 +328,6 @@ GROUPS = {
         "tests/backend/integration/finance/shared/test_finance_cashflows_deposits.py",
         "tests/backend/integration/finance/cashflow/test_finance_cashflows_guards.py",
         "tests/backend/integration/finance/deposits/test_deposit_remaining.py",
-        "tests/backend/integration/finance/shared/test_finance_controls_service.py",
         "tests/backend/integration/finance/rebates/test_finance_rebates_service.py",
         "tests/backend/integration/finance/shared/test_finance_router_contract.py",
         "tests/backend/unit/finance/rebates/test_rebate_rules_contract.py",

@@ -158,26 +158,6 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.queryByRole("status", { name: "正在加载数据" })).toBeNull();
   });
 
-  it("合作方末页拉黑后回到仍有数据的页", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    let changed = false;
-    const last = { ...counterparties[0], id: 12, counterparty_no: "CP-LAST" };
-    vi.mocked(counterpartiesApi.page).mockImplementation(async (params) => {
-      const offset = params?.offset ?? 0;
-      return pageResponse(offset ? (changed ? [] : [last]) : [counterparties[0]], { total: changed ? 10 : 11, offset, limit: 10 });
-    });
-    vi.mocked(counterpartiesApi.setStatus).mockImplementation(async () => { changed = true; return last; });
-    renderLight(<CustomersPage />, { user: "admin" });
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await screen.findByText("CP-0001");
-    await user.click(screen.getByTitle("2"));
-    const row = (await screen.findByText("CP-LAST")).closest("tr")!;
-    await user.click(within(row).getByRole("button", { name: /拉\s*黑/ }));
-    await user.click(await screen.findByRole("button", { name: /确\s*定|确\s*认/ }));
-    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
-    expect(await screen.findByText("CP-0001")).toBeVisible();
-  });
-
   it("切换创建日期只刷新当前客户页签", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });
@@ -237,18 +217,6 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
   });
 
-  it("合作方首屏失败后显示不可用并可重试", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockRejectedValueOnce(new Error("合作方读取失败"));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    expect(await screen.findByText(/合作方读取失败/)).toBeVisible();
-    expect(screen.getByText("合作方数据不可用，请点击重新加载")).toBeVisible();
-    vi.mocked(counterpartiesApi.page).mockResolvedValueOnce(pageResponse(counterparties));
-    await user.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText("CP-0001")).toBeInTheDocument();
-  });
   it("客户详情失败时保留列表，并可在详情内重试", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customersApi.detail).mockRejectedValueOnce(new Error("客户详情读取失败"));
@@ -262,19 +230,6 @@ describe("CustomersPage：客户档案", () => {
     expect(await within(drawer).findByText("13800008888")).toBeVisible();
   });
 
-  it("合作方详情失败时保留列表，并可在详情内重试", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
-    vi.mocked(counterpartiesApi.get).mockRejectedValueOnce(new Error("合作方详情读取失败")).mockResolvedValueOnce(counterparties[0] as never);
-    renderLight(<CustomersPage />, { user: "admin" });
-    await user.click(await screen.findByRole("tab", { name: /合作方/ }));
-    await user.click(await screen.findByText("CP-0001"));
-    const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText(/合作方详情读取失败/)).toBeVisible();
-    expect(screen.queryByText("合作方数据不可用，请点击重新加载")).not.toBeInTheDocument();
-    await user.click(within(drawer).getByRole("button", { name: "重新加载" }));
-    expect(await within(drawer).findByText("李经理")).toBeVisible();
-  });
   it("深链打开客户详情失败后仍可在抽屉中重试", async () => {
     vi.mocked(customersApi.detail).mockRejectedValueOnce(new Error("客户详情读取失败"));
     renderLight(<CustomersPage focusCustomerId={1} />, { user: "admin" });
@@ -285,15 +240,6 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.detail).toHaveBeenLastCalledWith(1);
   });
 
-  it("深链打开合作方详情失败后仍可在抽屉中重试", async () => {
-    vi.mocked(counterpartiesApi.get).mockRejectedValueOnce(new Error("合作方详情读取失败")).mockResolvedValueOnce(counterparties[0] as never);
-    renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
-    const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText(/合作方详情读取失败/)).toBeVisible();
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(within(drawer).getByRole("button", { name: "重新加载" }));
-    expect(await within(drawer).findByText("李经理")).toBeVisible();
-    expect(counterpartiesApi.get).toHaveBeenLastCalledWith(11);
-  });
   it("客户档案翻页时保留统计且不重复请求汇总", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customersApi.page).mockImplementation(async (params) => pageResponse(
@@ -333,39 +279,6 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
   });
 
-  it("合作方翻页时加载后台下一页", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockImplementation(async (params) => pageResponse(
-      [{ ...counterparties[0], counterparty_no: params?.offset === 10 ? "CP-PAGE2" : "CP-0001" }],
-      { total: 11, limit: params?.limit ?? 10, offset: params?.offset ?? 0 },
-    ));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await screen.findByText("CP-0001");
-    await user.click(screen.getByTitle("2"));
-    expect(await screen.findByText("CP-PAGE2")).toBeInTheDocument();
-    expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
-  });
-
-  it("合作方在后续页切换周期时只请求新周期第一页", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockImplementation(async (params) => pageResponse(
-      [{ ...counterparties[0], counterparty_no: params?.offset === 10 ? "CP-PAGE2" : "CP-0001" }],
-      { total: 11, limit: params?.limit ?? 10, offset: params?.offset ?? 0 },
-    ));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await screen.findByText("CP-0001");
-    await user.click(screen.getByTitle("2"));
-    await screen.findByText("CP-PAGE2");
-    vi.mocked(counterpartiesApi.page).mockClear();
-    await user.click(screen.getByRole("button", { name: "上期" }));
-    await screen.findByText("CP-0001");
-    expect(counterpartiesApi.page).toHaveBeenCalledTimes(1);
-    expect(counterpartiesApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
-  });
   it("切换创建日期时不显示旧周期的客户统计", async () => {
     let finish!: (value: ReturnType<typeof pageResponse>) => void;
     const pending = new Promise<ReturnType<typeof pageResponse>>((resolve) => { finish = resolve; });
@@ -410,26 +323,6 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage focusCounterpartyId={11} />);
     expect(await screen.findByText("合作方档案 · CP-0001")).toBeInTheDocument();
     expect(counterpartiesApi.get).toHaveBeenCalledWith(11);
-  });
-
-  it("关闭并打开另一合作方后，迟到的详情不能覆盖当前档案", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const second = { ...counterparties[0], id: 12, counterparty_no: "CP-0002", display_name: "同行乙", contact_name: "乙联系人" };
-    let finishFirst!: (value: Awaited<ReturnType<typeof counterpartiesApi.get>>) => void;
-    const first = new Promise<Awaited<ReturnType<typeof counterpartiesApi.get>>>((resolve) => { finishFirst = resolve; });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([counterparties[0], second]));
-    vi.mocked(counterpartiesApi.get).mockImplementation((id) => id === 11 ? first : Promise.resolve(second));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await user.click(await screen.findByRole("link", { name: "CP-0001" }));
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
-    await user.click(screen.getByRole("link", { name: "CP-0002" }));
-    expect(await screen.findByText("乙联系人")).toBeInTheDocument();
-    await act(async () => { finishFirst(counterparties[0]); await first; });
-    const drawer = screen.getByRole("dialog");
-    expect(within(drawer).getByText("乙联系人")).toBeInTheDocument();
-    expect(within(drawer).queryByText("李经理")).not.toBeInTheDocument();
   });
 
   it("加载成功后渲染客户编号与状态标签", async () => {
@@ -637,59 +530,6 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByLabelText("客户新字段")).toBeInTheDocument();
   });
 
-  it("打开合作方建档不重复加载字段配置", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1));
-    await user.click(await screen.findByRole("button", { name: "新建合作方" }));
-    await screen.findByRole("dialog", { name: "新建合作方" });
-    await screen.findByLabelText("名称");
-    expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
-  });
-
-  it("打开合作方编辑不重复加载字段配置", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await screen.findByText("CP-0001");
-    await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1));
-    await user.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "编辑" }));
-    await screen.findByText("编辑合作方 · CP-0001");
-    expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
-  });
-
-  it("合作方字段配置失败后必须重新加载，不能丢弃已填写的扩展字段", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    let calls = 0;
-    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => {
-      if (scope !== "COUNTERPARTY") return [];
-      calls += 1;
-      if (calls === 1) throw new Error("字段配置暂不可用");
-      return [{ id: 202, order_type_code: scope, field_key: "new_custom_field", label: "合作方新字段", field_type: "TEXT", options: null, required: false, is_active: true, sort_order: 1, locked: false, is_custom: true }] as never;
-    });
-    vi.mocked(counterpartiesApi.create).mockResolvedValue({ id: 12 } as never);
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    await waitFor(() => expect(calls).toBe(1));
-    await user.click(screen.getByRole("button", { name: /新建合作方$/ }));
-    expect(await screen.findByText(/字段配置暂不可用/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "建档" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "重新加载" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "建档" })).toBeEnabled());
-    await user.type(screen.getByLabelText("名称"), "新合作方");
-    await user.type(await screen.findByLabelText("合作方新字段"), "保留字段值");
-    await user.click(screen.getByRole("button", { name: "建档" }));
-    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({
-      extra_values: { new_custom_field: "保留字段值" },
-    })));
-  });
-
   it("统计区只展示总数、本月新增和今日新增", async () => {
     vi.setSystemTime(new Date("2026-10-18T12:00:00"));
     renderLight(<CustomersPage />);
@@ -729,22 +569,6 @@ describe("CustomersPage：客户档案", () => {
     expect(within(drawer).getByText("创建操作人")).toBeInTheDocument();
     expect(within(drawer).getByText("档案登记人")).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: /编辑/ })).toBeInTheDocument();
-  });
-
-  it("合作方详情编辑使用最新资料而非旧列表行", async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
-    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], display_name: "最新合作方名称" });
-    renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
-    await user.click(screen.getByRole("tab", { name: /合作方/ }));
-    const panel = await screen.findByRole("tabpanel");
-    await user.click(within(panel).getByRole("button", { name: /详情/ }));
-    const drawer = await screen.findByRole("dialog");
-    await within(drawer).findByText("最新合作方名称");
-    await user.click(within(drawer).getByRole("button", { name: /编辑/ }));
-    const modal = await screen.findByRole("dialog", { name: /编辑合作方/ });
-    expect(within(modal).getByLabelText("名称")).toHaveValue("最新合作方名称");
   });
 
   it("已合并（终态）客户行只保留详情，不暴露合并/拉黑/解除拉黑（L1595）", async () => {

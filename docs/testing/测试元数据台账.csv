@@ -70,7 +70,7 @@ PROMISE,,,,,,,,API-01,L2,双端,对外 API 契约（字段名、类型、错误�
 PROMISE,,,,,,,,CALC-01,L2,双端,聚合与派生指标（未售天数、合计、剩余、汇总）必须由服务端下发，前端不得自行计算,前后端各算一遍，同一数据两处显示不同,test_account_inventory_age.py;test_inventory_stats.py;test_order_detail_labels.py;OrderDetailFinanceSection.test.tsx;test_order_event_cancellable_amount.py;test_overview.py,已覆盖,,承接原 ACC-01 / ORD-01 中的派生口径部分
 PROMISE,,,,,,,,MASTER-01,L1,后端,主数据写操作仅管理员；被引用对象不得停用或删除（422）,引用断裂，历史单无法解析,test_foundation_contract.py;test_order_types_api.py;test_pools_api.py,已覆盖,,
 PROMISE,,,,,,,,POLICY-01,L1,后端,订单利润分润配置与角色守卫：四项合计100%、执行人绑定、数据库比例约束,分润比例越界或角色误绑导致利润归属错误,test_profit_allocation.py,已覆盖,,
-PROMISE,,,,,,,,PARTY-01,L1,后端,客户角色按单判定，档案不设固定类型；合作方不写客户角色,角色固化后跨单业务无法表达,test_parties.py;test_parties_contract.py;test_leads_contract.py;test_parties_customer_lifecycle.py;test_parties_counterparty_api.py,已覆盖,,对应 11-02 客户角色裁决
+PROMISE,,,,,,,,PARTY-01,L1,后端,客户角色按单判定，档案不设固定类型；合作方不写客户角色,角色固化后跨单业务无法表达,test_parties.py;test_parties_contract.py;test_leads_contract.py;test_parties_customer_lifecycle.py;test_parties_counterparty_api.py;CustomersPage.counterparty.test.tsx,已覆盖,,对应 11-02 客户角色裁决
 PROMISE,,,,,,,,FORM-01,L1,后端,参与核算的字段禁入活字段（须升格固定列）；扩展字段按声明类型校验,核算字段漂移，口径不可复算,test_parties_fields_service.py,已覆盖,,
 PROMISE,,,,,,,,REPORT-01,L1,后端,报表合计与筛选在服务端完成，不受分页影响,报表静默少算,test_data_center_summary.py;test_reporting_contract.py;test_reporting_service.py;test_reporting_consistency.py;test_profit_cashflow_basis.py;test_profit_monthly_accounting.py,已覆盖,,与 CASHFLOW-01 分工：后者管流水合计，本条目管报表域
 PROMISE,,,,,,,,MIGRATE-01,L1,后端,迁移版本可重复升级并保护旧库数据、不可逆迁移拒绝降级,升级破坏数据且无法恢复,test_migration.py,已覆盖,,
@@ -91,7 +91,7 @@ PROMISE,,,,,,,,ROBUST-01,L2,后端,非法输入必须被明确拒绝，不得 50
 PROMISE,,,,,,,,TESTING-04,L2,双端,测试内 vi.mock 的模块标识必须是 @/ 别名或包名，禁止相对路径；相对路径存量冻结只减不增,测试文件搬家后相对 mock 静默不命中，测试改用真实现仍通过，保护消失且不报警,tests/frontend/unit/system/mock-specifier.test.ts,已覆盖,,基线 tests/config/mock-specifier-baseline.json，2026-11-04 存量清零，新增即红
 PROMISE,,,,,,,,TESTING-05,L2,后端,"快速通道（pytest -m ""not db""）内不得出现任何连库用例；db 标记由 v1_engine 夹具依赖派生，自建连接的文件必须显式声明",快通道静默连库：慢、依赖外部服务，极端情况下连错库或污染数据,test_db_channel.py,已覆盖,,"判据来自死端口实验：DATABASE_URL 指向不可达端口后跑 -m ""not db""，曾暴露 test_migration 12 错误 + test_numbering 1 失败"
 PROMISE,,,,,,,,TESTING-06,L2,双端,磁盘上的测试文件集合、区域归属与分层归属必须与 tests/manifest.json 一致；任一端少收、多收或归错层即失败,测试文件搬走后扫描仍只认旧目录，用例整批从用例库与报告消失却不报错（已在 workspace 扫描、GROUPS 反查、record 落键三处各发生过一次）,test_manifest_parity.py;tests/frontend/unit/system/manifest-parity.test.ts,已覆盖,,manifest 只存「应该收到多少」，不存文件名清单；文件集合永远扫磁盘，避免第二份清单腐烂
-PROMISE,,,,,,,,INVENTORY-03,L1,后端,订单与库存核心凭证不得物理删除；取消及冲销保留历史单据和核算记录,关联单据被连带删除导致历史核算与对账不可逆失真,test_account_delete.py;test_orders_api.py,已覆盖,,现行口径见数据字典
+PROMISE,,,,,,,,INVENTORY-03,L1,双端,订单与库存核心凭证不得物理删除；取消及冲销保留历史单据和核算记录,关联单据被连带删除导致历史核算与对账不可逆失真,test_account_delete.py;test_orders_api.py;InventoryPanel.write.test.tsx,已覆盖,,现行口径见数据字典
 PROMISE,,,,,,,,INVENTORY-04,L1,后端,库存下架及关联平台事件原子提交并防止并发重复操作,下架失败后留下部分事件或并发产生重复资金流水,test_inventory_offsale_atomic.py;test_inventory_offsale_concurrency.py,已覆盖,,
 PROMISE,,,,,,,,PROFIT-02,L0,后端,分润基数为单订单全部收入减全部支出；收入含返点和回收估值，支出含回收非现金成本；分期坏账不重复扣减利润，返点不得重复计入,利润虚高/虚低，分润与报表同源代码不同数，经营数据失真,test_profit_cashflow_basis.py,已覆盖,,唯一权威 app/shared/order_amounts.py::order_cashflow_profit
 PROMISE,,,,,,,,NOTIFY-01,L2,后端,分润两段式通知闭环：售出完成通知本次SELL执行人去录分润；分润保存完成通知利润接收人，两次均须幂等去重,分润无人认领或重复提醒导致执行链断裂,test_profit_notifications.py,已覆盖,,2026-11-12 用户裁决

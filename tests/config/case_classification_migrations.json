@@ -262,5 +262,15 @@
     "nodeid": "tests/backend/integration/business/profit_allocation/test_profit_allocation.py::TestProfitAllocation::test_unknown_allocation_field_rejected_by_service",
     "old_id": "IT-F01-197",
     "new_id": "IT-B10-079"
+  },
+  {
+    "nodeid": "tests/backend/integration/finance/transfers/test_finance_transfers_service.py::test_transfer_module_creates_symmetric_cashflows",
+    "old_id": "IT-D03-003",
+    "new_id": "IT-D01-366"
+  },
+  {
+    "nodeid": "tests/frontend/module/business/inventory/InventoryPanel.write.test.tsx::%s 的库存台账不提供物理删除入口",
+    "old_id": "IT-SYS12-205",
+    "new_id": "IT-B04-528"
   }
 ]

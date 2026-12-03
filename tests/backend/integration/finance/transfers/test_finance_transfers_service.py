@@ -15,6 +15,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.transfers import transfer_create
 from app.finance.transfers import transfer_repair
+from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.balances import pool_balance
 
 
@@ -303,3 +304,28 @@ def test_repair_transfer_rejects_invalid_direction(seeded_db):
             )
         )
         seeded_db.commit()
+
+
+def test_transfer_module_creates_symmetric_cashflows(seeded_db):
+    pools = list(seeded_db.scalars(select(Pool).order_by(Pool.id)).all())
+    create_cashflow(
+        seeded_db,
+        pool_id=pools[0].id,
+        occurred_on=date(2026, 10, 17),
+        direction="IN",
+        accounting_attribute="SELF_REVENUE",
+        category="OTHER",
+        amount=Decimal("100"),
+        actor="pytest",
+    )
+    result = transfer_create.create_transfer(
+        seeded_db,
+        source_pool_id=pools[0].id,
+        target_pool_id=pools[1].id,
+        amount=Decimal("25"),
+        occurred_on=date(2026, 10, 17),
+        actor="pytest",
+    )
+
+    assert result["amount"] == Decimal("25.00")
+    assert {flow.direction for flow in result["cashflows"]} == {"IN", "OUT"}

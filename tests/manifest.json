@@ -23,7 +23,7 @@
       ],
       "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
       "expected": {
-        "files": 144,
+        "files": 143,
         "cases": 3061,
         "kinds": {
           "unit": {
@@ -39,12 +39,12 @@
             }
           },
           "integration": {
-            "files": 114,
+            "files": 113,
             "cases": 2487,
             "byArea": {
               "business": 50,
               "customers": 8,
-              "finance": 21,
+              "finance": 20,
               "operations": 7,
               "settings": 18,
               "system": 4,
@@ -87,8 +87,8 @@
             "system": 8
           },
           "module": {
-            "business": 24,
-            "customers": 2,
+            "business": 23,
+            "customers": 3,
             "finance": 9,
             "operations": 4,
             "settings": 24,

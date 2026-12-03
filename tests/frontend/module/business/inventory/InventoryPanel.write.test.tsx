@@ -61,6 +61,11 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each(["admin", "operator"])("%s 的库存台账不提供物理删除入口", async (user) => {
+    renderLight(<InventoryPanel />, { user });
+    const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "删除" })).toBeNull();
+  });
   it("导出进行时连续触发只发出一次请求", () => {
     vi.mocked(stocksApi.inventoryLedgerExport).mockReturnValue(new Promise(() => {}));
     function Probe() {

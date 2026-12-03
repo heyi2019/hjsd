@@ -450,3 +450,17 @@ def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):
     assert list_balance_snapshots(seeded_db, user=user, pool_id=2) == []
     assert list_balance_snapshots(seeded_db, user=_restricted_user()) == []
     assert len(list_balance_snapshots(seeded_db, pool_id=2)) == 1
+
+
+def test_reconciliation_module_creates_snapshot(seeded_db):
+    item = create_reconciliation(
+        seeded_db,
+        pool_id=1,
+        reconciled_on=date(2026, 10, 17),
+        statement_balance=Decimal("0"),
+        actor="pytest",
+    )
+
+    assert item.pool_id == 1
+    assert item.difference == Decimal("0.00")
+    assert item.status == "RESOLVED"

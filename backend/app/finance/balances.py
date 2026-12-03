@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, and_, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
@@ -41,18 +41,47 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None):
     )
 
 
-def deposit_totals_query(pool_ids, *, in_stock_order_ids=None):
-    """按账户汇总未退还、未损失的押金占用。"""
-    outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount
-    columns = [Deposit.pool_id.label("pool_id"), func.coalesce(func.sum(outstanding), 0).label("held")]
-    if in_stock_order_ids is not None:
-        held_in_stock = func.sum(outstanding).filter(Deposit.source_order_id.in_(in_stock_order_ids))
-        columns.append(func.coalesce(held_in_stock, 0).label("held_in_stock"))
-    return (
-        select(*columns)
-        .where(Deposit.pool_id.in_(pool_ids))
-        .group_by(Deposit.pool_id)
+def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None):
+    """按实缴及后续动作的业务日期，汇总截止日仍在押的金额。"""
+    cutoff = as_of or date.today()
+    returned = and_(Cashflow.direction == Direction.IN.value,
+                    Cashflow.category.in_(("DEPOSIT_RELEASE", "DEPOSIT_CANCEL")))
+    lost = and_(Cashflow.direction == Direction.OUT.value, Cashflow.category != "DEPOSIT_HOLD")
+    future_amount = case((Cashflow.occurred_on > cutoff, Cashflow.amount), else_=0)
+
+    # 主表累计额含已登记的未来动作。逐笔加回未来退回和损失，保留缺少明细的历史余额。
+    # 某类动作完全没有逐笔凭证时，采用主表留存的该类业务日期。
+    future_returns = func.coalesce(func.sum(future_amount).filter(returned),
+                                   case((Deposit.released_on > cutoff, Deposit.returned_amount), else_=0))
+    future_losses = func.coalesce(func.sum(future_amount).filter(lost),
+                                  case((Deposit.lost_on > cutoff, Deposit.lost_amount), else_=0))
+    outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount + future_returns + future_losses
+    per_deposit = (
+        select(Deposit.pool_id, Deposit.source_order_id, outstanding.label("held"))
+        .outerjoin(Cashflow, and_(
+            Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
+            Cashflow.source_id == cast(Deposit.id, String),
+            Cashflow.pool_id == Deposit.pool_id, Cashflow.deleted_at.is_(None),
+        ))
+        .where(Deposit.paid_on <= cutoff)
+        .group_by(Deposit.id)
     )
+    if pool_ids is not None:
+        per_deposit = per_deposit.where(Deposit.pool_id.in_(pool_ids))
+    if in_stock_order_ids is not None:
+        # 在途成本含全部日期的净付款。提前登记退回时，计入成本的部分可能小于今日在押额。
+        net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
+        order_cost = func.sum(net_paid).filter(
+            Cashflow.order_id == Deposit.source_order_id, business_cashflow_filter(),
+        )
+        per_deposit = per_deposit.add_columns(func.coalesce(order_cost, 0).label("order_cost"))
+    deposits = per_deposit.subquery()
+    columns = [deposits.c.pool_id, func.sum(deposits.c.held).label("held")]
+    if in_stock_order_ids is not None:
+        overlap = func.least(deposits.c.held, func.greatest(deposits.c.order_cost, 0))
+        held_in_stock = func.sum(overlap).filter(deposits.c.source_order_id.in_(in_stock_order_ids))
+        columns.append(func.coalesce(held_in_stock, 0).label("held_in_stock"))
+    return select(*columns).group_by(deposits.c.pool_id)
 
 
 def pool_balances(
@@ -62,33 +91,36 @@ def pool_balances(
     ids = list(dict.fromkeys(pool_ids))
     if not ids:
         return {}
-    pools = {
-        pool.id: pool
-        for pool in session.scalars(select(Pool).where(Pool.id.in_(ids)))
-    }
-    for pool_id in ids:
-        if pool_id not in pools or (user is not None and not user.can_see_pool(pool_id)):
-            raise NotFound(f"资金账户 {pool_id} 不存在", details={"pool_id": pool_id})
-
-    flows = {row.pool_id: row for row in session.execute(cashflow_totals_query(ids))}
-    deposits = {row.pool_id: to_money(row.held or 0) for row in session.execute(deposit_totals_query(ids))}
+    visible_ids = [pool_id for pool_id in ids if user is None or user.can_see_pool(pool_id)]
+    cutoff = date.today()
+    flows = cashflow_totals_query(visible_ids, as_of=cutoff).subquery()
+    deposits = deposit_totals_query(visible_ids, as_of=cutoff).subquery()
+    stmt = (
+        select(Pool.id, Pool.code, Pool.name, flows.c.income, flows.c.expense,
+               flows.c.transfer_in, flows.c.transfer_out, deposits.c.held)
+        .outerjoin(flows, flows.c.pool_id == Pool.id)
+        .outerjoin(deposits, deposits.c.pool_id == Pool.id)
+        .where(Pool.id.in_(visible_ids))
+    )
+    rows = {row.id: row for row in session.execute(stmt)}
 
     result: dict[int, dict[str, Any]] = {}
     for pool_id in ids:
-        flow = flows.get(pool_id)
-        income = to_money(flow.income if flow else 0)
-        expense = to_money(flow.expense if flow else 0)
-        pool = pools[pool_id]
+        row = rows.get(pool_id)
+        if row is None:
+            raise NotFound(f"资金账户 {pool_id} 不存在", details={"pool_id": pool_id})
+        income = to_money(row.income or 0)
+        expense = to_money(row.expense or 0)
         result[pool_id] = {
-            "pool_id": pool.id,
-            "pool_code": pool.code,
-            "pool_name": pool.name,
+            "pool_id": row.id,
+            "pool_code": row.code,
+            "pool_name": row.name,
             "income": income,
             "expense": expense,
-            "transfer_in": to_money(flow.transfer_in if flow else 0),
-            "transfer_out": to_money(flow.transfer_out if flow else 0),
+            "transfer_in": to_money(row.transfer_in or 0),
+            "transfer_out": to_money(row.transfer_out or 0),
             "cash_balance": income - expense,
-            "deposit_held": deposits.get(pool_id, Decimal("0.00")),
+            "deposit_held": to_money(row.held or 0),
             "available": income - expense,
         }
     return result

@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import event, select
@@ -19,6 +19,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.balances import pool_balances
 from app.finance.cashflow.writes.create import create_cashflow
 
@@ -72,6 +73,24 @@ def test_batch_items_match_single_pool_and_totals_are_decimal_sums(
     assert profit_pool is not None
     _flow(seeded_db, profit_pool.id, direction="IN", amount="1200.10", note="批量入")
     _flow(seeded_db, profit_pool.id, direction="OUT", amount="200.05", note="批量出")
+    # 历史押金只留存主表金额，没有对应的资金流水。
+    seeded_db.add(Deposit(
+        pool_id=profit_pool.id, ledger_type="STUDIO", status="PARTIALLY_LOST",
+        paid_on=TODAY, paid_amount=Decimal("100"), released_on=TODAY, returned_amount=Decimal("12.50"),
+        lost_on=TODAY, lost_amount=Decimal("3.75"), created_by="pytest", updated_by="pytest",
+    ))
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    other_pool_id = seeded_db.scalar(select(Pool.id).where(Pool.code == "pool_01"))
+    for paid, returned, released_on, lost, lost_on in [
+        ("50", "10", tomorrow, "4", today),
+        ("30", "6", today, "2", tomorrow),
+    ]:
+        seeded_db.add(Deposit(
+            pool_id=other_pool_id, ledger_type="STUDIO", status="PARTIALLY_LOST",
+            paid_on=today, paid_amount=Decimal(paid), released_on=released_on, returned_amount=Decimal(returned),
+            lost_on=lost_on, lost_amount=Decimal(lost), created_by="pytest", updated_by="pytest",
+        ))
     seeded_db.commit()
 
     batch = seeded_client.get("/api/pools/balances", headers=headers)
@@ -80,7 +99,9 @@ def test_batch_items_match_single_pool_and_totals_are_decimal_sums(
 
     items_by_code = {item["pool_code"]: item for item in body["items"]}
     assert items_by_code["pool_01"]["cash_balance"] == "0.00"
+    assert items_by_code["pool_01"]["deposit_held"] == "70.00"  # (50 − 4) + (30 − 6)
     assert items_by_code["pool_02"]["cash_balance"] == "1000.05"
+    assert items_by_code["pool_02"]["deposit_held"] == "83.75"
     for item in body["items"]:
         single = seeded_client.get(
             f"/api/pools/{item['pool_id']}/balance", headers=headers
@@ -194,6 +215,64 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
     post_event(seeded_db, order.id, event_type="SELL", amount="300", occurred_on=TODAY, actor="pytest", pool_id=pool.id)
     seeded_db.commit()
     assert amounts() == (Decimal("850.00"), Decimal("120.00"), Decimal("0.00"), Decimal("970.00"))
+
+
+def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client, seeded_db, headers):
+    from _deposit_test_data import deposit_counterparty
+    from app.business.inventory.account_create import create_account
+    from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
+    from app.finance.deposits.writes import create_deposit
+
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    pool_id = seeded_db.scalar(select(Pool.id).where(Pool.code == "pool_02"))
+    create_cashflow(seeded_db, pool_id=pool_id, occurred_on=today, direction="IN",
+                    amount="1000", category="OTHER", actor="pytest")
+    stock = create_account(seeded_db, game_account="deposit-cutoff", actor="pytest",
+                           business_mode="SELF", inventory_type="RECOVERY")
+    order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=today, actor="pytest")
+    post_event(seeded_db, order.id, event_type="BUY", amount="300", pool_id=pool_id, occurred_on=today, actor="pytest")
+    linked = create_deposit(seeded_db, pool_id=pool_id, amount="40", paid_on=today, actor="pytest",
+                            source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db))
+    lose_deposit(seeded_db, linked.id, amount="10", lost_on=tomorrow, category="服务费", reason="扣费", actor="pytest")
+
+    def studio_deposit(amount, paid_on):
+        return create_deposit(seeded_db, pool_id=pool_id, amount=amount, paid_on=paid_on,
+                              ledger_type="STUDIO", actor="pytest")
+
+    studio = studio_deposit("200", today)
+    return_deposit(seeded_db, studio.id, amount="50", released_on=today, actor="pytest")
+    lose_deposit(seeded_db, studio.id, amount="20", lost_on=today, category="服务费", reason="扣费", actor="pytest")
+    return_deposit(seeded_db, studio.id, amount="30", released_on=tomorrow, actor="pytest")
+    lose_deposit(seeded_db, studio.id, amount="5", lost_on=tomorrow, category="服务费", reason="扣费", actor="pytest")
+    cancelled = studio_deposit("70", today)
+    cancel_deposit(seeded_db, cancelled.id, cancelled_on=tomorrow, reason="取消", actor="pytest")
+    studio_deposit("80", tomorrow)
+    seeded_db.flush()
+
+    def get(path, **params):
+        response = seeded_client.get(path, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    balances = get("/api/pools/balances")
+    overview = get("/api/finance/overview")
+    yesterday = (today - timedelta(days=1)).isoformat()
+    data_center = get("/api/reports/data-center", **{"from": yesterday, "to": yesterday})
+    assert data_center["deposit_held"] == "240.00"
+    # 今日在押：在库订单 40 + 工作室 (200 − 50 − 20) + 待取消 70。
+    for summary in (balances, overview):
+        account = next(item for item in summary["items"] if item["pool_id"] == pool_id)
+        assert (account["deposit_held"], account["available"]) == ("240.00", "440.00")
+    assert balances["totals"]["deposit_held"] == overview["deposit_held"] == "240.00"
+    # 在库的押金 40 已含在成本 340 中，资金总额为 440 + 240 + 340 − 40。
+    assert (overview["in_transit_cost"], overview["total_funds"]) == ("340.00", "980.00")
+
+    return_deposit(seeded_db, linked.id, amount="30", released_on=tomorrow, actor="pytest")
+    after = get("/api/finance/overview")
+    assert (after["available"], after["deposit_held"]) == ("440.00", "240.00")
+    # 明日退回已使全部日期的在途成本减少 30，实际重复的押金只剩 10。
+    assert (after["in_transit_cost"], after["total_funds"]) == ("310.00", "980.00")
 
 
 def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db, headers):

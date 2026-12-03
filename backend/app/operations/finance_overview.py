@@ -1,4 +1,5 @@
 """资金总览：账户余额与库存成本使用同一 SQL 语句的数据库快照。"""
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import literal, select, true
@@ -22,10 +23,11 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     pools = visible_pools.cte("visible_pools")
 
     pool_ids = select(pools.c.id)
-    flows = cashflow_totals_query(pool_ids).cte("pool_flows")
+    cutoff = date.today()
+    flows = cashflow_totals_query(pool_ids, as_of=cutoff).cte("pool_flows")
     stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")
     stock_order_ids = select(stock_orders.c.id)
-    deposits = deposit_totals_query(pool_ids, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
+    deposits = deposit_totals_query(pool_ids, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
     inventory = in_transit_cost_query(stock_order_ids)
 
     # 即使没有可见资金账户，也要返回一行，以保留可见库存成本。

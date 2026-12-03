@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
+from app.finance.balances import deposit_totals_query
 from app.finance.pool_scope import visible_pool_ids
 
 
@@ -37,20 +38,9 @@ def deposit_held_total(
     *,
     user: CurrentUser | None = None,
 ) -> Decimal:
-    """在押押金合计 = Σ(实缴 − 已退 − 已损失)，可按池过滤。
-
-    与 `PoolBalanceOut.deposit_held` 信息列同源；占用已进资金账户 OUT，
-    此值仅作台账展示，不参与可用余额二次扣减。
-    """
-    stmt = select(
-        func.coalesce(
-            func.sum(Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount),
-            0,
-        )
-    )
+    """按资金账户的当日在押口径，汇总当前用户可见的押金。"""
     visible = visible_pool_ids(user, pool_id=pool_id)
     if visible == []:
         return Decimal("0.00")
-    if visible is not None:
-        stmt = stmt.where(Deposit.pool_id.in_(visible))
-    return to_money(session.scalar(stmt) or 0)
+    totals = deposit_totals_query(visible).subquery()
+    return to_money(session.scalar(select(func.sum(totals.c.held))) or 0)

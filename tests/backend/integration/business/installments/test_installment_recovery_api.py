@@ -1,0 +1,176 @@
+"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+
+from __future__ import annotations
+
+from _installment_service_data import _account, _order, _buy, _contract
+
+from uuid import uuid4
+
+from datetime import date
+from decimal import Decimal
+import pytest
+from sqlalchemy import select
+from app.domain.enums import (
+    InstallmentContractType,
+    InstallmentStatus)
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.domain.foundation import Pool
+from app.business.installments import recovery as inst_recovery
+from app.business.installments import overdue as inst_overdue
+
+TODAY = date(2026, 10, 12)
+PAST = date(2026, 9, 1)
+
+
+class TestInstallmentsApi:
+    def test_recover_endpoint_records_disposition(self, seeded_client, seeded_db, headers):
+        account = _account(seeded_db, "recover-endpoint-account")
+        order = _order(seeded_db, order_type="HS", account_id=account.id)
+        _buy(seeded_db, order.id, amount="800")
+        contract = _contract(
+            seeded_db, order.id,
+            contract_type=InstallmentContractType.STOCK_SALE.value,
+            principal="1000", down_payment="100", periods=1,
+            per_period="900", first_due_on=PAST,
+        )
+        seeded_client.post(
+            "/api/installments/mark-overdue",
+            params={"as_of": TODAY.isoformat()},
+            headers=headers,
+        )
+
+        response = seeded_client.post(
+            f"/api/installments/{contract.id}/recover",
+            json={"occurred_on": TODAY.isoformat(), "note": "客户逾期回收", "recovery_cost": "0"},
+            headers=headers,
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["action"] == "RECOVER"
+
+    def test_overdue_account_can_be_recovered_without_rewriting_contract(self, seeded_db):
+        account = _account(seeded_db, "overdue-recovery-account")
+        order = _order(seeded_db, order_type="HS", account_id=account.id)
+        _buy(seeded_db, order.id, amount="800")
+        contract = _contract(
+            seeded_db, order.id,
+            contract_type=InstallmentContractType.STOCK_SALE.value,
+            principal="1000", down_payment="100", periods=1,
+            per_period="900", first_due_on=PAST,
+        )
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
+        recovered = inst_recovery.recover_account(
+            seeded_db, contract.id, occurred_on=TODAY,
+            actor="recovery-operator", note="客户逾期回收", recovery_cost=0
+        )
+
+        assert recovered.action == "RECOVER"
+        assert recovered.installment_id == contract.id
+        seeded_db.refresh(account)
+        seeded_db.refresh(contract)
+        assert account.status == "SOLD"
+        assert contract.status == InstallmentStatus.CLOSED.value
+
+    def test_recovery_with_manual_cost_creates_separate_non_cash_inventory(self, seeded_client, seeded_db, headers):
+        from app.shared.order_amounts import order_cashflow_profit_by_order
+
+        account = _account(seeded_db, "overdue-recovery-manual-cost")
+        account.note = "原库存备注"
+        order = _order(seeded_db, order_type="HS", account_id=account.id, owner_id=1)
+        _buy(seeded_db, order.id, amount="800")
+        contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
+                             principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
+        from app.domain.trade_models.cashflow import OrderProfitAllocation
+        allocation = OrderProfitAllocation(order_id=order.id, user_id=1, role="OWNER", allocation_rate=Decimal("25"), allocation_amount=Decimal("123"))
+        seeded_db.add(allocation)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
+        seeded_db.flush()
+        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
+            "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
+        })
+        assert response.status_code == 200, response.text
+        seeded_db.expire_all()
+        recovered = seeded_db.get(Installment, contract.id)
+        assert recovered.bad_debt_amount == Decimal("1000.00")
+        assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-600.00")
+        original_detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+        assert original_detail.status_code == 200, original_detail.text
+        assert Decimal(original_detail.json()["finance_summary"]["net_amount"]) == Decimal("-600.00")
+        assert Decimal(original_detail.json()["finance_summary"]["recovery_income"]) == Decimal("200.00")
+        from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+        from app.core.security import DEV_USERS
+        batch = load_order_execution_details_for_export(seeded_db, [order.id], DEV_USERS["admin"])[0]
+        assert batch.finance_summary.recovery_income == Decimal("200.00")
+        assert batch.finance_summary.net_amount == Decimal("-600.00")
+        seeded_db.refresh(allocation)
+        assert allocation.allocation_rate == Decimal("25.00")
+        assert allocation.allocation_amount == Decimal("123.00")
+        ledger = seeded_client.get("/api/stocks/inventory/ledger", headers=headers)
+        assert ledger.status_code == 200, ledger.text
+        rows = [row for row in ledger.json()["items"] if row["account"]["game_account"] == account.game_account]
+        assert len(rows) == 1
+        new_order_id = rows[0]["order"]["id"]
+        assert new_order_id != order.id
+        recovered_order = seeded_db.get(Order, new_order_id)
+        recovered_account = seeded_db.get(Account, recovered_order.account_id)
+        assert contract.inst_no in recovered_order.note
+        assert contract.inst_no in recovered_account.note
+        assert "原库存备注" in recovered_account.note
+        assert seeded_db.get(Account, account.id).note == "原库存备注"
+        assert Decimal(rows[0]["account"]["cost_amount"]) == Decimal("200.00")
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == new_order_id)) is None
+        from app.business.shared.cancellation_model import get_cancellation_offset
+        from app.core.errors import Validation
+        recovery_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == new_order_id, OrderEvent.source_type == "INSTALLMENT_RECOVERY"))
+        with pytest.raises(Validation, match="不能按付款冲销"):
+            get_cancellation_offset(seeded_db, recovery_event.id, order_id=new_order_id)
+        assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("-200.00")
+        detail = seeded_client.get(f"/api/orders/{new_order_id}/execution-detail", headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert Decimal(detail.json()["finance_summary"]["total_expense"]) == Decimal("200.00")
+        pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
+        sale = seeded_client.post(f"/api/orders/{new_order_id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "amount": "500", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,
+            "operator_user_ids": [1], "customer_input": {"display_name": "回收重售买家", "role": "BUYER"},
+        })
+        assert sale.status_code == 201, sale.text
+        assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("300.00")
+        profits = order_cashflow_profit_by_order(seeded_db, order_ids=[order.id, new_order_id])
+        assert profits[order.id] + profits[new_order_id] == Decimal("-300.00")  # 500 实收 − 800 原成本
+        from app.operations.reports.profit import order_profit_detail
+        report = order_profit_detail(seeded_db)
+        report_rows = {row["order_id"]: row for row in report["items"]}
+        assert report_rows[new_order_id]["net_profit"] == Decimal("300.00")
+        seeded_db.refresh(recovered)
+        assert recovered.bad_debt_amount == Decimal("1000.00")
+        dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers).json()
+        assert any(row["action"] == "RESELL" and row["related_order_id"] == new_order_id for row in dispositions)
+
+    def test_recovered_inventory_can_be_resold_on_new_installment(self, seeded_client, seeded_db, headers):
+        from app.shared.order_amounts import order_cashflow_profit_by_order
+        account = _account(seeded_db, "overdue-installment-resale")
+        order = _order(seeded_db, order_type="HS", account_id=account.id, owner_id=1)
+        _buy(seeded_db, order.id, amount="800")
+        contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
+                             principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
+        seeded_db.flush()
+        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
+            "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
+        })
+        assert response.status_code == 200, response.text
+        new_order_id = response.json()["related_order_id"]
+        pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
+        sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": new_order_id, "principal": "500", "down_payment": "100", "periods": 1,
+            "per_period": "400", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+            "pool_id": pool.id, "operator_user_ids": [1],
+        })
+        assert sale.status_code == 201, sale.text
+        assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("-100.00")
+        dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers).json()
+        assert sum(row["action"] == "RESELL" and row["related_order_id"] == new_order_id for row in dispositions) == 1

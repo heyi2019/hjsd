@@ -1,0 +1,741 @@
+"""DEPLOY-01 发布脚本的首次部署与健康检查退出码守卫。"""
+
+
+from __future__ import annotations
+
+
+import os
+
+
+
+
+import sys
+
+
+
+
+
+
+import subprocess
+
+
+
+
+import _repo  # 仓库根解析：向上找 pytest.ini，避免写死 parents[N]
+
+
+import pytest
+
+
+PROJECT_ROOT = _repo.REPO_ROOT
+
+
+SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
+
+
+COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
+
+
+def test_0006_audit_rejects_changed_config_or_wrong_revision(monkeypatch):
+    import importlib.util
+    import json
+
+    path = PROJECT_ROOT / "scripts/ops/audit_0006_form_config.py"
+    spec = importlib.util.spec_from_file_location("audit_0006", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    result = {"digest": "a" * 64, "revision": ["0005"], "matches": True, "history_matches": False}
+    commands = []
+    def fake_ssh(args, **kwargs):
+        commands.append(args)
+        return json.dumps(result)
+    monkeypatch.setattr(module.subprocess, "check_output", fake_ssh)
+    assert module.audit_0006_form_config("0005", ssh_prefix=["ssh", "-b", "192.168.3.10"]) == "a" * 64
+    assert commands[-1][:3] == ["ssh", "-b", "192.168.3.10"]
+    result["matches"] = False
+    with pytest.raises(ValueError, match="配置"):
+        module.audit_0006_form_config("0005")
+    result["matches"] = True
+    result["history_matches"] = True
+    with pytest.raises(ValueError, match="历史"):
+        module.audit_0006_form_config("0005")
+    result["history_matches"] = False
+    result["revision"] = ["0004"]
+    with pytest.raises(ValueError, match="版本"):
+        module.audit_0006_form_config("0005")
+
+
+def test_local_release_requires_review_digest_only_when_crossing_0006():
+    import importlib.util
+    path = PROJECT_ROOT / "scripts/ops/local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_form_review", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.crosses_form_cleanup("0005") is True
+    assert module.crosses_form_cleanup("0006") is False
+    assert module.crosses_form_cleanup("0007") is False
+    with pytest.raises(ValueError):
+        module.crosses_form_cleanup("unknown")
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_form_review("0005", None)
+    module.validate_form_review("0005", "a" * 64)
+    module.validate_form_review("0007", None)
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_form_review("0005", "bad")
+
+
+def test_local_prepare_automatically_binds_audited_snapshot(monkeypatch, tmp_path):
+    import importlib.util
+    path = PROJECT_ROOT / "scripts/ops/local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_review_prepare", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    production = {"version": "1.0.0", "revision": "0005"}
+    events = []
+    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare", "--ssh-route", "tun"])
+    monkeypatch.setattr(module, "verify_tun_route", lambda: None)
+    monkeypatch.setattr(module, "remote_state", lambda: production)
+    monkeypatch.setattr(module, "candidate_state", lambda _: ("a" * 40, "1.0.1"))
+    monkeypatch.setattr(module, "audit_production_form_cleanup", lambda rev: events.append(("audit", rev)) or "d" * 64)
+    monkeypatch.setattr(module, "run_gates", lambda *_: events.append(("gates",)) or ([], "b" * 64))
+    monkeypatch.setattr(module, "build_package", lambda *args: events.append(("package", args[-1])) or tmp_path)
+    assert module.main() == 0
+    assert events == [("audit", "0005"), ("gates",), ("package", "d" * 64)]
+
+
+def test_local_release_uses_locked_alembic_without_pythonpath():
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    code = """
+import importlib.util
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('local_release', 'scripts/ops/local_release.py')
+module=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+assert module.crosses_form_cleanup('0005')
+import alembic, sqlalchemy
+for package in (alembic, sqlalchemy):
+    assert Path(package.__file__).resolve().is_relative_to(Path('dependencies/python313-runtime').resolve())
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=PROJECT_ROOT, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_release_form_field_impact_tracks_only_crossed_migrations(tmp_path):
+    """迁移只允许声明范围内的字段删除，未来版本和重试均按真实迁移链判定。"""
+    import importlib.util
+    from alembic.config import Config
+
+    path = PROJECT_ROOT / "backend/scripts/release_form_field_impact.py"
+    spec = importlib.util.spec_from_file_location("release_form_field_impact", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    for rev, parent, declaration in [
+        ("a", None, ""),
+        ("b", "a", "RELEASE_FORM_FIELD_REMOVALS = (('RETIRED', None),)"),
+        ("c", "b", "RELEASE_FORM_FIELD_REMOVALS = (('LIVE', 'obsolete'),)"),
+    ]:
+        (versions / f"{rev}.py").write_text(
+            f"revision = {rev!r}\ndown_revision = {parent!r}\n{declaration}\n", encoding="utf-8"
+        )
+    config = Config()
+    config.set_main_option("script_location", str(tmp_path))
+    before = [(1, "LIVE", "keep"), (2, "RETIRED", "old"), (3, "LIVE", "obsolete")]
+    module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep")], config)
+    module.verify_migration_fields("b", "c", before, [(1, "LIVE", "keep"), (2, "RETIRED", "old")], config)
+    module.verify_migration_fields("c", "c", before, before, config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("c", "c", before, before[:1], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(4, "LIVE", "keep")], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (2, "RETIRED", "old")], config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (4, "RETIRED", "old")], config)
+    with pytest.raises(ValueError):
+        module.verify_migration_fields("c", "a", before, before, config)
+    with pytest.raises(ValueError, match="字段"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "changed")], config)
+    with pytest.raises(ValueError, match="字段快照"):
+        module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (1, "LIVE", "keep")], config)
+    (versions / "d.py").write_text("revision='d'\ndown_revision='c'\nRELEASE_FORM_FIELD_ADDITIONS=(('RETIRED', 'old'),)\n", encoding="utf-8")
+    module.verify_migration_fields("a", "d", before, [(1, "LIVE", "keep"), (4, "RETIRED", "old")], config)
+    (versions / "e.py").write_text("revision='e'\ndown_revision='d'\nRELEASE_FORM_FIELD_REMOVALS=[('*', None)]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="声明"):
+        module.verify_migration_fields("c", "e", before, before, config)
+
+
+def test_local_release_rejects_same_version_or_different_commit():
+    import importlib.util
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_candidate", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    commit = "a" * 40
+    module.validate_candidate("dev", commit, commit, False, "1.0.1", "1.0.0")
+    with pytest.raises(ValueError, match="版本"):
+        module.validate_candidate("dev", commit, commit, False, "1.0.0", "1.0.0")
+    with pytest.raises(ValueError, match="远端"):
+        module.validate_candidate("dev", commit, "b" * 40, False, "1.0.1", "1.0.0")
+    with pytest.raises(ValueError, match="未提交"):
+        module.validate_candidate("dev", commit, commit, True, "1.0.1", "1.0.0")
+
+
+@pytest.mark.parametrize("fail_e2e", [False, True])
+def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail_e2e):
+    """全量门禁成功或失败，均按批次保留含 ERP 版本、候选提交与阶段状态的报告。"""
+    import importlib.util
+    import re
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_report", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    backend_gate = next(args for name, _, args in module.gate_commands() if name == "后端全量")
+    assert "--parallel" in backend_gate
+    commit = "a" * 40
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)
+    monkeypatch.setattr(module, "start_parallel_gate", lambda *_: pytest.fail("默认发布不得并行"))
+    monkeypatch.setattr(module, "check_locks", lambda _env: None)
+    monkeypatch.setattr(module, "check_production_schema", lambda _env: "b" * 64)
+    monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
+
+    def call_gate(_cwd, args, _env):
+        if fail_e2e and "test:e2e" in args:
+            error = subprocess.CalledProcessError(7, args)
+            error.safe_locations = ["tests/backend/unit/test_example.py:2"]
+            raise error
+        return []
+
+    monkeypatch.setattr(module, "run_serial_gate", call_gate)
+    source = tmp_path / "tests/backend/unit/test_example.py"
+    source.parent.mkdir(parents=True)
+    source.write_text('def test_example():\n    assert result == "private"\n', encoding="utf-8")
+    monkeypatch.setattr(module.sys, "argv", ["local_release.py", "prepare", "--ssh-route", "tun"])
+    monkeypatch.setattr(module, "verify_tun_route", lambda: None)
+    monkeypatch.setattr(module, "remote_state", lambda: {"version": "1.0.0", "revision": "0007"})
+    monkeypatch.setattr(module, "crosses_form_cleanup", lambda _revision: False)
+    monkeypatch.setattr(module, "candidate_state", lambda _production: (commit, "1.0.1"))
+    bundles = []
+
+    def build_package(*args):
+        bundles.append(args)
+        return tmp_path / "bundle"
+
+    monkeypatch.setattr(module, "build_package", build_package)
+    for _ in range(2):
+        if fail_e2e:
+            with pytest.raises(subprocess.CalledProcessError) as error:
+                module.main()
+            assert error.value.returncode == 7
+        else:
+            assert module.main() == 0
+
+    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None)
+    assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
+
+    reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
+    assert len(reports) == 2
+    for path in reports:
+        report = path.read_text(encoding="utf-8")
+        assert "ERP 版本 | `1.0.1`" in report
+        assert f"候选提交 | `{commit}`" in report
+        assert "| 后端全量 | 通过 |" in report
+        assert "| 前端全量 | 通过 |" in report
+        assert "| 阶段耗时 | 秒 |" in report
+        assert re.search(r"\| 后端全量 \| \d+\.\d \|", report)
+        assert re.search(r"\| 前端全量 \| \d+\.\d \|", report)
+        if fail_e2e:
+            assert "| 结果 | 失败 |" in report
+            assert "| 浏览器 E2E | 失败 |" in report
+            assert "| 浏览器 E2E | 命令退出码 7 |" in report
+            assert "tests/backend/unit/test_example.py:2" in report
+            assert "assert result ==" in report and "private" not in report
+            assert "| 前端生产构建 | 未执行 |" in report
+            assert not re.search(r"\| 前端生产构建 \| \d+\.\d \|", report)
+        else:
+            assert "| 结果 | 通过 |" in report
+            assert "| 浏览器 E2E | 通过 |" in report
+            assert "| 线上结构恢复演练 | 通过 |" in report
+
+
+def test_release_overlaps_backend_with_browser_but_waits_before_build(tmp_path, monkeypatch):
+    """后端与浏览器门禁可重叠，生产构建及线上演练必须等两边都完成。"""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("local_release_overlap", PROJECT_ROOT / "scripts/ops/local_release.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    commit = "a" * 40
+    original_commands = module.gate_commands()
+    script = """
+import pathlib, sys, time
+root, role = pathlib.Path(sys.argv[1]), sys.argv[2]
+if role == 'backend':
+    (root / 'backend-started').touch()
+    deadline = time.monotonic() + 5
+    while not (root / 'browser-started').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    if not (root / 'browser-started').exists():
+        sys.exit(9)
+    (root / 'backend-done').touch()
+elif role == 'browser':
+    deadline = time.monotonic() + 5
+    while not (root / 'backend-started').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    if not (root / 'backend-started').exists():
+        sys.exit(8)
+    (root / 'browser-started').touch()
+    (root / 'browser-done').touch()
+elif role == 'build':
+    if not (root / 'backend-done').exists() or not (root / 'browser-done').exists():
+        sys.exit(7)
+    (root / 'build-done').touch()
+"""
+    roles = {"后端全量": "backend", "浏览器 E2E": "browser", "前端生产构建": "build"}
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setenv("HEIJIN_RELEASE_PARALLEL", "1")
+    monkeypatch.setattr(module, "gate_commands", lambda: [
+        (title, tmp_path, [sys.executable, "-c", script, str(tmp_path), roles.get(title, "other")])
+        for title, _, _ in original_commands
+    ])
+    monkeypatch.setattr(module, "check_locks", lambda _env: None)
+    monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
+
+    def drill(_env):
+        assert (tmp_path / "build-done").exists()
+        return "b" * 64
+
+    monkeypatch.setattr(module, "check_production_schema", drill)
+    completed, digest = module.run_gates(commit, "1.0.1")
+    assert completed == module.required_gates()[:-1]
+    assert digest == "b" * 64
+
+
+def test_release_failure_stops_parallel_gate_and_blocks_build(tmp_path, monkeypatch):
+    """一条门禁失败后中止另一条正在运行的门禁，并在报告中区分中断和未执行。"""
+    import importlib.util
+    import signal
+    import sys
+
+    spec = importlib.util.spec_from_file_location("local_release_cancel", PROJECT_ROOT / "scripts/ops/local_release.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    commit = "a" * 40
+    original_commands = module.gate_commands()
+    script = """
+import pathlib, signal, subprocess, sys, time
+root, role = pathlib.Path(sys.argv[1]), sys.argv[2]
+if role == 'backend':
+    def stop(*_):
+        (root / 'backend-stopped').touch()
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    (root / 'backend-started').touch()
+    time.sleep(5)
+    sys.exit(9)
+elif role == 'browser':
+    deadline = time.monotonic() + 4
+    while not (root / 'backend-started').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    child = '''
+import os, pathlib, signal, sys, time
+root = pathlib.Path(sys.argv[1])
+def stop(*_):
+    (root / 'browser-child-stopped').touch()
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+(root / 'browser-child-pid').write_text(str(os.getpid()))
+while True:
+    time.sleep(0.05)
+'''
+    subprocess.Popen([sys.executable, '-c', child, str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 4
+    while not (root / 'browser-child-pid').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    print('FAILED tests/backend/unit/example.py::test_one[secret] - AssertionError: private', flush=True)
+    print('tests/backend/unit/example.py:42: AssertionError', flush=True)
+    sys.exit(7 if (root / 'backend-started').exists() else 8)
+elif role == 'build':
+    (root / 'build-ran').touch()
+"""
+    roles = {"后端全量": "backend", "浏览器 E2E": "browser", "前端生产构建": "build"}
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setenv("HEIJIN_RELEASE_PARALLEL", "1")
+    monkeypatch.setattr(module, "gate_commands", lambda: [
+        (title, tmp_path, [sys.executable, "-c", script, str(tmp_path), roles.get(title, "other")])
+        for title, _, _ in original_commands
+    ])
+    monkeypatch.setattr(module, "check_locks", lambda _env: None)
+    monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
+    monkeypatch.setattr(module, "check_production_schema", lambda _env: pytest.fail("不应执行线上演练"))
+
+    try:
+        with pytest.raises(subprocess.CalledProcessError) as error:
+            module.run_gates(commit, "1.0.1")
+        assert error.value.returncode == 7
+        assert (tmp_path / "backend-stopped").exists()
+        assert (tmp_path / "browser-child-stopped").exists()
+        assert not (tmp_path / "build-ran").exists()
+        report = next((tmp_path / "outputs/local-release/reports").glob("*/release-test-report.md")).read_text()
+        assert "| 浏览器 E2E | 失败 |" in report
+        assert "| 浏览器 E2E | 命令退出码 7 |" in report
+        assert "tests/backend/unit/example.py::test_one" in report
+        assert "tests/backend/unit/example.py:42" in report
+        assert "secret" not in report and "private" not in report
+        assert "| 后端全量 | 中断 |" in report
+        assert "| 前端生产构建 | 未执行 |" in report
+    finally:
+        pid = tmp_path / "browser-child-pid"
+        if pid.exists() and not (tmp_path / "browser-child-stopped").exists():
+            try:
+                os.kill(int(pid.read_text()), signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+
+def test_release_interrupt_terminates_both_process_groups(tmp_path):
+    """发布进程收到终止信号时，不留下运行中的测试子进程。"""
+    import signal
+    import sys
+    import time
+
+    controller = """
+import importlib.util, pathlib, sys
+root, project, python = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.executable
+spec = importlib.util.spec_from_file_location('release_interrupt', project / 'scripts/ops/local_release.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+commands = module.gate_commands()
+worker = '''
+import os, pathlib, signal, sys, time
+root, role = pathlib.Path(sys.argv[1]), sys.argv[2]
+if role != 'other':
+    def stop(*_):
+        (root / (role + '-stopping')).touch()
+        time.sleep(0.4)
+        (root / (role + '-stopped')).touch()
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    (root / (role + '-pid')).write_text(str(os.getpid()))
+    while True:
+        time.sleep(0.05)
+'''
+roles = {'后端全量': 'backend', '浏览器 E2E': 'browser'}
+module.ROOT = root
+import os
+os.environ['HEIJIN_RELEASE_PARALLEL'] = '1'
+module.gate_commands = lambda: [(name, root, [python, '-c', worker, str(root), roles.get(name, 'other')]) for name, _, _ in commands]
+module.check_locks = lambda _env: None
+module.git = lambda operation, *_: 'a' * 40 if operation == 'rev-parse' else ''
+module.check_production_schema = lambda _env: (_ for _ in ()).throw(AssertionError('unexpected drill'))
+module.run_gates('a' * 40, '1.0.1')
+"""
+    process = subprocess.Popen([sys.executable, "-c", controller, str(tmp_path), str(PROJECT_ROOT)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not all((tmp_path / f"{role}-pid").exists() for role in ("backend", "browser")):
+            assert process.poll() is None
+            time.sleep(0.02)
+        assert all((tmp_path / f"{role}-pid").exists() for role in ("backend", "browser"))
+        process.terminate()
+        deadline = time.monotonic() + 5
+        while not (tmp_path / "backend-stopping").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert (tmp_path / "backend-stopping").exists()
+        os.kill(process.pid, signal.SIGINT)
+        process.wait(timeout=10)
+        assert process.returncode == 143
+        assert all((tmp_path / f"{role}-stopped").exists() for role in ("backend", "browser"))
+        report = next((tmp_path / "outputs/local-release/reports").glob("*/release-test-report.md")).read_text()
+        assert "| 后端全量 | 中断 |" in report
+        assert "| 浏览器 E2E | 中断 |" in report
+        assert "| 前端生产构建 | 未执行 |" in report
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        for role in ("backend", "browser"):
+            pid = tmp_path / f"{role}-pid"
+            if pid.exists() and not (tmp_path / f"{role}-stopped").exists():
+                try:
+                    os.killpg(int(pid.read_text()), signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+
+
+def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
+    import hashlib
+    import importlib.util
+    import io
+    import json
+    import tarfile
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_valid_bundle", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    images = tmp_path / "images.tar.gz"
+    images.write_bytes(b"images")
+    source = tmp_path / "deployment.tar.gz"
+    with tarfile.open(source, "w:gz") as data:
+        for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts/deploy.sh",
+                     "deploy/scripts/backup_daily.sh", "frontend/nginx.conf"):
+            body = b"1.0.1\n" if name == "VERSION" else b"contents\n"
+            entry = tarfile.TarInfo(name)
+            entry.size = len(body)
+            data.addfile(entry, io.BytesIO(body))
+    manifest = {
+        "version": "1.0.1", "commit": "a" * 40,
+        "production": {"version": "1.0.0", "revision": "0007", "backend_image": "sha256:" + "b" * 64,
+                       "frontend_image": "sha256:" + "c" * 64},
+        "images": ["heijin-local-backend:1.0.1-aaaaaaaaaaaa", "heijin-local-frontend:1.0.1-aaaaaaaaaaaa"],
+        "gates": module.required_gates(), "schema_sha256": "d" * 64, "form_config_sha256": None,
+        "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)},
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert module.validate_bundle(tmp_path)["commit"] == "a" * 40
+    manifest["production"]["revision"] = "0005"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="摘要"):
+        module.validate_bundle(tmp_path)
+    manifest["form_config_sha256"] = "e" * 64
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert module.validate_bundle(tmp_path)["form_config_sha256"] == "e" * 64
+    images.write_bytes(b"altered")
+    with pytest.raises(ValueError, match="校验"):
+        module.validate_bundle(tmp_path)
+
+
+def test_local_release_requires_a_pending_version_record():
+    import importlib.util
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_record", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    record = "## 版本发布记录\n\n### V1.0.1\n**发布日期：** 待发布\n**发布时间：** 待发布\n**发布状态：** 待发布\n#### 本次更新内容\n- 修复登录页面\n"
+    module.validate_pending_record(record, "1.0.1")
+    with pytest.raises(ValueError, match="待发布"):
+        module.validate_pending_record(record.replace("待发布", "已发布"), "1.0.1")
+    with pytest.raises(ValueError, match="更新内容"):
+        module.validate_pending_record(record.replace("- 修复登录页面", ""), "1.0.1")
+
+
+def test_local_cd_rejects_archive_path_escape(tmp_path):
+    import importlib.util
+    import io
+    import tarfile
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release_apply.py"
+    spec = importlib.util.spec_from_file_location("local_release_apply", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    archive = tmp_path / "deployment.tar.gz"
+    with tarfile.open(archive, "w:gz") as data:
+        entry = tarfile.TarInfo("deploy/scripts/../../.env")
+        entry.size = 1
+        data.addfile(entry, io.BytesIO(b"x"))
+    with pytest.raises(ValueError, match="发布包"):
+        module.verify_source_archive(archive, "1.0.1")
+
+
+def test_schema_fingerprint_ignores_dump_tokens_but_detects_schema_changes():
+    import importlib.util
+
+    path = PROJECT_ROOT / "scripts" / "ops" / "local_release.py"
+    spec = importlib.util.spec_from_file_location("local_release_schema", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    first = b"\\restrict random_a\nCREATE TABLE t (id int);\n\\unrestrict random_a\n"
+    second = b"\\restrict random_b\nCREATE TABLE t (id int);\n\\unrestrict random_b\n"
+    changed = b"\\restrict random_c\nCREATE TABLE t (id bigint);\n\\unrestrict random_c\n"
+    assert module.schema_digest_bytes(first) == module.schema_digest_bytes(second)
+    assert module.schema_digest_bytes(first) != module.schema_digest_bytes(changed)
+    apply_spec = importlib.util.spec_from_file_location("local_release_apply_schema", PROJECT_ROOT / "scripts" / "ops" / "local_release_apply.py")
+    assert apply_spec and apply_spec.loader
+    apply_module = importlib.util.module_from_spec(apply_spec)
+    apply_spec.loader.exec_module(apply_module)
+    assert module.schema_digest_bytes(first) == apply_module.schema_digest_bytes(first)
+
+
+def test_release_failure_detail_excludes_sensitive_exception_text():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_failure_detail', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    error = subprocess.CalledProcessError(7, ['secret-password'])
+    assert module.failure_detail(error) == '命令退出码 7'
+    assert 'secret' not in module.failure_detail(RuntimeError('secret-password'))
+
+
+def test_release_ssh_route_hint_only_for_tunnel():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_route_hint', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert 'TUN' in module.ssh_route_hint('    interface: utun1024\n')
+    assert module.ssh_route_hint('    interface: en0\n') == ''
+
+
+def test_release_ssh_route_selects_system_or_direct(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_ssh_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    assert module.ssh_command() == ['ssh']
+    checks = []
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: checks.append(True))
+    monkeypatch.setenv('HEIJIN_RELEASE_USE_TUN', '1')
+    assert module.ssh_command() == ['ssh', '-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']
+    assert checks == [True]
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN')
+    monkeypatch.setenv('HEIJIN_RELEASE_SSH_BIND_IP', '192.168.3.10')
+    assert module.ssh_command() == ['ssh', '-b', '192.168.3.10', '-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']
+    monkeypatch.setenv('HEIJIN_RELEASE_SSH_BIND_IP', 'invalid')
+    with pytest.raises(ValueError):
+        module.ssh_command()
+
+
+def test_release_extracts_safe_failure_locations_without_values():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_safe_failure', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    output = 'FAILED tests/backend/unit/example.py::test_access[secret] - AssertionError: token=private\ntests/backend/unit/example.py:42: AssertionError\n'
+    result = module.safe_test_failures(output)
+    assert 'tests/backend/unit/example.py::test_access' in result
+    assert 'tests/backend/unit/example.py:42' in result
+    assert 'private' not in result and 'secret' not in result
+    assert module.safe_test_failures(' FAIL tests/frontend/unit/example.test.tsx > secret') == 'tests/frontend/unit/example.test.tsx'
+
+
+def test_release_captures_failure_from_real_gate_without_storing_values(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_stream_capture', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    message = 'FAILED tests/backend/unit/example.py::test_access[secret] - AssertionError: private\ntests/backend/unit/example.py:42: AssertionError'
+    args = [sys.executable, '-c', 'import sys; print(sys.argv[1]); sys.exit(3)', message]
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        module.run_serial_gate(tmp_path, args, dict(os.environ))
+    assert error.value.safe_locations == ['tests/backend/unit/example.py::test_access', 'tests/backend/unit/example.py:42']
+    process = module.start_parallel_gate(tmp_path, args, dict(os.environ))
+    assert process.wait() == 3
+    assert module.finish_gate_output(process) == error.value.safe_locations
+
+
+def test_release_assertion_source_redacts_literal_values(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_assert_source', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    path = tmp_path / 'tests/backend/unit/test_example.py'
+    path.parent.mkdir(parents=True)
+    path.write_text('def test_example():\n    assert result == "secret-value"\n', encoding='utf-8')
+    result = module.safe_assertion_source('tests/backend/unit/test_example.py:2')
+    assert result and 'assert result ==' in result
+    assert 'secret-value' not in result
+    assert module.safe_assertion_source('tests/backend/../../../secret.py:1') is None
+
+
+def test_release_tun_route_requires_tunnel(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_tun_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *args, **kwargs: '    interface: utun1024\n')
+    assert module.ensure_tun_route('example.org') is None
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *args, **kwargs: '    interface: en0\n')
+    with pytest.raises(ValueError, match='TUN'):
+        module.ensure_tun_route('example.org')
+
+
+def test_release_auto_falls_back_to_direct_when_tun_fails(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_auto_route', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: None)
+    monkeypatch.setattr(module, 'available_direct_addresses', lambda _interface: ['192.168.3.10'])
+    attempts = []
+    def remote():
+        attempts.append(module.ssh_command())
+        if len(attempts) == 1:
+            raise RuntimeError('TUN failed')
+        return {'version': '1.0.0'}
+    monkeypatch.setattr(module, 'remote_state', remote)
+    assert module.select_production_route('auto', 'en0') == {'version': '1.0.0'}
+    assert len(attempts) == 2
+    assert attempts[1][1:3] == ['-b', '192.168.3.10']
+    assert module.os.environ.get('HEIJIN_RELEASE_USE_TUN') is None
+
+
+@pytest.mark.parametrize('tun_works', [True, False])
+def test_release_auto_keeps_tun_or_fails_when_no_route(monkeypatch, tun_works):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_auto_cases', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.delenv('HEIJIN_RELEASE_USE_TUN', raising=False)
+    monkeypatch.delenv('HEIJIN_RELEASE_SSH_BIND_IP', raising=False)
+    monkeypatch.setattr(module, 'verify_tun_route', lambda: None)
+    monkeypatch.setattr(module, 'available_direct_addresses', lambda _: [])
+    def remote():
+        if not tun_works:
+            raise RuntimeError('unavailable')
+        return {'version': '1.0.0'}
+    monkeypatch.setattr(module, 'remote_state', remote)
+    if tun_works:
+        assert module.select_production_route('auto', 'en0') == {'version': '1.0.0'}
+        assert module.os.environ.get('HEIJIN_RELEASE_USE_TUN') == '1'
+    else:
+        with pytest.raises(RuntimeError, match='均无法'):
+            module.select_production_route('auto', 'en0')
+
+
+def test_release_failure_locations_ignore_unrelated_diagnostics():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_failure_filter', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    output = 'PASS tests/frontend/unit/other.test.ts:9\nwarning tests/backend/unit/test_other.py:12\ntests/backend/unit/test_real.py:45: AssertionError\n'
+    result = module.safe_test_failures(output)
+    assert result == 'tests/backend/unit/test_real.py:45'
+
+
+def test_release_audit_labels_allow_only_declared_system_updates():
+    from scripts.release_form_field_impact import verify_audit_action_options
+
+    before = [{"value": "POOL_CREATE", "label": "旧名称", "extra": "保留"},
+              {"value": "CUSTOM", "label": "未知动作"}]
+    labels = {"POOL_CREATE": "新建资金账户"}
+    expected = [{"value": "POOL_CREATE", "label": "新建资金账户", "extra": "保留"}, before[1]]
+    verify_audit_action_options(before, expected, labels, migration_applied=True)
+    for invalid in (expected[:1], [expected[1], expected[0]],
+                    [{**expected[0], "extra": "丢失"}, expected[1]],
+                    [expected[0], {**expected[1], "label": "被改写"}]):
+        with pytest.raises(ValueError):
+            verify_audit_action_options(before, invalid, labels, migration_applied=True)
+    with pytest.raises(ValueError):
+        verify_audit_action_options(before, expected, labels, migration_applied=False)
+    verify_audit_action_options(None, None, labels, migration_applied=True)

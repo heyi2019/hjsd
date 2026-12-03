@@ -482,23 +482,6 @@ describe("OrdersPage：操作与筛选分支", () => {
     }
   });
 
-  it("登记资金收支后刷新已缓存的订单详情和统计", async () => {
-    vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
-    await openLedger();
-    fireEvent.click(tableRow("HS-2026-0001").querySelector(".ant-table-row-expand-icon") as HTMLElement);
-    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { imagePreviews: true }));
-    await waitFor(() => expect(document.querySelector(".ant-table-expanded-row .order-detail")).toBeInTheDocument());
-    vi.mocked(ordersApi.executionDetail).mockClear();
-    vi.mocked(ordersApi.ledgerSummary).mockClear();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
-    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "补充收支" } });
-    await clickModalOk(modal);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true, imagePreviews: true }));
-    expect(ordersApi.ledgerSummary).toHaveBeenCalled();
-  });
 
   it.each(["成功", "失败"])("上一单资金收支提交%s后，不影响后来打开的订单", async (result) => {
     let finish!: (value: Awaited<ReturnType<typeof orderCashflowsApi.create>>) => void;
@@ -533,47 +516,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(second).queryByText(/第一单提交失败/)).toBeNull();
   });
 
-  it("资金收支保存后不等待后台刷新即可登记另一单", async () => {
-    let finishReload!: () => void;
-    const slowReload = new Promise<void>((resolve) => { finishReload = resolve; });
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
-    const onCreated = vi.fn().mockReturnValueOnce(slowReload).mockResolvedValue(undefined);
-    vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
-    function Probe() {
-      const [target, setTarget] = useState<CashflowTarget | null>(null);
-      return <><button onClick={() => setTarget({ orderId: 1, orderNo: "HS-2026-0001" })}>选择甲</button>
-        <button onClick={() => setTarget({ orderId: 2, orderNo: "DG-2026-0002" })}>选择乙</button>
-        <CashflowModal target={target} pools={pools} onClose={() => setTarget(null)} onCreated={onCreated} /></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "选择甲" }));
-    const first = await modalOf(/资金收支 · HS-2026-0001/);
-    fireEvent.change(within(first).getByLabelText("金额"), { target: { value: "100" } });
-    fireEvent.change(within(first).getByLabelText("收支备注"), { target: { value: "第一单" } });
-    await clickModalOk(first);
-    await waitFor(() => expect(first).not.toBeVisible());
-    await ui.click(screen.getByRole("button", { name: "选择乙" }));
-    const second = await modalOf(/资金收支 · DG-2026-0002/);
-    fireEvent.change(within(second).getByLabelText("金额"), { target: { value: "200" } });
-    fireEvent.change(within(second).getByLabelText("收支备注"), { target: { value: "第二单" } });
-    fireEvent.submit(within(second).getByLabelText("金额").closest("form")!);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledWith(2, expect.objectContaining({ amount: "200" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
-    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1 }));
-    await act(async () => finishReload());
-  });
 
-  it("资金收支已保存但刷新失败时，提示刷新而不误报保存失败", async () => {
-    vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
-    vi.spyOn(message, "warning").mockImplementation((() => undefined) as never);
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
-    renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS-2026-0001" }} pools={pools} onClose={() => undefined} onCreated={async () => { throw new Error("刷新失败"); }} />, { user: "admin" });
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
-    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "测试" } });
-    await clickModalOk(modal);
-    await waitFor(() => expect(message.warning).toHaveBeenCalledWith("资金收支已登记，但刷新失败，请手动刷新"));
-    expect(message.error).not.toHaveBeenCalled();
-  });
 
   it("资金账户列表刷新时保留已填写的收支草稿", async () => {
     const target = { orderId: 1, orderNo: "HS-2026-0001" };
@@ -588,95 +531,14 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("投资款荷包");
   });
 
-  it("资金收支切换订单后恢复当前操作人", async () => {
-    const users = [{ id: 1, username: "admin", display_name: "管理员", is_active: true }];
-    const props = { pools: [], users, showOperator: true, onClose: () => undefined, onCreated: () => undefined };
-    const view = renderLight(<CashflowModal {...props} target={{ orderId: 1, orderNo: "HS0001" }} />, { user: "admin" });
-    let modal = await modalOf(/资金收支 · HS0001/);
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-    view.rerender(<CashflowModal {...props} target={{ orderId: 2, orderNo: "HS0002" }} />);
-    modal = await modalOf(/资金收支 · HS0002/);
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-  });
 
   it.each([undefined, "INVALID"])("资金收支方向为 %s 时拒绝写入", async (direction) => {
     await expect(createOrderCashflow(1, { direction: direction as "IN" | "OUT" | undefined, amount: "100", pool_id: 7, note: "测试" }, "draft-key", "2026-11-30")).rejects.toThrow("请选择有效的资金流向");
     expect(orderCashflowsApi.create).not.toHaveBeenCalled();
   });
 
-  it("同一订单对象刷新时保留资金收支草稿", async () => {
-    const target = { orderId: 1, orderNo: "HS-2026-0001" };
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
-    const view = renderLight(<CashflowModal target={target} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    await act(async () => {
-      fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "500" } });
-      fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "客户取消" } });
-      view.rerender(<CashflowModal target={{ ...target }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />);
-    });
-    expect(within(modal).getByLabelText("金额")).toHaveValue("500");
-    expect(within(modal).getByLabelText("收支备注")).toHaveValue("客户取消");
-  });
 
-  it("资金收支登记期间显示进度并防止重复写入", async () => {
-    let finish!: (value: never) => void;
-    const pending = new Promise<never>((resolve) => { finish = resolve; });
-    vi.mocked(orderCashflowsApi.create).mockReturnValue(pending);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("李四"));
-    await ui.type(within(modal).getByLabelText("金额"), "500");
-    await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
-    const form = within(modal).getByLabelText("金额").closest("form")!;
-    await act(async () => { fireEvent.submit(form); });
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
-    expect(within(modal).getByLabelText("金额")).toBeDisabled();
-    expect(within(modal).getByLabelText("收支备注")).toBeDisabled();
-    expect(within(modal).getByRole("combobox", { name: "资金账户" })).toBeDisabled();
-    await act(async () => { fireEvent.submit(form); });
-    expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1);
-    // pending 时 antd Button 的可访问名会被 loading 图标污染（如「loading 保存」），
-    // 故用正则匹配动作词，与规范 §9 的「非 loading 态优先精确匹配」互补。
-    expect(within(modal).getByRole("button", { name: /保存/ })).toHaveClass("ant-btn-loading");
-    await act(async () => { finish({} as never); await pending; });
-  });
 
-  it("资金收支同一草稿重试复用幂等键，完成后新草稿使用新键", async () => {
-    const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
-    vi.mocked(orderCashflowsApi.create).mockReset().mockRejectedValueOnce(new Error("网络超时")).mockResolvedValue({} as never);
-    function Probe() {
-      const [target, setTarget] = useState<CashflowTarget | null>(null);
-      return <><button onClick={() => setTarget({ orderId: 1, orderNo: "HS-2026-0001" })}>打开资金收支</button>
-        <button onClick={() => setTarget((current) => current && { ...current })}>刷新当前订单</button>
-        <CashflowModal target={target} pools={pools} onClose={() => setTarget(null)} onCreated={() => undefined} /></>;
-    }
-    renderLight(<Probe />, { user: "admin" });
-    const openDraft = async () => {
-      await ui.click(screen.getByRole("button", { name: "打开资金收支" }));
-      const modal = await modalOf(/资金收支 · HS-2026-0001/);
-      fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "100" } });
-      fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "测试" } });
-      return modal;
-    };
-    const modal = await openDraft();
-    await clickModalOk(modal);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(within(modal).getByText(/网络超时/)).toBeVisible());
-    await ui.click(screen.getByRole("button", { name: "刷新当前订单", hidden: true }));
-    await clickModalOk(modal);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(2));
-    const first = vi.mocked(orderCashflowsApi.create).mock.calls[0][2];
-    const retry = vi.mocked(orderCashflowsApi.create).mock.calls[1][2];
-    expect(first).toMatch(/^[0-9a-f]{32}$/);
-    expect(retry).toBe(first);
-    expect(vi.mocked(orderCashflowsApi.create).mock.calls[1][1]).toEqual(vi.mocked(orderCashflowsApi.create).mock.calls[0][1]);
-    await waitFor(() => expect(modal).not.toBeVisible());
-    const next = await openDraft();
-    await clickModalOk(next);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledTimes(3));
-    expect(vi.mocked(orderCashflowsApi.create).mock.calls[2][2]).not.toBe(first);
-  });
 
   it("较早的售出请求不能打断后来打开的其他订单操作", async () => {
     let finish!: (detail: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
@@ -724,66 +586,8 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByText("保存修改")).toBeNull();
   });
 
-  it("资金收支：退款已并入普通支出，登记为 OTHER 支出明细", async () => {
-    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
-      ...allFormFields(),
-      {
-        id: 9001, order_type_code: "REFUND", field_key: "receipt", label: "收支凭据",
-        field_type: "TEXT", options: [], required: true, is_active: true, sort_order: 99,
-        locked: false, is_custom: true, section: "EXTRA", note: null,
-      },
-    ] as never);
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    expect(within(modal).queryByLabelText("发生日期")).toBeNull();
-    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("李四"));
-    await ui.type(within(modal).getByLabelText("金额"), "500");
-    await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
-    await ui.type(await within(modal).findByLabelText("收支凭据"), "凭据1");
-    expect(within(modal).getByText("支出")).toBeInTheDocument();
-    await clickModalOk(modal);
-    await waitFor(() =>
-      expect(orderCashflowsApi.create).toHaveBeenCalledWith(
-        1,
-        expect.objectContaining({ direction: "OUT", amount: "500", category: "OTHER", occurred_on: today(), pool_id: expect.any(Number), form_extra: { receipt: "凭据1" } }),
-        expect.stringMatching(/^[0-9a-f]{32}$/),
-      )
-    );
-    expect(vi.mocked(orderCashflowsApi.create).mock.calls[0][1]).toMatchObject({ operator_user_ids: [9] });
-    expect(vi.mocked(orderCashflowsApi.create).mock.calls[0][1]).not.toHaveProperty("accounting_attribute");
-    expect(message.success).toHaveBeenCalledWith("资金收支已登记");
-  });
 
-  it("资金收支：提交失败提示错误并关闭 loading", async () => {
-    vi.mocked(orderCashflowsApi.create).mockRejectedValue(new Error("create fail"));
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    await ui.type(within(modal).getByLabelText("金额"), "500");
-    await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
-    await clickModalOk(modal);
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("create fail")));
-  });
 
-  it("资金收支：资金流向可切换为收入并关联订单", async () => {
-    await openLedger();
-    await openRowMenu("HS-2026-0001", "资金收支");
-    const modal = await modalOf(/资金收支 · HS-2026-0001/);
-    const direction = within(modal).getByRole("combobox", { name: "资金流向" });
-    expect(direction).not.toBeDisabled();
-    await ui.click(direction);
-    await ui.click(await screen.findByText("收入", { exact: true }));
-    await ui.type(within(modal).getByLabelText("金额"), "100");
-    await ui.type(within(modal).getByLabelText("收支备注"), "补登记收入");
-    await clickModalOk(modal);
-    await waitFor(() => expect(orderCashflowsApi.create).toHaveBeenCalledWith(
-      1,
-      expect.objectContaining({ direction: "IN", amount: "100", category: "OTHER" }),
-      expect.stringMatching(/^[0-9a-f]{32}$/),
-    ));
-    expect(vi.mocked(orderCashflowsApi.create).mock.calls[0][1]).not.toHaveProperty("accounting_attribute");
-  });
 
   it("订单台账不提供交付操作入口", async () => {
     await openLedger();
@@ -1048,89 +852,11 @@ describe("OrdersPage：操作与筛选分支", () => {
     );
   });
 
-  it("取消：分期订单按合约取消并提示退款金额", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    await modalOf(/取消 · INS-1/);
-    await ui.type(screen.getByLabelText("取消原因"), "提前结清");
-    fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
-    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), "ORDER"));
-    // money() 走千分位格式化
-    expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
-  });
 
-  it("取消分期提交期间锁定取消原因", async () => {
-    let finish!: (value: Awaited<ReturnType<typeof installmentsApi.cancel>>) => void;
-    const pending = new Promise<Awaited<ReturnType<typeof installmentsApi.cancel>>>((resolve) => { finish = resolve; });
-    vi.mocked(installmentsApi.cancel).mockReturnValueOnce(pending);
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    const modal = await modalOf(/取消 · INS-1/);
-    await ui.type(within(modal).getByLabelText("取消原因"), "退款取消");
-    await ui.click(within(modal).getByRole("button", { name: /确认取消/ }));
-    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(1));
-    try { expect(within(modal).getByLabelText("取消原因")).toBeDisabled(); }
-    finally { await act(async () => { finish({} as never); await pending; }); }
-  });
 
-  it("取消分期订单时继续查找后续页的有效合约", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    const history = Array.from({ length: 500 }, (_, id) => ({ ...installment, id: 1000 + id, status: "CANCELLED" }));
-    vi.mocked(installmentsApi.page)
-      .mockResolvedValueOnce(pageResponse(history, { total: 501, limit: 500, offset: 0 }) as never)
-      .mockResolvedValueOnce(pageResponse([installment], { total: 501, limit: 500, offset: 500 }) as never);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    expect(await modalOf(/取消 · INS-1/)).toBeVisible();
-    expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ order_id: 3, limit: 500, offset: 500 }));
-  });
 
-  it("取消分期订单遇到不完整分页时提示重试", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    vi.mocked(installmentsApi.page).mockResolvedValueOnce(pageResponse([], { total: 1, limit: 500, offset: 0 }));
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
-    expect(screen.queryByRole("dialog", { name: /取消 · INS-1/ })).toBeNull();
-  });
 
-  it("订单入口取消分期提交所有板块字段并过滤空值", async () => {
-    const fields = [...allFormFields(),
-      { id: 901, order_type_code: "INVCANCEL", field_key: "receipt", label: "取消凭据", field_type: "TEXT",
-        required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
-      { id: 902, order_type_code: "INVCANCEL", field_key: "optional_number", label: "可选数字", field_type: "NUMBER",
-        required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "BUSINESS" },
-    ];
-    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    const modal = await modalOf(/取消 · INS-1/);
-    await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
-    await ui.type(await within(modal).findByLabelText("取消凭据"), "凭据A");
-    const optional = within(modal).getByLabelText("可选数字");
-    await ui.type(optional, "17");
-    await ui.clear(optional);
-    await clickModalOk(modal);
-    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11,
-      expect.objectContaining({ reason: "客户取消", form_extra: { receipt: "凭据A" } }), "ORDER"));
-  });
 
-  it("取消：分期订单无可用合约时提示", async () => {
-    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    installmentListFixture.mockResolvedValue([{ ...installment, status: "CANCELLED" }]);
-    await openLedger();
-    await openRowMenu("HS-2026-0003", "取消");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("未找到可取消的分期合约"));
-  });
 
   it("取消：打开详情失败时提示错误", async () => {
     vi.mocked(ordersApi.get).mockRejectedValue(new Error("detail fail"));

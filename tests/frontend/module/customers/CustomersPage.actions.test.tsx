@@ -1,0 +1,498 @@
+import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
+import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
+import { appMessage } from "@/shared/ui/appFeedback";
+import { Form } from "antd";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { CustomersPage } from "@/customers/CustomersPage";
+
+import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { employeesApi } from "@/shared/api/org.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { resolveMockOnce } from "@fixtures/mock-api";
+import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";
+import { currentReportPeriod } from "@/shared/lib/reportPeriod";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/installments.api");
+vi.mock("@/shared/api/misc.api");
+vi.mock("@/shared/api/options.api");
+vi.mock("@/shared/api/orders-api/orders");
+vi.mock("@/shared/api/orders-api/order-types");
+vi.mock("@/shared/api/orders-api/order-form-fields");
+vi.mock("@/shared/api/orders-api/list-columns");
+vi.mock("@/shared/api/org.api");
+vi.mock("@/shared/api/profitAllocation.api");
+vi.mock("@/shared/api/pools.api");
+vi.mock("@/shared/api/rebates.api");
+vi.mock("@/shared/api/reports.api");
+vi.mock("@/shared/api/stocks.api");
+vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () => <div /> }));
+
+const customerRows = vi.fn<(params?: Parameters<typeof customersApi.page>[0]) => Promise<import("@/shared/api/types/customers").Customer[]>>();
+
+const customers = [
+  {
+    id: 1,
+    customer_no: "CUS-0001",
+    display_name: "张三",
+    phone: "13800008888",
+    wechat: "zhangsan",
+    qq: "10001",
+    status: "ACTIVE",
+    created_at: "2026-10-18T09:00:00",
+    extra_values: { credit_level: "优质", legacy_note: "早期客户" },
+  },
+  {
+    id: 2,
+    customer_no: "CUS-0002",
+    display_name: "李四",
+    phone: "13900009999",
+    wechat: "",
+    qq: "",
+    status: "DISABLED",
+    created_at: "2026-09-30T09:00:00",
+    extra_values: {},
+  },
+];
+
+const counterparties = [
+  {
+    id: 11,
+    counterparty_no: "CP-0001",
+    display_name: "同行甲",
+    type: "PEER",
+    contact_name: "李经理",
+    phone: "136****6666",
+    wechat: "peer_a",
+    qq: "20001",
+    status: "ACTIVE",
+    created_by: "admin", creator_display_name: "档案登记人",
+  },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+  seedOptionSets();
+  vi.mocked(customerRows).mockResolvedValue(customers);
+  vi.mocked(customersApi.options).mockResolvedValue(customers);
+  vi.mocked(customersApi.page).mockImplementation(async (params) => {
+    const items = await vi.mocked(customerRows)(params);
+    return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
+  });
+  vi.mocked(customersApi.summary).mockResolvedValue(customerSummary({ month_count: 1, today_count: 1 }));
+  vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
+  vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+  vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {
+    overview: {
+      order_count: 1,
+      active_order_count: 1,
+      completed_order_count: 0,
+      cancelled_order_count: 0,
+      last_trade_date: "2026-10-18",
+      cumulative_profit: "250.00",
+      installment_paid_total: "100.00",
+      installment_receivable_total: "1000.00",
+      installment_remaining_total: "900.00",
+      overdue_period_count: 1,
+    },
+    business: [{
+      order_id: 10,
+      order_no: "HS-2026-0010",
+      order_type: "HS",
+      status: "ACTIVE",
+      trade_date: "2026-10-18",
+      roles: ["BUYER"],
+    }],
+    installments: [{
+      id: 20,
+      inst_no: "HS-2026-0010-INS01",
+      order_id: 10,
+      order_no: "HS-2026-0010",
+      contract_type: "STOCK_SALE",
+      status: "PENDING",
+      display_status: "OVERDUE",
+      principal: "1000.00",
+      total_receivable: "1000.00",
+      paid_amount: "100.00",
+      remaining_amount: "900.00",
+      overdue_periods: 1,
+      first_due_on: "2026-10-17",
+    }],
+  }));
+});
+describe("CustomersPage：行内动作", () => {
+  let ui: ReturnType<typeof userEvent.setup>;
+
+  beforeEach(() => {
+    ui = userEvent.setup({ pointerEventsCheck: 0 });
+  });
+
+
+  const fieldDefs = [
+    { id: 1, order_type_code: "CUSTOMER", is_custom: true, locked: false, field_key: "game_category", label: "常玩品类", field_type: "MULTI_SELECT", options: [{ value: "王者荣耀", label: "王者荣耀" }, { value: "和平精英", label: "和平精英" }], required: false, sort_order: 10, is_active: true },
+    { id: 2, order_type_code: "CUSTOMER", is_custom: true, locked: false, field_key: "credit_level", label: "信用评级", field_type: "SELECT", options: [{ value: "优质", label: "优质" }, { value: "一般", label: "一般" }, { value: "观察", label: "观察" }, { value: "黑名单", label: "黑名单" }], required: false, sort_order: 20, is_active: true },
+    { id: 3, order_type_code: "CUSTOMER", is_custom: true, locked: false, field_key: "referrer", label: "转介绍人", field_type: "TEXT", options: null, required: false, sort_order: 30, is_active: true },
+    { id: 4, order_type_code: "CUSTOMER", is_custom: true, locked: false, field_key: "legacy_note", label: "历史备注", field_type: "TEXT", options: null, required: false, sort_order: 40, is_active: false },
+  ] as unknown as import("@/shared/api/types/forms").OrderFormField[];
+
+  const customers = [
+    { id: 1, customer_no: "CUS-0001", display_name: "张三", contact_name: "张", phone: "138", wechat: "z", qq: "1", status: "ACTIVE", note: "老客户", extra_values: { credit_level: "优质" } },
+    { id: 2, customer_no: "CUS-0002", display_name: "李四", contact_name: "李", phone: "139", wechat: "", qq: "2", status: "ACTIVE", note: "", extra_values: {} },
+    { id: 3, customer_no: "CUS-0003", display_name: "王五", contact_name: "", phone: "", wechat: "", qq: "", status: "DISABLED", note: "", extra_values: {} },
+  ];
+  const counterparties = [
+    { id: 11, counterparty_no: "CP-0001", display_name: "同行甲", type: "PEER", contact_name: "李经理", phone: "136", wechat: "peer_a", qq: "20001", status: "ACTIVE" },
+  ];
+  const detail = {
+    customer: customers[0],
+    overview: { order_count: 1, active_order_count: 1, completed_order_count: 0, cancelled_order_count: 0, last_trade_date: "2026-10-18", cumulative_profit: "250.00", installment_paid_total: "100.00", installment_receivable_total: "1000.00", installment_remaining_total: "900.00", overdue_period_count: 1 },
+    business: [{ order_id: 10, order_no: "HS-2026-0010", order_type: "HS", status: "ACTIVE", trade_date: "2026-10-18", roles: ["BUYER"] }],
+    installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "PENDING", display_status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
+    audit: [],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seedOptionSets();
+    vi.mocked(customerRows).mockResolvedValue(customers as unknown as never);
+    vi.mocked(customersApi.options).mockResolvedValue(customers.filter((item) => item.status === "ACTIVE"));
+    vi.mocked(customersApi.page).mockImplementation(async (params) => {
+      const items = await vi.mocked(customerRows)(params);
+      return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
+    });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs as unknown as never);
+    vi.mocked(customersApi.detail).mockResolvedValue(detail as unknown as never);
+    vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0] as unknown as never);
+  });
+
+  describe("CustomersPage：客户与合作方操作流", () => {
+    it("合并弹窗重开后忽略上一次迟到的客户名单", async () => {
+      let finishFirst!: (value: Awaited<ReturnType<typeof customersApi.options>>) => void;
+      const first = new Promise<Awaited<ReturnType<typeof customersApi.options>>>((resolve) => { finishFirst = resolve; });
+      let candidateRequests = 0;
+      vi.mocked(customersApi.options).mockImplementation(async () => {
+        candidateRequests += 1;
+        return candidateRequests === 1 ? first : [customers[1]];
+      });
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const dialog = await screen.findByRole("dialog");
+      await ui.click(dialog.querySelector(".ant-modal-close") as Element);
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await waitFor(() => expect(candidateRequests).toBe(2));
+      await act(async () => { finishFirst([{ ...customers[0], id: 3, customer_no: "CUS-0003", display_name: "旧名单" }]); await first; });
+      const reopened = await screen.findByRole("dialog");
+      await ui.click(reopened.querySelector(".ant-select-selector") as Element);
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+      expect(screen.queryByText("CUS-0003 旧名单", { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
+    });
+    it("合并客户可按名称搜索候选", async () => {
+      vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : []);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    });
+    it("合并候选搜索恢复后清除上一次的错误提示", async () => {
+      vi.mocked(customersApi.options)
+        .mockRejectedValueOnce(new Error("候选加载失败"))
+        .mockResolvedValueOnce([customers[1]]);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      expect(await within(modal).findByText(/候选加载失败/)).toBeVisible();
+      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+      await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
+    });
+    it("H5 新建合作方可以从底部建档按钮提交当前表单", async () => {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...media, media: query, matches: query.includes("(max-width: 640px)"),
+      }));
+      vi.mocked(counterpartiesApi.create).mockResolvedValueOnce(counterparties[0] as never);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await ui.click(await screen.findByRole("tab", { name: /合作方/ }));
+      const openForm = await screen.findByRole("button", { name: "新建合作方" });
+      await waitFor(() => expect(openForm).toBeEnabled());
+      await ui.click(openForm);
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名称"), "新建合作方草稿");
+      const footer = modal.querySelector<HTMLElement>(".ant-modal-footer");
+      expect(footer).toBeInTheDocument();
+      await ui.click(within(footer!).getByRole("button", { name: "建档" }));
+      await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ display_name: "新建合作方草稿" }),
+      ));
+    });
+
+    it("客户建档请求未完成时不能重复提交", async () => {
+      let finish!: (value: Awaited<ReturnType<typeof customersApi.create>>) => void;
+      const pending = new Promise<Awaited<ReturnType<typeof customersApi.create>>>((resolve) => { finish = resolve; });
+      vi.mocked(customersApi.create).mockReturnValueOnce(pending);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("button", { name: "新建客户" }));
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名字"), "测试客户");
+      const button = within(modal).getByRole("button", { name: "建档" });
+      await ui.click(button);
+      await waitFor(() => expect(customersApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText("名字")).toBeDisabled();
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
+      await ui.click(button);
+      expect(customersApi.create).toHaveBeenCalledTimes(1);
+      await act(async () => { finish({ customer: customers[0], duplicate_candidates: [] } as never); await pending; });
+    });
+
+    it("合作方建档请求未完成时不能重复提交", async () => {
+      let finish!: (value: Awaited<ReturnType<typeof counterpartiesApi.create>>) => void;
+      const pending = new Promise<Awaited<ReturnType<typeof counterpartiesApi.create>>>((resolve) => { finish = resolve; });
+      vi.mocked(counterpartiesApi.create).mockReturnValueOnce(pending);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      await ui.click(await screen.findByRole("button", { name: "新建合作方" }));
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名称"), "测试合作方");
+      const button = within(modal).getByRole("button", { name: "建档" });
+      await ui.click(button);
+      await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText("名称")).toBeDisabled();
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
+      await ui.click(button);
+      expect(counterpartiesApi.create).toHaveBeenCalledTimes(1);
+      await act(async () => { finish(counterparties[0] as never); await pending; });
+    });
+
+    it.each(["客户", "合作方"])("%s编辑保存期间不能关闭弹窗", async (kind) => {
+      let finish!: (value: never) => void;
+      const pending = new Promise<never>((resolve) => { finish = resolve; });
+      if (kind === "客户") vi.mocked(customersApi.patch).mockReturnValueOnce(pending);
+      else {
+        vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+        vi.mocked(counterpartiesApi.patch).mockReturnValueOnce(pending);
+      }
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      if (kind === "客户") {
+        await ui.click((await screen.findAllByRole("button", { name: /详情/ }))[0]);
+        await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /编辑/ }));
+      } else {
+        await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+        await screen.findByText("CP-0001");
+        await ui.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "编辑" }));
+      }
+      const title = kind === "客户" ? "编辑客户 · CUS-0001" : "编辑合作方 · CP-0001";
+      const modal = (await screen.findByText(title)).closest("[role=dialog]") as HTMLElement;
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      const request = kind === "客户" ? customersApi.patch : counterpartiesApi.patch;
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      expect(within(modal).getByLabelText(kind === "客户" ? "名字" : "名称")).toBeDisabled();
+      expect(within(modal).queryByRole("button", { name: "Close" })).toBeNull();
+      await ui.keyboard("{Escape}");
+      expect(modal).toBeVisible();
+      await act(async () => { finish({} as never); await pending; });
+    });
+    it("新建客户失败在弹窗显示原因", async () => {
+      vi.mocked(customersApi.create).mockRejectedValueOnce(new Error("客户建档失败"));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("button", { name: "新建客户" }));
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名字"), "待建客户");
+      await ui.click(within(modal).getByRole("button", { name: "建档" }));
+      expect(await within(modal).findByText(/客户建档失败/)).toBeVisible();
+      expect(within(modal).getByLabelText("名字")).toHaveValue("待建客户");
+    });
+
+    it("新建合作方失败在弹窗显示原因", async () => {
+      vi.mocked(counterpartiesApi.create).mockRejectedValueOnce(new Error("合作方建档失败"));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      await ui.click(await screen.findByRole("button", { name: "新建合作方" }));
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("名称"), "待建合作方");
+      await ui.click(within(modal).getByRole("button", { name: "建档" }));
+      expect(await within(modal).findByText(/合作方建档失败/)).toBeVisible();
+      expect(within(modal).getByLabelText("名称")).toHaveValue("待建合作方");
+    });
+    it("客户编辑失败在弹窗显示原因并可重试", async () => {
+      vi.mocked(customersApi.patch).mockRejectedValueOnce(new Error("客户保存失败"));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click((await screen.findAllByRole("button", { name: /详情/ }))[0]);
+      await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /编辑/ }));
+      const modal = (await screen.findByText("编辑客户 · CUS-0001")).closest(".ant-modal-content") as HTMLElement;
+      await ui.clear(within(modal).getByLabelText("名字"));
+      await ui.type(within(modal).getByLabelText("名字"), "新名字");
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      expect(await within(modal).findByText(/客户保存失败/)).toBeVisible();
+      expect(within(modal).getByLabelText("名字")).toHaveValue("新名字");
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(customersApi.patch).toHaveBeenCalledTimes(2));
+    });
+
+    it("合作方编辑失败在弹窗显示原因并可重试", async () => {
+      vi.mocked(counterpartiesApi.patch).mockRejectedValueOnce(new Error("合作方保存失败"));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      await ui.click(within(await screen.findByRole("tabpanel")).getByRole("button", { name: "编辑" }));
+      const modal = (await screen.findByText("编辑合作方 · CP-0001")).closest(".ant-modal-content") as HTMLElement;
+      await ui.clear(within(modal).getByLabelText("名称"));
+      await ui.type(within(modal).getByLabelText("名称"), "合作方新名称");
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      expect(await within(modal).findByText(/合作方保存失败/)).toBeVisible();
+      expect(within(modal).getByLabelText("名称")).toHaveValue("合作方新名称");
+      await ui.click(within(modal).getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledTimes(2));
+    });
+    it("拉黑 ACTIVE 客户：确认后调用 setStatus(DISABLED) 并提示", async () => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /拉\s*黑/ })[0]);
+      const confirm = await screen.findByRole("button", { name: /确\s*定|确\s*认/ });
+      await ui.click(confirm);
+      await waitFor(() => expect(vi.mocked(customersApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED"));
+    });
+
+    it("合并提交期间保留当前弹窗和草稿", async () => {
+      let finish!: () => void;
+      const pending = new Promise<Awaited<ReturnType<typeof customersApi.merge>>>((resolve) => { finish = () => resolve(undefined as never); });
+      vi.mocked(customersApi.merge).mockReturnValueOnce(pending);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      await ui.click(modal.querySelector(".ant-select-selector") as Element);
+      await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
+      await ui.type(within(modal).getByLabelText("合并原因"), "重复建档");
+      await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
+      try {
+        await waitFor(() => expect(customersApi.merge).toHaveBeenCalled());
+        expect(within(modal).getByLabelText("合并原因")).toBeDisabled();
+        expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
+        expect(modal.querySelector(".ant-modal-close")).toBeNull();
+      } finally {
+        await act(async () => { finish(); await pending; });
+      }
+      await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(2));
+      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[1]);
+      expect(await screen.findByText("合并客户 · CUS-0002")).toBeInTheDocument();
+      expect(screen.getByLabelText("合并原因")).toHaveValue("");
+    });
+
+    it("合并客户：选择目标与原因后提交调用 merge", async () => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+      await waitFor(() => expect(vi.mocked(customersApi.options)).toHaveBeenCalledWith(""));
+      const modal = await screen.findByRole("dialog");
+      const selector = modal.querySelector(".ant-select-selector") as Element;
+      await ui.click(selector);
+      const dropdowns = document.querySelectorAll(".ant-select-dropdown");
+      const current = dropdowns[dropdowns.length - 1] as HTMLElement;
+      await ui.click(await within(current).findByText("CUS-0002 李四"));
+      await ui.type(modal.querySelector("#reason") ?? modal, "重复建档合并");
+      await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
+      await waitFor(() => expect(vi.mocked(customersApi.merge)).toHaveBeenCalled());
+      const [id, targetId, reason] = vi.mocked(customersApi.merge).mock.calls[0] as [number, number, string];
+      expect(id).toBe(1);
+      expect(targetId).toBe(2);
+      expect(reason).toBe("重复建档合并");
+    });
+
+    it("编辑客户：详情抽屉内编辑入口修改名字后提交 patch", async () => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
+      const drawer = await screen.findByRole("dialog");
+      await ui.click(within(drawer).getByRole("button", { name: /编\s*辑/ }));
+      await screen.findByText("编辑客户 · CUS-0001");
+      await ui.clear(screen.getByLabelText("名字"));
+      await ui.type(screen.getByLabelText("名字"), "张三新");
+      await ui.click(screen.getByRole("button", { name: /保\s*存/ }));
+      await waitFor(() => expect(vi.mocked(customersApi.patch)).toHaveBeenCalled());
+      const [id, payload] = vi.mocked(customersApi.patch).mock.calls[0] as [number, Record<string, unknown>];
+      expect(id).toBe(1);
+      expect(payload.display_name).toBe("张三新");
+    });
+
+    it("合作方编辑提交：修改名称后调用 counterpartiesApi.patch", async () => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      const panel = await screen.findByRole("tabpanel");
+      await ui.click(within(panel).getByRole("button", { name: /编\s*辑/ }));
+      await screen.findByText("编辑合作方 · CP-0001");
+      await ui.clear(screen.getByLabelText("名称"));
+      await ui.type(screen.getByLabelText("名称"), "同行甲新");
+      await ui.click(screen.getByRole("button", { name: /保\s*存/ }));
+      await waitFor(() => expect(vi.mocked(counterpartiesApi.patch)).toHaveBeenCalled());
+      const [id, payload] = vi.mocked(counterpartiesApi.patch).mock.calls[0] as [number, Record<string, unknown>];
+      expect(id).toBe(11);
+      expect(payload.display_name).toBe("同行甲新");
+    });
+
+    it("FE-259：合作方拉黑使用后端 active 语义并调用状态接口", async () => {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      const panel = await screen.findByRole("tabpanel");
+      await ui.click(within(panel).getByRole("button", { name: /拉\s*黑/ }));
+      const confirm = await screen.findByRole("button", { name: /确\s*定|确\s*认/ });
+      await ui.click(confirm);
+      await waitFor(() => expect(vi.mocked(counterpartiesApi.setStatus)).toHaveBeenCalledWith(11, false));
+    });
+  });
+
+  it("客户 CSV 导出遵循当前筛选和排序，并给出成功反馈", async () => {
+    vi.mocked(customerRows).mockResolvedValueOnce([
+      { id: 1, customer_no: "CUS-0001", display_name: "测试客户", status: "ACTIVE" },
+    ] as never);
+    vi.mocked(customersApi.exportCsv).mockResolvedValueOnce(new Blob(["csv"]) as never);
+    const createObjectURLSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:customer");
+    const revokeObjectURLSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const successSpy = vi.spyOn(appMessage, "success");
+    const keeper = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<CustomersPage />, { user: "admin" });
+
+    await screen.findByText("CUS-0001");
+    expect(screen.getByRole("button", { name: "导出客户数据" }).closest(".customer-list-filters")).not.toBeNull();
+    await keeper.type(screen.getByRole("searchbox", { name: "搜索客户" }), "测试{enter}");
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
+    await waitFor(() => expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
+    await keeper.click(screen.getByRole("button", { name: "最旧在前" }));
+    await keeper.click(screen.getByRole("button", { name: "导出客户数据" }));
+    await waitFor(() => expect(successSpy).toHaveBeenCalledWith("客户数据已导出"));
+    expect(customersApi.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ keyword: "测试", sort_desc: false }));
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
+    clickSpy.mockRestore();
+    successSpy.mockRestore();
+  });
+});
+
+// —— 原 CustomersPage.write.test.tsx ——
+// 同一页面、同一份 jsdom+antd 启动；保留独立 fixture 作用域，避免与上面的展示/行内动作数据互相污染。

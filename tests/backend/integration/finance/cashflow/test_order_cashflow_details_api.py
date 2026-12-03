@@ -1,4 +1,4 @@
-"""订单资金明细 API 的读取、权限和写入契约。"""
+"""IDEMPOTENCY-01 订单资金明细 API 的读取、权限和写入契约。"""
 
 from __future__ import annotations
 

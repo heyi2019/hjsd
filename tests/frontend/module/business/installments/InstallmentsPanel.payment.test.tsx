@@ -1,0 +1,363 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appMessage as message } from "@/shared/ui/appFeedback";
+import { renderLight } from "@fixtures/render";
+import { resolveMockOnce } from "@fixtures/mock-api";
+import { installmentTotals } from "@fixtures/api-responses";
+import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
+import { useContractTableController } from "@/business/installments/useContractTableController";
+import type { Installment } from "@/shared/api/types/installments";
+
+import { poolsApi } from "@/shared/api/pools.api";
+import { installmentsApi } from "@/shared/api/installments.api";
+const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { ordersApi } from "@/shared/api/orders-api/orders";
+import { employeesApi } from "@/shared/api/org.api";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { pageResponse } from "@fixtures/api-responses";
+import { setAntdDateRange } from "@fixtures/antdRange";
+vi.mock("@/shared/api/download", () => ({ downloadBlob: vi.fn() }));
+vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/installments.api");
+vi.mock("@/shared/api/misc.api");
+vi.mock("@/shared/api/options.api");
+vi.mock("@/shared/api/orders-api/orders");
+vi.mock("@/shared/api/orders-api/order-types");
+vi.mock("@/shared/api/orders-api/order-form-fields");
+vi.mock("@/shared/api/orders-api/list-columns");
+vi.mock("@/shared/api/org.api");
+vi.mock("@/shared/api/profitAllocation.api");
+vi.mock("@/shared/api/pools.api");
+vi.mock("@/shared/api/rebates.api");
+vi.mock("@/shared/api/reports.api");
+vi.mock("@/shared/api/stocks.api");
+
+/**
+ * 测试替身：模拟后端 action_availability 下发 available_actions（口径与后端纯函数一致，
+ * 已穷举对拍）。生产前端只回显、不判定；这里按最终 status/dispositions/schedules
+ * 重新计算，避免各处 spread 覆盖 status 后动作与状态失配。
+ */
+function withBackendActions<T extends {
+  status: string;
+  dispositions?: { action: string }[];
+  schedules?: { status: string }[];
+}>(rows: T[]): Installment[] {
+  return rows.map((row) => {
+    const disps = (row.dispositions ?? []).map((d) => d.action);
+    const acts: string[] = [];
+    if (!["SETTLED", "DELIVERED", "CLOSED", "CANCELLED"].includes(row.status)) acts.push("pay");
+    if (row.status === "SETTLED") acts.push("deliver");
+    const hasRec = disps.includes("RECOVER");
+    if (["OVERDUE", "DEFAULTED"].includes(row.status) && !hasRec) acts.push("recover");
+    if (["PENDING", "ACTIVE", "OVERDUE"].includes(row.status)) acts.push("cancel", "settle_early");
+    if (row.status === "OVERDUE") acts.push("default");
+    return {
+      ...row,
+      display_status: row.status,
+      available_actions: acts,
+      schedules: (row.schedules ?? []).map((s) => ({
+        ...s,
+        display_status: s.status,
+        available_actions: ["CANCELLED", "CLOSED", "DELIVERED", "SETTLED"].includes(row.status) || ["PAID", "WAIVED"].includes(s.status) ? [] : ["waive", "extend"],
+      })),
+    } as unknown as Installment;
+  });
+}
+
+const installments = [
+  {
+    id: 1,
+    inst_no: "HS0001-INS01",
+    contract_type: "STOCK_SALE",
+    order_id: 10,
+    down_payment: "100.00",
+    principal: "300.00",
+    service_fee: "0.00",
+    per_period_service_fee: "0.00",
+    per_period: "50.00",
+    periods: 4,
+    paid_amount: "150.00",
+    total_receivable: "300.00",
+    remaining_receivable: "150.00",
+    status: "ACTIVE",
+  },
+  {
+    id: 2,
+    inst_no: "HS0002-INS01",
+    contract_type: "STOCK_SALE",
+    order_id: 10,
+    down_payment: "0.00",
+    principal: "200.00",
+    service_fee: "0.00",
+    per_period_service_fee: "0.00",
+    per_period: "100.00",
+    periods: 2,
+    paid_amount: "200.00",
+    total_receivable: "200.00",
+    remaining_receivable: "0.00",
+    status: "DELIVERED",
+  },
+].map((item) => ({
+  ...item,
+  order: {
+    id: item.order_id,
+    order_no: "HS-2026-0010",
+    order_type: "HS",
+    trade_date: "2026-10-01",
+  },
+  schedules: [],
+  dispositions: [],
+  operation_operators: [],
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  seedOrderFormFields();
+  vi.mocked(poolsApi.list).mockResolvedValue([
+    { id: 1, name: "默认账户", code: "A", status: "ACTIVE", pool_type: "OTHER", is_default: true },
+    { id: 2, name: "收款账户乙", code: "B", status: "ACTIVE", pool_type: "OTHER", is_default: false },
+  ]);
+  installmentListFixture.mockResolvedValue(withBackendActions(installments));
+  vi.mocked(installmentsApi.page).mockImplementation(async ({ limit, offset, sort_desc, ...filters }) => {
+    const rows = await installmentListFixture(filters);
+    const sorted = [...rows].sort((a, b) => sort_desc ? b.id - a.id : a.id - b.id);
+    return pageResponse(sorted.slice(offset, offset + limit), { total: sorted.length, limit, offset });
+  });
+  // 合计由服务端下发（Decimal 聚合）；「300+200」这类算术的契约在
+  // backend tests/v1/test_installment_totals.py，前端只验展示。
+  vi.mocked(installmentsApi.totals).mockResolvedValue(installmentTotals({
+    total_receivable: "500.00",
+    total_paid: "350.00",
+    total_remaining: "150.00",
+    total_count: 2,
+  }));
+  vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ id: 10, order_no: "HS-2026-0010", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE" }], { limit: 500 }) as never);
+  vi.mocked(employeesApi.list).mockResolvedValue([
+    { id: 1, username: "admin", display_name: "管理员", is_active: true },
+  ]);
+});
+
+describe("InstallmentsPanel：动作与减免", () => {
+  let ui: ReturnType<typeof userEvent.setup>;
+
+  const installments = [
+    {
+      id: 1,
+      inst_no: "HS0001-INS01",
+      contract_type: "STOCK_SALE",
+      order_id: 10,
+      down_payment: "100.00",
+      principal: "300.00",
+      service_fee: "0.00",
+      per_period_service_fee: "0.00",
+      per_period: "50.00",
+      periods: 4,
+      paid_amount: "150.00",
+      total_receivable: "300.00",
+      remaining_receivable: "100.00",
+      status: "ACTIVE",
+    },
+    {
+      id: 2,
+      inst_no: "HS0002-INS01",
+      contract_type: "STOCK_SALE",
+      order_id: 10,
+      down_payment: "0.00",
+      principal: "200.00",
+      service_fee: "0.00",
+      per_period_service_fee: "0.00",
+      per_period: "100.00",
+      periods: 2,
+      paid_amount: "200.00",
+      total_receivable: "200.00",
+      remaining_receivable: "0.00",
+      status: "DELIVERED",
+    },
+  ].map((item) => ({
+    ...item,
+    order: {
+      id: item.order_id,
+      order_no: "HS-2026-0010",
+      order_type: "HS",
+      trade_date: "2026-10-01",
+    },
+    schedules: [],
+    dispositions: [],
+    operation_operators: [],
+  }));
+
+  beforeEach(() => {
+    ui = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.clearAllMocks();
+    seedOrderFormFields();
+    installmentListFixture.mockResolvedValue(withBackendActions(installments));
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ id: 10, order_no: "HS-2026-0010", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE" }], { limit: 500 }) as never);
+  });
+
+  describe("InstallmentsPanel：登记收款 / 换绑交付", () => {
+    it("收款显示其他板块字段，清空可选数字后提交剩余凭据", async () => {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...media, media: query, matches: query.includes("(max-width: 640px)"),
+      }));
+      vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTPAY" ? [
+        { id: 901, order_type_code: scope, field_key: "receipt", label: "收款凭据", field_type: "TEXT",
+          required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
+        { id: 902, order_type_code: scope, field_key: "optional_number", label: "可选数字", field_type: "NUMBER",
+          required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "BUSINESS" },
+      ] : []);
+      resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      const payButton = screen.getAllByRole("button", { name: /登记收款/ })
+        .find((button) => !(button as HTMLButtonElement).disabled) as Element;
+      await ui.click(payButton);
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      await ui.type(within(modal).getByLabelText("本次实收"), "50");
+      await ui.type(await within(modal).findByLabelText("收款凭据"), "凭据A");
+      const optionalNumber = within(modal).getByLabelText("可选数字");
+      await ui.type(optionalNumber, "17");
+      await ui.clear(optionalNumber);
+      const confirmPayment = within(modal).getByRole("button", { name: /确认收款/ });
+      expect(confirmPayment.closest(".ant-modal-footer")).not.toBeNull();
+      await ui.click(confirmPayment);
+      await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalledWith(1,
+        expect.objectContaining({ form_extra: { receipt: "凭据A" } }), expect.any(String),
+      ));
+    });
+
+    it("换绑交付提交选择的操作人", async () => {
+      vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTDELIVER" ? [
+        { id: 911, order_type_code: scope, field_key: "proof", label: "交付补充", field_type: "TEXT",
+          required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "DELIVER" },
+        { id: 912, order_type_code: scope, field_key: "finance_note", label: "交付财务说明", field_type: "TEXT",
+          required: true, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "FINANCE" },
+      ] : []);
+      installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
+      vi.mocked(employeesApi.list).mockResolvedValue([
+        { id: 1, username: "admin", display_name: "管理员", is_active: true },
+        { id: 2, username: "helper", display_name: "协作人员", is_active: true },
+      ]);
+      resolveMockOnce(vi.mocked(installmentsApi.deliver), { id: 1 });
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getByRole("button", { name: /换绑交付/ }));
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+      await ui.click(within(modal).getByRole("combobox", { name: "操作人" }));
+      await ui.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
+      await ui.type(within(modal).getByLabelText("换绑凭证"), "交付完成");
+      await ui.type(await within(modal).findByLabelText("交付补充"), "补充凭据");
+      expect(within(modal).getAllByLabelText("交付补充")).toHaveLength(1);
+      await ui.type(within(modal).getByLabelText("交付财务说明"), "已核对");
+      await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
+      await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).toHaveBeenCalledWith(1,
+        expect.objectContaining({ operator_user_ids: [1, 2], note: "交付完成",
+          form_extra: { proof: "补充凭据", finance_note: "已核对" } }),
+      ));
+    });
+
+    it("已有回收和转售记录时禁用重复处置", async () => {
+      installmentListFixture.mockResolvedValueOnce(withBackendActions([
+        {
+          ...installments[0],
+          status: "OVERDUE",
+          dispositions: [
+            { id: 1, installment_id: 1, account_id: 2, action: "RECOVER", occurred_on: "2026-10-12", note: "回收" },
+            { id: 2, installment_id: 1, account_id: 2, action: "RESELL", occurred_on: "2026-10-13", note: "转售" },
+          ],
+        },
+      ]));
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      expect(screen.getByRole("button", { name: /登记回收/ })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: /登记出售/ })).toBeNull();
+    });
+
+    it("登记收款提交后回传金额字符串与收款日期", async () => {
+      resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
+      vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "finance", display_name: "财务同事", is_active: true }]);
+      renderLight(<InstallmentsPanel />, { user: "finance" });
+      await screen.findByText("HS0001-INS01");
+      // 列表按最新合约在前，首个「登记收款」可能是 DELIVERED 禁用态 → 点击可用的那个
+      const payButton = screen
+        .getAllByRole("button", { name: /登记收款/ })
+        .find((b) => !(b as HTMLButtonElement).disabled) as Element;
+      await ui.click(payButton);
+      await waitFor(() =>
+        expect(document.querySelectorAll(".ant-modal-content").length).toBeGreaterThan(0),
+      );
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      await ui.type(modal.querySelector("#amount") as Element, "50.00");
+      await ui.click(screen.getByRole("button", { name: /确认收款/ }));
+      await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalled());
+      const [id, payload] = vi.mocked(installmentsApi.pay).mock.calls[0];
+      expect(id).toBe(1);
+      expect(payload.pool_id).toBe(1);
+      expect(vi.mocked(installmentsApi.pay).mock.calls[0][2]).toEqual(expect.any(String));
+      expect(payload.amount).toBe("50.00");
+      expect(typeof payload.amount).toBe("string");
+      expect(payload.paid_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it("换绑交付：SETTLED 合约可打开弹窗，必填缺失时不提交", async () => {
+      installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: /换绑交付/ })[0] as Element);
+      await waitFor(() =>
+        expect(document.querySelectorAll(".ant-modal-content").length).toBeGreaterThan(0),
+      );
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
+      await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).not.toHaveBeenCalled());
+    });
+
+    it("交付前可以登记退款并终止分期", async () => {
+      const successSpy = vi.spyOn(message, "success");
+      installmentListFixture.mockResolvedValueOnce(withBackendActions([
+        { ...installments[0], status: "ACTIVE" },
+      ]));
+      vi.mocked(installmentsApi.cancel).mockResolvedValueOnce({
+        installment: withBackendActions([{ ...installments[0], status: "CANCELLED" }])[0],
+        order_status: "CANCELLED",
+        account_status: "WAITING",
+        refund_amount: "50.00",
+      });
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getByRole("button", { name: /终止分期并退款/ }));
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
+      await ui.click(within(modal).getByRole("button", { name: /确认退款并终止分期/ }));
+      await waitFor(() => expect(vi.mocked(installmentsApi.cancel)).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ reason: "客户取消", cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+      ));
+      expect(successSpy).toHaveBeenCalledWith("退款已登记：¥50.00，账号已回到库存");
+      successSpy.mockRestore();
+    });
+
+    it("viewer 无 order.event.post → 收款/交付入口全部不渲染", async () => {
+      renderLight(<InstallmentsPanel />, { user: "viewer" });
+      await screen.findByText("HS0001-INS01");
+      expect(screen.queryByRole("button", { name: /登记收款/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /换绑交付/ })).toBeNull();
+    });
+
+    it("后端不可达 → 错误条落地", async () => {
+      installmentListFixture.mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
+    });
+  });
+});
+
+// —— 原 InstallmentsPanel.flows.test.tsx ——
+// 原 .flows 文件；同上。
+// 三个文件都是同一页 + 同一份 catalog automock，拆开只让 jsdom+antd 启动重复付费。

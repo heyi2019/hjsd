@@ -1,0 +1,199 @@
+"""API-01 分期 HTTP API 契约：TestInstallmentsApi 拆出（12 tests）。"""
+
+from __future__ import annotations
+
+from _installment_service_data import _order, _contract
+
+from uuid import uuid4
+
+from datetime import date
+from sqlalchemy import select
+from app.core.security import CurrentUser
+from app.core.tokens import build_access_token
+from app.domain.enums import (
+    InstallmentStatus,
+    ScheduleStatus)
+from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.cashflow import Cashflow
+from app.business.installments.repayments.pay import pay as inst_pay
+
+TODAY = date(2026, 10, 12)
+PAST = date(2026, 9, 1)
+
+
+class TestInstallmentsApi:
+    def test_partial_payments_keep_individual_operators_and_match_cashflows(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        for amount, operators in (("100", [1]), ("50", [2])):
+            inst_pay(seeded_db, contract.id, amount=amount, paid_on=TODAY, period_no=1,
+                     actor="pytest", operator_user_ids=operators)
+        response = seeded_client.get("/api/installments", headers=headers)
+        assert response.status_code == 200, response.text
+        item = next(row for row in response.json()["items"] if row["id"] == contract.id)
+        payments = [row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:")]
+        assert len(payments) == 2
+        assert [row["period_no"] for row in payments] == [1, 1]
+        assert [row["operator_user_ids"] for row in payments] == [[1], [2]]
+        assert all(row["flow_no"] for row in payments)
+
+        changed = seeded_client.put(
+            f"/api/installments/{contract.id}/operation-operators/{payments[0]['operation_key']}",
+            json={"operator_user_ids": [1, 2]}, headers=headers,
+        )
+        assert changed.status_code == 200, changed.text
+        seeded_db.expire_all()
+        flows = {row.flow_no: row for row in seeded_db.scalars(
+            select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)
+        ).all()}
+        assert flows[payments[0]["flow_no"]].operator_user_ids == [1, 2]
+        assert flows[payments[1]["flow_no"]].operator_user_ids == [2]
+
+    def test_legacy_payment_operator_shows_period_number_as_historical_summary(self, seeded_client, seeded_db, headers):
+        from app.shared.operation_operators import upsert_operation_operators
+
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        schedule = seeded_db.scalar(select(InstallmentSchedule).where(
+            InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no == 1,
+        ))
+        upsert_operation_operators(seeded_db, entity_type="installment", entity_id=contract.inst_no,
+                                   operation_key=f"PAY:{schedule.id}", actor="pytest", operator_user_ids=[1])
+        response = seeded_client.get("/api/installments", headers=headers)
+        item = next(row for row in response.json()["items"] if row["id"] == contract.id)
+        payment = next(row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:"))
+        assert payment["period_no"] == 1
+        assert payment["flow_no"] is None
+        assert payment["historical_summary"] is True
+        update = seeded_client.put(
+            f"/api/installments/{contract.id}/operation-operators/{payment['operation_key']}",
+            json={"operator_user_ids": [2]}, headers=headers,
+        )
+        assert update.status_code == 422, update.text
+
+    def test_payment_operator_edit_respects_cashflow_account_scope(self, seeded_client, seeded_db):
+        order = _order(seeded_db, owner_id=9)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        inst_pay(seeded_db, contract.id, amount="50", paid_on=TODAY, period_no=1,
+                 actor="pytest", operator_user_ids=[1])
+        from app.domain.foundation import BusinessOperationOperator
+        operation = seeded_db.scalar(select(BusinessOperationOperator).where(
+            BusinessOperationOperator.entity_type == "installment",
+            BusinessOperationOperator.entity_id == contract.inst_no,
+            BusinessOperationOperator.operation_key.like("PAY:%"),
+        ))
+        scoped = CurrentUser.build(id=9, username="scoped-operator", roles=["OPERATOR"],
+                                   owner_scope="SELF", pool_ids=frozenset())
+        response = seeded_client.put(
+            f"/api/installments/{contract.id}/operation-operators/{operation.operation_key}",
+            json={"operator_user_ids": [2]},
+            headers={"Authorization": f"Bearer {build_access_token(scoped)}"},
+        )
+        assert response.status_code == 404, response.text
+        seeded_db.expire_all()
+        assert seeded_db.get(BusinessOperationOperator, operation.id).operator_user_ids == [1]
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "INSTALLMENT",
+                                                      Cashflow.source_id == contract.inst_no))
+        assert flow.operator_user_ids == [1]
+
+    def test_default_payment_operator_matches_cashflow(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        inst_pay(seeded_db, contract.id, amount="50", paid_on=TODAY, period_no=1, actor="pytest")
+        response = seeded_client.get("/api/installments", headers=headers)
+        item = next(row for row in response.json()["items"] if row["id"] == contract.id)
+        payment = next(row for row in item["operation_operators"] if row["operation_key"].startswith("PAY:"))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == payment["flow_no"]))
+        assert payment["operator_user_ids"]
+        assert flow.operator_user_ids == payment["operator_user_ids"]
+
+    def test_settle_early_and_default_endpoints(
+        self, seeded_client, seeded_db, headers
+    ):
+        order = _order(seeded_db)
+        contract = _contract(
+            seeded_db,
+            order.id,
+            down_payment="100",
+            periods=1,
+            per_period="300",
+        )
+        paid = seeded_client.post(
+            f"/api/installments/{contract.id}/payments",
+            json={
+                "amount": "100",
+                "paid_on": TODAY.isoformat(),
+                "period_no": 0,
+            },
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert paid.status_code == 200, paid.text
+
+        early = seeded_client.post(
+            f"/api/installments/{contract.id}/settle-early",
+            json={"paid_on": TODAY.isoformat(), "note": "一次性结清"},
+            headers=headers,
+        )
+        assert early.status_code == 200, early.text
+        assert early.json()["status"] == InstallmentStatus.SETTLED.value
+
+        overdue_order = _order(seeded_db)
+        overdue_contract = _contract(
+            seeded_db,
+            overdue_order.id,
+            down_payment="100",
+            periods=1,
+            per_period="300",
+            first_due_on=PAST,
+        )
+        overdue_paid = seeded_client.post(
+            f"/api/installments/{overdue_contract.id}/payments",
+            json={
+                "amount": "100",
+                "paid_on": TODAY.isoformat(),
+                "period_no": 0,
+            },
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert overdue_paid.status_code == 200, overdue_paid.text
+        marked = seeded_client.post(
+            "/api/installments/mark-overdue",
+            params={"as_of": TODAY.isoformat()},
+            headers=headers,
+        )
+        assert marked.status_code == 200, marked.text
+        defaulted = seeded_client.post(
+            f"/api/installments/{overdue_contract.id}/default",
+            json={"reason": "超过约定期限"},
+            headers=headers,
+        )
+        assert defaulted.status_code == 200, defaulted.text
+        assert defaulted.json()["status"] == InstallmentStatus.DEFAULTED.value
+
+    def test_waive_and_extend_schedule_endpoints(
+        self, seeded_client, seeded_db, headers
+    ):
+        order = _order(seeded_db)
+        contract = _contract(
+            seeded_db, order.id, periods=1, per_period="300", first_due_on=TODAY
+        )
+        extended = seeded_client.post(
+            f"/api/installments/{contract.id}/schedules/1/extend",
+            json={"new_due_on": "2026-12-31", "reason": "客户申请展期"},
+            headers=headers,
+        )
+        assert extended.status_code == 200, extended.text
+        assert extended.json()["due_on"] == "2026-12-31"
+
+        waived = seeded_client.post(
+            f"/api/installments/{contract.id}/schedules/1/waive",
+            json={
+                "amount": "300",
+                "waived_on": TODAY.isoformat(),
+                "reason": "审批减免",
+            },
+            headers=headers,
+        )
+        assert waived.status_code == 200, waived.text
+        assert waived.json()["status"] == ScheduleStatus.WAIVED.value
+        assert waived.json()["waived_amount"] == "300.00"

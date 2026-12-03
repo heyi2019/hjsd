@@ -18,7 +18,6 @@ from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
-from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
@@ -33,12 +32,6 @@ from app.operations.reports.commission import commission_reconciliation
 D = date(2026, 10, 17)
 
 
-def test_rule_types_use_dictionary_codes(seeded_client, headers):
-    response = seeded_client.get("/api/profit-allocation/rules", headers=headers)
-    assert response.status_code == 200, response.text
-    assert [row["rule_type"] for row in response.json()] == [
-        "profit_allocation_rule_01", "profit_allocation_rule_02",
-    ]
 
 
 def test_allocation_view_calculates_remainder_once(seeded_db, monkeypatch):
@@ -181,27 +174,6 @@ def test_allocation_reads_pending_and_allocated_notification_positions_together(
     assert len(statements) == 1
 
 
-def test_person_allocation_locks_order_before_reading_profit(seeded_db):
-    from sqlalchemy import event
-
-    order_id = _order_with_profit(seeded_db)
-    statements = []
-    connection = seeded_db.connection()
-    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
-        statements.append(statement)
-    event.listen(connection, "before_cursor_execute", capture)
-    try:
-        policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
-        ])
-    finally:
-        event.remove(connection, "before_cursor_execute", capture)
-    locked = [index for index, statement in enumerate(statements)
-              if "FOR UPDATE" in statement.upper() and "orders" in statement.lower()]
-    profit_reads = [index for index, statement in enumerate(statements)
-                    if "cashflow" in statement.lower() and statement.lstrip().upper().startswith("SELECT")]
-    assert locked and profit_reads and locked[0] < profit_reads[0]
 
 
 def test_person_remainder_keeps_company_share_and_totals_one_hundred(seeded_db):
@@ -253,67 +225,8 @@ def test_allocation_candidates_reuses_loaded_events(seeded_db):
     assert len(statements) == 1
 
 
-def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db):
-    from sqlalchemy import event
-    from app.business.profit_allocation.candidates import resolve_action_actor_ids
-    from app.domain.users import User
-
-    order_id = _order_with_profit(seeded_db)
-    order = seeded_db.get(Order, order_id)
-    order.form_extra = {}
-    for item in seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)):
-        if item.event_type in {"BUY", "SELL"}:
-            item.operator_user_ids = [1 if item.event_type == "BUY" else 2]
-    seeded_db.add_all([
-        OrderEvent(order_id=order_id, event_no="LATEST-BUY", event_type="BUY", amount=0, occurred_on=D,
-                   is_posted=True, operator_user_ids=[2], created_by="pytest", updated_by="pytest"),
-        OrderEvent(order_id=order_id, event_no="UNPOSTED-BUY", event_type="BUY", amount=0, occurred_on=D,
-                   is_posted=False, operator_user_ids=[1], created_by="pytest", updated_by="pytest"),
-    ])
-    seeded_db.get(User, 2).is_active = False
-    seeded_db.flush()
-    statements = []
-    user_statements = []
-    connection = seeded_db.connection()
-    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
-        if "from order_events" in statement.lower():
-            statements.append(statement)
-        if "from users" in statement.lower():
-            user_statements.append(statement)
-    event.listen(connection, "before_cursor_execute", capture)
-    try:
-        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [2], "SELL": [2]}
-    finally:
-        event.remove(connection, "before_cursor_execute", capture)
-    assert len(statements) == 1
-    assert len(user_statements) == 1
 
 
-def test_configured_action_actors_are_loaded_in_one_user_query(seeded_db):
-    from sqlalchemy import event
-    from app.business.profit_allocation.candidates import resolve_action_actor_ids
-
-    order_id = _order_with_profit(seeded_db)
-    order = seeded_db.get(Order, order_id)
-    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1], "sell_delivery_responsible_ids": [2]}
-    seeded_db.flush()
-    statements = []
-    connection = seeded_db.connection()
-    def capture(_connection, _cursor, statement, _parameters, _context, _executemany):
-        if "from users" in statement.lower():
-            statements.append(statement)
-    event.listen(connection, "before_cursor_execute", capture)
-    try:
-        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [1], "SELL": [2]}
-    finally:
-        event.remove(connection, "before_cursor_execute", capture)
-    assert len(statements) == 1
-    from app.domain.users import User
-    seeded_db.get(User, 1).is_active = False
-    seeded_db.flush()
-    with pytest.raises(Validation, match="BUY 动作操作人不存在或已停用"):
-        resolve_action_actor_ids(seeded_db, order)
-    assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [2]}
 
 
 def test_displayed_seller_candidate_matches_save_validation_when_operator_missing(seeded_db):
@@ -368,42 +281,8 @@ def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, se
     assert personal_commission_total(seeded_db, user=user) == Decimal("500.00")
 
 
-@pytest.mark.parametrize(("buy", "sell", "first", "last", "company"), [
-    ("1000", "1500", "50.00", "250.00", "200.00"),
-    ("1500", "1000", "-50.00", "-250.00", "-200.00"),
-])
-def test_rule_one_completes_remainder_with_per_order_company_rate(seeded_db, buy, sell, first, last, company):
-    order_id = _order_with_profit(seeded_db, buy=buy, sell=sell, sale_date=date(2026, 9, 30))
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "0"},
-        {"user_id": None, "role": "OWNER", "allocation_rate": "40"},
-    ])
-    view = get_allocations_view(seeded_db, order_id)
-    rows = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
-    assert rows == {1: Decimal(first), 2: Decimal(last), None: Decimal(company)}
-    assert view["company_rate_editable"] is True
 
 
-@pytest.mark.parametrize(("field", "value"), [("allocation_rate", "10"), ("allocation_amount", "50")])
-def test_rule_one_grouped_form_uses_selected_remainder_recipient(seeded_client, seeded_db, headers, field, value):
-    order_id = _order_with_profit(seeded_db, sale_date=date(2026, 9, 30))
-    items = [
-        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", field: value},
-        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", field: "0"},
-        {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", field: "0"},
-        {"allocation_type": "COMPANY", "employee_ids": [], "role": "OWNER", "allocation_rate": "40"},
-    ]
-    response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
-        "items": items, "amounts_changed": field == "allocation_amount", "rates_changed": field == "allocation_rate",
-        "expected_order_profit": "500.00", "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
-    })
-    assert response.status_code == 200, response.text
-    view = response.json()
-    amounts = {(row["allocation_type"], row["user_id"]): Decimal(row["allocation_amount"]) for row in view["items"]}
-    assert amounts == {("BUY", 1): Decimal("50"), ("SELL", 1): Decimal("250"),
-                       ("OPERATION", 2): Decimal("0"), ("COMPANY", None): Decimal("200")}
-    assert view["remainder_recipient"] == {"allocation_type": "SELL", "user_id": 1}
 
 
 def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db, seeded_client, headers):
@@ -493,28 +372,6 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
     assert sum(rates.values()) == Decimal("100") and min(rates.values()) >= 0
 
 
-def test_pending_action_allocation_can_be_fixed_through_form_api(seeded_db, seeded_client, headers):
-    from app.finance.cashflow.writes.create import create_cashflow
-    order_id = _order_with_profit(seeded_db)
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "55"},
-        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "5"},
-        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_rate": "0"},
-    ])
-    create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="1000", actor="pytest", order_id=order_id)
-    view = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers).json()
-    assert view["needs_adjustment"] is True
-    rows = view["form_rows"]
-    next(row for row in rows if row["allocation_type"] == "BUY")["allocation_rate"] = "40"
-    rows = [{**row, "allocation_rate": row["allocation_rate"] or None,
-             "allocation_amount": row["allocation_amount"] or None} for row in rows]
-    response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
-        "items": rows, "amounts_changed": False, "rates_changed": True, "expected_order_profit": "-500.00",
-        "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
-    })
-    assert response.status_code == 200, response.text
-    assert response.json()["needs_adjustment"] is False
-    assert commission_reconciliation(seeded_db, order_id=order_id)["total"]["profit_base"] == Decimal("-500")
 
 
 def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db):
@@ -577,72 +434,8 @@ def test_remainder_follows_last_configured_person_across_action_groups(seeded_cl
     assert invalid.status_code == 422
 
 
-def test_rule_effective_periods_cannot_overlap_and_preserve_sale_time_rates(seeded_client, seeded_db, headers):
-    url = "/api/profit-allocation/rules"
-    initial = seeded_client.get(url, headers=headers)
-    assert initial.status_code == 200, initial.text
-    rules = initial.json()
-    rule2 = next(rule for rule in rules if rule["rule_type"] == "profit_allocation_rule_02")
-    assert rule2["starts_on"] == "2026-10-01"
-    assert rule2["profit_rate"] == "40.00"
-    assert rule2["loss_rate"] == "50.00"
-
-    overlap = seeded_client.post(url, headers=headers, json={
-        "rule_type": "profit_allocation_rule_01", "starts_on": "2026-12-01", "ends_on": "2027-01-01",
-    })
-    assert overlap.status_code == 422
-    closed = seeded_client.put(f"{url}/{rule2['id']}", headers=headers, json={
-        "rule_type": "profit_allocation_rule_02", "starts_on": "2026-10-01", "ends_on": "2026-12-31",
-        "profit_rate": "40", "loss_rate": "50",
-    })
-    assert closed.status_code == 200, closed.text
-    new_rule = seeded_client.post(url, headers=headers, json={
-        "rule_type": "profit_allocation_rule_02", "starts_on": "2027-01-01", "ends_on": None,
-        "profit_rate": "25", "loss_rate": "50",
-    })
-    assert new_rule.status_code == 201, new_rule.text
-
-    october_order = _order_with_profit(seeded_db)
-    january_order = _order_with_profit(seeded_db, buy="1100", sell="1600", sale_date=date(2027, 1, 1))
-    october = seeded_client.get(f"/api/orders/{october_order}/profit-allocations", headers=headers).json()
-    january = seeded_client.get(f"/api/orders/{january_order}/profit-allocations", headers=headers).json()
-    assert october["company_rate"] == "40.00"
-    assert january["company_rate"] == "25.00"
 
 
-def test_sale_without_matching_rule_can_be_configured_later(seeded_client, seeded_db, headers):
-    url = "/api/profit-allocation/rules"
-    rule2 = next(rule for rule in seeded_client.get(url, headers=headers).json() if rule["rule_type"] == "profit_allocation_rule_02")
-    closed = seeded_client.put(f"{url}/{rule2['id']}", headers=headers, json={
-        "rule_type": "profit_allocation_rule_02", "starts_on": "2026-10-01", "ends_on": "2026-10-31",
-        "profit_rate": "40", "loss_rate": "50",
-    })
-    assert closed.status_code == 200, closed.text
-    order_id = _order_with_profit(seeded_db, sale_date=date(2026, 11, 2))
-    assert seeded_db.get(Order, order_id).profit_rule_id is None
-    allocation_url = f"/api/orders/{order_id}/profit-allocations"
-    unconfigured = seeded_client.get(allocation_url, headers=headers).json()
-    assert unconfigured["profit_rule"] is None and unconfigured["rule_configured"] is False
-    assert unconfigured["company_rate"] is None and unconfigured["allocatable_profit"] is None
-    detail = seeded_client.get(f"/api/orders/{order_id}", headers=headers).json()
-    assert detail["profit_rule"] is None
-    items = [{"user_id": 1, "role": "OWNER", "allocation_rate": "10"}]
-    assert seeded_client.put(allocation_url, headers=headers, json={"items": items}).status_code == 422
-    added = seeded_client.post(url, headers=headers, json={
-        "rule_type": "profit_allocation_rule_02", "starts_on": "2026-11-01", "ends_on": None,
-        "profit_rate": "25", "loss_rate": "50",
-    })
-    assert added.status_code == 201, added.text
-    seeded_db.refresh(seeded_db.get(Order, order_id))
-    assert seeded_db.get(Order, order_id).profit_rule_id == added.json()["id"]
-    configured = seeded_client.get(allocation_url, headers=headers).json()
-    assert configured["profit_rule"] == "profit_allocation_rule_02" and configured["company_rate"] == "25.00"
-    assert seeded_client.get(f"/api/orders/{order_id}", headers=headers).json()["profit_rule"] == "profit_allocation_rule_02"
-    ledger = seeded_client.get("/api/orders", params={"keyword": seeded_db.get(Order, order_id).order_no}, headers=headers).json()
-    assert ledger["items"][0]["profit_rule"] == "profit_allocation_rule_02"
-    saved = seeded_client.put(allocation_url, headers=headers, json={"items": items})
-    assert saved.status_code == 200, saved.text
-    assert seeded_db.get(Order, order_id).profit_rule_id == added.json()["id"]
 
 
 @pytest.mark.parametrize(("field", "buy_share", "sell_share", "operation"), [
@@ -720,76 +513,12 @@ def test_small_profit_keeps_company_rate_and_grouped_rates_total_one_hundred(see
     assert sum(item["allocation_amount"] for item in totals.values()) == Decimal("0.03")
 
 
-@pytest.mark.parametrize(("buy", "sell", "company_rate", "expected_company"), [
-    ("1000", "1500", "25", "125.00"),
-    ("1500", "1000", "70", "-350.00"),
-])
-def test_rule_one_company_rate_is_configured_per_order(seeded_db, buy, sell, company_rate, expected_company):
-    order_id = _order_with_profit(seeded_db, buy=buy, sell=sell, sale_date=date(2026, 9, 30))
-    staff_rate = str(Decimal("100") - Decimal(company_rate))
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_rate": staff_rate},
-        {"user_id": None, "role": "OWNER", "allocation_rate": company_rate},
-    ])
-    view = get_allocations_view(seeded_db, order_id)
-    company = next(row for row in view["items"] if row["user_id"] is None)
-    assert view["company_rate"] == Decimal(company_rate)
-    assert Decimal(company["allocation_amount"]) == Decimal(expected_company)
-    assert sum(Decimal(row["allocation_amount"]) for row in view["items"]) == Decimal(sell) - Decimal(buy)
-    group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order_id)
-    assert next(row["profit_base"] for row in group["orders"] if row["user_id"] is None) == Decimal(expected_company)
 
 
-@pytest.mark.parametrize(("buy", "sell"), [("1000", "1500"), ("1500", "1000")])
-def test_rule_one_can_allocate_one_hundred_percent_to_company(seeded_db, buy, sell):
-    order_id = _order_with_profit(seeded_db, buy=buy, sell=sell, sale_date=date(2026, 9, 30))
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "0"},
-        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "0"},
-        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE"},
-        {"allocation_type": "COMPANY", "employee_ids": [], "role": "OWNER", "allocation_rate": "100"},
-    ])
-    view = get_allocations_view(seeded_db, order_id)
-    company = next(row for row in view["items"] if row["allocation_type"] == "COMPANY")
-    assert Decimal(company["allocation_amount"]) == Decimal(sell) - Decimal(buy)
-    assert view["company_rate"] == Decimal("100")
 
 
-def test_rule_one_company_rate_must_be_explicit_even_when_zero(seeded_client, seeded_db, headers):
-    order_id = _order_with_profit(seeded_db, sale_date=date(2026, 9, 30))
-    url = f"/api/orders/{order_id}/profit-allocations"
-    employee = {"user_id": 1, "role": "OWNER", "allocation_rate": "100"}
-    for company in ({"user_id": None, "role": "OWNER"},
-                    {"user_id": None, "role": "OWNER", "allocation_rate": None}):
-        response = seeded_client.put(url, headers=headers, json={"items": [employee, company]})
-        assert response.status_code == 422, response.text
-    response = seeded_client.put(url, headers=headers, json={"items": [employee, {
-        "user_id": None, "role": "OWNER", "allocation_rate": "0",
-    }]})
-    assert response.status_code == 200, response.text
-    assert response.json()["company_rate"] == "0.00"
 
 
-def test_rule_one_missing_company_rate_is_unconfigured(seeded_client, seeded_db, headers):
-    order_id = _order_with_profit(seeded_db, sale_date=date(2026, 9, 30))
-    response = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers)
-    assert response.status_code == 200, response.text
-    data = response.json()
-    assert data["company_rate"] is None
-    assert data["allocatable_profit"] is None
-    assert next(row for row in data["form_rows"] if row["allocation_type"] == "COMPANY")["allocation_rate"] == ""
-
-    # 有历史人员记录但没有公司比例时，保留历史人员记录，不虚构公司份额。
-    seeded_db.add_all([
-        OrderProfitAllocation(order_id=order_id, user_id=1, role="OWNER", allocation_rate=Decimal("10")),
-        OrderProfitAllocation(order_id=order_id, user_id=2, role="OWNER", allocation_rate=Decimal("20")),
-    ])
-    seeded_db.flush()
-    group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order_id)
-    assert group["allocation_unconfigured"] is True
-    assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == {1: None, 2: None}
-    assert [row.allocation_rate for row in seeded_db.scalars(select(OrderProfitAllocation).where(
-        OrderProfitAllocation.order_id == order_id).order_by(OrderProfitAllocation.id))] == [Decimal("10"), Decimal("20")]
 
 
 def test_allocation_terms_use_profit_and_loss_company_rates(seeded_db):
@@ -996,225 +725,26 @@ def test_convert_on_loss_order_keeps_negative_direction(seeded_db):
     ) == Decimal("20.00")
 
 
-def test_action_rows_can_omit_company_when_company_rate_is_configured(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-    order = seeded_db.get(Order, order_id)
-    assert order is not None
-    order.form_extra = {"business_responsible_ids": [1], "sell_delivery_responsible_ids": [1]}
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[
-            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "30"},
-            {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "30"},
-            {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_rate": "0"},
-        ],
-    )
-
-    company = next(row for row in rows if row["allocation_type"] == "COMPANY")
-    assert company["allocation_rate"] == "40.00"
 
 
-def test_action_amount_rows_keep_configured_company_share(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-    order = seeded_db.get(Order, order_id)
-    assert order is not None
-    order.form_extra = {"business_responsible_ids": [1], "sell_delivery_responsible_ids": [1]}
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[
-            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "33.33", "allocation_amount": "100"},
-            {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "33.33", "allocation_amount": "100"},
-            {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_rate": "0", "allocation_amount": "0"},
-        ],
-    )
-
-    company = next(row for row in rows if row["allocation_type"] == "COMPANY")
-    assert company["allocation_rate"] == "40.00"
-    assert company["allocation_amount"] == "0.00"
-    for negative_amount in ("-100", "-600"):
-        with pytest.raises(Validation):
-            policy_allocations.set_allocations(seeded_db, order_id, items=[
-                {"allocation_type": "BUY", "user_id": 1, "role": "BUYER", "allocation_amount": "600"},
-                {"allocation_type": "SELL", "user_id": 1, "role": "SALES", "allocation_amount": negative_amount},
-                {"allocation_type": "OPERATION", "user_id": 1, "role": "SERVICE", "allocation_amount": "0"},
-                {"allocation_type": "COMPANY", "role": "OWNER", "allocation_rate": "100" if negative_amount == "-600" else "0"},
-            ])
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "600"},
-            {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "-100"},
-            {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
-        ])
 
 
-def test_person_mode_allows_same_user_in_two_roles(seeded_db):
-    """同一人可担任多个角色（对齐 DB 唯一约束 uq_order_profit_alloc），但同角色不可重复。"""
-    order_id = _order_with_profit(seeded_db)
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[
-            {"user_id": 1, "role": "SALES", "allocation_rate": "30"},
-            {"user_id": 1, "role": "SERVICE", "allocation_rate": "30"},
-        ],
-    )
-
-    assert [row["role"] for row in rows if row["user_id"] is not None] == ["SALES", "SERVICE"]
-
-    with pytest.raises(Validation, match="同一角色下不可重复分润"):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[
-                {"user_id": 1, "role": "SALES", "allocation_rate": "30"},
-                {"user_id": 1, "role": "SALES", "allocation_rate": "30"},
-            ],
-        )
 
 
-def test_person_mode_assigns_one_name_the_remaining_personnel_rate(seeded_db):
-    """按人模式可只有一名人员，公司比例不被覆盖。"""
-    order_id = _order_with_profit(seeded_db)
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}],
-    )
-
-    assert len(rows) == 2
-    assert rows[1]["allocation_rate"] == "40.00"
-    assert rows[0]["allocation_rate"] == "60.00"
-    assert rows[0]["allocation_amount"] == "0.00"
-    assert rows[0]["total_rate"] == "100.00"
 
 
-def test_person_mode_rejects_rate_above_available_personnel_share(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
-                {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
-            ],
-        )
 
 
-def test_person_mode_accepts_amount_only(seeded_db):
-    """按金额分润：金额落库，比例保持 0，合计校验改为金额口径。"""
-    order_id = _order_with_profit(seeded_db)
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[
-            {"user_id": 1, "role": "OWNER", "allocation_amount": "120"},
-            {"user_id": 2, "role": "OWNER", "allocation_amount": "180"},
-        ],
-    )
-
-    assert [row["allocation_amount"] for row in rows if row["user_id"] is not None] == ["120.00", "180.00"]
-    assert all(row["allocation_rate"] == "0.00" for row in rows if row["user_id"] is not None)
-    assert rows[0]["total_amount"] == "300.00"
 
 
-def test_person_mode_rejects_rate_and_amount_on_the_same_row(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "10", "allocation_amount": "100"}],
-        )
 
 
-def test_person_mode_amount_cannot_exceed_order_profit(seeded_db):
-    """利润 500，填 600 必须拒绝——金额模式不能凭空超出可分利润。"""
-    order_id = _order_with_profit(seeded_db, buy="1000", sell="1500")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "600"}],
-        )
-    for negative_amount in ("-100", "-600"):
-        with pytest.raises(Validation):
-            policy_allocations.set_allocations(seeded_db, order_id, items=[
-                {"user_id": 1, "role": "OWNER", "allocation_amount": "600"},
-                {"user_id": 2, "role": "OWNER", "allocation_amount": negative_amount},
-                {"user_id": None, "role": "OWNER", "allocation_rate": "100" if negative_amount == "-600" else "0"},
-            ])
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_amount": "400"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "80"},
-        ])
-    policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_amount": "100"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "40"},
-    ])
-    report = commission_reconciliation(seeded_db)
-    group = next(group for group in report["order_groups"] if group["order_id"] == order_id)
-    assert group["profit_base"] == Decimal("500.00")
-    small_order = _order_with_profit(seeded_db, buy="100", sell="100.05")
-    policy_allocations.set_allocations(seeded_db, small_order, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_amount": "0.01"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "10"},
-    ])
-    small_group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == small_order)
-    assert small_group["profit_base"] == Decimal("0.05")
 
 
-def test_person_mode_amount_requires_positive_profit(seeded_db):
-    """没有过账事件的订单没有利润，按金额分润应显式报错而不是记账 0。"""
-    order = create_order(
-        seeded_db, order_type="HS", owner_id=1, trade_date=D, actor="pytest"
-    )
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "100"}]
-        )
 
 
-def test_person_mode_rejects_duplicate_people(seeded_db):
-    order_id = _order_with_profit(seeded_db)
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-                {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
-            ],
-        )
 
 
-def test_person_mode_company_row_has_no_user(seeded_db):
-    """姓名可为空表示公司归属，但最多一行。"""
-    order_id = _order_with_profit(seeded_db)
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[
-            {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
-            {"user_id": None, "role": "OWNER", "allocation_rate": "40"},
-        ],
-    )
-
-    assert [row["user_id"] for row in rows] == [1, None]
 
 
 def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog | None:
@@ -1225,129 +755,10 @@ def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog
     ).first()
 
 
-def test_person_allocation_writes_dedicated_audit_action(seeded_db):
-    """分润审计单独成动作：不再混进 EXCEPTION_APPROVE（否则审计页按异常审批筛会串味）。"""
-    order_id = _order_with_profit(seeded_db)
-
-    policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}],
-    )
-
-    order = seeded_db.get(Order, order_id)
-    assert order is not None
-    entry = _latest_audit(seeded_db, "order", order.order_no)
-    assert entry is not None
-    assert entry.action == AuditAction.PROFIT_ALLOCATION_SET.value
-    assert entry.action != AuditAction.EXCEPTION_APPROVE.value
 
 
-def test_commission_report_uses_amount_as_payable_base(seeded_db):
-    """报表口径：填金额时直接取金额作为应付基数，不再乘利润比例。"""
-    order_id = _order_with_profit(seeded_db, buy="1000", sell="1500")
-    policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "120"},
-               {"user_id": 2, "role": "OWNER", "allocation_amount": "0"}],
-    )
-
-    report = commission_reconciliation(seeded_db)
-    rows = [row for group in report["order_groups"] for row in group["orders"]]
-
-    assert {row["user_id"]: row["profit_base"] for row in rows} == {1: Decimal("120.00"), 2: Decimal("180.00"), None: Decimal("200.00")}
-
-    for buy, sell, expected, rates in (("100", "100.05", Decimal("0.05"), ("20", "20", "20")),
-                                       ("100.05", "100", Decimal("-0.05"), ("16.66", "16.67", "16.67"))):
-        small_order = _order_with_profit(seeded_db, buy=buy, sell=sell)
-        policy_allocations.set_allocations(seeded_db, small_order, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_rate": rates[0]},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": rates[1]},
-            {"user_id": 3, "role": "OWNER", "allocation_rate": rates[2]},
-        ])
-        report = commission_reconciliation(seeded_db)
-        group = next(group for group in report["order_groups"] if group["order_id"] == small_order)
-        assert group["profit_base"] == expected
-        assert sum((row["profit_base"] for row in group["orders"]), Decimal("0")) == expected
-        sign = Decimal("1") if expected > 0 else Decimal("-1")
-        assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == {
-            1: sign * Decimal("0.01"), 2: sign * Decimal("0.01"), 3: sign * Decimal("0.01"), None: sign * Decimal("0.02"),
-        }
-        for detail in group["orders"]:
-            if detail["user_id"] is None:
-                continue
-            personal = commission_reconciliation(seeded_db, user_id=detail["user_id"])
-            personal_group = next(item for item in personal["order_groups"] if item["order_id"] == small_order)
-            assert personal_group["profit_base"] == detail["profit_base"]
 
 
 # ---- 亏损单分润（2026-11-05 用户裁决「亏损的时候分亏损」）----
 # 亏损单按金额分润填负数，表示该人分担的亏损额。方向必须与订单盈亏一致，
 # 且报表 base 取负值（`amount != 0` 判据；旧实现用 `> 0` 会把负数当未填而回退比例）。
-
-
-def test_person_mode_allows_negative_amount_on_loss_order(seeded_db):
-    """亏损单（利润 -500）人员分担剩余 -250，公司承担 -250。"""
-    order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
-
-    rows = policy_allocations.set_allocations(
-        seeded_db,
-        order_id,
-        items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "-200"}],
-    )
-
-    assert [row["allocation_amount"] for row in rows if row["user_id"] is not None] == ["-250.00"]
-    assert all(row["allocation_rate"] == "0.00" for row in rows if row["user_id"] is not None)
-
-    report = commission_reconciliation(seeded_db)
-    entries = [row for group in report["order_groups"] for row in group["orders"]]
-    assert {row["user_id"]: row["profit_base"] for row in entries} == {1: Decimal("-250.00"), None: Decimal("-250.00")}
-
-
-def test_person_mode_rejects_positive_amount_on_loss_order(seeded_db):
-    """亏损单填正数等于把亏损记成收益，必须拒绝。"""
-    order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "300"}],
-        )
-    for positive_amount in ("100", "600"):
-        with pytest.raises(Validation):
-            policy_allocations.set_allocations(seeded_db, order_id, items=[
-                {"user_id": 1, "role": "OWNER", "allocation_amount": "-600"},
-                {"user_id": 2, "role": "OWNER", "allocation_amount": positive_amount},
-                {"user_id": None, "role": "OWNER", "allocation_rate": "100" if positive_amount == "600" else "0"},
-            ])
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(seeded_db, order_id, items=[
-            {"user_id": 1, "role": "OWNER", "allocation_amount": "-400"},
-            {"user_id": 2, "role": "OWNER", "allocation_rate": "80"},
-        ])
-
-
-def test_person_mode_rejects_over_shared_loss(seeded_db):
-    """亏损 -500，合计 -600 属于超额分担，必须拒绝（按绝对值比较）。"""
-    order_id = _order_with_profit(seeded_db, buy="1500", sell="1000")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "-600"}],
-        )
-
-
-def test_person_mode_rejects_negative_amount_on_profit_order(seeded_db):
-    """盈利单填负数同样是方向错误，必须拒绝。"""
-    order_id = _order_with_profit(seeded_db, buy="1000", sell="1500")
-
-    with pytest.raises(Validation):
-        policy_allocations.set_allocations(
-            seeded_db,
-            order_id,
-            items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "-300"}],
-        )

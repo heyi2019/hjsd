@@ -299,6 +299,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "InventoryPanel.details-sale.test.tsx": "B04",
     "InventoryProfileModal.deep.test.tsx": "B04",
     "OrderDetail.test.tsx":                "B04",
+    "OrderDetail.operations.test.tsx":     "B04",
     "OrderDetail.parties.test.tsx":        "B04",
     "OrderDetailFinanceSection.test.tsx":  "B04",
     "useLedgerInlineEdit.test.tsx":        "B01",

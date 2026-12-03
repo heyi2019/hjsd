@@ -295,6 +295,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "businessReminderConfig.test.ts":      "B02",
     "InventoryPanel.deep.test.tsx":        "B04",
     "InventoryPanel.write.test.tsx":       "B04",
+    "InventoryPanel.execution-cache.test.tsx": "B04",
     "InventoryRebateModal.test.tsx":       "B04",
     "InventoryPanel.details-sale.test.tsx": "B04",
     "InventoryProfileModal.deep.test.tsx": "B04",

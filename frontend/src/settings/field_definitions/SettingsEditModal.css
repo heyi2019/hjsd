@@ -6,14 +6,3 @@
   min-height: var(--ui-control-height);
   align-items: center;
 }
-
-.settings-config-edit.business-registration-modal .ant-modal-footer {
-  flex-direction: row;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.settings-config-edit.business-registration-modal .ant-modal-footer .ant-btn {
-  width: auto;
-  min-height: var(--ui-control-height);
-}

@@ -201,6 +201,17 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).setDefault).toHaveBeenCalledWith(2, true));
   });
 
+  it("手机只读角色展开游戏类型时不显示空操作字段", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<GameTypeSettingsPanel />, { user: "viewer" });
+    const row = (await screen.findByText("王者荣耀")).closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+  });
+
   it("无主数据维护权限时只能查看默认游戏，不能发起修改", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "viewer" });
     const current = await screen.findByRole("checkbox", { name: "王者荣耀设为默认" });

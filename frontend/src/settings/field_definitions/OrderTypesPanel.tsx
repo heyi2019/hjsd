@@ -1,3 +1,4 @@
+import { useSession } from "../../shared/state/session";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -12,6 +13,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 
 export function OrderTypesPanel() {
+  const { can } = useSession();
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const editAction = useAsyncAction();
   const [editTarget, setEditTarget] = useState<OrderType | null>(null);
@@ -64,7 +66,7 @@ export function OrderTypesPanel() {
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "是" : "否"} />
       ),
     },
-    { title: "操作", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
+    { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
               permission="order-type.manage"
               size="small"
               title={row.is_active ? `停用业务类型「${row.name}」` : `启用业务类型「${row.name}」`}
@@ -84,7 +86,7 @@ export function OrderTypesPanel() {
       <DataTable<OrderType>
         className="master-data-records"
         mobileSummary={["name", "code"]}
-        columns={columns}
+        columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}
         rows={rows}
         loading={loading}
         page={1}

@@ -40,6 +40,17 @@ beforeEach(() => {
 });
 
 describe("PoolsPanel.deep", () => {
+  it("手机只读角色展开资金账户时不显示空操作字段", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<PoolsPanel />, { user: "viewer" });
+    const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+  });
+
   it("渲染：类型标签 / 状态", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     expect(await screen.findByText("托管池")).toBeInTheDocument();

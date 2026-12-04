@@ -180,7 +180,7 @@ export function GameTypeSettingsPanel() {
           mobileSummary={["name", "sort_order"]}
           size="small"
           rowKey="id"
-          columns={columns}
+          columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}
           rows={rows}
           loading={loading}
           page={1}

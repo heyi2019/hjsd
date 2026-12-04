@@ -1,3 +1,4 @@
+import { useSession } from "../../shared/state/session";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -22,6 +23,7 @@ const POOL_TYPE_FALLBACK = [
 import { ConfirmButton, DataTable, ErrorBanner, InlineError, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 
 export function PoolsPanel() {
+  const { can } = useSession();
   const poolTypeOptions = useOptionSet("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [editError, setEditError] = useState<NormalizedError | null>(null);
@@ -149,7 +151,7 @@ export function PoolsPanel() {
       <DataTable<Pool>
         className="master-data-records"
         mobileSummary={["name", "status"]}
-        columns={columns}
+        columns={columns.filter((column) => column.key !== "actions" || can("pool.manage"))}
         rows={rows}
         loading={loading}
         page={1}

@@ -7,7 +7,7 @@ import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import type { Pool } from "../../shared/api/types/finance";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 
@@ -76,18 +76,24 @@ export function FundsActionModal({
 }: FundsActionModalProps) {
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
+  const fieldConfig = useOrderFormConfig(open ? scope : undefined);
+  const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
   const submitButton = <PermissionButton
     permission={permission} type="primary" danger={danger} htmlType="submit"
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <Modal mobileCard title={title} fieldCount={fieldCount} wrapClassName={wrapClassName} open={open}
+    <Modal mobileCard title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}>
       <InlineError error={write.error} />
       {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
       {intro}
-      <FieldConfigScope scope={scope} active={open}>
+      <FieldConfigContext.Provider value={fieldConfig.config}>
+      <SectionLabelsContext.Provider value={labels}>
+        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+        {fieldConfig.ready && (
         <BusinessRegistrationForm
           name={formId}
           layout="horizontal"
@@ -117,7 +123,9 @@ export function FundsActionModal({
             {submitButton}
           </div> : submitButton}
         </BusinessRegistrationForm>
-      </FieldConfigScope>
+        )}
+      </SectionLabelsContext.Provider>
+      </FieldConfigContext.Provider>
     </Modal>
   );
 }

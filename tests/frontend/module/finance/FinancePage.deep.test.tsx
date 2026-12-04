@@ -60,7 +60,10 @@ describe("FinancePage：资金写路径深覆盖", () => {
   });
 
   it("新增押金提交配置的自定义字段", async () => {
-    customReceipt("FUNDDEPOSIT");
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDDEPOSIT" ? [
+      { id: 901, order_type_code: scope, field_key: "receipt", label: "自定义凭据", field_type: "TEXT", required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
+      { id: 902, order_type_code: scope, field_key: "extra_note", label: "补充说明", field_type: "TEXT", required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "FINANCE" },
+    ] : []);
     resolveMockOnce(vi.mocked(depositsApi.create), { id: 12 });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -71,6 +74,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(within(modal).getByLabelText("占用金额"), "100");
     await pickSelect(modal, 2, /CP0016 · 合作平台/);
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "押金凭据");
+    expect(modal.closest(".business-form-layout-3x5")).not.toBeNull();
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalledWith(
       expect.objectContaining({ form_extra: { receipt: "押金凭据" } }), expect.any(String),

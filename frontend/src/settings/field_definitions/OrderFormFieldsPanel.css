@@ -83,7 +83,7 @@
   background: var(--glass-hi-tint);
 }
 
-.order-form-fields__edit-container .ant-form-item-label {
+:is(.order-form-fields__create-container, .order-form-fields__edit-container) .ant-form-item-label {
   flex: none !important;
   max-width: none !important;
 }

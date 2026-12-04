@@ -143,7 +143,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
         ariaLabel="资金明细表"
         className="cashflow-details-table ui-editable-records"
         mobileSummary={["amount", "direction", "created_at", "operator", "note", "actions"]}
-        columns={columns} rows={rows} rowKey="id" size="small"
+        columns={columns.filter((column) => column.key !== "actions" || (can("order.event.post") && rows.some((row) => row.kind !== "OTHER")))} rows={rows} rowKey="id" size="small"
         pagination={false} loading={loading} scroll={{ x: 684 }}
         emptyText={error ? "资金明细加载失败" : "暂无资金明细"}
         page={1} pageSize={10} total={rows.length} onPageChange={() => undefined}

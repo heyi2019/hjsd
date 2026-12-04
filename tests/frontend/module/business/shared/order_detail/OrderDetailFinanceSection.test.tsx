@@ -15,6 +15,19 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it.each([
+  ["admin", "OTHER"],
+  ["viewer", "MANUAL"],
+] as const)("无可用操作时隐藏资金明细操作列（%s / %s）", async (user, kind) => {
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
+    { id: 1, flow_no: "ZC01", kind, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" },
+  ]);
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user });
+  await screen.findByText("测试流水");
+  expect(screen.queryByRole("columnheader", { name: "操作" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "编辑" })).not.toBeInTheDocument();
+});
+
 it("返点行清空金额时不提交", async () => {
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 7, flow_no: "SR7", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "67.50", created_at: "2026-10-15T10:20:00", operator_user_ids: [], operator: "admin" }]);
     const update = vi.spyOn(orderCashflowsApi, "updateDetail");

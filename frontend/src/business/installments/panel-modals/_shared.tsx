@@ -78,6 +78,7 @@ export function InstallmentActionModal({
       onCancel={onCancel}
       footer={null}
       mobileFooterAction={submitButton}
+      mobileCard={contractActionScopes.has(scope)}
       wrapClassName={mobile && contractActionScopes.has(scope) ? "h5-installment-action" : undefined}
     >
       <InlineError error={write.error} />

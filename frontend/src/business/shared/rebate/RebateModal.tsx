@@ -253,6 +253,7 @@ export function InventoryRebateModal(props: {
   return (
     <>
     <BusinessActionModal
+      mobileCard
       title="登记返点"
       fieldCount={3 + Object.keys(config).length}
       open={open}

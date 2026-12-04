@@ -1,3 +1,4 @@
+import "@h5/shared/ui/MobileActionCard.css";
 import { Modal, type ModalProps } from "antd";
 import {
   createContext,
@@ -42,6 +43,7 @@ export type BusinessActionModalProps = ModalProps & {
   size?: BusinessModalSize;
   fieldCount?: number;
   mobileFooterAction?: ReactNode;
+  mobileCard?: boolean;
 };
 
 /**
@@ -87,6 +89,7 @@ export function BusinessActionModal({
   wrapClassName,
   modalRender,
   mobileFooterAction,
+  mobileCard = false,
   footer,
   ...props
 }: BusinessActionModalProps) {
@@ -94,7 +97,7 @@ export function BusinessActionModal({
   const mobile = useMobileViewport();
   const styleExistingFooter = useContext(MobileActionFooterContext);
   const resolvedFooter = mobile && mobileFooterAction != null ? mobileFooterAction : footer;
-  const hasMobileFooter = mobile && (mobileFooterAction != null || (styleExistingFooter && footer !== null));
+  const hasMobileFooter = mobile && (mobileFooterAction != null || ((styleExistingFooter || mobileCard) && footer !== null));
   // 每个实例一个稳定标记类，用于在 Esc 处理器里定位「本弹窗自己的 .ant-modal-wrap」。
   // 不能用内容根 ref 反查：antd 的弹窗内容要等入场后才挂载，effect 首次执行时 ref 还是空的，
   // 反查会拿到 undefined，最上层判定整段失效（表现为 Esc 把下面那层也关掉）。
@@ -107,6 +110,7 @@ export function BusinessActionModal({
     "adaptive-business-modal",
     "business-registration-modal",
     hasMobileFooter ? "mobile-action-footer" : null,
+    mobile && mobileCard ? "h5-action-card" : null,
     instanceClass,
     fieldLayout ? `business-form-layout-${fieldLayout}` : null,
     size === "compact" ? "compact-form-modal" : null,

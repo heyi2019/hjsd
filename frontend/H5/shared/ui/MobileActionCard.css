@@ -1,0 +1,44 @@
+.h5-action-card.business-registration-modal .ant-modal-body {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--color-bg);
+}
+
+.h5-action-card .business-action-modal__content {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  background: var(--color-surface);
+}
+
+.h5-action-card .money-input input.ant-input {
+  min-height: 0;
+  height: auto;
+  border: 0;
+}
+
+.h5-action-card .ant-modal-content {
+  background: var(--color-antd-bg-container) !important;
+  border: 0 !important;
+  padding: 0;
+}
+
+.h5-action-card.business-registration-modal .ant-modal-header {
+  margin: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: var(--space-3) 48px var(--space-3) var(--space-4);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 18%, var(--color-antd-bg-container)), var(--color-antd-bg-container)) !important;
+}
+
+.h5-action-card.business-registration-modal .ant-modal-header .ant-modal-title {
+  font-size: var(--fs-headline);
+}
+
+.h5-action-card .ant-modal-footer {
+  background: var(--color-surface);
+}

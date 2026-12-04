@@ -150,7 +150,7 @@ export function buildOrderFormFieldColumns(params: {
                     danger
                     disabled={!rowsReady || !row.is_custom || pendingIds.has(row.id)}
                     title={`删除字段「${row.label}」`}
-                    description="删除后不可恢复；自定义字段的历史值仍保留在订单 form_extra 中。"
+                    description="删除后不可恢复；自定义字段的历史值仍保留在订单数据中。"
                     okText="确认删除"
                     onConfirm={async () => {
                       if (!isRowsReady()) return;

@@ -37,7 +37,7 @@ describe("响应式断点", () => {
       const name = path.join(dir, entry.name);
       return entry.isDirectory() ? cssFiles(name) : name.endsWith(".css") ? [name] : [];
     });
-    const invalid = cssFiles(root).filter((file) => /@media\s*\(\s*--[\w-]+\s*\)/.test(readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
+    const invalid = [...cssFiles(root), ...cssFiles(path.join(REPO, "frontend/H5"))].filter((file) => /@media\s*\(\s*--[\w-]+\s*\)/.test(readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
     expect(invalid.map((file) => path.relative(root, file))).toEqual([]);
   });
 });
@@ -49,6 +49,7 @@ describe("只读按钮守卫", () => {
     try {
       const frontend = path.join(temp, "frontend");
       cpSync(path.join(REPO, "frontend/src"), path.join(frontend, "src"), { recursive: true });
+      cpSync(path.join(REPO, "frontend/H5"), path.join(frontend, "H5"), { recursive: true });
       const domain = path.join(temp, "backend/app/domain");
       mkdirSync(domain, { recursive: true });
       cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));

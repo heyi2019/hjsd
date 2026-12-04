@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { useMatch } from "react-router-dom";
-import { ORDER_LEDGER_DETAIL_PATH } from "../../../businessCenter";
-import { useMobileListNavigation } from "../../../../shared/ui/useMobileListNavigation";
-import type { useLedgerInlineEdit } from "../useLedgerInlineEdit";
-import type { OrdersLedgerTable } from "../OrdersLedgerTable";
+import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
+import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
+import type { OrdersLedgerTable } from "@/business/orders/ledger/OrdersLedgerTable";
 import { MobileOrderLedgerDetail } from "./MobileOrderLedgerDetail";
 import { MobileOrdersList } from "./MobileOrdersList";
 

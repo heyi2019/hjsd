@@ -187,7 +187,7 @@ for (const path of repoChanges) {
     globalReason = `${rel}（分层/构建配置变更）`;
     break;
   }
-  if (!rel.startsWith("src/")) continue;
+  if (!rel.startsWith("src/") && !rel.startsWith("H5/")) continue;
   if (rel.startsWith("src/settings/auth/")) {
     globalReason = "src/settings/auth/（登录认证影响全站）";
     break;

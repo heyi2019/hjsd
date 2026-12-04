@@ -59,6 +59,7 @@ export default defineConfig({
       // `@ant-design/icons` 不以 `@/` 开头，不会被 `@` 吃掉。
       "@fixtures": path.join(REPO, "tests", "fixtures"),
       "@": SRC,
+      "@h5": here("./H5"),
       "rc-motion": path.join(REPO, "tests", "fixtures", "motion-stub.tsx"),
       "rc-resize-observer": path.join(REPO, "tests", "fixtures", "resize-observer-stub.tsx"),
     },

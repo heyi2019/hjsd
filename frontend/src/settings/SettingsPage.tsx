@@ -10,11 +10,11 @@
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
-import { useMobileViewport } from "../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { PANEL_REGISTRY } from "./panels/panelRegistry";
-import { MobileSettings } from "./mobile/MobileSettings";
+import { MobileSettings } from "@h5/settings/MobileSettings";
 import { ConfigCenterPanel } from "./panels/ConfigCenterPanel";
 
 /** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */

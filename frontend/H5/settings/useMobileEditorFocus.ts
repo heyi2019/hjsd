@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 
 export function useMobileEditorFocus<T extends HTMLElement>() {
   const mobile = useMobileViewport();

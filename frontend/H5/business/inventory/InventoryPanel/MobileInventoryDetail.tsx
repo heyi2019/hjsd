@@ -2,12 +2,12 @@ import { Spin } from "antd";
 import type { ColumnType } from "antd/es/table";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { AccountExecutionDetail } from "../../../../shared/api/types/account-execution";
-import { columnKey } from "../../../../shared/lib/listColumns";
-import { ErrorBanner } from "../../../../shared/ui";
-import { MobilePageHeader } from "../../../../shared/ui/MobileNavigation";
-import { mergeInventoryAccount, type InventoryOrderRow } from "../types";
-import type { InventoryController } from "../useInventoryController";
+import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
+import { columnKey } from "@/shared/lib/listColumns";
+import { ErrorBanner } from "@/shared/ui";
+import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
+import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 
 function resolveInventoryRow(orderId: number, accountId: number, listedRow?: InventoryOrderRow, execution?: AccountExecutionDetail) {
   if (!execution) return listedRow;

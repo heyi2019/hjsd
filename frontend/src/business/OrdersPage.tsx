@@ -1,7 +1,7 @@
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { lazy, Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
-import { useMobileViewport } from "../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ErrorBanner, PermissionButton } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import { installmentsApi } from "../shared/api/installments.api";

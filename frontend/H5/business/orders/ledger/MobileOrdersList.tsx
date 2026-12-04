@@ -1,13 +1,13 @@
 import { RightOutlined } from "@ant-design/icons";
 import { Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { Order } from "../../../../shared/api/types/orders";
-import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
-import { INSTALLMENT_STATUS_LABEL, money } from "../../../../shared/lib/format";
-import { columnKey } from "../../../../shared/lib/listColumns";
-import { useOptionSetWithHistory } from "../../../../shared/lib/optionSets";
-import { StatusTag } from "../../../../shared/ui";
-import { getLedgerProfit } from "../../helpers";
+import type { Order } from "@/shared/api/types/orders";
+import { useGameReferences } from "@/shared/hooks/useGameReferences";
+import { INSTALLMENT_STATUS_LABEL, money } from "@/shared/lib/format";
+import { columnKey } from "@/shared/lib/listColumns";
+import { useOptionSetWithHistory } from "@/shared/lib/optionSets";
+import { StatusTag } from "@/shared/ui";
+import { getLedgerProfit } from "@/business/orders/helpers";
 import "./MobileOrdersList.css";
 
 type Props = {

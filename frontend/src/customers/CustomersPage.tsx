@@ -1,4 +1,4 @@
-import { useMobileViewport } from "../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";

@@ -1,6 +1,6 @@
 import type { ColumnsType } from "antd/es/table";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import type { Order } from "../../../shared/api/types/orders";
 import { ACCOUNT_STATUS_LABEL, formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { StatusTag } from "../../../shared/ui";

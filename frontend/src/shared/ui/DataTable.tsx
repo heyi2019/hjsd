@@ -9,8 +9,8 @@
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useMobileViewport } from "../hooks/useMobileViewport";
-import { mobileRecordColumns } from "./mobile/MobileTableRecord";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { mobileRecordColumns } from "@h5/shared/ui/MobileTableRecord";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
 

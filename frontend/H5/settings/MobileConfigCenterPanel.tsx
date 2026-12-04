@@ -1,11 +1,11 @@
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ErrorBanner, StatusTag } from "../../shared/ui";
-import { MobileNavLink, MobilePageHeader } from "../../shared/ui/MobileNavigation";
-import { SETTINGS_ITEMS } from "../configCatalog";
-import { AddDictionary, CustomDictionaryPanel, useConfigDictionaries } from "../panels/ConfigCenterDictionaries";
-import { PANEL_REGISTRY } from "../panels/panelRegistry";
-import { useConfigGroups } from "../panels/useConfigGroups";
-import "../panels/ConfigCenterPanel.css";
+import { ErrorBanner, StatusTag } from "@/shared/ui";
+import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { SETTINGS_ITEMS } from "@/settings/configCatalog";
+import { AddDictionary, CustomDictionaryPanel, useConfigDictionaries } from "@/settings/panels/ConfigCenterDictionaries";
+import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
+import { useConfigGroups } from "@/settings/panels/useConfigGroups";
+import "@/settings/panels/ConfigCenterPanel.css";
 
 const configPath = "/settings/config-center";
 type ConfigGroup = ReturnType<typeof useConfigGroups>[number];

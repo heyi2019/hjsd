@@ -1,9 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { LogoutButton } from "../../settings/auth/LogoutButton";
-import { UserCenterPage } from "../../settings/auth/UserCenterPage";
-import { useSession } from "../../shared/state/session";
-import { MobileNavLink, MobilePageHeader } from "../../shared/ui/MobileNavigation";
-import { navigation } from "../navigation";
+import { LogoutButton } from "@/settings/auth/LogoutButton";
+import { UserCenterPage } from "@/settings/auth/UserCenterPage";
+import { useSession } from "@/shared/state/session";
+import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { navigation } from "@/app/navigation";
 
 function ProfileHome() {
   const { can } = useSession();

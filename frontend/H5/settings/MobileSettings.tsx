@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { MobileNavLink, MobilePageHeader } from "../../shared/ui/MobileNavigation";
-import { TeamsPanel } from "../users/TeamsPanel";
-import { UsersPanel } from "../users/UsersPanel";
+import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { TeamsPanel } from "@/settings/users/TeamsPanel";
+import { UsersPanel } from "@/settings/users/UsersPanel";
 import { MobileConfigCenterPanel } from "./MobileConfigCenterPanel";
 import "./MobileSettings.css";
 

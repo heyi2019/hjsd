@@ -1,6 +1,6 @@
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import { isValidElement, useState, type ReactNode } from "react";
-import { columnKey } from "../../lib/listColumns";
+import { columnKey } from "@/shared/lib/listColumns";
 import "./MobileTableRecord.css";
 
 function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {

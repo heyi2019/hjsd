@@ -1,6 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
-import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
 const DictionaryTextContext = createContext<Record<string, string>>({});

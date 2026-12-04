@@ -1,7 +1,7 @@
 import { BusinessActionModal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { FormInstance } from "antd";

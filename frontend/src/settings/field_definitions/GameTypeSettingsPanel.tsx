@@ -9,7 +9,7 @@ import type { GameTypeOption } from "../../shared/api/types/org";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { useMobileEditorFocus } from "../mobile/useMobileEditorFocus";
+import { useMobileEditorFocus } from "@h5/settings/useMobileEditorFocus";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 import "../panels/SettingsSubpanel.css";
 import "./GameTypeSettingsPanel.css";

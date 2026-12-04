@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { notificationsApi } from "../../../shared/api/notifications.api";
-import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { notificationsApi } from "@/shared/api/notifications.api";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import "./MobileProfitReminder.css";
 
 export function MobileProfitReminder({ onOpen }: { onOpen: (id: number) => void }) {

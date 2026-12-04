@@ -1,4 +1,4 @@
-import { MobileInventoryLedger } from "./mobile/MobileInventoryLedger";
+import { MobileInventoryLedger } from "@h5/business/inventory/InventoryPanel/MobileInventoryLedger";
 import { Button, Card, Dropdown } from "antd";
 import { useState, type ReactNode } from "react";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";

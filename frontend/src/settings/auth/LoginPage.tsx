@@ -6,10 +6,13 @@ import {
 } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
 import { LoginAside } from "./LoginAside";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import h5Version from "@h5/VERSION?raw";
 import projectVersion from "../../../../VERSION?raw";
 
 /** 登录页只提供账号密码登录；账号需先在「设置-用户」中由管理员创建。 */
 export function LoginPage() {
+  const version = useMobileViewport() ? h5Version : projectVersion;
   const { login, sessionError } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -66,7 +69,7 @@ export function LoginPage() {
               </Form>
         </div>
 
-        <div className="login-card-foot"><p>账号由管理员创建，如需帮助请联系管理员</p><span>V{projectVersion.trim()}</span></div>
+        <div className="login-card-foot"><p>账号由管理员创建，如需帮助请联系管理员</p><span>V{version.trim()}</span></div>
       </Card>
     </main>
   );

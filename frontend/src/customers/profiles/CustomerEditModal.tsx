@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";

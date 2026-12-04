@@ -6,11 +6,11 @@
 
 ## 0. 项目身份与技术栈
 
-- 产品：宜游轩ERP（内部代号黑金时代）。前端 HashRouter `#/xxx`，无 pages/ 目录，无 h5/。
+- 产品：宜游轩ERP（内部代号黑金时代）。前端 HashRouter `#/xxx`，H5 专用前端位于 frontend/H5/。
 - 后端：FastAPI + SQLAlchemy + PostgreSQL，入口 `app/main.py`，默认 API 前缀 `/api`。
 - ORM 模型在 `app/domain/`，**不改名 models 文件**。业务域：`business` / `customers` / `finance` / `operations` / `settings` / `workbench`。
 - 前端、后端与测试按上述业务域统一目录名；功能较多的板块按职责建立子目录，跨功能测试保留共享归属。迁移测试须同步选测配置与测试元数据。
-- 手机专用页面及配套样式放在所属模块的 `mobile/` 子目录；跨模块的手机导航放在 `shared/ui/`。手机和桌面共用业务模块的数据与操作逻辑，接口调用放在 `shared/api/`。
+- 手机专用页面及配套样式放在 `frontend/H5/` 下对应业务域，跨模块的手机导航放在 `frontend/H5/shared/ui/`。H5 版本号单独维护在 `frontend/H5/VERSION`。手机和桌面共用业务模块的数据与操作逻辑，接口调用放在 `shared/api/`。
 - 全站兼容层（service.py 门面、catalog.ts/types.ts 聚合桶）**已全清**，不要重建。
 
 ## 1. 业务口径铁律（违反 = 口径错，CI 不一定拦得住）

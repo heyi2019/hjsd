@@ -277,7 +277,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
 @pytest.mark.parametrize(("paths", "full", "mode", "expected"), [
     ("docs/研发流程.md", "false", "none", ""),
     (
-        "frontend/src/business/inventory/InventoryPanel/mobile/MobileInventoryLedger.css", "false", "selected",
+        "frontend/H5/business/inventory/InventoryPanel/MobileInventoryLedger.css", "false", "selected",
         "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (
@@ -285,14 +285,14 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     *((path, "false", "selected", "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts") for path in (
-        "frontend/src/business/orders/ledger/mobile/MobileOrdersList.tsx",
-        "frontend/src/business/shared/mobile/MobileOrderActions.tsx",
+        "frontend/H5/business/orders/ledger/MobileOrdersList.tsx",
+        "frontend/H5/business/shared/MobileOrderActions.tsx",
     )),
     (
         "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts",
     ),
-    ("frontend/src/settings/mobile/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/H5/settings/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/panels/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
@@ -307,7 +307,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/operations/reports/ReportExportButton.tsx",
     )),
     (
-        "frontend/src/business/shared/order-create/mobile/MobileCreateBusinessModal.css", "false", "selected",
+        "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (

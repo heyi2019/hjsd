@@ -17,9 +17,10 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
+      "@h5/*": ["H5/*"],
       "@/*": ["src/*"],
       "@fixtures/*": ["../tests/fixtures/*"]
     }
   },
-  "include": ["src", "../tests/frontend", "../tests/fixtures", "../tests/config"]
+  "include": ["H5", "src", "../tests/frontend", "../tests/fixtures", "../tests/config"]
 }

@@ -1,4 +1,4 @@
-import { useMobileViewport } from "../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";

@@ -17,12 +17,12 @@ import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
 import "./CreateBusinessModal.css";
-import "./mobile/MobileCreateBusinessModal.css";
+import "@h5/business/shared/order-create/MobileCreateBusinessModal.css";
 import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
 
 const MODAL_TITLES: Record<string, string> = {

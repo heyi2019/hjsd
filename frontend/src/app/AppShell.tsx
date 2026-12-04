@@ -11,13 +11,13 @@ import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
-import { MobileBackButton } from "../shared/ui/MobileNavigation";
+import { MobileBackButton } from "@h5/shared/ui/MobileNavigation";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
-import { useMobileViewport } from "../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 

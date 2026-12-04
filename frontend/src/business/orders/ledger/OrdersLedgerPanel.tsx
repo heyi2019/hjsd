@@ -3,7 +3,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import { OrdersLedgerExpandedRow } from "./OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
 import { OrdersLedgerTable } from "./OrdersLedgerTable";
-import { MobileOrdersLedger } from "./mobile/MobileOrdersLedger";
+import { MobileOrdersLedger } from "@h5/business/orders/ledger/MobileOrdersLedger";
 import "../../shared/BusinessLedger.css";
 import "./OrdersLedgerPanel.css";
 

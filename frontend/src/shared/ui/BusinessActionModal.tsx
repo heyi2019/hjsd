@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
-import { useMobileViewport } from "../hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 
 /** Esc 时若这些浮层处于展开态，应先让它们自己处理（关浮层），不关闭弹窗。 */
 const NESTED_OVERLAY_SELECTOR =

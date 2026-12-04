@@ -18,7 +18,7 @@ const walk = (dir) =>
   });
 
 // 全量文件列表只遍历一次（原 pages() 与规则 9/10/11/13/14 各自 walk(SRC) 重复整树扫描）。
-const ALL_FILES = walk(SRC);
+const ALL_FILES = [...walk(SRC), ...walk(join(process.cwd(), "H5"))];
 
 /** 页面文件：排除组件库本体，否则守卫会自己告自己。
  * 同时排除 *.test.tsx：测试夹具常用裸 <Button> / <Table> / <Tag> 模拟外部提交入口与

@@ -6,7 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "../formScopes";
 import { distinguishFieldLabels } from "../fieldOptionLabels";
-import { useMobileEditorFocus } from "../mobile/useMobileEditorFocus";
+import { useMobileEditorFocus } from "@h5/settings/useMobileEditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
   MANAGED_OPTION_FIELD_KEYS,

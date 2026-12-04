@@ -1,6 +1,6 @@
 import { Dropdown, type MenuProps } from "antd";
-import { useSession, type Permission } from "../../../shared/state/session";
-import { PermissionButton } from "../../../shared/ui";
+import { useSession, type Permission } from "@/shared/state/session";
+import { PermissionButton } from "@/shared/ui";
 import "./MobileOrderActions.css";
 
 export type OrderRowAction = {

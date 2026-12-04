@@ -9,7 +9,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { UnboundOrderDetail } from "../../orders/UnboundOrderDetail";
 
 export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {

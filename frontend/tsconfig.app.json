@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src"],
+  "include": ["H5", "src"],
   "exclude": [
     "../tests/**",
     "src/**/*.test.ts",

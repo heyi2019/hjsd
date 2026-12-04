@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSession } from "../../../shared/state/session";
-import { useMobileViewport } from "../../../shared/hooks/useMobileViewport";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
 import { useInventoryList } from "./useInventoryList";

@@ -28,6 +28,9 @@ SHARED = {
 # 这些入口被多个业务页面共用；无法仅凭路径确定受影响的浏览器流程。
 SHARED_PREFIXES = (
     "patches/",
+    "frontend/H5/app/",
+    "frontend/H5/shared/",
+    "frontend/H5/VERSION",
     "frontend/src/app/",
     "frontend/src/shared/",
     "backend/app/core/",
@@ -46,20 +49,22 @@ MOBILE_ORDER_LEDGER_SPECS = (
 )
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
-    ("frontend/src/business/inventory/InventoryPanel/mobile/", MOBILE_INVENTORY_SPECS),
-    ("frontend/src/business/orders/ledger/mobile/", MOBILE_ORDER_LEDGER_SPECS),
-    ("frontend/src/business/shared/mobile/", MOBILE_ORDER_LEDGER_SPECS),
+    ("frontend/H5/business/inventory/InventoryPanel/", MOBILE_INVENTORY_SPECS),
+    ("frontend/H5/business/orders/ledger/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
+    ("frontend/H5/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
+    ("frontend/H5/workbench/", (VISUAL_SPEC,)),
     ("frontend/src/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
-    ("frontend/src/business/shared/order_detail/mobile/", MOBILE_ORDER_DETAIL_SPECS),
+    ("frontend/H5/business/shared/order_detail/", MOBILE_ORDER_DETAIL_SPECS),
+    ("frontend/H5/business/shared/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/shared/order_detail/", (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts")),
     ("backend/app/business/orders/", ORDER_SPECS),
     ("backend/app/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/finance/", FINANCE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/src/settings/auth/", AUTH_SPECS),
-    ("frontend/src/settings/mobile/", (VISUAL_SPEC,)),
+    ("frontend/H5/settings/", (VISUAL_SPEC,)),
     ("backend/app/settings/auth/", AUTH_SPECS),
     ("backend/app/settings/users/", AUTH_SPECS),
 )

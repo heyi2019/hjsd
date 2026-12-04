@@ -4,7 +4,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import { PermissionButton } from "../../../shared/ui";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
 import { canSellInventory } from "../../shared/inventory/inventory-logic";
-import { MobileOrderActions, type OrderRowAction } from "../../shared/mobile/MobileOrderActions";
+import { MobileOrderActions, type OrderRowAction } from "@h5/business/shared/MobileOrderActions";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 
 export type LedgerActionContext = {

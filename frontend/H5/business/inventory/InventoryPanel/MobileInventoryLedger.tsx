@@ -2,14 +2,14 @@ import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination, Spin } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
-import { INVENTORY_DETAIL_PATH } from "../../../businessCenter";
-import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
-import { columnKey } from "../../../../shared/lib/listColumns";
-import { ErrorBanner, MoneyText } from "../../../../shared/ui";
-import { useMobileListNavigation } from "../../../../shared/ui/useMobileListNavigation";
+import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
+import { useGameReferences } from "@/shared/hooks/useGameReferences";
+import { columnKey } from "@/shared/lib/listColumns";
+import { ErrorBanner, MoneyText } from "@/shared/ui";
+import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
 import { MobileInventoryDetail } from "./MobileInventoryDetail";
-import { inventoryRowKey, type InventoryOrderRow } from "../types";
-import type { InventoryController } from "../useInventoryController";
+import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
+import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 import "./MobileInventoryLedger.css";
 
 export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, renderDetail, onLeaveDetail }: {

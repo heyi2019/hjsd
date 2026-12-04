@@ -2,14 +2,14 @@ import { Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
-import { ordersApi } from "../../../../shared/api/orders-api/orders";
-import type { Order } from "../../../../shared/api/types/orders";
-import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
-import { columnKey } from "../../../../shared/lib/listColumns";
-import { ErrorBanner } from "../../../../shared/ui";
-import { MobilePageHeader } from "../../../../shared/ui/MobileNavigation";
-import type { useLedgerInlineEdit } from "../useLedgerInlineEdit";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { ordersApi } from "@/shared/api/orders-api/orders";
+import type { Order } from "@/shared/api/types/orders";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { columnKey } from "@/shared/lib/listColumns";
+import { ErrorBanner } from "@/shared/ui";
+import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
 import "./MobileOrderLedgerDetail.css";
 
 type DetailProps = {

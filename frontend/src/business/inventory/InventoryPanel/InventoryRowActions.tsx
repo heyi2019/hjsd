@@ -4,7 +4,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import { PermissionButton } from "../../../shared/ui";
 import { canSellInventory, isEditableAccountType } from "../../shared/inventory/inventory-logic";
-import { MobileOrderActions, type OrderRowAction } from "../../shared/mobile/MobileOrderActions";
+import { MobileOrderActions, type OrderRowAction } from "@h5/business/shared/MobileOrderActions";
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";

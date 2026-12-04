@@ -60,6 +60,48 @@ beforeEach(() => {
   vi.spyOn(message, "error").mockReturnValue(undefined as never);
 });
 
+describe("客户需求双端权限", () => {
+  it.each([
+    ["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false],
+  ] as const)("%s 在手机和电脑上的新增及处理权限一致", async (role, allowed) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia");
+    for (const mobile of [false, true]) {
+      matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
+      const view = renderLight(<CustomerLeadPanel />, { user: role });
+      const row = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
+      expect(Boolean(screen.queryByRole("button", { name: "新增需求" }))).toBe(allowed);
+      if (mobile && allowed) await ui.click(within(row).getByText("操作", { selector: "summary" }));
+      expect(Boolean(within(row).queryByRole("button", { name: "转单" }))).toBe(allowed);
+      expect(Boolean(within(row).queryByRole("button", { name: "关闭" }))).toBe(allowed);
+      view.unmount();
+    }
+    matchMedia.mockRestore();
+  });
+});
+
+describe("合作方双端权限", () => {
+  it.each(["admin", "operator", "employee", "finance", "auditor"] as const)("%s 在手机和电脑上的合作方操作权限一致", async (role) => {
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([
+      { id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE" },
+    ]));
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia");
+    for (const mobile of [false, true]) {
+      matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
+      const view = renderLight(<CounterpartyPanel />, { user: role });
+      const row = (await screen.findByText("CP-11")).closest("tr") as HTMLElement;
+      expect(Boolean(screen.queryByRole("button", { name: "新建合作方" }))).toBe(role === "admin");
+      if (mobile) await ui.click(within(row).getByText("操作", { selector: "summary" }));
+      expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+      expect(Boolean(within(row).queryByRole("button", { name: "编辑" }))).toBe(role === "admin");
+      expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(role === "admin");
+      view.unmount();
+    }
+    matchMedia.mockRestore();
+  });
+});
+
 describe("客户中心工具栏搜索", () => {
   it("手机只读角色的待跟进需求不显示空操作入口", async () => {
     const media = window.matchMedia("(max-width: 640px)");

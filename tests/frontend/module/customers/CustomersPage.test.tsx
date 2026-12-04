@@ -650,6 +650,26 @@ describe("CustomersPage：权限门控与写操作", () => {
     }));
   });
 
+  it.each([
+    ["admin", true, true, true], ["operator", true, false, true],
+    ["employee", false, false, false], ["finance", false, false, false], ["auditor", false, false, false],
+  ] as const)("%s 的客户档案手机和电脑操作权限一致", async (role, create, merge, update) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia");
+    for (const mobile of [false, true]) {
+      matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
+      const view = renderLight(<CustomersPage />, { user: role });
+      const row = (await screen.findByText("CUS-0001")).closest("tr") as HTMLElement;
+      expect(Boolean(screen.queryByRole("button", { name: "新建客户" }))).toBe(create);
+      if (mobile) await ui.click(within(row).getByText("操作", { selector: "summary" }));
+      expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+      expect(Boolean(within(row).queryByRole("button", { name: "合并" }))).toBe(merge);
+      expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(update);
+      view.unmount();
+    }
+    matchMedia.mockRestore();
+  });
+
   it("admin 可见「新建客户」入口，且非 ACTIVE 客户合并按钮禁用", async () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");

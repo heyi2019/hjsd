@@ -154,8 +154,7 @@ export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cance
             </Typography.Paragraph>
           ) : null}
           <Typography.Paragraph type="warning">
-            取消用于「押金登记有误 / 租约取消且押金从未实际占用」。系统会按占用全额自动写一笔
-            DEPOSIT_CANCEL 冲正流水把资金账户占用冲平，操作不可撤销；已发生退还或损失的押金请改用释放 / 登记损失。
+            取消用于「押金登记有误 / 租约取消且押金从未实际占用」。系统会按占用全额自动生成冲正流水，操作不可撤销；已发生退还或损失的押金请改用释放 / 登记损失。
           </Typography.Paragraph>
         </>
       }

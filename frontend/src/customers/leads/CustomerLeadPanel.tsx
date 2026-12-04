@@ -17,7 +17,7 @@ import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigScope, FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
-import { configurableLabel } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -31,6 +31,8 @@ const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SEL
 
 export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker }: { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const mobile = useMobileViewport();
+  const leadStatuses = useOptionSet("LEAD_STATUS");
+  const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const createFormId = useId();
   const closeFormId = useId();
   const convertFormId = useId();
@@ -104,7 +106,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     { title: "目标", dataIndex: "target" },
     { title: "状态", dataIndex: "status", render: (v: string, row) => (
       <>
-        <StatusTag status={v} optionSet="LEAD_STATUS" />
+        <StatusTag status={v} optionSet="LEAD_STATUS" label={v === "OPEN" && (!openStatusLabel || openStatusLabel === "未结算") ? "待跟进" : undefined} />
         {!mobile && <div><Typography.Text type="secondary"><small><span>订单利润</span> {row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />}</small></Typography.Text></div>}
       </>
     ) },

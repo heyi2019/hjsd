@@ -61,6 +61,13 @@ beforeEach(() => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it("待处理需求显示待跟进，关闭需求显示已关闭", async () => {
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const openRow = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
+    const closedRow = screen.getByText("LD-2").closest("tr") as HTMLElement;
+    expect(within(openRow).getByText("待跟进")).toBeVisible();
+    expect(within(closedRow).getByText("已关闭")).toBeVisible();
+  });
   it("桌面合作方列表显示累计利润", async () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([
       { id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE", cumulative_profit: "1017.00" },
@@ -231,14 +238,14 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish({ total_count: 11, open_count: 3 }); await pending; });
-    expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("3");
+    expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3");
   });
 
   it("需求汇总缺失统计字段时提示错误而不显示零", async () => {
     vi.mocked(leadsApi.summary).mockResolvedValueOnce({ total_count: 2 } as never);
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     expect(await screen.findByText("客户需求统计数据不完整，请重新加载")).toBeInTheDocument();
-    expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("LD-1")).toBeInTheDocument();
   });
 
@@ -268,9 +275,9 @@ describe("CustomerLeadPanel：客户需求池", () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     expect(await screen.findByText("LD-1")).toBeVisible();
     expect(await screen.findByText(/需求统计读取失败/)).toBeVisible();
-    expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
-    await waitFor(() => expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("1"));
+    await waitFor(() => expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1"));
   });
 
   it("需求建档请求进行时快速重复提交只创建一次", async () => {
@@ -354,12 +361,12 @@ describe("CustomerLeadPanel：客户需求池", () => {
     ));
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     await screen.findByText("LD-1");
-    await waitFor(() => expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("11"));
+    await waitFor(() => expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("11"));
     let finish!: (value: ReturnType<typeof pageResponse<Lead>>) => void;
     const pending = new Promise<ReturnType<typeof pageResponse<Lead>>>((resolve) => { finish = resolve; });
     vi.mocked(leadsApi.page).mockReturnValueOnce(pending);
     await ui.click(screen.getByTitle("2"));
-    expect(screen.getByText("待跟进").closest(".ui-stat")).toHaveTextContent("11");
+    expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("11");
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(pageResponse([{ ...leads[0], lead_no: "LD-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });
     expect(await screen.findByText("LD-PAGE2")).toBeInTheDocument();
@@ -388,7 +395,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(screen.getAllByText("张三").length).toBeGreaterThan(0);
     expect(screen.getByText("找号")).toBeInTheDocument();
     expect(screen.getByText("需求总数")).toBeInTheDocument();
-    expect(screen.getByText("待跟进")).toBeInTheDocument();
+    expect(screen.getByText("待跟进", { selector: ".ui-stat__label" })).toBeInTheDocument();
     const shell = document.querySelector(".customer-lead-shell");
     expect(shell).toBeTruthy();
     expect(within(shell as HTMLElement).getByText("客户需求池")).toBeInTheDocument();

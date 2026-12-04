@@ -88,6 +88,8 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   lead: "需求",
   counterparty: "合作方",
   order_import_batch: "订单导入批次",
+  OrderTypePool: "业务类型资金路由",
+  dictionary_migration: "字典迁移",
   deposit: "押金",
   rebate_record: "返点记录",
   reconciliation: "对账",
@@ -180,6 +182,9 @@ export const STUDIO_INCOME_ITEMS: ReadonlyArray<{ value: string; label: string }
 /** 审计动作中文名：与 backend/app/domain/enums.py AuditAction 对齐（随枚举增补）。
  *  后端 option_sets 的 AUDIT_ACTION 为只读死字典，未覆盖的新动作由本表兜底翻译。 */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  DEV_NOTE_NORMALIZE: "开发数据备注规范",
+  DEV_LABEL_NORMALIZE: "开发数据名称规范",
+  ROUTE_UPDATE: "更新资金路由",
   POOL_CREATE: "新建资金账户",
   POOL_UPDATE: "编辑资金账户",
   POOL_DISABLE: "停用资金账户",

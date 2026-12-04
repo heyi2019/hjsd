@@ -52,6 +52,26 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(vi.mocked(auditApi.actions)).toHaveBeenCalledTimes(1));
   });
 
+  it("本地维护和历史资金路由审计显示中文，未知动作保留原值", async () => {
+    const samples = [
+      ["DEV_NOTE_NORMALIZE", "deposit", "开发数据备注规范", "押金"],
+      ["DEV_LABEL_NORMALIZE", "reconciliation", "开发数据名称规范", "对账"],
+      ["ROUTE_UPDATE", "OrderTypePool", "更新资金路由", "业务类型资金路由"],
+      ["FIELD_DEFINITION_CHANGE", "dictionary_migration", "变更表单字段配置", "字典迁移"],
+      ["FUTURE_ACTION", "future_entity", "FUTURE_ACTION", "future_entity"],
+    ];
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(samples.map(([action, entity_type], index) => ({
+      ...rows[0], id: index + 1, entity_id: `审计记录${index}`, action, entity_type,
+    }))));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("审计记录0");
+    for (const [index, [, , actionLabel, entityLabel]] of samples.entries()) {
+      const row = screen.getByText(`审计记录${index}`).closest("tr") as HTMLElement;
+      expect(within(row).getByText(actionLabel)).toBeInTheDocument();
+      expect(within(row).getByText(entityLabel)).toBeInTheDocument();
+    }
+  });
+
   it("审计记录可翻页查看超过当前页的数据", async () => {
     vi.mocked(auditApi.list).mockImplementation(async (params) => ({ items: [{ ...rows[0], id: (params?.offset ?? 0) + 1, actor_display_name: (params?.offset ?? 0) === 0 ? "首页操作人" : "后续操作人" }], total: 250 }));
     renderLight(<AuditPanel />, { user: "admin" });

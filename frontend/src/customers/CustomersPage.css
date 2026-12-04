@@ -1,3 +1,8 @@
+.customer-create-section .customer-create-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .customer-order-filter {
   display: inline-flex;
   align-items: center;

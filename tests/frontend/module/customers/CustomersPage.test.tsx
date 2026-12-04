@@ -130,6 +130,17 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("桌面合作方列表显示接口返回的数量统计", async () => {
+    vi.mocked(counterpartiesApi.page).mockResolvedValue({
+      ...pageResponse(counterparties), total: 23, month_count: 7, today_count: 2,
+    });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("tab", { name: /合作方/ }));
+    expect(await screen.findByText("同行甲")).toBeVisible();
+    expect(screen.getByText("合作方总数").closest(".ui-stat")).toHaveTextContent("23");
+    expect(screen.getByText("本月新增").closest(".ui-stat")).toHaveTextContent("7");
+    expect(screen.getByText("今日新增").closest(".ui-stat")).toHaveTextContent("2");
+  });
   it("桌面客户列表在状态下显示服务端累计利润", async () => {
     vi.mocked(customerRows).mockResolvedValue([{ ...customers[0], cumulative_profit: "-275.00" }]);
     renderLight(<CustomersPage />, { user: "admin" });

@@ -116,7 +116,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
             新建合作方
           </PermissionButton>
         }
-        stats={mobile && <StatRow items={[
+        stats={<StatRow items={[
           { label: "合作方总数", kind: "count", amount: rows && !loading && !error ? total : null },
           { label: "本月新增", kind: "count", amount: !loading && !error ? counts.month ?? null : null },
           { label: "今日新增", kind: "count", amount: !loading && !error ? counts.today ?? null : null },

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +39,16 @@ afterEach(async () => {
 });
 
 describe("UserCenterPage：账号信息与修改密码", () => {
+  it("密码可见性按钮可通过键盘切换并说明当前动作", async () => {
+    renderLight(<UserCenterPage section="password" />, { user: "admin" });
+    const input = screen.getByLabelText("新密码");
+    const toggle = within(input.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "显示密码" });
+    expect(input).toHaveAttribute("type", "password");
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(input).toHaveAttribute("type", "text");
+    expect(within(input.closest(".ant-input-affix-wrapper") as HTMLElement).getByRole("button", { name: "隐藏密码" })).toBeInTheDocument();
+  });
   it("旧账号改密完成不会解除新账号的首次改密要求", async () => {
     let finish!: () => void;
     vi.mocked(client.changePassword).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

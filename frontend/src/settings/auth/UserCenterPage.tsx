@@ -1,10 +1,17 @@
 import { Button, Card, Form, Input } from "antd";
+import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { PERMISSION_LABEL } from "../../shared/lib/labels";
 import { DEV_ROLES, ROLE_PERMISSIONS, useSession } from "../../shared/state/session";
 import { ErrorBanner } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+
+const passwordIcon = (disabled: boolean) => (visible: boolean) => (
+  <button type="button" aria-label={visible ? "隐藏密码" : "显示密码"} disabled={disabled}>
+    {visible ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}
+  </button>
+);
 
 function AccountInfo({ standalone }: { standalone: boolean }) {
   const { username, role } = useSession();
@@ -77,7 +84,7 @@ function UsernameForm({ title }: { title?: string }) {
           <Input autoComplete="username" />
         </Form.Item>
         <Form.Item name="current_password" label="当前密码" rules={[{ required: true }]}>
-          <Input.Password autoComplete="current-password" />
+          <Input.Password autoComplete="current-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={action.pending}>修改用户名</Button>
       </Form>
@@ -109,17 +116,17 @@ function PasswordForm({ title }: { title?: string }) {
       <ErrorBanner error={action.error} />
       <Form form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
         <Form.Item name="old_password" label="当前密码" rules={[{ required: true }]}>
-          <Input.Password autoComplete="current-password" />
+          <Input.Password autoComplete="current-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
         <Form.Item
           name="new_password"
           label="新密码"
           rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}
         >
-          <Input.Password autoComplete="new-password" />
+          <Input.Password autoComplete="new-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
         <Form.Item name="confirm_password" label="确认新密码" rules={[{ required: true }]}>
-          <Input.Password autoComplete="new-password" />
+          <Input.Password autoComplete="new-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={action.pending}>修改密码</Button>
       </Form>

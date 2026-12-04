@@ -19,6 +19,12 @@
   white-space: nowrap;
 }
 
+.order-form-fields__toolbar > .ant-checkbox-wrapper {
+  grid-column: span 2;
+  justify-self: start;
+  white-space: nowrap;
+}
+
 .order-form-fields__toolbar .ant-segmented,
 .order-form-fields__toolbar .ant-select {
   max-width: 100%;
@@ -38,7 +44,7 @@
   width: 100%;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1500px) {
   .order-form-fields__toolbar {
     grid-template-columns: auto minmax(180px, 1fr) auto minmax(190px, 1fr);
   }

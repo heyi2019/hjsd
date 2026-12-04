@@ -22,6 +22,11 @@
   white-space: nowrap;
 }
 
+.list-columns__toolbar > .ant-checkbox-wrapper {
+  flex: none;
+  white-space: nowrap;
+}
+
 .list-columns__toolbar .ant-select {
   flex: 1 1 260px;
   min-width: 180px;

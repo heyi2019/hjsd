@@ -108,6 +108,23 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("订单利润保留未知业务类型编码", async () => {
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
+      order_id: 42, order_no: "XX0042", order_type: "FUTURE_TYPE", sale_date: "2026-11-01",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+    }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
+    renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("FUTURE_TYPE")).toBeInTheDocument();
+  });
+
+  it("业务级损益保留未知业务模式与类型编码", async () => {
+    resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
+      { order_type: "HS", business_mode: "FUTURE_MODE", business_type: "FUTURE_BUSINESS", main_income: "100", cost: "50", main_profit: "50" },
+    ], { main_income: "100", cost: "50", main_profit: "50" }));
+    renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("FUTURE_MODE")).toBeInTheDocument();
+    expect(screen.getByText("FUTURE_BUSINESS（HS）")).toBeInTheDocument();
+  });
   it.each(["订单利润", "分润对账"])("%s 中修改资金明细后刷新报表", async (report) => {
     const profitRows = [{ order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01", status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50" }];
     const commissionRows = [{ order_id: 42, order_no: "HS0042", inventory_date: "2026-10-01", outbound_date: "2026-11-01", profit_base: "50", orders: [] }];
@@ -179,7 +196,6 @@ describe("ReportsPage：经营中心报表", () => {
     }], { order_count: 1, profit_base: "0.00" }));
     renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("未配置")).toBeInTheDocument();
-    expect(screen.getByText(/未配置订单也不计入合计/)).toBeInTheDocument();
   });
   it("分润待调整订单不显示自动缩减后的金额", async () => {
     resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{

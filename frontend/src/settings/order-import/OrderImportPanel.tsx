@@ -71,7 +71,7 @@ export function OrderImportPanel() {
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={5}>导入记录</Typography.Title>
         {historyError && <Alert type="error" showIcon message={historyError} />}
-        <DataTable<ImportHistory> className="settings-summary-records" mobileSummary={["file_name", "imported_at", "status"]}
+        <DataTable<ImportHistory> className="settings-summary-records" mobileSummary={["file_name", "imported_at", "status", "actions"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} scroll={{ x: 820 }} columns={[
             { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },

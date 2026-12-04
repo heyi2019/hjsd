@@ -8,6 +8,7 @@ import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
+import { CustomerSourceFields } from "@/business/shared/forms/CustomerSourceInput";
 import { FieldConfigContext } from "@/shared/forms/configurable-field/context";
 import { Form } from "antd";
 import { gameTypesApi } from "@/shared/api/misc.api";
@@ -59,6 +60,15 @@ it("包赔选项改名后仍启用包赔类型", async () => {
     <DeliveryInfoSection showIntermediary />
   </Form>, { user: "admin" });
   await waitFor(() => expect(screen.getByLabelText("包赔类型")).toBeEnabled());
+});
+
+it("建单提交期间客户来源和其他来源都不可编辑", async () => {
+  renderLight(<Form disabled initialValues={{ customer_source: "其他", customer_source_other: "线下" }}>
+    <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
+  </Form>, { user: "admin" });
+  await waitFor(() => expect(screen.getByLabelText("其他来源")).toHaveAttribute("placeholder", "请输入来源名称"));
+  expect(screen.getByLabelText("客户来源")).toBeDisabled();
+  expect(screen.getByLabelText("其他来源")).toBeDisabled();
 });
 
 it("中介类型字典缺失时提示错误并禁止选择", async () => {

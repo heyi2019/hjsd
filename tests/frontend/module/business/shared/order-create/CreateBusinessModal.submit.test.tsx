@@ -379,6 +379,11 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     await pickChannel();
     if (orderType === "TH") await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
     if (orderType !== "TH") await ui.type(screen.getByLabelText("客户昵称"), "客户甲");
+    if (orderType !== "TH") {
+      await ui.click(screen.getByLabelText("客户来源"));
+      await ui.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
+      await ui.type(screen.getByLabelText("其他来源"), "线下");
+    }
     if (orderType !== "DG") {
       await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
       await pickMainPool();
@@ -390,6 +395,10 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     expect(screen.getByLabelText("游戏类型")).toBeDisabled();
     expect(screen.getByLabelText("渠道／区服")).toBeDisabled();
     expect(screen.getByLabelText(orderType === "TH" ? "供货方昵称" : "客户昵称")).toBeDisabled();
+    if (orderType !== "TH") {
+      expect(screen.getByLabelText("客户来源")).toBeDisabled();
+      expect(screen.getByLabelText("其他来源")).toBeDisabled();
+    }
     fireEvent.submit(form);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(ordersApi.create).toHaveBeenCalledTimes(1);

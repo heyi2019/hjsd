@@ -1,4 +1,4 @@
-import { Form, Input } from "antd";
+import { ConfigProvider, Form, Input } from "antd";
 import { ErrorBanner, Select } from "../../../shared/ui";
 import { hasOptionBehavior, useOptionSetResource } from "../../../shared/lib/optionSets";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
@@ -7,6 +7,7 @@ import { CfgItem } from "../../../shared/forms/configurable-field/items";
 export function CustomerSourceFields(props: { name: string; otherName: string }) {
   const source = Form.useWatch(props.name);
   const form = Form.useFormInstance();
+  const { componentDisabled } = ConfigProvider.useConfig();
   const sourceOptions = useOptionSetResource("CUSTOMER_SOURCE");
   const isOtherSource = hasOptionBehavior(sourceOptions.options, source, "OTHER");
   const onChange = (value: string) => {
@@ -17,7 +18,7 @@ export function CustomerSourceFields(props: { name: string; otherName: string })
     <>
       <ErrorBanner error={sourceOptions.error} onRetry={sourceOptions.retry} retrying={sourceOptions.loading} />
       <CfgItem name={props.name} label="客户来源" rules={[{ validator: (_rule, value) => value && sourceOptions.options === null ? Promise.reject(new Error("客户来源字典不可用，请重新加载")) : Promise.resolve() }]}>
-        <Select placeholder="请选择客户来源" options={sourceOptions.options ?? []} loading={sourceOptions.loading} disabled={sourceOptions.options === null} onChange={onChange} />
+        <Select placeholder="请选择客户来源" options={sourceOptions.options ?? []} loading={sourceOptions.loading} disabled={componentDisabled || sourceOptions.options === null} onChange={onChange} />
       </CfgItem>
       <CfgItem
         className="customer-source-other"
@@ -25,7 +26,7 @@ export function CustomerSourceFields(props: { name: string; otherName: string })
         label="其他来源"
         rules={isOtherSource ? [{ required: true, whitespace: true, message: "请输入其他来源" }] : []}
       >
-        <Input maxLength={64} disabled={!isOtherSource} placeholder={isOtherSource ? "请输入来源名称" : "选择其他后可填写"} />
+        <Input maxLength={64} disabled={componentDisabled || !isOtherSource} placeholder={isOtherSource ? "请输入来源名称" : "选择其他后可填写"} />
       </CfgItem>
     </>
   );

@@ -202,6 +202,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       {/* 6 个字段的操作弹窗：compact 560 宽比 full 1200 更贴合体量；
           studio-ledger-modal 是视觉稿的唯一作用域锚点（样式见 StudioExpensePanel.css）。 */}
       <BusinessActionModal
+        mobileCard
         size="compact"
         wrapClassName="studio-ledger-modal"
         title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}

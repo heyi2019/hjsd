@@ -1,0 +1,45 @@
+.h5-action-card.allocation-modal .orders-allocation-row.is-action {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.h5-action-card.allocation-modal .orders-allocation-row > .responsible-employee-select {
+  grid-column: 1 / -1;
+}
+
+.h5-action-card.allocation-modal .orders-allocation-row.is-action .ant-form-item .ant-form-item-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.h5-action-card.allocation-modal .orders-allocation-row .ant-input-affix-wrapper {
+  width: 100%;
+  min-width: 0;
+}
+
+.h5-action-card.allocation-modal .orders-allocation-row .ant-input-affix-wrapper > input.ant-input {
+  min-height: 0;
+  background: transparent;
+}
+
+.h5-action-card.business-registration-modal.allocation-modal .ant-modal {
+  width: 100% !important;
+  top: 0;
+  max-width: 100% !important;
+  padding: 0;
+}
+
+.h5-action-card.allocation-modal .ant-modal-content {
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.h5-action-card.allocation-modal .ant-modal-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}

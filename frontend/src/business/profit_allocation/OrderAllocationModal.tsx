@@ -2,6 +2,7 @@ import { Alert, Button, Form } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import "./OrderAllocationModal.css";
+import "@h5/business/orders/MobileAllocationModal.css";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import {
@@ -141,6 +142,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
   return (
     <>
     <BusinessActionModal
+      mobileCard
       title={actionOrder ? `分润 · ${actionOrder.order_no}` : "分润"}
       fieldCount={21}
       open={allocationOpen}

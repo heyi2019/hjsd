@@ -159,7 +159,9 @@ export function OrderConsignmentModal(props: {
   };
 
   return (
-    <BusinessActionModal size="compact"
+    <BusinessActionModal
+      size="compact"
+      mobileCard
       title="登记寄售"
       open={open}
       destroyOnHidden

@@ -1,3 +1,4 @@
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -7,10 +8,11 @@ import type { FinancePageController } from "../controller/useFinancePageControll
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+  const mobile = useMobileViewport();
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
   return (
     <FundsActionModal
-      title="资金账户划转" fieldCount={6}
+      title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
       open={transferOpen} onCancel={closeTransfer}
       scope="FUNDTRANSFER" form={transferForm} onFinish={submitTransfer}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["source_pool_id", "target_pool_id"] }}

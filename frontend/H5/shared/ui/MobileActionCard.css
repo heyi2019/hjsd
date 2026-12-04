@@ -1,4 +1,5 @@
 .h5-action-card.business-registration-modal .ant-modal-body {
+  max-height: none;
   margin: 0;
   padding: var(--space-3);
   background: var(--color-bg);
@@ -14,10 +15,12 @@
   background: var(--color-surface);
 }
 
-.h5-action-card .money-input input.ant-input {
+.h5-action-card .money-input input.ant-input,
+.h5-action-card .money-input input.ant-input-number-input {
   min-height: 0;
   height: auto;
   border: 0;
+  background: transparent;
 }
 
 .h5-action-card .ant-modal-content {
@@ -41,4 +44,13 @@
 
 .h5-action-card .ant-modal-footer {
   background: var(--color-surface);
+}
+
+.h5-action-card .money-input .ant-input-number-input-wrap,
+.h5-action-card .money-input input.ant-input-number-input {
+  height: 100%;
+}
+
+.h5-action-card .money-input input.ant-input-number-input {
+  padding-block: 0;
 }

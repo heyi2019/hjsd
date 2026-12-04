@@ -329,7 +329,8 @@
    固定 100dvh），留 22px 圆角会把四个角切出遮罩缝。 */
 @media (max-width: 640px) {
   .studio-ledger-modal.compact-form-modal .ant-modal-content {
-    padding: var(--space-px14) var(--space-4) var(--space-4);
+    padding: 0;
+    border: 0 !important;
     border-radius: 0 !important;
   }
   .studio-ledger-modal .studio-ledger-form .ant-form-item-label {

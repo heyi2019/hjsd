@@ -1,0 +1,22 @@
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card::before,
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card::after {
+  display: none;
+}
+
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card > :is(.ant-upload-list-item-container, .ant-upload-select) {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+}
+
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card:has(.ant-upload-list-item-container:nth-of-type(9)) > .ant-upload-select {
+  display: none;
+}

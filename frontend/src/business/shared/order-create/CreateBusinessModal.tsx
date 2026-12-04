@@ -196,6 +196,7 @@ export function CreateBusinessModal(props: {
   return (
     <>
     <BusinessActionModal
+      mobileCard
       title={<span className="resizable-modal__drag-handle">{modalTitle}</span>}
       wrapClassName="order-create-modal"
       fieldCount={21}

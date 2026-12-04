@@ -14,6 +14,7 @@ import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import "./profile-modal.css";
+import "@h5/business/shared/operations/MobileProfileImages.css";
 
 export type OrderProfileTarget = {
   account: Account;
@@ -140,7 +141,9 @@ export function OrderProfileModal({
   if (!target) return null;
 
   return (
-    <BusinessActionModal size="compact"
+    <BusinessActionModal
+      size="compact"
+      mobileCard
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
       okText="保存"

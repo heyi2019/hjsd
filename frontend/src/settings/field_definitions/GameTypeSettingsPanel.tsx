@@ -34,8 +34,9 @@ export function GameTypeSettingsPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [running, setRunning] = useState(false);
   const busy = submitting || running;
+  const unavailable = loading || Boolean(loadError) || loadedRows === null;
   const submit = async (values: { game_type_name: string; sort_order?: number; is_default?: boolean; channel_regions?: Array<{ value?: string; label: string }> }) => {
-    if (submitInFlight.current || runInFlight.current) return;
+    if (submitInFlight.current || runInFlight.current || unavailable) return;
     submitInFlight.current = true;
     setSubmitting(true);
     try {
@@ -67,7 +68,7 @@ export function GameTypeSettingsPanel() {
   };
 
   const startEditing = (row: GameTypeOption) => {
-    if (submitInFlight.current || runInFlight.current) return;
+    if (submitInFlight.current || runInFlight.current || unavailable) return;
     setMutationError(null);
     setEditingId(row.id);
     setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
@@ -83,7 +84,7 @@ export function GameTypeSettingsPanel() {
   };
 
   const run = async (action: () => Promise<unknown>) => {
-    if (runInFlight.current || submitInFlight.current) return;
+    if (runInFlight.current || submitInFlight.current || unavailable) return;
     runInFlight.current = true;
     setRunning(true);
     try {
@@ -109,7 +110,7 @@ export function GameTypeSettingsPanel() {
         <Checkbox
           checked={row.is_default}
           aria-label={`${row.name}设为默认`}
-          disabled={!can("order-type.manage") || !row.is_active || busy}
+          disabled={!can("order-type.manage") || !row.is_active || busy || unavailable}
           onChange={(event) => void run(() => gameTypesApi.setDefault(row.id, event.target.checked))}
         />
       ),
@@ -129,7 +130,7 @@ export function GameTypeSettingsPanel() {
               permission="order-type.manage"
               size="small"
               aria-label={`编辑${row.name}`}
-              disabled={busy}
+              disabled={busy || unavailable}
               onClick={() => startEditing(row)}
             >
               编辑
@@ -137,7 +138,7 @@ export function GameTypeSettingsPanel() {
             <ConfirmButton
               permission="order-type.manage"
               size="small"
-              disabled={row.is_default || busy}
+              disabled={row.is_default || busy || unavailable}
               title={row.is_active ? `停用游戏类型「${row.name}」` : `启用游戏类型「${row.name}」`}
               description={row.is_active
                 ? "停用后新建订单与账号不再带出该类型；已有数据保留。"
@@ -151,7 +152,7 @@ export function GameTypeSettingsPanel() {
               permission="order-type.manage"
               size="small"
               danger
-              disabled={busy}
+              disabled={busy || unavailable}
               title={`删除游戏类型「${row.name}」？`}
               description="删除后不可恢复；默认游戏类型需先取消默认。"
               okText="删除"
@@ -188,13 +189,13 @@ export function GameTypeSettingsPanel() {
           total={rows.length}
           onPageChange={() => undefined}
           pagination={false}
-          emptyText="暂无游戏类型"
+          emptyText={loadError ? "游戏类型数据不可用，请点击重新加载" : "暂无游戏类型"}
         />
       </div>
       <PermissionGate permission="order-type.manage">
         <div className="settings-subpanel game-type-settings__container">
           <Typography.Title level={5} ref={editorRef} tabIndex={-1}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
-        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={busy} initialValues={{ sort_order: 0 }}>
+        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={busy || unavailable} initialValues={{ sort_order: 0 }}>
             <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
@@ -221,7 +222,7 @@ export function GameTypeSettingsPanel() {
               </CfgItem>
             ) : null}
             <Form.Item>
-              <PermissionButton permission="order-type.manage" type="primary" htmlType="submit" loading={submitting} disabled={busy}>
+              <PermissionButton permission="order-type.manage" type="primary" htmlType="submit" loading={submitting} disabled={busy || unavailable}>
                 {editingId === null ? "新增游戏类型" : "保存游戏类型"}
               </PermissionButton>
             </Form.Item>

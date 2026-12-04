@@ -164,6 +164,16 @@ describe("PoolsPanel：失败态与空态", () => {
 });
 
 describe("设置面板：游戏类型", () => {
+  it("游戏类型加载失败时显示不可用并暂停写入，重试后恢复", async () => {
+    vi.mocked(gameTypesApi.list).mockRejectedValueOnce(new Error("游戏类型读取失败"));
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    expect(await screen.findByText("游戏类型数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("王者荣耀")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled();
+  });
+
   it("库存账号摘要将游戏编码展示为中文名称", async () => {
     vi.mocked(gameTypesApi).list.mockResolvedValue([{
       id: 1, value: "game_01", name: "王者荣耀", sort_order: 10, is_active: true,

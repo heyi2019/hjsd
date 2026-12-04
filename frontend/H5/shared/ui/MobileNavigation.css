@@ -52,3 +52,20 @@
 .mobile-drilldown-page .profile-page__logout {
   align-self: flex-start;
 }
+
+:is(.mobile-settings, .mobile-profile) .mobile-drilldown-page__header {
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)),
+    var(--color-antd-bg-container));
+  padding-inline: var(--space-1) var(--space-3);
+}
+
+:is(.mobile-settings, .mobile-profile) .mobile-page-menu {
+  background: var(--color-antd-bg-container);
+  border-radius: var(--radius-14);
+}
+
+:is(.mobile-settings, .mobile-profile) .mobile-page-menu__link {
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+}

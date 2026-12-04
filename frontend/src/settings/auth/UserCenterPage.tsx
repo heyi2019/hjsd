@@ -6,15 +6,23 @@ import { DEV_ROLES, ROLE_PERMISSIONS, useSession } from "../../shared/state/sess
 import { ErrorBanner } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 
-function AccountInfo({ showUsername }: { showUsername: boolean }) {
+function AccountInfo({ standalone }: { standalone: boolean }) {
   const { username, role } = useSession();
   const roleLabel = DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const permissions = ROLE_PERMISSIONS[role] ?? [];
 
+  const permissionList = (
+    <ul className="user-center__perms" aria-label="权限点列表">
+      {permissions.map((permission) => (
+        <li key={permission}>{PERMISSION_LABEL[permission] ?? "其他权限"}</li>
+      ))}
+    </ul>
+  );
+
   return (
     <Card title="账号信息" className="user-center__card">
       <dl className="user-center__meta">
-        {showUsername && <div>
+        {standalone && <div>
           <dt>当前用户名</dt>
           <dd>{username}</dd>
         </div>}
@@ -22,16 +30,17 @@ function AccountInfo({ showUsername }: { showUsername: boolean }) {
           <dt>当前角色</dt>
           <dd>{roleLabel}</dd>
         </div>
-        <div>
+        {!standalone && <div>
           <dt>权限范围</dt>
           <dd>{permissions.length} 个权限点</dd>
-        </div>
+        </div>}
       </dl>
-      <ul className="user-center__perms" aria-label="权限点列表">
-        {permissions.map((permission) => (
-          <li key={permission}>{PERMISSION_LABEL[permission] ?? "其他权限"}</li>
-        ))}
-      </ul>
+      {standalone ? (
+        <details className="user-center__permission-details">
+          <summary>权限范围<span>{permissions.length} 项权限</span></summary>
+          {permissionList}
+        </details>
+      ) : permissionList}
     </Card>
   );
 }
@@ -111,7 +120,7 @@ function PasswordForm({ title }: { title?: string }) {
 export function UserCenterPage({ section }: { section?: "account" | "username" | "password" } = {}) {
   return (
     <div className="user-center">
-      {(!section || section === "account") && <AccountInfo showUsername={section === "account"} />}
+      {(!section || section === "account") && <AccountInfo standalone={section === "account"} />}
       {(!section || section === "username") && <UsernameForm title={section ? undefined : "修改用户名"} />}
       {(!section || section === "password") && <PasswordForm title={section ? undefined : "修改密码"} />}
     </div>

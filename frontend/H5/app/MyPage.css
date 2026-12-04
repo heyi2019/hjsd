@@ -1,0 +1,48 @@
+.mobile-profile .user-center__card {
+  min-width: 0;
+  background: var(--color-antd-bg-container);
+  box-shadow: none;
+}
+
+.mobile-profile .user-center__form .ant-form-item-row {
+  grid-template-columns: 6em minmax(0, 1fr);
+}
+
+.mobile-profile .user-center__form > .ant-btn-primary {
+  width: 100%;
+}
+
+.mobile-profile .user-center__permission-details {
+  margin-block-start: var(--space-2);
+  border-block-start: var(--border-w) solid var(--color-border);
+}
+
+.mobile-profile .user-center__permission-details summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--sz-48);
+  cursor: pointer;
+}
+
+.mobile-profile .user-center__permission-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-profile .user-center__permission-details summary span {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+}
+
+.mobile-profile .user-center__permission-details summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--color-text-secondary);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.mobile-profile .user-center__permission-details[open] summary::after {
+  transform: rotate(135deg);
+}

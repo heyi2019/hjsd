@@ -3,6 +3,7 @@ import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
 import { useSession } from "@/shared/state/session";
 import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 
 function ProfileHome() {
@@ -11,7 +12,7 @@ function ProfileHome() {
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
   );
   return (
-    <section className="ui-stack mobile-drilldown-page" aria-label="我的">
+    <section className="ui-stack mobile-drilldown-page mobile-profile" aria-label="我的">
       <nav className="mobile-page-menu" aria-label="个人与业务入口">
         <MobileNavLink to="/me/account">用户中心</MobileNavLink>
         {shortcuts.map((entry) => <MobileNavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</MobileNavLink>)}
@@ -28,7 +29,7 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
   const parent = isOverview ? "/me" : "/me/account";
   const parentLabel = isOverview ? "我的" : "用户中心";
   return (
-    <section className="ui-stack mobile-drilldown-page" aria-label={accountTitles[section]}>
+    <section className="ui-stack mobile-drilldown-page mobile-profile" aria-label={accountTitles[section]}>
       <MobilePageHeader title={accountTitles[section]} parent={parent} parentLabel={parentLabel} />
       <UserCenterPage section={section} />
       {isOverview && <nav className="mobile-page-menu" aria-label="账号设置">

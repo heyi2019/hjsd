@@ -156,23 +156,6 @@
   text-align: center;
 }
 
-.mobile-settings .mobile-drilldown-page__header {
-  background: linear-gradient(110deg,
-    color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)),
-    var(--color-antd-bg-container));
-  padding-inline: var(--space-1) var(--space-3);
-}
-
-.mobile-settings .mobile-page-menu {
-  background: var(--color-antd-bg-container);
-  border-radius: var(--radius-14);
-}
-
-.mobile-settings .mobile-page-menu__link {
-  gap: var(--space-3);
-  padding-inline: var(--space-3);
-}
-
 .mobile-settings .order-import-file {
   position: relative;
   display: flex;

@@ -65,6 +65,7 @@ export function InventoryRebateModal(props: {
   const idempotency = useIdempotencyDraft();
   const open = Boolean(props.account);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVREBATE" : undefined);
+  const customFieldCount = Object.values(config).filter((field) => field.is_custom && field.is_active).length;
   const { labels } = useOrderFormSectionLabels(open ? "INVREBATE" : undefined);
 
   useEffect(() => {
@@ -255,7 +256,7 @@ export function InventoryRebateModal(props: {
     <BusinessActionModal
       mobileCard
       title="登记返点"
-      fieldCount={3 + Object.keys(config).length}
+      fieldCount={3 + customFieldCount}
       open={open}
       destroyOnHidden
       wrapClassName="inventory-rebate-modal"

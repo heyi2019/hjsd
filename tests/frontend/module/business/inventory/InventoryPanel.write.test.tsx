@@ -447,6 +447,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "返点" }));
     expect(await screen.findByText("登记返点")).toBeInTheDocument();
     const receipt = await screen.findByLabelText("返点凭据");
+    expect(receipt.closest(".business-form-layout-1x5")).not.toBeNull();
     expect(await screen.findByText("返点补充资料")).toBeInTheDocument();
     expect(screen.queryByLabelText("返点日期")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("返点比例")).not.toBeInTheDocument();

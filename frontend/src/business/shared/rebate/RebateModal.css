@@ -12,6 +12,9 @@
 .business-registration-modal .business-registration-form > .rebate-core-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
+.business-registration-modal.business-form-layout-1x5 .business-registration-form > .rebate-core-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
 
 /* 标题与明细表属于同一组，去掉通用表单的额外上边距和表格自带间距，避免双重留白。 */
 .inventory-rebate-details {

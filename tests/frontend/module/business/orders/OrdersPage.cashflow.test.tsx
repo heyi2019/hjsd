@@ -465,6 +465,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.type(within(modal).getByLabelText("金额"), "500");
     await ui.type(within(modal).getByLabelText("收支备注"), "客户取消");
     await ui.type(await within(modal).findByLabelText("收支凭据"), "凭据1");
+    expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
     expect(within(modal).getByText("支出")).toBeInTheDocument();
     await clickModalOk(modal);
     await waitFor(() =>

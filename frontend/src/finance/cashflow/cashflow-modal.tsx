@@ -2,7 +2,7 @@ import { Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { currentDevUser, normalizeError } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
@@ -35,6 +35,11 @@ export function CashflowModal({
   const session = useRequestSession(target?.orderId);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const open = Boolean(target);
+  const fieldConfig = useOrderFormConfig(open ? scope : undefined);
+  const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
+  const fieldCount = 4 + Number(showOperator) + customFieldCount;
+  const modalWidth = fieldCount <= 10 ? 760 : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   const { username } = useSession();
 
   useEffect(() => {
@@ -97,8 +102,8 @@ export function CashflowModal({
       mobileCard
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
-      width={760}
-      fieldCount={showDetails ? 5 : showOperator ? 5 : 4}
+      width={modalWidth}
+      fieldCount={fieldCount}
       open={open}
       confirmLoading={submitting}
       okText="保存"
@@ -116,7 +121,8 @@ export function CashflowModal({
         disabled={submitting}
         onFinish={submit}
       >
-        <FieldConfigScope scope={scope} active={open}>
+        <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
+          <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
           <div className="cashflow-form-grid">
           <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
             <UiSelect
@@ -141,7 +147,7 @@ export function CashflowModal({
           </CfgItem>
           </div>
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
-        </FieldConfigScope>
+        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessRegistrationForm>
       {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
     </BusinessActionModal>

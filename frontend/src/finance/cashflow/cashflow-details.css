@@ -1,7 +1,30 @@
 .cashflow-form-grid {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3) var(--space-px20);
+}
+
+:is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 761px) {
+  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1041px) {
+  :is(.business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 520px) {
+  :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .cashflow-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cashflow-form-grid > .ant-form-item {

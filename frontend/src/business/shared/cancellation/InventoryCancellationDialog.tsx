@@ -13,7 +13,7 @@ import {
 } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { money } from "../../../shared/lib/format";
 import { compareMoney } from "../../../shared/lib/money";
 import { moneyRules } from "../../../shared/lib/validators";
@@ -77,8 +77,14 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const accountLabel = props.accountLabel ?? "收款账户";
   const offsetLabel = props.scope === "INVREFUND" ? "入库流水" : "售出流水";
   const operatorLabel = props.scope === "INVREFUND" ? "入账操作人" : "退款操作人";
+  const fieldConfig = useOrderFormConfig(props.open ? props.scope : undefined);
+  const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
+  const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
+  const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
+  const width = fieldCount <= 10 ? 720 : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   return (
-    <BusinessActionModal size="compact" width={720} wrapClassName="inventory-void-modal"
+    <BusinessActionModal size="compact" width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
       title={props.title}
       open={props.open}
       okText={props.okText}
@@ -95,7 +101,8 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope={props.scope} form={props.form} onFinish={props.onFinish} disabled={props.submitting}>
         <div className="inventory-cancellation-note">{props.description}</div>
-        <FieldConfigScope scope={props.scope} active={props.open}>
+        <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
+          <FieldConfigStatus scope={props.scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
           <AdaptiveFormGrid className="inventory-void-fields">
             {props.offsetEvents?.length ? (
               <CfgItem
@@ -139,7 +146,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
             >
               <MoneyInput aria-label={amountLabel} placeholder={`请输入${amountLabel}`} />
             </CfgItem>
-            {(!props.allowZeroRefund || Number(refundAmount) > 0) && <CfgItem alwaysActive name="pool_id" label={accountLabel} fixedLabel={accountLabel} rules={[{ required: true, message: `请选择${accountLabel}` }]}>
+            {showPool && <CfgItem alwaysActive name="pool_id" label={accountLabel} fixedLabel={accountLabel} rules={[{ required: true, message: `请选择${accountLabel}` }]}>
               <Select placeholder={`请选择${accountLabel}`} options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent={`暂无可用${accountLabel}`} />
             </CfgItem>}
             {props.employees ? <ResponsibleEmployeeSelect name="operator_user_ids" label={operatorLabel} employees={props.employees} className="order-cancel-employee" /> : null}
@@ -148,7 +155,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
             <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
           </CfgItem>
           <CustomFieldSections testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"} />
-        </FieldConfigScope>
+        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessRegistrationForm>
     </BusinessActionModal>
   );

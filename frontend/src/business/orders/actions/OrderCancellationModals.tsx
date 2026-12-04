@@ -1,7 +1,7 @@
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
@@ -84,11 +84,17 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
     hasSharedCancellation,
     submitCancelTransaction,
   } = controller;
+  const scope = cancelInstallmentTarget ? "INVCANCEL" : cancelScope;
+  const open = Boolean(cancelInstallmentTarget || (cancelOrderTarget && !hasSharedCancellation));
+  const fieldConfig = useOrderFormConfig(open ? scope : undefined);
+  const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
+  const hasEvents = Boolean(cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length);
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
   return (
       <BusinessActionModal
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
-        fieldCount={6}
-        open={Boolean(cancelInstallmentTarget || (cancelOrderTarget && !hasSharedCancellation))}
+        fieldCount={2 + (hasEvents ? 4 : 0) + customFieldCount}
+        open={open}
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
         okText="确认取消"
@@ -100,8 +106,9 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope={cancelInstallmentTarget ? "INVCANCEL" : cancelScope} form={cancelForm} onFinish={submitCancelTransaction} disabled={cancelSubmitting}>
-          <FieldConfigScope scope={cancelInstallmentTarget ? "INVCANCEL" : cancelScope} active={Boolean(cancelOrderTarget || cancelInstallmentTarget)}>
-          <Typography.Paragraph type="secondary">
+          <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
+          <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+          <Typography.Paragraph type="secondary" className="ui-grid-full">
             {cancelInstallmentTarget
               ? cancelRefundIntro()
               : cancelScope === "INVREFUND"
@@ -149,7 +156,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
             <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
           </CfgItem>
           <CustomFieldSections testIdSuffix="order-cancel" />
-          </FieldConfigScope>
+          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
         </BusinessRegistrationForm>
       </BusinessActionModal>
   );

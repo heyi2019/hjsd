@@ -1,16 +1,30 @@
-/* 取消交易的金额和收款账户始终保持同一行，避免紧凑弹窗误触发窄屏规则。 */
 .adaptive-form-grid.inventory-void-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
   column-gap: var(--space-3);
 }
-
-/* 取消弹窗需要给两列字段留出可用输入宽度，标签也从内容区左侧开始排列。 */
-.inventory-void-modal .ant-modal {
-  --resizable-modal-width: min(720px, calc(100vw - 32px));
+:is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .adaptive-form-grid.inventory-void-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 761px) {
+  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .adaptive-form-grid.inventory-void-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1041px) {
+  :is(.business-form-layout-4x5, .business-form-layout-build-order) .adaptive-form-grid.inventory-void-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .adaptive-form-grid.inventory-void-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 库存取消与订单台账取消共用：先明确影响，再填写资金与原因。 */
 .inventory-void-modal .inventory-cancellation-note {
+  grid-column: 1 / -1;
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));

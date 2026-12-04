@@ -370,6 +370,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
     await ui.type(await within(modal).findByLabelText("取消凭据"), "凭据A");
+    expect(modal.closest(".business-form-layout-1x5")).not.toBeNull();
     const optional = within(modal).getByLabelText("可选数字");
     await ui.type(optional, "17");
     await ui.clear(optional);

@@ -273,12 +273,31 @@
 /* 容器内错误提示（Modal / Drawer 内部）下边距：原用内联 style 控制，迁移到此处（ui_guards 规则 11）。 */
 .inline-error { margin-block-end: var(--space-3); }
 .order-cancel-meta {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
   width: 100%;
   max-width: 100%;
+}
+:is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .order-cancel-meta {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 761px) {
+  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .order-cancel-meta {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1041px) {
+  :is(.business-form-layout-4x5, .business-form-layout-build-order) .order-cancel-meta {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .order-cancel-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .order-cancel-meta .ant-form-item,

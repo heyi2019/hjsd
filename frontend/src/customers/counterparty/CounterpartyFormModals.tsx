@@ -31,6 +31,7 @@ export function CounterpartyFormModals({
   const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
   const { labels } = useOrderFormSectionLabels(open || editTarget ? "COUNTERPARTY" : undefined);
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
+  const activeExtraCount = fieldDefs.filter((field) => field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const write = useAsyncAction();
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
@@ -101,7 +102,7 @@ export function CounterpartyFormModals({
       <BusinessActionModal
         mobileCard
         wrapClassName="customer-form-modal"
-        title="新建合作方" fieldCount={5} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} mobileFooterAction={createAction}>
+        title="新建合作方" fieldCount={5 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} mobileFooterAction={createAction}>
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
@@ -137,7 +138,7 @@ export function CounterpartyFormModals({
         mobileCard
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
-        fieldCount={6}
+        fieldCount={6 + activeExtraCount}
         open={Boolean(editTarget)}
         closable={!write.pending}
         maskClosable={!write.pending}

@@ -47,6 +47,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
   const [createOpen, setCreateOpen] = useState(false);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
+  const activeExtraCount = Object.values(config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
   const write = useAsyncAction();
@@ -181,7 +182,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       mobileCard
       wrapClassName="customer-form-modal"
       title="新增客户需求"
-      fieldCount={5}
+      fieldCount={6 + activeExtraCount}
       open={createOpen}
       closable={!write.pending}
       maskClosable={!write.pending}

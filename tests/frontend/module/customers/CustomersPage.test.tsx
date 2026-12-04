@@ -540,6 +540,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: /新建合作方$/ }));
     await user.type(await screen.findByLabelText("名称"), "新合作方");
     await user.type(await screen.findByLabelText("合作方新字段"), "更新后的字段值");
+    expect(screen.getByLabelText("合作方新字段").closest(".business-form-layout-2x5")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "建档" }));
     await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({
       extra_values: { new_custom_field: "更新后的字段值" },

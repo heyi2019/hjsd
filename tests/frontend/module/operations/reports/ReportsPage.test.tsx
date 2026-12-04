@@ -344,6 +344,14 @@ describe("ReportsPage：经营中心报表", () => {
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
   });
 
+  it("我的收益不依赖全员员工目录", async () => {
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"));
+    renderLight(<Commission range={{ params: {}, picker: null }} mine />, { user: "admin" });
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
+    expect(employeesApi.list).not.toHaveBeenCalled();
+    expect(screen.queryByText(/员工目录加载失败/)).not.toBeInTheDocument();
+  });
+
   it("非全量数据范围的用户只能查看并导出自己的分润", async () => {
     renderLight(<ReportsPage initialReportTab="commission" />, { user: "operator" });
     await waitFor(() => expect(reportsApi.commission).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));

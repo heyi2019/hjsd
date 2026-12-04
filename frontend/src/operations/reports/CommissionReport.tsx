@@ -25,8 +25,6 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const mine = requestedMine || !canViewAll;
   const [sortDesc, setSortDesc] = useState(true);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions();
-  const employeeError = employeeCause ? { ...normalizeError(employeeCause), message: `员工目录加载失败：${normalizeError(employeeCause).message}` } : null;
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
   const { page, pageSize, onPageChange } = useReportPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]));
   const commissionParams = {
@@ -40,6 +38,11 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     () => reportsApi.commission({ ...commissionParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
     [params.from, params.to, mine, selectedUserId, page, pageSize, sortDesc],
   );
+  const needsEmployeeDirectory = !mine || Boolean(data?.order_groups.some((group) => group.orders.some((row) =>
+    row.user_id != null && !row.user_name && !data.people?.some((person) => person.user_id === row.user_id),
+  )));
+  const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions(needsEmployeeDirectory);
+  const employeeError = needsEmployeeDirectory && employeeCause ? { ...normalizeError(employeeCause), message: `员工目录加载失败：${normalizeError(employeeCause).message}` } : null;
   const count = data?.total.order_count ?? 0;
   useEffect(() => {
     const lastPage = Math.max(1, Math.ceil(count / pageSize));

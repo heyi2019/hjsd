@@ -639,7 +639,7 @@ describe("FinancePage：资金总览", () => {
       await ui.click(screen.getByRole("tab", { name: kind }));
       const row = (await screen.findByText(kind === "对账" ? "测试对账账户" : kind === "工作室运营" ? "STUDIO-51" : "ZC00001")).closest("tr") as HTMLElement;
       expect(within(row).queryByText("经营主池")).not.toBeInTheDocument();
-      expect(within(row).getByText(kind === "资金明细" ? "账户 1" : "1")).toBeInTheDocument();
+      expect(within(row).getByText("账户 1")).toBeInTheDocument();
     } finally {
       await act(async () => { finishPools(pools); await pending; });
     }

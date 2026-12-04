@@ -3,7 +3,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
-import { Space, Tooltip } from "antd";
+import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
@@ -23,13 +23,13 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
   const reconciliationColumns: ColumnsType<Reconciliation> = [
     { title: "资金账户", key: "pool", render: (_v, row) => {
       const poolName = fundsReady ? pools.find((item) => item.id === row.pool_id)?.name : undefined;
-      const current = poolName ?? row.pool_id;
+      const current = poolName ?? `账户 ${row.pool_id}`;
       return row.account_label && row.account_label !== poolName
         ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
         : current;
     } },
     { title: "对账日期", dataIndex: "reconciled_on" },
-    { title: <Tooltip title="创建对账时，截至对账日期已入账流水的累计净额">系统余额</Tooltip>, key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
+    { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
     { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <MoneyText value={row.statement_balance} /> },
     { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.difference} /> },
     { title: "状态", dataIndex: "status", render: (v: string, row) => <StatusTag status={v} label={row.auto_matched ? "已对平" : configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },

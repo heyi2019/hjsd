@@ -101,7 +101,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     {
       title: "资金账户",
       key: "pool_name",
-      render: (_v, row) => ((ctrl?.fundsReady ?? true) ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? row.pool_id,
+      render: (_v, row) => ((ctrl?.fundsReady ?? true) ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? `账户 ${row.pool_id}`,
     },
     {
       title: "收支",

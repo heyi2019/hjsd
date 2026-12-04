@@ -36,8 +36,8 @@ function renderOrderParties(
           onPartyClick(party);
         }}
       >
-        {party.entityType === "customer" ? "客户" : "合作方"}_{PARTY_ROLE_LABEL[party.role] ?? party.role}：{party.display_name}
-      </Typography.Link> : <span>{party.entityType === "customer" ? "客户" : "合作方"}_{PARTY_ROLE_LABEL[party.role] ?? party.role}：{party.display_name}</span>}
+        {party.entityType === "customer" ? "客户" : "合作方"}（{PARTY_ROLE_LABEL[party.role] ?? party.role}）：{party.display_name}
+      </Typography.Link> : <span>{party.entityType === "customer" ? "客户" : "合作方"}（{PARTY_ROLE_LABEL[party.role] ?? party.role}）：{party.display_name}</span>}
       {index < parties.length - 1 ? "、" : null}
     </span>
   ))}</span>;

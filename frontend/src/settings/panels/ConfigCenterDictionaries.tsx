@@ -9,6 +9,7 @@ import { useSession } from "../../shared/state/session";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, InlineError, Select } from "../../shared/ui";
 import { OptionDictionarySection } from "../options/IntermediaryPlatformSettingsPanel";
+import "./ConfigCenterDictionaries.css";
 
 export function useConfigDictionaries() {
   const { can } = useSession();
@@ -58,7 +59,7 @@ export function AddDictionary({ dictionaries, onCreated }: { dictionaries: Dicti
       新增字典
     </button>
     {!loading && !error && availableFields.length === 0 && <Typography.Text type="secondary">请先添加自定义单选或多选字段</Typography.Text>}
-    <BusinessActionModal title="新增字典" size="compact" fieldCount={2} open={open} confirmLoading={action.pending}
+    <BusinessActionModal title="新增字典" size="compact" fieldCount={2} wrapClassName="config-center-dictionary-modal" open={open} confirmLoading={action.pending}
       cancelButtonProps={{ disabled: action.pending }} closable={!action.pending} maskClosable={!action.pending}
       onCancel={() => { if (!action.isPending()) setOpen(false); }} onOk={() => void form.submit()} okText="创建">
       <InlineError error={action.error} />

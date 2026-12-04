@@ -1,0 +1,7 @@
+.config-center-dictionary-modal .business-registration-form .ant-form-item .ant-form-item-row {
+  grid-template-columns: 120px minmax(0, 1fr);
+}
+
+.config-center-dictionary-modal .business-registration-form .ant-form-item-label {
+  text-align: left;
+}

@@ -9,21 +9,6 @@
   grid-column: 1 / -1;
 }
 
-.reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-label {
-  width: 100% !important;
-  padding: 0 0 var(--space-1) !important;
-}
-
-.reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-control {
-  width: 100% !important;
-}
-
 .reconciliation-modal__difference {
   padding: 10px 12px;
   background: var(--color-surface);
@@ -43,6 +28,21 @@
 }
 
 @media (max-width: 640px) {
+  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-label {
+    width: 100% !important;
+    padding: 0 0 var(--space-1) !important;
+  }
+
+  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-control {
+    width: 100% !important;
+  }
+
   .reconciliation-modal__difference span {
     display: block;
     margin: 4px 0 0;

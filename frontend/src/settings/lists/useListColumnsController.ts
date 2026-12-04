@@ -21,6 +21,8 @@ export function useListColumnsController() {
   const [bindingColumn, setBindingColumn] = useState<ListColumnConfig | null>(null);
   const [fieldOptions, setFieldOptions] = useState<ListCustomFieldOption[]>([]);
   const [addError, setAddError] = useState<NormalizedError | null>(null);
+  const [fieldError, setFieldError] = useState<NormalizedError | null>(null);
+  const [fieldsLoading, setFieldsLoading] = useState(false);
   const addSession = useRequestSession(`${addOpen}:${activeScope}`);
   const [selectedField, setSelectedField] = useState<string | undefined>();
   const [customLabel, setCustomLabel] = useState("");
@@ -56,15 +58,22 @@ export function useListColumnsController() {
     if (loadedScopes) applyScopes(loadedScopes, activeScopeRef.current || undefined);
   }, [applyScopes, loadedScopes]);
 
-  useEffect(() => {
-    if (!addOpen) return;
+  const loadFields = useCallback(() => {
     const token = addSession.start();
+    setFieldsLoading(true);
+    setFieldError(null);
     void listColumnsApi.customFields().then((items) => {
       if (addSession.isCurrent(token)) setFieldOptions(items);
     }).catch((err) => {
-      if (addSession.isCurrent(token)) setAddError(normalizeError(err));
+      if (addSession.isCurrent(token)) setFieldError(normalizeError(err));
+    }).finally(() => {
+      if (addSession.isCurrent(token)) setFieldsLoading(false);
     });
-  }, [addOpen, addSession]);
+  }, [addSession]);
+
+  useEffect(() => {
+    if (addOpen) loadFields();
+  }, [addOpen, loadFields]);
 
   const reloadPanel = useCallback(async () => {
     setMutationError(null);
@@ -181,6 +190,7 @@ export function useListColumnsController() {
     setCustomLabel("");
     setFieldOptions([]);
     setAddError(null);
+    setFieldError(null);
   };
 
   const submitAdd = async () => {
@@ -245,11 +255,11 @@ export function useListColumnsController() {
 
 
   return {
-    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel, bindingColumn,
+    scopes, activeScope, rows, error, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
-    batchSetVisible, resetAll, openAdd, submitAdd, removeCustom,
+    batchSetVisible, resetAll, openAdd, submitAdd, removeCustom, loadFields,
     groupedFieldOptions, selectedOptionLabel,
   };
 }

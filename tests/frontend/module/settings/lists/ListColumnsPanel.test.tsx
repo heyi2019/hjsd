@@ -371,6 +371,20 @@ describe("ListColumnsPanel", () => {
     expect(await within(dialog).findByText("候选字段加载失败")).toBeInTheDocument();
   });
 
+  it("候选字段加载失败后可在弹窗内重试并继续添加列", async () => {
+    vi.mocked(listColumnsApi.customFields).mockRejectedValueOnce(new Error("候选字段加载失败"));
+    renderLight(<ListColumnsPanel />);
+    await screen.findByText("订单号");
+    await userEvent.click(screen.getByRole("button", { name: "新增列" }));
+    const dialog = within(screen.getByRole("dialog", { name: "新增自定义列" }));
+    expect(await dialog.findByText("候选字段加载失败")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "重新加载" }));
+    await userEvent.click(dialog.getByRole("combobox", { name: "自定义列来源字段" }));
+    await userEvent.click(await screen.findByTitle("VIP 标签"));
+    await userEvent.click(dialog.getByRole("button", { name: "确认新增" }));
+    await waitFor(() => expect(listColumnsApi.addCustom).toHaveBeenCalledWith("LEDGER", "vip_tag", "CUSTOMER", ""));
+  });
+
   it("重新打开弹窗后不接受上次候选字段请求的结果", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof listColumnsApi.customFields>>) => void;
     vi.mocked(listColumnsApi.customFields).mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));

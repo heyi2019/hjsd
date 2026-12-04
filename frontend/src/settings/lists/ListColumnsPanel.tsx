@@ -39,11 +39,11 @@ const FIXED_OPTIONS = [
 export function ListColumnsPanel() {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const {
-    scopes, activeScope, rows, error, saving, addOpen, addError, selectedField, customLabel, bindingColumn,
+    scopes, activeScope, rows, error, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
-    batchSetVisible, resetAll, openAdd, submitAdd, removeCustom,
+    batchSetVisible, resetAll, openAdd, submitAdd, removeCustom, loadFields,
     groupedFieldOptions, selectedOptionLabel,
   } = useListColumnsController();
 
@@ -289,6 +289,7 @@ export function ListColumnsPanel() {
         destroyOnHidden
       >
         <ErrorBanner error={addError} />
+        <ErrorBanner error={fieldError} onRetry={loadFields} retrying={fieldsLoading} />
         <Typography.Paragraph type="secondary">
           {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
           从候选里选一个字段，把它作为一列加到当前列表：可以是表单自定义字段（SELECT
@@ -301,7 +302,8 @@ export function ListColumnsPanel() {
           <Typography.Text strong>来源字段</Typography.Text>
           <Select
             aria-label="自定义列来源字段"
-            disabled={saving}
+            disabled={saving || fieldsLoading || Boolean(fieldError)}
+            loading={fieldsLoading}
             showSearch
             optionFilterProp="label"
             placeholder="选择字段（表单自定义 / 数据中已有值）"

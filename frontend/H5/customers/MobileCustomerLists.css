@@ -56,3 +56,15 @@
 .mobile-customers .mobile-record__toggle { position: absolute; inset: 28px 0 auto auto; width: 30px; min-height: 24px; font-size: 0; }
 
 .mobile-customers .customer-record-actions summary::-webkit-details-marker { display: none; }
+
+@media (max-width: 360px) {
+  .mobile-customers .mobile-record > dl:first-child > :is([data-field-key="created_at"], [data-field-key="budget"]) {
+    grid-column: 1 / 4;
+    grid-row: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .mobile-customers .mobile-record > dl:first-child > .mobile-record__actions:has(details[open]) {
+    grid-row: 4;
+  }
+}

@@ -55,7 +55,7 @@ export function BusinessDictionaryPanel() {
   return (
     <Card className="glass business-dictionary" title="业务分类口径" extra={<PermissionButton permission="option-set.manage" disabled={!documentState} onClick={() => { setDraft(currentText); write.clearError(); setOpen(true); }}>编辑</PermissionButton>}>
       {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
-      <BusinessDictionaryView text={currentText} />
+      {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
       <Modal title="编辑业务字典说明" open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={760} destroyOnHidden>
         {write.error && <Alert type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
@@ -22,6 +22,24 @@ function setUpTextareaLayout() {
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
+});
+
+it("业务字典读取失败时不显示未经确认的默认说明，重试后显示保存内容", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let fail!: (error: Error) => void;
+  vi.mocked(api.get).mockImplementation((path) => path === "/business-dictionary"
+    ? new Promise((_resolve, reject) => { fail = reject; }) as never
+    : Promise.resolve({ data: [] }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  expect(screen.queryByText("本方承担资金、库存和利润。")).not.toBeInTheDocument();
+  await act(async () => fail(new Error("读取失败")));
+  expect(await screen.findByText(/业务字典加载失败/)).toBeInTheDocument();
+  expect(screen.queryByText("本方承担资金、库存和利润。")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+  vi.mocked(api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary"
+    ? { overrides: { "business_mode.self": "已保存的自营说明" }, revision: "v2" } : [] }) as never);
+  await ui.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByText("已保存的自营说明")).toBeInTheDocument();
 });
 
 it("业务字典按账号流转、资金动作和账务动作三层结构渲染", async () => {

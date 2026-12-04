@@ -1,0 +1,8 @@
+.settings-config-edit .business-registration-form > .ant-form-item .ant-form-item-row {
+  align-items: start;
+}
+
+.settings-config-edit .business-registration-form > .ant-form-item .ant-form-item-label > label {
+  min-height: var(--ui-control-height);
+  align-items: center;
+}

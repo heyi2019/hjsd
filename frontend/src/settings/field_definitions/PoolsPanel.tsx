@@ -1,6 +1,7 @@
 import { useSession } from "../../shared/state/session";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import "./SettingsEditModal.css";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -178,7 +179,7 @@ export function PoolsPanel() {
           </Form.Item>
         </BusinessRegistrationForm></FieldConfigScope>
       </PermissionGate>
-      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.code}` : "编辑资金账户"} fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.code}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
         <InlineError error={editError} />
         {editError?.code === "VERSION_CONFLICT" && <PermissionButton permission="pool.manage" size="small" onClick={closeEditing}>放弃修改并重新加载</PermissionButton>}
         <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm

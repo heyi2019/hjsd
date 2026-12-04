@@ -1,6 +1,7 @@
 import { useSession } from "../../shared/state/session";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import "./SettingsEditModal.css";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Form, Input, Space, Switch, Typography, InputNumber } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -103,7 +104,7 @@ export function OrderTypesPanel() {
           业务类型固定为回收、提号和代挂；代码不可修改。「零本金」表示该业务不垫付本金（如 DG 代挂），登记本金支出会被拒绝。
         </Typography.Paragraph>
       </PermissionGate>
-      <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.code}` : "编辑业务类型"} fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
+      <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.code}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
         <ErrorBanner error={editAction.error} />
         <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm
           layout="horizontal"

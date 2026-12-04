@@ -123,3 +123,16 @@
   text-align: center;
   white-space: nowrap;
 }
+
+.mobile-finance .mobile-record > dl:first-child:has([data-field-key="reconciled_on"]) {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+}
+.mobile-finance .mobile-record > dl:first-child:has([data-field-key="reconciled_on"]) > [data-field-key="pool"] {
+  grid-column: 1 / -1;
+  padding-inline-end: 70px;
+}
+.mobile-finance .mobile-record > dl:first-child:has([data-field-key="reconciled_on"]) > [data-field-key="status"] {
+  position: absolute;
+  inset-inline-end: 28px;
+  top: 0;
+}

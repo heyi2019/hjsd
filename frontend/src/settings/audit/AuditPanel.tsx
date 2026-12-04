@@ -51,8 +51,14 @@ export function AuditPanel() {
   const [toDate, setToDate] = useState("");
   const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const load = useCallback(async () => {
     const request = ++requestRef.current;
+    if (invalidDateRange) {
+      setLoading(false);
+      setError({ message: "开始日期不能晚于结束日期" });
+      return;
+    }
     setLoading(true);
     try {
       const result = await auditApi.list({
@@ -74,7 +80,7 @@ export function AuditPanel() {
     } finally {
       if (request === requestRef.current) setLoading(false);
     }
-  }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize]);
+  }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize, invalidDateRange]);
   useEffect(() => { setPage(1); }, [configItem, entityType, entityId, action, actor, fromDate, toDate]);
   useEffect(() => { void load(); return () => { requestRef.current += 1; }; }, [load]);
   useEffect(() => {
@@ -97,7 +103,7 @@ export function AuditPanel() {
   ];
   return (
     <section className="ui-stack">
-      <ErrorBanner error={error} onRetry={() => void load()} />
+      <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
       <ListPanelCard title="审计记录" filterLayout="flex" filterClassName="audit-filter-bar"
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
@@ -154,7 +160,7 @@ export function AuditPanel() {
           />
         </>}>
         <DataTable<AuditLogRow> className="settings-summary-records" mobileSummary={["action", "occurred_at", "actor"]}
-          columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
+          columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>
   );

@@ -61,6 +61,25 @@ describe("AuditPanel：审计记录", () => {
     expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 20, offset: 20 }));
   });
 
+  it("结束日期早于开始日期时提示错误，修正后恢复查询", async () => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("审计经办人");
+    const start = screen.getByLabelText("审计开始日期");
+    const end = screen.getByLabelText("审计结束日期");
+    await ui.type(start, "2026-12-31");
+    await ui.keyboard("{Enter}");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: "2026-12-31" })));
+    await ui.type(end, "2026-01-01");
+    await ui.keyboard("{Enter}");
+    expect(await screen.findByText("开始日期不能晚于结束日期")).toBeInTheDocument();
+    expect(auditApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ from: "2026-12-31", to: "2026-01-01" }));
+    await ui.clear(end);
+    await ui.type(end, "2027-01-01");
+    await ui.keyboard("{Enter}");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: "2026-12-31", to: "2027-01-01" })));
+    expect(await screen.findByText("审计经办人")).toBeInTheDocument();
+  });
+
   it("加载并展示审计行", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
       rows[0],

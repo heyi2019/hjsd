@@ -37,7 +37,7 @@
 - **金额**：用 `Amount` + `to_money()`，禁 float；写路径走 Service 事务 + `record_audit`；按月聚合走 Python 层 `operations/_shared.py::_month_key()`，禁 `func.strftime` / `func.json_extract`。
 - **迁移/发布**：活动链为 0001 基线（create_all + seed_catalog）、0002 字典编码迁移、0003 分润规则有效期迁移、0004 分润规则编码迁移、0005 押金部分损失状态迁移、0006 四项已下线表单配置清理与 0007 资金收支登记入口来源、0008 合并业务字典、游戏渠道、审计文案、返点幂等响应、表单配置、对账差额及自定义列来源等迁移、0009 工作室手工收支删除时间；改 ORM 仍需维护基线，落后库绝不 stamp；上线按版本原地升级，0002 至 0009 回退需恢复迁移前备份。`push origin/main` = 上线，须单独确认；分支只留 main/dev；发布记录统一维护于 `docs/版本管理.md`。
 - **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 6 条契约必须全绿（core↛domain、shared↛业务域、business↛finance、settings↛business、settings↛workbench、customers↛business；以文件内 `[importlinter:contract:*]` 段为准）；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
-- **拆分纪律**：拆测试文件须同步 4 处元数据（`tests/manifest.json`、`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
+- **拆分纪律**：文件数与用例数按运行器实际收集结果统计。拆测试文件须同步分组和功能元数据（`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。
 - 前端异步竞态：弹窗目标/开关变化后旧请求不得回写新表单——用 `useRequestSession(key)`（11 处在用，含 hook 透传），且**必须在每个 async 回写前检查 `session.isCurrent(token)`**；只建会话不检查等于没防。卸载/切目标由 hook 失效，调用方负责守卫回写。新建弹窗若漏配会导致"切目标后旧响应覆盖新数据"，测试难捕获。
 - 前端写操作契约（每条写路径都必须满足，实现手段不限）：进行中防重（连点不二次提交）、`pending` 绑按钮/Modal loading、错误归一化后放进**当前可见容器**（Modal 内用 Modal 内 Alert，只放页面顶部会被遮罩挡住）。`useAsyncAction`（26 处在用）已收敛这三点，优先复用；部分面板用手写 `useRef` 闸门/state 实现同样契约，属既有写法不必强改。幂等写用 `useIdempotencyDraft`（7 处）：同一草稿重试复用同一请求键，切草稿才换键；键错会重复入账。

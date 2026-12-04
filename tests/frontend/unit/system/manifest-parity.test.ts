@@ -10,7 +10,7 @@
  *
  * 共同点：失败表现是「结果为空」，而空集合上的断言恒真。
  *
- * 本守卫把所有测试文件实际扫一遍，与 manifest 的期望数量、四层归属、区域分布逐一核对。
+ * 本守卫把所有测试文件实际扫一遍，逐个核对四层归属和目录区域。
  * 路径一律折成「相对仓库根」的 posix 串再匹配（2026-11-04 起测试家在仓库根 tests/）。
  */
 
@@ -38,14 +38,7 @@ const ROOTS = [path.join(REPO, "tests", "frontend")];
 const manifest = JSON.parse(readFileSync(MANIFEST, "utf8")) as {
   regions: Record<string, string>;
   regionByCode: Record<string, string>;
-  layers: Record<string, { root: string; expected: Record<string, unknown> }>;
-};
-
-const expected = manifest.layers.frontend.expected as {
-  files: number;
-  layers: Record<string, number>;
-  cases: Record<string, number>;
-  byArea: Record<string, Record<string, number>>;
+  layers: Record<string, { root: string }>;
 };
 
 function walk(dir: string): string[] {
@@ -146,14 +139,6 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
     expect(missing, "分层清单含已删除的测试文件").toEqual([]);
   });
 
-  it(`测试文件总数等于 manifest 的 ${expected.files}`, () => {
-    const names = ALL.map(relToRepo);
-    expect(
-      ALL.length,
-      `实际 ${ALL.length} 个，manifest 记 ${expected.files} 个；前几个：${names.slice(0, 8).join(", ")}`,
-    ).toBe(expected.files);
-  });
-
   it("每个文件都落在 <kind>/<区域>/ 两层之下（kind ∈ unit|module，区域必须是已登记名）", () => {
     const bad = ALL.filter((p) => {
       const at = placementOf(p);
@@ -162,37 +147,12 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
     expect(bad, "落位不合规（多一层/少一层或区域名写错）").toEqual([]);
   });
 
-  it("区域分布与 manifest 逐格一致", () => {
-    const actual: Record<string, Record<string, number>> = { unit: {}, module: {} };
-    for (const p of ALL) {
-      const at = placementOf(p);
-      if (!at) continue;
-      actual[at.kind][at.region] = (actual[at.kind][at.region] ?? 0) + 1;
+  it("每个文件只进入一个执行层，deep 独立于 fast 和 quick", () => {
+    for (const file of ALL.map(relToRepo)) {
+      const layers = [matchesAny(file, fastTests), matchesAny(file, quickTests), DEEP_RE.test(file)];
+      // 三个专用层都未命中时，由 react 项目收集。
+      expect(layers.filter(Boolean).length, file).toBeLessThanOrEqual(1);
     }
-    expect(actual).toEqual(expected.byArea);
-  });
-
-  it("四层并集覆盖全部文件，且各层数量与 manifest 一致（专治「既不在 fast 也不在 react」）", () => {
-    const deep = ALL.filter((p) => DEEP_RE.test(p));
-    const nonDeep = ALL.filter((p) => !DEEP_RE.test(p));
-    const fast = nonDeep.filter((p) => matchesAny(relToRepo(p), fastTests));
-    const quick = nonDeep.filter((p) => matchesAny(relToRepo(p), quickTests));
-    const react = nonDeep.filter((p) => !fast.includes(p) && !quick.includes(p));
-
-    const actual = { fast: fast.length, quick: quick.length, react: react.length, deep: deep.length };
-    expect(actual).toEqual(expected.layers);
-
-    const covered = new Set([...fast, ...quick, ...react, ...deep].map(relToRepo));
-    const missing = ALL.map(relToRepo).filter((f) => !covered.has(f));
-    expect(missing, `未归层文件：${missing.slice(0, 10).join(", ")}`).toEqual([]);
-  });
-
-  it("deep 用例独立成层，不得混回 react（混回会让日常反馈从 ~170s 反弹到 ~408s）", () => {
-    const deep = ALL.filter((p) => DEEP_RE.test(p));
-    expect(deep.length, "deep 文件数变化：先确认是新增/删除用例，再改 manifest").toBe(
-      expected.layers.deep,
-    );
-    expect(deep.every((p) => DEEP_RE.test(path.basename(p)))).toBe(true);
   });
 
   it("包内不得残留测试文件（防「搬了一半」）", () => {

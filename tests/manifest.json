@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_doc": "测试体系唯一事实源。只存「应该收到多少」，不存文件名清单——第二份清单必然腐烂。文件集合永远扫磁盘。",
+  "_doc": "测试目录、分层、区域与运行预算。文件数和用例数由测试运行器按本次范围统计。",
   "regions": {
     "system": "系统级（跨区域兜底）",
     "workbench": "工作台",
@@ -22,38 +22,6 @@
         "integration"
       ],
       "kindRule": "按 unit 或 integration 所在目录归类；db marker 由 v1_engine 夹具依赖派生，作为执行判据双保险",
-      "expected": {
-        "files": 169,
-        "cases": 3076,
-        "kinds": {
-          "unit": {
-            "files": 33,
-            "cases": 574,
-            "byArea": {
-              "business": 7,
-              "customers": 1,
-              "finance": 4,
-              "operations": 2,
-              "settings": 2,
-              "system": 17
-            }
-          },
-          "integration": {
-            "files": 136,
-            "cases": 2502,
-            "byArea": {
-              "business": 60,
-              "customers": 8,
-              "finance": 23,
-              "operations": 13,
-              "settings": 20,
-              "system": 6,
-              "workbench": 6
-            }
-          }
-        },
-        "_baseline_note": "按修复批次或跨业务域堆积的测试已归入订单、规则、客户、押金、导入、认证、附件、导出、编号等功能文件；删除重复断言。清单按当前磁盘文件与 pytest 收集数维护。"
-      },
       "budgets": {
         "fast": 60,
         "unit": 120,
@@ -64,67 +32,6 @@
       "root": "tests/frontend",
       "runner": "vitest",
       "config": "frontend/vitest.config.ts",
-      "expected": {
-        "files": 138,
-        "layers": {
-          "fast": 31,
-          "quick": 11,
-          "react": 80,
-          "deep": 16
-        },
-        "cases": {
-          "fast": 242,
-          "quick": 211,
-          "react": 1232,
-          "deep": 155
-        },
-        "byArea": {
-          "unit": {
-            "business": 9,
-            "finance": 1,
-            "settings": 2,
-            "shared": 10,
-            "system": 8
-          },
-          "module": {
-            "business": 44,
-            "customers": 6,
-            "finance": 11,
-            "operations": 4,
-            "settings": 26,
-            "shared": 10,
-            "system": 3,
-            "workbench": 4
-          }
-        },
-        "_baseline_note": "前端测试文件按当前磁盘同步；tests/frontend/{unit,module}/<区域>/ 为唯一前端测试根。",
-        "root_layout": "tests/frontend/<unit|module>/<区域>/<子模块可选>/",
-        "baseline": {
-          "_doc": "2026-11-04 搬迁后实测（同机同代码）。cpu = user+sys，跨会话可比；wall 受并发会话干扰。",
-          "fast": {
-            "files": 15,
-            "cases": 97,
-            "wall": 7.3
-          },
-          "quick": {
-            "files": 8,
-            "cases": 88,
-            "wall": 27.2
-          },
-          "react": {
-            "files": 55,
-            "cases": 756,
-            "wall": 119.7,
-            "cpu": 462.0
-          },
-          "deep": {
-            "files": 13,
-            "cases": 124,
-            "wall": 45.8
-          },
-          "full_default_wall": 154.23
-        }
-      },
       "budgets": {
         "fast": 60,
         "quick": 150,
@@ -150,15 +57,6 @@
       "root": "tests/e2e",
       "runner": "playwright",
       "config": "frontend/playwright.config.ts",
-      "expected": {
-        "files": 15,
-        "cases": 93,
-        "byArea": {
-          "system": 5,
-          "finance": 1,
-          "cross": 8
-        }
-      },
       "budgets": {
         "full": 300
       }

@@ -15,7 +15,7 @@
 ```text
 tests/
 ├── README.md                     本文件（唯一入口说明）
-├── manifest.json                 三端「应该收到多少」的唯一事实源（只存数量，不存文件名）
+├── manifest.json                 三端测试根、区域映射和运行预算
 ├── backend/                      pytest
 │   ├── conftest.py               11 个共享夹具 + 测试库硬校验 + db 标记派生（唯一一份）
 │   ├── _repo.py                  仓库根定位（禁写 parents[N]，层数一变就错）
@@ -159,7 +159,7 @@ npm run test:changed         # 按 git 变更自动选择文件或区域
 npm run test:e2e             # Playwright + 真实后端 + 每轮独立临时库
 ```
 
-各层现行文件数和收集数见 [manifest.json](manifest.json)。
+各层文件数和用例数见对应测试运行器本次收集结果。
 
 CI（`frontend-gate`）默认按变更选测：`workflow_dispatch` 传 `full_suite=true` → `test:ci` 全量（发版收口）；
 本次提交有前端/测试变更 → `test:changed`（命中公共层或分层配置时运行完整前端测试）；
@@ -296,7 +296,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 
 **模块定位只用别名**：`@` → `frontend/src`，`@fixtures` → `tests/fixtures`；禁止 `./` `../`——相对路径搬目录后可能解析到另一个存在的文件，mock 不报错却没命中被测模块，测试改用真实现照常通过，保护静默消失。守卫是 `unit/system/mock-specifier.test.ts`。`vitest.config.ts` 的 `root` 是仓库根，单文件过滤路径要写仓库根相对路径。
 
-新增测试四步：定层 → 定区域（查 `frontend/scripts/test-changed.mjs` 的 `SRC_DOMAIN_TO_REGION`，未登记先登记）→ 文件名 `<组件>.<关注点>.test.tsx` 唯一 → 更新 `tests/manifest.json` 的 `files / layers / byArea`，否则 `manifest-parity` 红。
+新增测试：定层 → 定区域（查 `frontend/scripts/test-changed.mjs` 的 `SRC_DOMAIN_TO_REGION`，未登记先登记）→ 文件名 `<组件>.<关注点>.test.tsx` 唯一 → 核对实际执行层和选测映射。
 
 ### 7.2 `e2e/`（Playwright）
 

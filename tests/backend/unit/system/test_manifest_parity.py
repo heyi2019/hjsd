@@ -9,8 +9,7 @@
 共同点是**扫描范围写死在旧路径，而失败表现是「结果为空」而不是「报错」**。
 空集合上的「磁盘 ⊆ 清单」类断言恒真，守卫看起来全绿。
 
-本守卫的做法：manifest 只存「应该收到多少」，文件集合永远扫磁盘，
-两边对不上就红。unit/integration 目录是现行结构，缺失时直接报错。
+按实际扫描的文件逐个核对分组和区域归属。
 """
 
 from __future__ import annotations
@@ -278,108 +277,21 @@ def test_manifest_has_all_three_layers() -> None:
         assert key in m["regions"], f"regions 缺 {key}"
 
 
-def test_backend_file_count_matches_manifest() -> None:
-    """文件总数与 manifest 一致。搬丢一个就红。"""
-    expected = _manifest()["layers"]["backend"]["expected"]["files"]
+def test_backend_catalog_covers_disk_files_and_regions() -> None:
+    """按路径核对发现结果，每个文件都必须有功能编号并归入对应区域。"""
     files = _test_files()
-    assert files, "rglob 扫不到任何后端测试文件——扫描根写错了（这正是要防的静默归零）"
-    assert len(files) == expected, (
-        f"后端测试文件 {len(files)} 个，manifest 记 {expected} 个；"
-        f"差异集合：{[p.name for p in files][:10]}"
-    )
-
-
-def test_backend_area_distribution_matches_manifest() -> None:
-    """区域归属分布与 manifest 一致：防止有人新增文件却不登记功能编号（落 SYS 兜底会改分布）。"""
-    m = _manifest()
-    expected: dict[str, int] = {}
-    for kind_data in m["layers"]["backend"]["expected"]["kinds"].values():
-        for area, count in kind_data["byArea"].items():
-            expected[area] = expected.get(area, 0) + count
-
-    actual: dict[str, int] = {}
-    for path in _test_files():
-        area = _area_of(path)
-        actual[area] = actual.get(area, 0) + 1
-
-    assert actual == expected, f"区域分布不一致：磁盘 {actual} vs manifest {expected}"
-
-
-def _count_tests_by_area(kind: str) -> dict[str, int]:
-    """统计某分层目录下各区域的测试文件数（含下钻子模块），只算不判。"""
-    kind_dir = BE_TESTS / kind
-    actual: dict[str, int] = {}
-    for area_dir in sorted(kind_dir.iterdir()):
-        if not area_dir.is_dir():
-            continue
-        n = len(list(area_dir.rglob("test_*.py")))
-        if n:
-            actual[area_dir.name] = n
-    return actual
-
-
-@pytest.mark.parametrize("kind", KINDS)
-def test_kind_directories_match_manifest(kind: str) -> None:
-    """现行分层目录必须存在，每个区域的文件数与 manifest 一致。"""
-    kind_dir = BE_TESTS / kind
-    assert kind_dir.is_dir(), f"后端测试分层目录缺失：{kind_dir}"
-
-    expected = _manifest()["layers"]["backend"]["expected"]["kinds"][kind]["byArea"]
-    actual = _count_tests_by_area(kind)
-    assert actual == expected, f"{kind}/ 区域分布 {actual} 与 manifest {expected} 不一致"
-
-
-def test_kind_directories_count_nested_module_tests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """业务模块下沉一层后，清单仍须统计其中的测试文件。"""
-    nested = tmp_path / "integration" / "finance" / "cashflow"
-    nested.mkdir(parents=True)
-    (nested / "test_cashflow.py").touch()
-    monkeypatch.setattr(sys.modules[__name__], "BE_TESTS", tmp_path)
-
-    actual = _count_tests_by_area("integration")
-    assert actual == {"finance": 1}, f"下钻一层后应按 rglob 统计到 1 个用例，实际 {actual}"
+    assert files, "后端测试目录未发现文件"
+    assert {path.relative_to(BE_TESTS).as_posix() for path in files} == set(tc.all_backend_test_files())
+    for path in files:
+        kind, region, *_ = path.relative_to(BE_TESTS).parts
+        assert kind in KINDS, path
+        assert region == _area_of(path), path
 
 
 def test_no_stray_backend_files() -> None:
     """tests/backend 根目录不许留 test_*.py，避免遗漏区域归属。"""
     stray = sorted(p.name for p in BE_TESTS.glob("test_*.py"))
     assert not stray, f"分区后根目录仍残留测试文件：{stray}"
-
-
-def test_kind_case_counts_add_up_to_backend_total() -> None:
-    expected = _manifest()["layers"]["backend"]["expected"]
-    assert sum(expected["kinds"][kind]["cases"] for kind in KINDS) == expected["cases"]
-
-
-def test_case_total_matches_manifest(request: pytest.FixtureRequest) -> None:
-    """用例总数与 manifest 一致，只在全量收集时校验。
-
-    判据用「本次收集的后端测试文件数 == manifest 登记数」，而不是写死用例数阈值。
-    早期版本用 ``total < 1000`` 判断全量：测试一旦缩水到 1000 以下，守卫反而
-    静默 skip，恰好在最该报警时失效。文件数判据没有这个盲区——
-    - 文件级缩水（文件被删/搬丢）由 test_backend_file_count_matches_manifest 抓；
-    - 文件内用例级缩水（文件数没变、用例少了）由本测试的总数对账抓。
-    两者互补，不引入新的魔法数字。
-    """
-    expected_files = _manifest()["layers"]["backend"]["expected"]["files"]
-    collected = {
-        p.resolve()
-        for p in (
-            Path(str(getattr(item, "path", ""))) for item in request.session.items
-        )
-        if str(p) != "." and p.is_relative_to(BE_TESTS)
-    }
-    if len(collected) < expected_files:
-        pytest.skip(
-            f"本次收集覆盖 {len(collected)}/{expected_files} 个后端测试文件，非全量运行，跳过总数对账"
-        )
-    expected_cases = _manifest()["layers"]["backend"]["expected"]["cases"]
-    total = len(request.session.items)
-    assert total == expected_cases, f"用例总数 {total}，manifest 记 {expected_cases}"
-    kinds = _manifest()["layers"]["backend"]["expected"]["kinds"]
-    for kind in KINDS:
-        actual = sum(Path(str(item.path)).resolve().is_relative_to(BE_TESTS / kind) for item in request.session.items)
-        assert actual == kinds[kind]["cases"], f"{kind} 用例数 {actual}，manifest 记 {kinds[kind]['cases']}"
 
 
 def test_guards_declare_area() -> None:

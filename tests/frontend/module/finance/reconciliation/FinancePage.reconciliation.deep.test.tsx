@@ -40,6 +40,18 @@ const reasonError = {
 };
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it("旧字段配置仍显示统一的资金账户名称", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDRECON" ? [{
+      id: 61, order_type_code: scope, field_key: "pool_id", label: "资金池", field_type: "SELECT",
+      required: true, is_active: true, sort_order: 1, locked: false, is_custom: false, section: "FINANCE",
+    }] : []);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    expect(within(modalContent()).getByText("资金账户", { selector: "label" })).toBeInTheDocument();
+  });
+
   it("选择资金池后显示余额，并按分计算实际余额的差异", async () => {
     Object.assign(reconciliationsApi, { preview: vi.fn().mockResolvedValue({ system_balance: "800.10" }) });
     disableReasonField();
@@ -191,7 +203,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("账面余额"), "900.00");
     await ui.click(screen.getByRole("button", { name: /提交对账/ }));
-    expect(await within(modal).findByText("该资金池在此日期已有对账记录")).toBeInTheDocument();
+    expect(await within(modal).findByText("该资金账户在此日期已有对账记录")).toBeInTheDocument();
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
   });
 

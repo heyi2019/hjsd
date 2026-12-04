@@ -231,7 +231,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           onFinish={(values) => { if (employeesReady) void submitRegister(values); }}
         >
           <FieldConfigScope scope="STUDIOEXP" active={registerOpen}>
-          <CfgItem name="pool_id" label="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
+          <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
             <Select
               options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
               placeholder="选择资金账户"

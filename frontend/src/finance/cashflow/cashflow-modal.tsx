@@ -128,7 +128,7 @@ export function CashflowModal({
           <CfgItem name="amount" label="金额" rules={requiredMoneyRules("金额")}>
             <MoneyInput placeholder="请输入资金金额" />
           </CfgItem>
-          <CfgItem name="pool_id" label="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
+          <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
             <UiSelect
               aria-label="资金账户"
               placeholder="请选择这笔收支的资金账户"

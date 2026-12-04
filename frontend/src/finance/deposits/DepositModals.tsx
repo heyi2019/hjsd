@@ -37,7 +37,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
-      <CfgItem name="pool_id" label="资金账户" rules={[{ required: true }]}>
+      <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}>
         <Select aria-label="资金账户" options={poolOptions(pools)} />
       </CfgItem>
       <Form.Item name="ledger_type" label="押金性质" rules={[{ required: true }]}>

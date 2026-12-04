@@ -34,7 +34,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         (row) => row.pool_id === poolId && row.reconciled_on === reconciledOn,
       )
     ) {
-      reconciliationForm.setFields([{ name: "reconciled_on", errors: ["该资金池在此日期已有对账记录"] }]);
+      reconciliationForm.setFields([{ name: "reconciled_on", errors: ["该资金账户在此日期已有对账记录"] }]);
       return;
     }
 
@@ -53,7 +53,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         if (code === "VALIDATION_ERROR" && details?.field === "reason") onReasonError();
         throw error;
       });
-      appMessage.success(result.auto_matched ? "资金池余额已对平" : "对账记录已提交");
+      appMessage.success(result.auto_matched ? "资金账户余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);
       reconciliationForm.resetFields();
       await load();

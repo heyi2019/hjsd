@@ -27,7 +27,13 @@ const CONFIG_ITEM_OPTIONS = [
 
 /** 词典未加载时的回落值，与改造前硬编码一致。 */
 const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).filter(([value]) => value !== "Seed").map(([value, label]) => ({ value, label }));
-const ACTION_FALLBACK = Object.entries(AUDIT_ACTION_LABEL).map(([value, label]) => ({ value, label }));
+function actionFilterLabel(value: string): string {
+  const label = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
+  if (label === "删除" && value === "ACCOUNT_DELETE") return "删除账号";
+  if (label === "删除" && value === "ORDER_DELETE") return "删除订单";
+  if (label === "取消" && value === "ORDER_CANCEL") return "取消订单";
+  return label;
+}
 import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
@@ -145,9 +151,8 @@ export function AuditPanel() {
             className="audit-filter-select audit-action-select"
             value={action || undefined}
             onChange={(value) => setAction(value ?? "")}
-            options={actionOptions.length > 0
-              ? actionOptions.map((value) => ({ value, label: configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL) }))
-              : ACTION_FALLBACK}
+            options={(actionOptions.length > 0 ? actionOptions : Object.keys(AUDIT_ACTION_LABEL))
+              .map((value) => ({ value, label: actionFilterLabel(value) }))}
           />
           <label className="audit-filter-field">操作人<Input className="audit-filter-input" placeholder="操作人" value={actor} onChange={(event) => setActor(event.target.value)} onPressEnter={() => void load()} /></label>
           <DateField

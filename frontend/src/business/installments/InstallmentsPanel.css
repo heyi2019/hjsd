@@ -1,8 +1,17 @@
 .installment-detail-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-4);
 }
 
-.ui-list-card--mobile .installment-detail-stack {
-  grid-template-columns: minmax(0, 1fr);
+.installment-contract-table {
+  container-type: inline-size;
+}
+
+.installment-contract-table .ant-table-expanded-row .installment-detail-stack {
+  position: sticky;
+  left: 0;
+  width: calc(100cqi - var(--space-4) * 2);
+  max-width: 100%;
 }

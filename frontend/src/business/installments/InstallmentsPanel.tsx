@@ -217,6 +217,7 @@ function ContractTable({
         {mobile ? <MobileContracts rows={rows} columns={columns} loading={loading} error={Boolean(listError)}
           page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
+          className="installment-contract-table"
           columns={columns}
           rows={rows}
           loading={loading}

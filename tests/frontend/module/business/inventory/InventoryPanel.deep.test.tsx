@@ -363,6 +363,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(await screen.findByText(option, { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("下架原因"), "交易结束");
     await ui.type(await within(modal).findByLabelText("下架凭据"), "凭据A");
+    expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
     expect(await within(modal).findByText("下架补充资料")).toBeInTheDocument();
     const optional = within(modal).getByLabelText("可选数字");
     await ui.type(optional, "17");

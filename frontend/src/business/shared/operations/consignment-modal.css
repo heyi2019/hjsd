@@ -5,6 +5,16 @@
   flex: 0 0 260px !important;
   max-width: 260px !important;
 }
+.business-form-layout-2x5 .consignment-compact-form .ant-form-item .ant-form-item-control,
+.business-form-layout-3x5 .consignment-compact-form .ant-form-item .ant-form-item-control,
+.business-form-layout-4x5 .consignment-compact-form .ant-form-item .ant-form-item-control,
+.business-form-layout-build-order .consignment-compact-form .ant-form-item .ant-form-item-control {
+  flex: 1 1 auto !important;
+  max-width: 100% !important;
+}
+.consignment-compact-form > :is(p, section) {
+  grid-column: 1 / -1;
+}
 .consignment-compact-form .ant-form-item-control-input-content > .ant-input-number-affix-wrapper,
 .consignment-compact-form .ant-form-item-control-input-content > .ant-input-number {
   width: 100%;

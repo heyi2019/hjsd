@@ -65,6 +65,7 @@ export function OrderPlatformOffsaleModal(props: {
   const displayRecords: DisplayConsignment[] = systemRecord ? [...props.records, systemRecord] : props.records;
   const [selectedMode, setSelectedMode] = useState<"PLATFORM" | "SYSTEM">("PLATFORM");
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVOID" : undefined);
+  const customFieldCount = Object.values(config).filter((field) => field.is_custom && field.is_active).length;
   const { labels } = useOrderFormSectionLabels(open ? "INVOID" : undefined);
   const loadEmployees = useCallback(() => {
     const request = employeesRequest.start();
@@ -165,7 +166,7 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessActionModal size="compact"
+    <BusinessActionModal size="compact" fieldCount={4 + customFieldCount}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden

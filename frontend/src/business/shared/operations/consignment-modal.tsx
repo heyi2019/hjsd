@@ -51,6 +51,7 @@ export function OrderConsignmentModal(props: {
   const [form] = Form.useForm();
   const open = Boolean(props.account);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "CONSIGN" : undefined);
+  const customFieldCount = Object.values(config).filter((field) => field.is_custom && field.is_active).length;
   const { labels } = useOrderFormSectionLabels(open ? "CONSIGN" : undefined);
   const platformResource = useOptionSetResource("INTERMEDIARY_PLATFORM", open);
   const platforms = platformResource.options ?? [];
@@ -175,6 +176,7 @@ export function OrderConsignmentModal(props: {
   return (
     <BusinessActionModal
       size="compact"
+      fieldCount={4 + customFieldCount}
       mobileCard
       title="登记寄售"
       open={open}

@@ -49,10 +49,10 @@ export type SectionManagementRow = {
 };
 
 /** 条件描述文案：如「客户来源 等于 其他」。 */
-export const describeCondition = (fieldLabel: string, cond: { op: string; values?: string[] | null }): string => {
+export const describeCondition = (fieldLabel: string, cond: { op: string; values?: string[] | null }, options: Array<{ value: string; label: string }> = []): string => {
   const opText = OP_TEXT[cond.op] ?? cond.op;
   if (cond.op === "filled") return `${fieldLabel} ${opText}即可`;
-  return `${fieldLabel} ${opText} ${(cond.values ?? []).join(" / ")}`;
+  return `${fieldLabel} ${opText} ${(cond.values ?? []).map((value) => options.find((option) => option.value === value)?.label ?? value).join(" / ")}`;
 };
 
 /** 校验后端规范化的 options 字段。 */

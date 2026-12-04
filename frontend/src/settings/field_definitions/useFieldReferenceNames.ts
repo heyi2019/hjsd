@@ -7,7 +7,7 @@ const loadGameNames = async () => (await gameTypesApi.list({ include_inactive: f
 
 function useDictionaryNames(code: string) {
   const { options, loading, error, retry } = useOptionSetResource(code);
-  return { data: options?.map((item) => item.label) ?? null, loading, error, reload: retry };
+  return { data: options?.map((item) => item.label) ?? null, options: options ?? [], loading, error, reload: retry };
 }
 
 export function useFieldReferenceNames() {

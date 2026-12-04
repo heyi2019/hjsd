@@ -70,11 +70,15 @@ export function useOrderFormFieldsPanelController({
   const condFieldKey = Form.useWatch("cond_field", form) as string | undefined;
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
-  const dependencyRow = rows.find((row) => row.field_key === condFieldKey);
-  const triggerOptions = normalizeOptionItems(dependencyRow?.options).map((item) => ({
-    value: item.value,
-    label: item.label,
-  }));
+  const conditionOptions = (field: string) => {
+    const managedOptions: Record<string, Array<{ value: string; label: string }>> = {
+      intermediary_platform: intermediaryPlatformNames.options,
+      intermediary_type: intermediaryTypeNames.options,
+      compensation_type: compensationTypeNames.options,
+    };
+    return managedOptions[field] ?? normalizeOptionItems(rows.find((row) => row.field_key === field)?.options);
+  };
+  const triggerOptions = conditionOptions(condFieldKey ?? "");
   const visibleRows = rows.filter((row) => (
     (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
     (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active))
@@ -178,7 +182,7 @@ export function useOrderFormFieldsPanelController({
   };
 
   const columns = buildOrderFormFieldColumns({
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, conditionOptions,
     rowsReady, isRowsReady: () => rowsReadyRef.current,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,

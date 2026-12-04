@@ -28,6 +28,7 @@ export function buildOrderFormFieldColumns(params: {
   toggleRequired: (row: OrderFormField, checked: boolean) => Promise<void>;
   activeType: string;
   rows: OrderFormField[];
+  conditionOptions: (field: string) => LabelOption[];
   rowsReady: boolean;
   isRowsReady: () => boolean;
   gameTypeNames: ReferenceNames;
@@ -38,7 +39,7 @@ export function buildOrderFormFieldColumns(params: {
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
   const {
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, rowsReady, isRowsReady,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, conditionOptions, rowsReady, isRowsReady,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   } = params;
@@ -80,6 +81,7 @@ export function buildOrderFormFieldColumns(params: {
               条件必填：{describeCondition(
                 rows.find((item) => item.field_key === row.required_when?.field)?.label ?? row.required_when.field,
                 row.required_when,
+                conditionOptions(row.required_when.field),
               )}
             </Typography.Text>
           ) : null}

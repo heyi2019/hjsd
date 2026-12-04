@@ -76,6 +76,21 @@ beforeEach(() => {
 });
 
 describe("OrderFormFieldsPanel", () => {
+  it("条件必填显示依赖选项名称，并保留未知值", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 1, field_key: "intermediary_type", label: "中介类型", field_type: "SELECT" }),
+      makeField({ id: 2, field_key: "compensation_type", label: "包赔类型", required_when: { field: "intermediary_type", op: "eq", values: ["type_01", "unknown"] } }),
+      makeField({ id: 3, field_key: "source", label: "来源", field_type: "SELECT", options: [{ value: "other", label: "其他" }] }),
+      makeField({ id: 4, field_key: "detail", label: "补充", required_when: { field: "source", op: "eq", values: ["other"] } }),
+    ]);
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code: "INTERMEDIARY_TYPE", options: [{ value: "type_01", label: "包赔" }] }),
+    ]));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    expect(await screen.findByLabelText("条件_compensation_type")).toHaveTextContent("中介类型 等于 包赔 / unknown");
+    expect(screen.getByLabelText("条件_detail")).toHaveTextContent("来源 等于 其他");
+  });
+
   it("手机重复编辑和切换字段时，焦点跟随所选字段的编辑区", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

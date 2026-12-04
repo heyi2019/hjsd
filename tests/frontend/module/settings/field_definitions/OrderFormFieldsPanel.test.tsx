@@ -91,6 +91,21 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByLabelText("条件_detail")).toHaveTextContent("来源 等于 其他");
   });
 
+  it("游戏和区服作为条件时显示对应名称", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 1, field_key: "game_type", label: "游戏类型", field_type: "SELECT" }),
+      makeField({ id: 2, field_key: "channel_region", label: "渠道／区服", field_type: "SELECT" }),
+      makeField({ id: 3, field_key: "game_detail", label: "游戏补充", required_when: { field: "game_type", op: "eq", values: ["game_01"] } }),
+      makeField({ id: 4, field_key: "channel_detail", label: "区服补充", required_when: { field: "channel_region", op: "eq", values: ["region_01"] } }),
+    ]);
+    vi.mocked(gameTypesApi.list).mockResolvedValue([
+      { id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: false, channel_regions: [{ value: "region_01", label: "微信区" }] },
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await waitFor(() => expect(screen.getByLabelText("条件_game_detail")).toHaveTextContent("游戏类型 等于 王者荣耀"));
+    expect(screen.getByLabelText("条件_channel_detail")).toHaveTextContent("渠道／区服 等于 微信区");
+  });
+
   it("手机重复编辑和切换字段时，焦点跟随所选字段的编辑区", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

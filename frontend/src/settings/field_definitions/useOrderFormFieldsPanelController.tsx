@@ -44,7 +44,7 @@ export function useOrderFormFieldsPanelController({
   const [rowsError, setRowsError] = useState<{ message: string; code?: string } | null>(null);
   const rowsReadyRef = useRef(false);
   const rowsReady = !rowsLoading && !rowsError;
-  const { gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames } = useFieldReferenceNames();
+  const { gameTypeNames, games, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames } = useFieldReferenceNames();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
@@ -71,6 +71,19 @@ export function useOrderFormFieldsPanelController({
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
   const conditionOptions = (field: string) => {
+    if (field === "game_type" || field === "channel_region") {
+      const options = field === "game_type"
+        ? games.data.map((game) => ({ value: game.value, label: game.name }))
+        : games.data.flatMap((game) => game.channel_regions ?? []).map((region) => ({ value: region.value, label: region.label }));
+      const label = field === "game_type" ? games.gameLabel : games.channelLabel;
+      for (const row of rows) {
+        if (row.required_when?.field !== field) continue;
+        for (const value of row.required_when.values ?? []) {
+          if (!options.some((option) => option.value === value)) options.push({ value, label: label(value) });
+        }
+      }
+      return options;
+    }
     const managedOptions: Record<string, Array<{ value: string; label: string }>> = {
       intermediary_platform: intermediaryPlatformNames.options,
       intermediary_type: intermediaryTypeNames.options,

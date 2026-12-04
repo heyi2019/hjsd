@@ -1,9 +1,5 @@
-import { gameTypesApi } from "../../shared/api/misc.api";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { useSettingsResource } from "../../shared/state/useSettingsResource";
-
-const loadGameNames = async () => (await gameTypesApi.list({ include_inactive: false })).map((item) => item.name);
+import { useGameReferences } from "../../shared/hooks/useGameReferences";
 
 function useDictionaryNames(code: string) {
   const { options, loading, error, retry } = useOptionSetResource(code);
@@ -11,10 +7,10 @@ function useDictionaryNames(code: string) {
 }
 
 export function useFieldReferenceNames() {
-  const gameTypeNames = useSettingsResource(loadGameNames);
+  const games = useGameReferences();
+  const gameTypeNames = { data: games.loading || games.error ? null : games.data.filter((item) => item.is_active).map((item) => item.name), loading: games.loading, error: games.error, reload: games.reload };
   const intermediaryPlatformNames = useDictionaryNames("INTERMEDIARY_PLATFORM");
   const intermediaryTypeNames = useDictionaryNames("INTERMEDIARY_TYPE");
   const compensationTypeNames = useDictionaryNames("COMPENSATION_TYPE");
-  useReferenceRefresh("gameTypes", gameTypeNames.reload);
-  return { gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames };
+  return { gameTypeNames, games, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames };
 }

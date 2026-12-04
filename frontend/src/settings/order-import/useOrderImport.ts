@@ -27,6 +27,7 @@ export function useOrderImport() {
   const [downloading, setDownloading] = useState(false);
   const [history, setHistory] = useState<ImportHistory[]>([]);
   const [historyError, setHistoryError] = useState("");
+  const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const busy = useRef(false);
@@ -43,9 +44,14 @@ export function useOrderImport() {
       if (historyRequest.isCurrent(token)) {
         setHistory(data);
         setHistoryError("");
+        setHistoryUnavailable(false);
       }
     } catch (cause) {
-      if (historyRequest.isCurrent(token)) setHistoryError(importError(cause).message);
+      if (historyRequest.isCurrent(token)) {
+        setHistory([]);
+        setHistoryUnavailable(true);
+        setHistoryError(importError(cause).message);
+      }
     } finally {
       if (historyRequest.isCurrent(token)) setHistoryLoading(false);
     }
@@ -155,7 +161,7 @@ export function useOrderImport() {
 
   return {
     file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
-    history, historyError, historyLoading, revertingId, blocked,
+    history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
   };
 }

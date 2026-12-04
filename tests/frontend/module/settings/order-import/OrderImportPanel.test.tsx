@@ -17,6 +17,18 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: [] });
 });
 
+it("导入记录加载失败后可原地重试并恢复批次", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get)
+    .mockRejectedValueOnce(new Error("记录加载失败"))
+    .mockResolvedValueOnce({ data: [{ id: 18, file_name: "恢复的批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 1, updated: 0, skipped: 0, status: "imported", reversible: true }] });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  expect(await screen.findByText("导入记录不可用，请重新加载")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  expect(await screen.findByText("恢复的批次.csv")).toBeInTheDocument();
+  expect(screen.queryByText("记录加载失败")).not.toBeInTheDocument();
+});
+
 it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   const media = window.matchMedia("screen");
@@ -63,6 +75,23 @@ it("订单导入记录展示批次并在撤回后更新状态", async () => {
   await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
   expect(await screen.findByText("已撤回")).toBeInTheDocument();
   expect(vi.mocked(api.post)).toHaveBeenCalledWith("/order-imports/history/18/revert");
+});
+
+it("撤回成功后记录刷新失败不继续展示旧状态，重试可恢复", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const batch = { id: 18, file_name: "历史订单.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0 };
+  vi.mocked(api.get)
+    .mockResolvedValueOnce({ data: [{ ...batch, status: "imported", reversible: true }] })
+    .mockRejectedValueOnce(new Error("记录刷新失败"))
+    .mockResolvedValueOnce({ data: [{ ...batch, status: "reverted", reversible: false }] });
+  vi.mocked(api.post).mockResolvedValueOnce({ data: {} });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "撤回" }));
+  await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
+  expect(await screen.findByText("导入记录不可用，请重新加载")).toBeInTheDocument();
+  expect(screen.queryByText("历史订单.csv")).not.toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  expect(await screen.findByText("已撤回")).toBeInTheDocument();
 });
 
 it.each([false, true])("撤回后作废旧预检（请求在途：%s）", async (pending) => {

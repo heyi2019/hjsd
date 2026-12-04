@@ -445,6 +445,26 @@ it.each([
   }), expect.any(String)));
 });
 
+  it("手机未填写建单时可直接关闭，已填写时保留放弃确认", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const onClose = vi.fn();
+    const view = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={() => undefined} initialOrderType="HS" />, { user: "admin" });
+    await screen.findByLabelText("游戏账号");
+    await ui.click(document.querySelector(".ant-modal-close") as Element);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("放弃未保存的建单内容？")).not.toBeInTheDocument();
+    view.unmount();
+    const changedClose = vi.fn();
+    renderLight(<CreateBusinessModal open onClose={changedClose} onCreated={() => undefined} initialOrderType="HS" />, { user: "admin" });
+    await ui.type(await screen.findByLabelText("游戏账号"), "mobile-account");
+    await ui.click(document.querySelector(".ant-modal-close") as Element);
+    expect(await screen.findByText("放弃未保存的建单内容？")).toBeInTheDocument();
+    expect(changedClose).not.toHaveBeenCalled();
+  });
+
   it("P2-198：仅展开下拉未改值，关闭直接关闭不弹放弃确认", async () => {
     const onClose = vi.fn();
     renderLight(

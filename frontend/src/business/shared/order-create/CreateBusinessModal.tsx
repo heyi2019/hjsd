@@ -22,7 +22,6 @@ import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
 
 const MODAL_TITLES: Record<string, string> = {
@@ -40,7 +39,6 @@ export function CreateBusinessModal(props: {
   initialOrderType: BusinessOrderType;
 }) {
   const orderType = props.initialOrderType;
-  const mobile = useMobileViewport();
   const modalTitle = MODAL_TITLES[orderType];
   const isRecovery = orderType === "HS";
   const isTh = orderType === "TH";
@@ -204,7 +202,7 @@ export function CreateBusinessModal(props: {
       onCancel={() => {
         const currentValues = form.getFieldsValue(true);
         const isDirty = userChangedFormRef.current && JSON.stringify(currentValues) !== JSON.stringify(initialValuesRef.current);
-        if (mobile || isDirty) {
+        if (isDirty) {
           setAbandonConfirmOpen(true);
         } else {
           close();

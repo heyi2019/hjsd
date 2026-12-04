@@ -226,8 +226,9 @@ export function SessionProvider({
     setDisplayName(updated.display_name ?? null);
   }, []);
   const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
+    const generation = sessionGeneration.current;
     await changePasswordApi(oldPassword, newPassword);
-    setMustChangePassword(false);
+    if (generation === sessionGeneration.current) setMustChangePassword(false);
   }, []);
   const logout = useCallback(async () => {
     sessionGeneration.current += 1;

@@ -60,6 +60,7 @@ export function ChangePasswordPage() {
             rules={[{ required: true, message: "请输入当前密码" }]}
           >
             <Input.Password
+              disabled={submitting}
               autoComplete="current-password"
               aria-describedby={error ? "change-password-error" : undefined}
             />
@@ -70,6 +71,7 @@ export function ChangePasswordPage() {
             rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}
           >
             <Input.Password
+              disabled={submitting}
               autoComplete="new-password"
               aria-describedby={error ? "change-password-error" : undefined}
             />
@@ -80,6 +82,7 @@ export function ChangePasswordPage() {
             rules={[{ required: true, message: "请再次输入新密码" }]}
           >
             <Input.Password
+              disabled={submitting}
               autoComplete="new-password"
               aria-describedby={error ? "change-password-error" : undefined}
             />

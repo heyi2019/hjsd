@@ -53,6 +53,20 @@ describe("ChangePasswordPage：首次登录改密", () => {
     await waitFor(() => expect(changePassword).toHaveBeenCalledWith("old", "newpassword"));
   });
 
+  it("首次改密提交期间锁定输入并允许退出", async () => {
+    changePassword.mockReturnValueOnce(new Promise(() => {}));
+    renderPage();
+    await ui.type(screen.getByLabelText("当前密码"), "old");
+    await ui.type(screen.getByLabelText("新密码"), "newpassword");
+    await ui.type(screen.getByLabelText("确认新密码"), "newpassword");
+    await ui.click(screen.getByRole("button", { name: /保存新密码/ }));
+    await waitFor(() => expect(changePassword).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("当前密码")).toBeDisabled();
+    expect(screen.getByLabelText("新密码")).toBeDisabled();
+    expect(screen.getByLabelText("确认新密码")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "退出登录" })).toBeEnabled();
+  });
+
   it("提交失败展示后端错误", async () => {
     changePassword.mockRejectedValue(new Error("原密码错误"));
     renderPage();

@@ -38,6 +38,21 @@ afterEach(async () => {
 });
 
 describe("UserCenterPage：账号信息与修改密码", () => {
+  it("旧账号改密完成不会解除新账号的首次改密要求", async () => {
+    let finish!: () => void;
+    vi.mocked(client.changePassword).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(client.login).mockResolvedValueOnce({ id: 2, username: "alice", role: "OPERATOR", display_name: "Alice", must_change_password: true });
+    function Probe() {
+      const session = useSession();
+      return <><span>{`${session.username}:${session.mustChangePassword ? "需要改密" : "无需改密"}`}</span><button onClick={() => void session.changePassword("old", "new-password")}>修改旧账号密码</button><button onClick={() => void session.login("alice", "password")}>登录新账号</button></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "修改旧账号密码" }));
+    fireEvent.click(screen.getByRole("button", { name: "登录新账号" }));
+    expect(await screen.findByText("alice:需要改密")).toBeInTheDocument();
+    await act(async () => { finish(); });
+    expect(screen.getByText("alice:需要改密")).toBeInTheDocument();
+  });
   it("修改用户名提交期间锁定该表单", async () => {
     vi.mocked(client.changeUsername).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<UserCenterPage />, { user: "admin" });

@@ -110,6 +110,8 @@ export function AuditPanel() {
           <Select
             allowClear
             showSearch
+            optionFilterProp="label"
+            aria-label="审计配置项"
             placeholder="配置项"
             className="audit-filter-select audit-config-item-select"
             value={configItem || undefined}
@@ -122,6 +124,8 @@ export function AuditPanel() {
           <Select
             allowClear
             showSearch
+            optionFilterProp="label"
+            aria-label="审计对象类型"
             placeholder="对象类型"
             className="audit-filter-select audit-entity-type-select"
             value={entityType || undefined}
@@ -135,6 +139,8 @@ export function AuditPanel() {
           <Select
             allowClear
             showSearch
+            optionFilterProp="label"
+            aria-label="审计动作"
             placeholder="动作"
             className="audit-filter-select audit-action-select"
             value={action || undefined}

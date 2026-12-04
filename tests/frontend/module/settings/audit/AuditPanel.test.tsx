@@ -36,6 +36,19 @@ beforeEach(() => {
 });
 
 describe("AuditPanel：审计记录", () => {
+  it.each([
+    [".audit-config-item-select", "资金账户", "资金账户 · 资金账户"],
+    [".audit-entity-type-select", "押金", "押金"],
+    [".audit-action-select", "新建订单", "新建订单"],
+  ])("%s 支持按中文名称搜索", async (selector, keyword, label) => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("审计经办人");
+    const input = document.querySelector(`${selector} input`) as HTMLInputElement;
+    await ui.click(input);
+    await ui.type(input, keyword);
+    expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeVisible();
+  });
+
   it("使用公共日期控件，并按字段语义控制筛选宽度", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
 

@@ -183,20 +183,18 @@ export function CounterpartyFormModals({
           <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <div className="form-cols-2">
-            <Form.Item name="contact_name" label="联系人">
-              <Input />
-            </Form.Item>
-            <Form.Item name="phone" label="手机号">
-              <Input />
-            </Form.Item>
-            <Form.Item name="wechat" label="微信号">
-              <Input />
-            </Form.Item>
-            <Form.Item name="qq" label="QQ">
-              <Input />
-            </Form.Item>
-          </div>
+          <Form.Item name="contact_name" label="联系人">
+            <Input />
+          </Form.Item>
+          <Form.Item name="phone" label="手机号">
+            <Input />
+          </Form.Item>
+          <Form.Item name="wechat" label="微信号">
+            <Input />
+          </Form.Item>
+          <Form.Item name="qq" label="QQ">
+            <Input />
+          </Form.Item>
           <Form.Item name="note" label="备注">
             <Input.TextArea rows={3} />
           </Form.Item>

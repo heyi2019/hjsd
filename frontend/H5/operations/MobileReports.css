@@ -1,0 +1,103 @@
+.mobile-reports .report-note,
+.mobile-reports .report-data-center .ui-entry-card__desc {
+  display: none;
+}
+
+.mobile-reports .ui-stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mobile-reports .ui-stat-row > .ui-stat {
+  min-height: 0;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mobile-reports .ui-stat__value {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-reports .report-data-center .ui-stat:last-child {
+  grid-column: 1 / -1;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.mobile-reports .order-profit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding: 5px 2px !important;
+}
+
+.mobile-reports .order-profit-records .mobile-record {
+  position: relative;
+  padding-block: 0;
+  min-height: 48px;
+}
+
+.mobile-reports .order-profit-records .mobile-record:has(.mobile-record__toggle) {
+  padding-inline-end: 34px;
+}
+
+.mobile-reports .order-profit-records .mobile-record > dl:first-child {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-2);
+  align-items: center;
+}
+
+.mobile-reports .order-profit-records .mobile-record > dl:first-child > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.mobile-reports .order-profit-records .mobile-record > dl:first-child > [data-field-key="order_no"] { grid-area: 1 / 1; }
+.mobile-reports .order-profit-records [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
+.mobile-reports .order-profit-records [data-field-key="net_profit"] { grid-area: 2 / 1; }
+.mobile-reports .order-profit-records [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
+
+.mobile-reports .order-profit-records [data-field-key="order_no"] button {
+  height: 26px;
+  padding: 0;
+}
+.mobile-reports .order-profit-records .ant-tag { margin-inline-end: 0; }
+.mobile-reports .order-profit-records [data-field-key="status"] dt { display: none; }
+
+.mobile-reports .order-profit-records .mobile-record__toggle {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 32px;
+  height: 48px;
+  font-size: 0;
+}
+
+.mobile-reports .order-profit-records .mobile-record__toggle::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.mobile-reports .order-profit-records .mobile-record__toggle[aria-expanded="true"]::after {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 360px) {
+  .mobile-reports .order-profit-records [data-field-key="trade_date"] dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

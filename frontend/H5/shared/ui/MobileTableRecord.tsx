@@ -28,7 +28,7 @@ function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[]; row:
   return <dl className="mobile-record__fields">{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
     const key = columnKey(column) || (typeof label === "string" ? label : position);
-    return <div key={key} className={label === "操作" ? "mobile-record__actions" : undefined}>
+    return <div key={key} data-field-key={columnKey(column)} className={label === "操作" ? "mobile-record__actions" : undefined}>
       <dt>{label}</dt><dd>{fieldValue(column, row, index)}</dd>
     </div>;
   })}</dl>;

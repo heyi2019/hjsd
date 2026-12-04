@@ -65,7 +65,7 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 
 export function Note(props: { children: string }) {
   return (
-    <Typography.Paragraph type="secondary" className="muted">
+    <Typography.Paragraph type="secondary" className="muted report-note">
       {props.children}
     </Typography.Paragraph>
   );

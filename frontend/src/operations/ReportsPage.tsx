@@ -1,6 +1,8 @@
 /** 经营中心：经营损益 / 分润对账 / 数据中心（RPT-01）。
  * 各报表视图拆到 ./reports/*.tsx（导出按钮在各自页内），本文件只留 Tab 壳。
  * 统计周期与工作台共享。 */
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import "@h5/operations/MobileReports.css";
 import { Tabs } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
@@ -15,6 +17,7 @@ import { OperatingPnl } from "./reports/OperatingPnlReport";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
+  const mobile = useMobileViewport();
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
   const [activeTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "pnl");
   const periodState = useBusinessPeriod();
@@ -52,7 +55,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
 
   return (
     <ReportsActiveContext.Provider value={active && entryReady}>
-    <section className="ui-stack">
+    <section className={mobile ? "ui-stack mobile-reports" : "ui-stack"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {preparing ? <div role="status">正在准备报表…</div> : null}
       <Tabs

@@ -1,3 +1,4 @@
+import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
@@ -15,6 +16,7 @@ const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "�
 export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "openCancel" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, openCancel, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
+  const { can } = useSession();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
@@ -96,7 +98,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
         mobileSummary={["ledger_type", "status", "counterparty", "remaining"]}
-        columns={arrangeDepositColumns(depositColumns)}
+        columns={arrangeDepositColumns(depositColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={depositsUnavailable ? [] : deposits}
         controlledPaging
         page={ctrl.depositsPaging.page}

@@ -42,6 +42,42 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it("手机只读角色展开对账记录不显示空操作字段", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 1, pool_id: 1, reconciled_on: "2026-10-01", account_label: "历史对账账户",
+      system_balance: "0.00", statement_balance: "0.00", difference: "0.00", status: "OPEN",
+      operation_operators: [],
+    }]);
+    renderLight(<FinancePage />, { user: "viewer" });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+  });
+
+  it.each(["押金", "工作室运营"])("手机只读角色展开%s记录不显示空操作字段", async (tab) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.mocked(depositRows).mockResolvedValue(deposits as never);
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([{
+      id: 51, flow_no: "STUDIO-51", pool_id: 1, occurred_on: "2026-10-20", category: "房租",
+      direction: "OUT", amount: "100.00", source_type: "MANUAL", source: "MANUAL",
+      ledger_type: "STUDIO", accounting_attribute: "OPERATING_EXPENSE", is_reversed: false,
+    }] as never));
+    renderLight(<FinancePage />, { user: "viewer" });
+    await ui.click(screen.getByRole("tab", { name: tab }));
+    const text = await screen.findByText(tab === "押金" ? "CP0016" : "房租");
+    const row = text.closest("tr") as HTMLElement;
+    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+  });
+
   it("押金及对账历史动作显示中文，未知动作保留原值", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 9, username: "former", display_name: "历史员工", is_active: false }]);
     const operation = (operation_key: string) => ({ operation_key, operator_user_ids: [9], occurred_at: "2026-10-01T12:00:00" });

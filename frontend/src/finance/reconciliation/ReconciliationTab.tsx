@@ -1,3 +1,4 @@
+import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
@@ -16,6 +17,7 @@ const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "�
 export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
+  const { can } = useSession();
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
   const reconciliationColumns: ColumnsType<Reconciliation> = [
@@ -57,7 +59,7 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <DataTable<Reconciliation>
         mobileSummary={["pool", "status", "difference", "reconciled_on"]}
-        columns={arrangeReconciliationColumns(reconciliationColumns)}
+        columns={arrangeReconciliationColumns(reconciliationColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={reconciliationUnavailable ? [] : reconciliations}
         controlledPaging
         page={ctrl.reconciliationsPaging.page}

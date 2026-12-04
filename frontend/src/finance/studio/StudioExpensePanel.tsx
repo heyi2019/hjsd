@@ -1,3 +1,4 @@
+import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
@@ -93,6 +94,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     new Map([...expenseItems, ...INCOME_ITEMS].map((item) => [item.value, item])).values(),
   );
 
+  const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
@@ -188,7 +190,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       >
         <DataTable<Cashflow>
           mobileSummary={["category", "amount", "direction", "occurred_on"]}
-          columns={columns}
+          columns={columns.filter((column) => column.key !== "actions" || can("deposit.post"))}
           rows={error ? [] : flows}
           page={page}
           pageSize={pageSize}

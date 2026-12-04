@@ -292,10 +292,8 @@ export function ListColumnsPanel() {
         <ErrorBanner error={fieldError} onRetry={loadFields} retrying={fieldsLoading} />
         <Typography.Paragraph type="secondary">
           {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
-          从候选里选一个字段，把它作为一列加到当前列表：可以是表单自定义字段（SELECT
-          值会翻成中文），也可以是「数据中已有值」的历史字段（按原值展示）。
-          列值取自行数据的扩展字段（form_extra / extra_values）；若该列表的行没有这个字段值，
-          单元格会显示「-」。列名可自定义，新增后可照常隐藏、排序与固定。
+          选择表单自定义字段或已有的历史字段，添加到当前列表。表单中的选项字段显示对应名称，历史字段按原值展示；
+          没有字段值的记录显示「-」。列名可自定义，新增后可隐藏、排序与固定。
           </>}
         </Typography.Paragraph>
         <Space direction="vertical" className="ui-control-full">

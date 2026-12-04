@@ -130,6 +130,14 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("桌面客户列表在状态下显示服务端累计利润", async () => {
+    vi.mocked(customerRows).mockResolvedValue([{ ...customers[0], cumulative_profit: "-275.00" }]);
+    renderLight(<CustomersPage />, { user: "admin" });
+    const row = (await screen.findByText("张三")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("累计利润")).toBeVisible();
+    expect(within(row as HTMLElement).getByText("-275.00")).toBeVisible();
+  });
   it("首屏先显示客户表头，数据返回后在同一表格内显示", async () => {
     let finishConfig!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;
     let finishPage!: (value: Awaited<ReturnType<typeof customersApi.page>>) => void;
@@ -354,7 +362,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(within(panel).getByRole("link", { name: "CP-0001" }));
     expect(await screen.findByText("合作方档案 · CP-0001")).toBeInTheDocument();
     expect(screen.getByText("订单数")).toBeInTheDocument();
-    expect(screen.getByText("累计利润")).toBeInTheDocument();
+    expect(screen.getByTestId("counterparty-detail-profit")).toHaveTextContent("累计利润");
     const orderCountCard = screen.getByTestId("counterparty-detail-order-count");
     const profitCard = screen.getByTestId("counterparty-detail-profit");
     const ordersHeading = screen.getByRole("heading", { name: "成单明细" });

@@ -1,5 +1,7 @@
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 对账 / 押金。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
+import "@h5/finance/MobileFinance.css";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Tabs } from "antd";
 import { useState } from "react";
 import { ErrorBanner } from "../shared/ui";
@@ -15,13 +17,14 @@ import { CancelModal, DepositModal, LossModal, ReleaseModal } from "./deposits/D
 import { TransferModal } from "./overview/TransferModal";
 import { ReconciliationModal, ResolveModal } from "./reconciliation/ReconciliationModals";
 export function FinancePage({ active = true }: { active?: boolean } = {}) {
+  const mobile = useMobileViewport();
   const periodState = useBusinessPeriod();
   const [activeTab, setActiveTab] = useState("overview");
   const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows");
   const waitingForPeriod = active && !periodState.ready && !periodState.error && ["cashflows", "studio-operations"].includes(activeTab);
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className="ui-stack">
+    <section className={mobile ? "ui-stack mobile-finance" : "ui-stack"}>
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs

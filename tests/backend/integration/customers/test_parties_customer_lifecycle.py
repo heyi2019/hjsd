@@ -302,7 +302,7 @@ class TestListAndGetCustomers:
         assert any(item["action"] == AuditAction.CUSTOMER_CREATE.value for item in detail["audit"])
         assert any(item["request_id"] == request_id for item in detail["audit"])
 
-    def test_customer_detail_includes_cumulative_profit(self, seeded_db):
+    def test_customer_detail_includes_cumulative_profit(self, seeded_db, seeded_client):
         customer = _customer(seeded_db, "利润客户")
         profitable_account = create_account(
             seeded_db, game_account="customer-profit-account", business_mode="SELF",
@@ -337,6 +337,9 @@ class TestListAndGetCustomers:
         detail = get_customer_detail(seeded_db, customer.id)
 
         assert detail["overview"]["cumulative_profit"] == 250
+        page = seeded_client.get(CUSTOMERS, headers={"X-Dev-User": "admin"}).json()
+        row = next(row for row in page["items"] if row["id"] == customer.id)
+        assert Decimal(row["cumulative_profit"]) == detail["overview"]["cumulative_profit"]
 
     def test_counterparty_detail_includes_order_summary_profit_and_order_rows(self, seeded_client, seeded_db):
         counterparty = seeded_client.post(

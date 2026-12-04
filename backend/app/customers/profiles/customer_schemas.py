@@ -161,3 +161,7 @@ class CustomerDetailOut(BaseModel):
 class MergeRequest(RequestModel):
     target_customer_id: int
     reason: str = Field(min_length=1, max_length=500)
+
+
+class CustomerListOut(CustomerOut):
+    cumulative_profit: Decimal

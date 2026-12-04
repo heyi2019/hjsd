@@ -94,7 +94,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
-        mobileSummary={["ledger_type", "remaining", "paid_amount", "counterparty", "status", "actions"]}
+        mobileSummary={["ledger_type", "status", "counterparty", "remaining"]}
         columns={arrangeDepositColumns(depositColumns)}
         rows={depositsUnavailable ? [] : deposits}
         controlledPaging

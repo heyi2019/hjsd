@@ -9,6 +9,7 @@ export type ParticipantResolution =
   | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
 
 export interface Customer {
+  cumulative_profit?: string | null;
   id: number;
   customer_no: string;
   display_name: string;

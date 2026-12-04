@@ -1,4 +1,5 @@
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Form, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
+import { MoneyText } from "../../shared/ui/MoneyText";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../CustomersPage.fragments";
@@ -21,6 +23,7 @@ export function useCustomerController({ active = true, focusId, load }: {
   focusId?: number;
   load: () => Promise<void>;
 }) {
+  const mobile = useMobileViewport();
   const fieldConfigResource = useOrderFormConfig("CUSTOMER");
   const { config: fieldConfig } = fieldConfigResource;
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
@@ -114,7 +117,12 @@ export function useCustomerController({ active = true, focusId, load }: {
     { title: "手机", key: "phone", render: (_v, row) => renderContact(row, "phone") },
     { title: "微信", key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="CUSTOMER_STATUS" /> },
+    { title: "状态", dataIndex: "status", render: (v: string, row) => (
+      <>
+        <StatusTag status={v} optionSet="CUSTOMER_STATUS" />
+        {!mobile && <div><Typography.Text type="secondary"><small><span>累计利润</span> {row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />}</small></Typography.Text></div>}
+      </>
+    ) },
     { title: "建立时间", dataIndex: "created_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     {

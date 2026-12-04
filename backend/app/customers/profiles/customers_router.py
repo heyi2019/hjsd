@@ -7,7 +7,13 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.customers.list_profit import list_profits
+from app.customers.profiles.customer_schemas import CustomerListOut
+from app.domain.parties import OrderCustomerRole
+from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.shared.audit import record_audit
@@ -66,7 +72,7 @@ def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
 
 
-@router.get("/customers", response_model=PageOut[CustomerOut])
+@router.get("/customers", response_model=PageOut[CustomerListOut])
 def list_customers(
     filters: dict = Depends(customer_filters),
     sort_desc: bool = Query(default=True),
@@ -74,13 +80,17 @@ def list_customers(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> PageOut[CustomerOut]:
+) -> PageOut[CustomerListOut]:
     _limit_customer_access(user, "read", 300)
     customers = parties_list_customers(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
+    links = select(OrderCustomerRole.customer_id, Order.id).join(
+        Order, Order.id == OrderCustomerRole.order_id
+    ).where(OrderCustomerRole.customer_id.in_([item.id for item in customers]))
+    profits = list_profits(db, links, user)
     return PageOut(
-        items=_customer_rows(db, customers, user),
+        items=[{**row, "cumulative_profit": profits.get(row["id"], 0)} for row in _customer_rows(db, customers, user)],
         total=count_customers(db, **filters, user=user),
         limit=limit,
         offset=offset,

@@ -184,7 +184,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         }
       >
         <DataTable<Cashflow>
-          mobileSummary={["category", "amount", "direction", "occurred_on", "pool_name", "actions"]}
+          mobileSummary={["category", "amount", "direction", "occurred_on"]}
           columns={columns}
           rows={error ? [] : flows}
           page={page}

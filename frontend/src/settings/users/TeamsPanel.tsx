@@ -62,7 +62,7 @@ export function TeamsPanel() {
       ]}
     />
     <BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
-      <Form.Item name="name" rules={[{ required: true }]}><Input aria-label="团队名称" placeholder="团队名称" /></Form.Item>
+      <Form.Item name="name" rules={[{ required: true, message: "请输入团队名称" }]}><Input aria-label="团队名称" placeholder="团队名称" /></Form.Item>
       <Form.Item name="description"><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>新增团队</PermissionButton>
     </BusinessRegistrationForm>

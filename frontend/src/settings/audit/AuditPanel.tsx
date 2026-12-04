@@ -26,7 +26,7 @@ const CONFIG_ITEM_OPTIONS = [
 ].sort((a, b) => a.label.localeCompare(b.label, "zh-Hans-CN"));
 
 /** 词典未加载时的回落值，与改造前硬编码一致。 */
-const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).map(([value, label]) => ({ value, label }));
+const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).filter(([value]) => value !== "Seed").map(([value, label]) => ({ value, label }));
 const ACTION_FALLBACK = Object.entries(AUDIT_ACTION_LABEL).map(([value, label]) => ({ value, label }));
 import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";

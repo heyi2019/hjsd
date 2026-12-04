@@ -115,6 +115,36 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getAllByText("订单导入批次")).toHaveLength(2);
   });
 
+  it("常见审计对象和资金流水编辑动作显示中文，未知类型保留原值", async () => {
+    const samples = [
+      ["deposit", "押金"], ["rebate_record", "返点记录"], ["reconciliation", "对账"],
+      ["transfer", "资金划转"], ["order_event", "订单事件"], ["team", "团队"],
+      ["order_participant", "订单参与方"], ["order_form_section_label", "表单板块"],
+      ["profit_allocation_rule", "分润规则"], ["installment_operation_operators", "分期动作操作人"],
+      ["inventory_cancel", "取消入库"], ["sale_cancel", "取消售出"],
+      ["list_export", "列表导出"], ["report_export", "报表导出"], ["Seed", "系统初始化"],
+      ["future_entity", "future_entity"],
+    ];
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(samples.map(([entity_type], index) => ({
+      ...rows[0], id: index + 1, entity_id: `记录${index}`, entity_type, action: "CASHFLOW_UPDATE",
+    }))));
+    vi.mocked(auditApi.actions).mockResolvedValue(["CASHFLOW_UPDATE"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("记录0");
+    for (const [index, [, label]] of samples.entries()) {
+      const row = screen.getByText(`记录${index}`).closest("tr") as HTMLElement;
+      expect(within(row).getByText(label)).toBeInTheDocument();
+      expect(within(row).getByText("编辑资金流水")).toBeInTheDocument();
+    }
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    expect(await screen.findByText("押金", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    await ui.keyboard("{Escape}");
+    const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
+    await ui.click(actionSelect);
+    expect(await screen.findByText("编辑资金流水", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+  });
+
   it("展示配置项列并支持按配置项筛选", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "Pool", action: "POOL_DISABLE" }]));
     vi.mocked(auditApi.actions).mockResolvedValue(["POOL_DISABLE"]);

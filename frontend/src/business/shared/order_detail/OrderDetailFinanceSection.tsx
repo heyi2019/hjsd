@@ -1,3 +1,4 @@
+import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Typography } from "antd";
 import { useMemo } from "react";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -33,11 +34,11 @@ export function OrderDetailFinanceSection({
     <div className="order-detail__meta">
       {financeFields.length ? <div className="order-detail__meta-group">
         <div className="order-detail__meta-group-title">费用与资金补充信息</div>
-        <Descriptions className="order-detail__meta-table" size="small" bordered column={4}>
+        <OrderDetailDescriptions columns={4}>
           {financeFields.map((field) => <Descriptions.Item key={field.key} label={field.label}>
             {editing ? <Input aria-label={`编辑${field.label}`} value={String(orderDraft?.form_extra?.[field.key] ?? field.value ?? "")} onChange={(event) => onOrderExtraChange?.(field.key, event.target.value)} /> : field.value}
           </Descriptions.Item>)}
-        </Descriptions>
+        </OrderDetailDescriptions>
       </div> : null}
       {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} showSummary />
         : <Typography.Text type="secondary">暂无资金明细</Typography.Text>}

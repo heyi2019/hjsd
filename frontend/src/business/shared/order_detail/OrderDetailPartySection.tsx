@@ -1,3 +1,4 @@
+import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Space } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OrderDraft } from "./editing/editor-types";
@@ -200,7 +201,7 @@ export function OrderDetailPartySection({
     <div className="order-detail__section order-detail__section--party">
       <OrderSectionHeading title="参与方信息" />
       <div className="order-detail__meta">
-        <Descriptions className="order-detail__meta-table" size="small" bordered column={4}>
+        <OrderDetailDescriptions columns={4}>
           {displayFields.map((field) => <Descriptions.Item key={field.key} className={field.className} label={field.label}>
             {editing && field.key.startsWith("order-extra-") ? (
               <Input
@@ -210,7 +211,7 @@ export function OrderDetailPartySection({
               />
             ) : field.value}
           </Descriptions.Item>)}
-        </Descriptions>
+        </OrderDetailDescriptions>
         {editing && meta.orderId != null ? (
           <Space direction="vertical" className="order-detail__party-editor">
             <ErrorBanner error={customersError} onRetry={retryCustomers} />

@@ -1,3 +1,4 @@
+import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { CopyOutlined } from "@ant-design/icons";
 import { Descriptions, Tooltip } from "antd";
 import { useMemo } from "react";
@@ -204,7 +205,7 @@ export function OrderDetailProfileSection({
       <div className="order-detail__meta">
         <div className="order-detail__meta-group">
           <div className="order-detail__meta-group-title">账号资料</div>
-          <Descriptions className="order-detail__meta-table" size="small" bordered column={3}>
+          <OrderDetailDescriptions columns={3}>
             {visibleAccountProfileFields.map((field) => (
                 <Descriptions.Item key={field.key} label={fieldLabel(creationConfig, field.cfgKey, field.fallback)}>
                   {editing ? (
@@ -219,7 +220,7 @@ export function OrderDetailProfileSection({
                 {businessOperator}
               </Descriptions.Item>
             ) : null}
-          </Descriptions>
+          </OrderDetailDescriptions>
           <Descriptions className="order-detail__meta-table" size="small" bordered column={2}>
             <Descriptions.Item label="二次图片（选填）">
               <OrderDetailImageGallery images={images.secondary} field="secondary_images" altPrefix="二次图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ secondary_images: next })} />
@@ -232,7 +233,7 @@ export function OrderDetailProfileSection({
         {accountExtraItems.length ? (
           <div className="order-detail__meta-group">
             <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
-            <Descriptions className="order-detail__meta-table" size="small" bordered column={3}>
+            <OrderDetailDescriptions columns={3}>
               {accountExtraItems.map((item) => (
                 <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
                   {editing && item.status === "active" && creationConfig[item.key] ? (
@@ -250,7 +251,7 @@ export function OrderDetailProfileSection({
                   ) : formatExtraDisplayValue(item.value, extraDefinitions[item.key]?.options) || "-"}
                 </Descriptions.Item>
               ))}
-            </Descriptions>
+            </OrderDetailDescriptions>
           </div>
         ) : null}
       </div>

@@ -1,3 +1,4 @@
+import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 import { Descriptions, Input } from "antd";
 import { useMemo, type ReactNode } from "react";
@@ -136,7 +137,7 @@ export function DeliverySubSection({
     <div className="order-detail__meta-group">
       <div className="order-detail__meta-group-title">{title}</div>
       <FieldConfigStatus scope={`DELIVERY_${order?.order_id ?? "none"}_${title}`} ready={ready} error={error} retry={retry} />
-      <Descriptions className="order-detail__meta-table" size="small" bordered column={3}>
+      <OrderDetailDescriptions columns={3}>
         {mainFields
           .filter((field) => isFieldActive(config, field.key))
           .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
@@ -192,9 +193,9 @@ export function DeliverySubSection({
               ) : field.value}
             </Descriptions.Item>
           ))}
-      </Descriptions>
+      </OrderDetailDescriptions>
       {deliveryItems.length ? (
-        <Descriptions className="order-detail__meta-table" size="small" bordered column={3}>
+        <OrderDetailDescriptions columns={3}>
           {deliveryItems.map((item) => (
             <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
               {editing && item.status === "active" ? (
@@ -209,7 +210,7 @@ export function DeliverySubSection({
               ) : formatExtraDisplayValue(item.value, config[item.key]?.options) || "-"}
             </Descriptions.Item>
           ))}
-        </Descriptions>
+        </OrderDetailDescriptions>
       ) : null}
     </div>
   );

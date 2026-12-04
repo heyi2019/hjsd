@@ -17,6 +17,8 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { optionSetList } from "@fixtures/api-responses";
 import { renderApp, renderLight } from "@fixtures/render";
+import { Descriptions } from "antd";
+import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
 
 const account = {
   id: 1,
@@ -43,6 +45,7 @@ afterEach(async () => {
     await Promise.resolve();
   });
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
@@ -64,6 +67,29 @@ async function settleFieldConfig() {
 }
 
 describe("OrderDetail", () => {
+  it("详情字段随容器宽度调整列数，且保留字段内容", () => {
+    let width = 600;
+    let resize = () => {};
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width } as DOMRect));
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    const { container } = renderLight(<OrderDetailDescriptions columns={4}>
+      {["账号", "密码", "渠道", "操作人"].map((name) => <Descriptions.Item key={name} label={name}>{name}值</Descriptions.Item>)}
+    </OrderDetailDescriptions>);
+    const firstRow = () => container.querySelector(".ant-descriptions-row")!;
+    expect(firstRow().children).toHaveLength(4);
+    expect(screen.getByText("密码值")).toBeInTheDocument();
+    width = 1200;
+    act(() => resize());
+    expect(firstRow().children).toHaveLength(8);
+    width = 400;
+    act(() => resize());
+    expect(firstRow().children).toHaveLength(2);
+    expect(screen.getByText("密码值")).toBeInTheDocument();
+  });
   it("卖号交付使用后端指定的售出事件", () => {
     const order = { latest_sale_event_id: 1, events: [{ id: 1, event_type: "SELL" }, { id: 2, event_type: "SELL" }] };
     expect(findCurrentSaleEvent(order as never)?.id).toBe(1);

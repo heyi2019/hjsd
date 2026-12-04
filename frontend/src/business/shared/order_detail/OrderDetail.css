@@ -31,10 +31,14 @@
   padding: 0;
   border: 0;
 }
+.inventory-table { container-type: inline-size; }
 .inventory-table .ant-table-tbody > tr.ant-table-expanded-row .order-detail {
-  /* 展开详情保留独立卡片边界，在展开行内提供更充足的编辑宽度。 */
-  width: min(100%, 1200px);
-  max-width: min(calc(100% - var(--space-6) * 2), 1200px);
+  /* 展开详情跟随表格可视区，内部字段按卡片宽度调整列数。 */
+  position: sticky;
+  left: 0;
+  width: min(1200px, calc(100cqi - var(--space-4) * 2));
+  min-width: 0;
+  max-width: 100%;
   margin-inline: 0;
 }
 .order-detail__meta {

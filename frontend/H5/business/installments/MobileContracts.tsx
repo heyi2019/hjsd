@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
 import { money } from "@/shared/lib/format";
+import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/MobileTableRecord";
 
 export function MobileContracts({ rows, columns, loading, error, page, pageSize, total, onPageChange, renderDetails }: {
@@ -14,6 +15,7 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
   onPageChange: (page: number, size: number) => void;
   renderDetails: (row: Installment) => ReactNode;
 }) {
+  const { can } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const selectedId = typeof location.state?.mobileContractId === "number" ? location.state.mobileContractId : null;
@@ -28,6 +30,10 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
   const actionColumn = fields.find(field => columnKey(field) === "actions");
   const actions = details && actionColumn?.render?.(undefined, details, rows.indexOf(details));
   const buttons = isValidElement<{ children?: ReactNode }>(actions) ? Children.toArray(actions.props.children) : [];
+  const permitted = (button: ReactNode) => !isValidElement<{ permission?: string }>(button)
+    || !button.props.permission || can(button.props.permission);
+  const contractActions = buttons.filter((button, index) => [0, 1, 2, 4].includes(index) && permitted(button));
+  const riskActions = buttons.filter((button, index) => [3, 5].includes(index) && permitted(button));
   return <>
     <section aria-label="分期合约列表" aria-busy={loading}>
       {!error && rows.map((row, index) => <button className="contract-mobile-row" type="button" key={row.id}
@@ -53,8 +59,8 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
           </div>}
           <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
         </div>
-        {buttons.length > 0 && <div className="mobile-contract-card"><h3>合约操作</h3><div className="mobile-contract-buttons">{buttons.filter((_, i) => [0, 1, 2, 4].includes(i))}</div></div>}
-        {buttons.length > 0 && <div className="mobile-contract-card"><h3>违约与退款</h3><div className="mobile-contract-buttons">{buttons.filter((_, i) => [3, 5].includes(i))}</div></div>}
+        {contractActions.length > 0 && <div className="mobile-contract-card"><h3>合约操作</h3><div className="mobile-contract-buttons">{contractActions}</div></div>}
+        {riskActions.length > 0 && <div className="mobile-contract-card"><h3>违约与退款</h3><div className="mobile-contract-buttons">{riskActions}</div></div>}
         {renderDetails(details)}
       </>}
     </Drawer>

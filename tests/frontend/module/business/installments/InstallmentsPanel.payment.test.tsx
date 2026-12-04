@@ -200,6 +200,32 @@ describe("InstallmentsPanel：动作与减免", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ id: 10, order_no: "HS-2026-0010", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE" }], { limit: 500 }) as never);
   });
 
+  it("手机只读角色查看合约时不显示空操作分区", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "viewer" });
+    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    expect(within(drawer).queryByText("合约操作")).not.toBeInTheDocument();
+    expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
+  });
+
+  it("手机财务角色只显示有权限的收款操作分区", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "finance" });
+    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    expect(within(drawer).getByText("合约操作")).toBeVisible();
+    expect(within(drawer).getByRole("button", { name: "登记收款" })).toBeVisible();
+    expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "换绑交付" })).not.toBeInTheDocument();
+  });
+
   it("手机合约详情以金额格式展示大额剩余应收", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

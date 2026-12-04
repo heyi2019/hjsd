@@ -122,7 +122,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
     <ErrorBanner error={error} onRetry={() => void reloadSection()} /><Typography.Paragraph type="secondary">{description}</Typography.Paragraph>
     <DataTable<OptionItem> className="master-data-records" mobileSummary={["label", "sort_order"]} columns={columns} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
     <PermissionGate permission={permission}><FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={!canEdit}>
-      <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder={`请输入${title}`} /></CfgItem>
+      <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit">{editingValue ? `保存${title}` : `新增${title}`}</PermissionButton></Form.Item>
       {editingValue ? <Form.Item><PermissionButton permission={permission} onClick={() => { setEditingValue(null); form.resetFields(); }}>取消编辑</PermissionButton></Form.Item> : null}
     </BusinessRegistrationForm></FieldConfigScope></PermissionGate>

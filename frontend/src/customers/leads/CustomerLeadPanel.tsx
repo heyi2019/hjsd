@@ -1,5 +1,6 @@
 import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -31,6 +32,8 @@ const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SEL
 
 export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker }: { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const mobile = useMobileViewport();
+  const { can } = useSession();
+  const canActOnLead = can("customer.create") || can("customer.update");
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const createFormId = useId();
@@ -111,7 +114,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       </>
     ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
-    { title: "操作", key: "actions", render: (_v, row) => row.status === "OPEN" ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null },
+    { title: "操作", key: "actions", render: (_v, row) => row.status === "OPEN" && canActOnLead ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null },
   ];
 
   const createAction = (
@@ -162,7 +165,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     >
       <DataTable<Lead>
         mobileSummary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
-        columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
+        columns={mobile ? mobileCustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
         rows={error ? [] : rows}
         loading={loading}
         page={page}

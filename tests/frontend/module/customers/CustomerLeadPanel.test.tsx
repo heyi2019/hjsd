@@ -61,6 +61,16 @@ beforeEach(() => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it("手机只读角色的待跟进需求不显示空操作入口", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<CustomerLeadPanel />, { user: "auditor" });
+    const row = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
+    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+  });
+
   it("待处理需求显示待跟进，关闭需求显示已关闭", async () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const openRow = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;

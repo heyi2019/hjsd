@@ -49,8 +49,6 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("账号售出利润").closest(".ui-stat")?.textContent).toContain("60.00");
     expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
     expect(screen.getByText("利润").closest(".ui-stat")?.textContent).toContain("50.00");
-    expect(screen.getByText(/利润 = 账号售出利润/)).toHaveTextContent("− 工作室成本");
-    expect(screen.getByText(/在途成本为所选期间入库/)).toHaveTextContent("押金占用为当前值");
   });
 
   it("日期范围只传给经营指标接口", async () => {

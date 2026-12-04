@@ -189,7 +189,6 @@ describe("ReportsPage：经营中心报表", () => {
     }], { order_count: 1, profit_base: "0.00" }));
     renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("待调整")).toBeInTheDocument();
-    expect(screen.getByText(/待调整订单不计入分润合计/)).toBeInTheDocument();
   });
   it.each([
     ["月度损益", MonthlyPnl, "monthly-pnl"],
@@ -199,7 +198,6 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<Component range={{ params: {}, picker: null }} />, { user: "admin" });
     if (name !== "commission") {
       expect(await screen.findByText("其中：返点")).toBeInTheDocument();
-      expect(screen.getByText(/返点已包含在收入中/)).toBeInTheDocument();
     }
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenLastCalledWith(name, expect.objectContaining({ sort_desc: true })));

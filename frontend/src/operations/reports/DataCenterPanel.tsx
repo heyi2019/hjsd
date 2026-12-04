@@ -49,14 +49,12 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
         <EntryCard
           title="订单总数"
           value={summary === null ? unavailableValue : String(summary.order_count)}
-          description="点击进入业务中心 · 订单台账"
           disabled={orderCardsUnavailable}
           onClick={() => openOrders()}
         />
         <EntryCard
           title="进行中"
           value={summary === null ? unavailableValue : String(summary.active_order_count)}
-          description="点击进入业务中心 · 订单台账"
           disabled={orderCardsUnavailable}
           onClick={() => openOrders(true)}
         />
@@ -74,9 +72,6 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
         ]}
       />
 
-      <Space className="muted report-note" size="small">
-        订单数量按订单日期统计；订单售出才核算利润。退款回库后成本计入在途，再次售出时按再售日期核算整单收支。利润 = 账号售出利润 + 工作室其他收入 − 工作室成本；售出成本按目前已售的账号统计，在途成本为所选期间入库且目前在库的订单累计支出减收入，押金占用为当前值。
-      </Space>
     </section>
     </Card>
   );

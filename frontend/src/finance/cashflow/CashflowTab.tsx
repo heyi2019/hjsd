@@ -156,7 +156,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         <StatRow
           items={[
             { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
-            { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense, hint: "流水毛额，包含冲销和押金损失重分类，与实际现金支出可能不同" },
+            { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },
             { label: "当前结果", kind: "count", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal },
           ]}
         />

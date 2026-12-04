@@ -8,7 +8,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { useSession } from "../../shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { Note, type ReportRange, useReport } from "./shared";
+import { type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -49,7 +49,6 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       primaryControl={showPicker && picker}
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
-      <Note>按售出日期统计订单全部收支。</Note>
       <StatRow
         items={[
           { label: "主营收入", amount: data?.total.main_income ?? "-" },

@@ -8,7 +8,7 @@ import type { MonthlyPnlReport, MonthlyPnlRow } from "../../shared/api/types/rep
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { Note, type ReportRange, useReport } from "./shared";
+import { type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -44,7 +44,6 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       activeFilterCount={sortDesc ? 0 : 1}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
-      <Note>订单全部收支归入售出月份，工作室收支按实际收付月份统计；返点已包含在收入中。</Note>
       <StatRow
         items={[
           { label: "销售收入", amount: data?.total.sales_income ?? "-" },

@@ -195,13 +195,6 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
   });
 
-  it("对账页展示系统余额口径说明", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "对账" }));
-    expect(await screen.findByText(/系统余额是创建对账时截至对账日期的已入账流水累计净额/)).toHaveTextContent("不会改变已保存的对账和首次快照");
-  });
-
   it("对账差异核销提交调用 reconciliationsApi.resolve", async () => {
     vi.mocked(reconciliationRows).mockResolvedValueOnce([{
       id: 21, pool_id: 1, reconciled_on: "2026-10-18", account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN",

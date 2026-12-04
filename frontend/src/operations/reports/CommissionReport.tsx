@@ -87,7 +87,6 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
         <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       </>}
     >
-      <Note>按订单售出日期筛选；待调整订单不计入分润合计，未配置订单也不计入合计。</Note>
       {mine ? <Note>仅展示当前登录用户在分润配置中获得的收益。</Note> : null}
       <StatRow
         items={[

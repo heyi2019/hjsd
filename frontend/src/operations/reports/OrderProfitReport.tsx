@@ -10,7 +10,7 @@ import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/r
 import { ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
-import { Note, type ReportRange, useReport, useReportPagination } from "./shared";
+import { type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
@@ -50,7 +50,6 @@ export function OrderProfit({ range }: { range: ReportRange }) {
       exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >
-      <Note>按售出日期统计订单全部收支；返点已包含在收入中，不能重复相加。</Note>
       <StatRow
         items={[
           { label: "收入合计", amount: data?.total.income ?? "-" },

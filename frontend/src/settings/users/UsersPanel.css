@@ -1,0 +1,8 @@
+.user-edit-modal .business-registration-form > .ant-form-item .ant-form-item-row {
+  align-items: start;
+}
+
+.user-edit-modal .business-registration-form > .ant-form-item .ant-form-item-label > label {
+  min-height: var(--ui-control-height);
+  align-items: center;
+}

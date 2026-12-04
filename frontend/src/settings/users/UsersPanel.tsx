@@ -9,6 +9,7 @@ import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useKeyedLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import "./UsersPanel.css";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
 import { useOptionSet } from "../../shared/lib/optionSets";
@@ -150,7 +151,7 @@ export function UsersPanel() {
       <Form.Item name="pool_ids"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>新增用户</PermissionButton>
     </BusinessRegistrationForm>
-    <BusinessActionModal title={`编辑用户：${editing?.display_name ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
+    <BusinessActionModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName="user-edit-modal" fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
       <ErrorBanner error={editAction.error} />
       <BusinessRegistrationForm
           layout="horizontal"

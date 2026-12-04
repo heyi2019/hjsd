@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -21,7 +21,7 @@ import { collectFullPayment, collectInstallmentPayment } from "./receiver";
 import { SaleFinanceCard } from "./SaleFinanceCard";
 import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
-import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
 import "./SaleModal.css";
@@ -65,11 +65,14 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [lookupError, setLookupError] = useState<{ message: string; code?: string } | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
   const accountKey = `${account?.id ?? "closed"}:${account?.source_order_id ?? "none"}`;
   const choice = useParticipantChoice(accountKey);
   const write = useKeyedAsyncAction("sale", accountKey);
   const submitting = write.pending;
   const session = useRequestSession(accountKey);
+  const lookupRequest = useLatestRequest();
   const idempotency = useIdempotencyDraft();
   const [form] = Form.useForm();
   const { username } = useSession();
@@ -77,21 +80,30 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
   const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan } = useSaleInstallmentPlan(form, accountKey);
 
+  const loadLookups = useCallback(async () => {
+    const token = session.current();
+    const request = lookupRequest.start();
+    setLookupLoading(true);
+    try {
+      const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
+      if (!session.isCurrent(token) || !lookupRequest.isCurrent(request)) return;
+      setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
+      setEmployees(employeeList);
+      setLookupError(null);
+    } catch (cause) {
+      if (session.isCurrent(token) && lookupRequest.isCurrent(request)) setLookupError(normalizeError(cause));
+    } finally {
+      if (session.isCurrent(token) && lookupRequest.isCurrent(request)) setLookupLoading(false);
+    }
+  }, [lookupRequest, session]);
+
   useEffect(() => {
     if (!open) return;
-    const token = session.current();
     setPools([]);
     setEmployees([]);
-    void Promise.all([poolsApi.list(), employeesApi.list()])
-      .then(([poolList, employeeList]) => {
-        if (!session.isCurrent(token)) return;
-        setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
-        setEmployees(employeeList);
-      })
-      .catch((cause) => {
-        if (session.isCurrent(token)) setError(normalizeError(cause));
-      });
-  }, [accountKey, open, session]);
+    setLookupError(null);
+    void loadLookups();
+  }, [accountKey, open, loadLookups]);
 
   useEffect(() => {
     if (!open || !props.account) return;
@@ -210,6 +222,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       }
     >
       <ErrorBanner error={error} />
+      <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
       <ParticipantChoice choice={choice} disabled={submitting} />
       <InventoryAccountSummary account={props.account} />
       <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>

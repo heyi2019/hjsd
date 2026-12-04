@@ -161,6 +161,36 @@ beforeEach(() => {
   seedOrderFormFields();
 });
 
+it.each(["资金账户", "人员"])("售出%s加载失败可重试且保留已填金额", async (resource) => {
+  if (resource === "资金账户") vi.mocked(poolsApi.list).mockRejectedValueOnce(new Error("资金账户加载失败"));
+  else vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("人员加载失败"));
+  renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  expect(await screen.findByText(`${resource}加载失败`)).toBeInTheDocument();
+  await ui.type(screen.getByLabelText("售出金额"), "350");
+  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  await waitFor(() => expect(screen.queryByText(`${resource}加载失败`)).not.toBeInTheDocument());
+  expect(screen.getByLabelText("售出金额")).toHaveValue("350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  expect(await screen.findByText(/利润池/, { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+});
+
+it("售出重试期间切换账号，旧重试结果不会覆盖新账号的资金账户", async () => {
+  let finishRetry!: (value: Awaited<ReturnType<typeof poolsApi.list>>) => void;
+  vi.mocked(poolsApi.list).mockReset()
+    .mockRejectedValueOnce(new Error("账户加载失败"))
+    .mockReturnValueOnce(new Promise((resolve) => { finishRetry = resolve; }))
+    .mockResolvedValueOnce([{ id: 3, code: "NEW", name: "新账户", status: "ACTIVE" }] as never);
+  const view = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await screen.findByText("账户加载失败");
+  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  view.rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
+  await screen.findByText("acc-2");
+  await act(async () => finishRetry([{ id: 4, code: "OLD", name: "旧账户", status: "ACTIVE" }] as never));
+  await ui.click(screen.getByLabelText("资金账户"));
+  expect(await screen.findByText("新账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+  expect(screen.queryByText("旧账户", { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
+});
+
 it.each(["全款", "分期"])("%s售出跨日重试沿用草稿日期", async (kind) => {
   const todaySpy = vi.spyOn(format, "today").mockReturnValue("2026-12-01");
   vi.mocked(ordersApi.stockSale).mockResolvedValue({} as never);

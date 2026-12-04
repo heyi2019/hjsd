@@ -15,6 +15,7 @@ import type { Counterparty } from "../../shared/api/types/customers";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { MoneyText } from "../../shared/ui/MoneyText";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -65,7 +66,12 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
     },
     { title: "名称", dataIndex: "display_name" },
     { title: "类型", dataIndex: "type", render: (v: string) => configurableLabel("COUNTERPARTY_TYPE", v) },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" /> },
+    { title: "状态", dataIndex: "status", render: (v: string, row) => (
+      <>
+        <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" />
+        {!mobile && <div><Typography.Text type="secondary"><small><span>累计利润</span> {row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />}</small></Typography.Text></div>}
+      </>
+    ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     {
       title: "操作",

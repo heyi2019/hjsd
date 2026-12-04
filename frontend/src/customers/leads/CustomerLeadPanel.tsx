@@ -6,7 +6,7 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { appMessage } from "../../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Checkbox, Form, Input, Space } from "antd";
+import { Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
@@ -102,7 +102,12 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     { title: "需求类型", dataIndex: "request_type", render: (v: string) => configurableLabel("LEAD_TYPE", v, REQUEST_TYPE_LABEL) },
     { title: "预算", dataIndex: "budget", align: "right", render: (v: string | null) => v ? <MoneyText value={v} /> : "-" },
     { title: "目标", dataIndex: "target" },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="LEAD_STATUS" /> },
+    { title: "状态", dataIndex: "status", render: (v: string, row) => (
+      <>
+        <StatusTag status={v} optionSet="LEAD_STATUS" />
+        {!mobile && <div><Typography.Text type="secondary"><small><span>订单利润</span> {row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />}</small></Typography.Text></div>}
+      </>
+    ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => row.status === "OPEN" ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null },
   ];

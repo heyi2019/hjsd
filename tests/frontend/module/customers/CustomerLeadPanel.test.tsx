@@ -61,6 +61,28 @@ beforeEach(() => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it("桌面合作方列表显示累计利润", async () => {
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([
+      { id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE", cumulative_profit: "1017.00" },
+    ]));
+    renderLight(<CounterpartyPanel />, { user: "admin" });
+    const row = (await screen.findByText("CP-11")).closest("tr")!;
+    expect(within(row).getByText("累计利润")).toBeVisible();
+    expect(within(row).getByText("1,017.00")).toBeVisible();
+  });
+
+  it("桌面需求列表显示订单利润和无关联订单的占位符", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([
+      { ...leads[0], order_profit: "352.00" },
+      { ...leads[1], order_profit: null },
+    ]));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const converted = (await screen.findByText("LD-1")).closest("tr")!;
+    const closed = screen.getByText("LD-2").closest("tr")!;
+    expect(within(converted).getByText("订单利润")).toBeVisible();
+    expect(within(converted).getByText("352.00")).toBeVisible();
+    expect(within(closed).getByText("—")).toBeVisible();
+  });
   it("客户导出同帧触发只发送一次并可在失败后重试", async () => {
     let reject!: (error: Error) => void;
     vi.mocked(customersApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));

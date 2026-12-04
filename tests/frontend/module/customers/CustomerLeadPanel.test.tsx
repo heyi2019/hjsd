@@ -530,7 +530,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: /新增需求/ }));
     const modal = screen.getByText("新增客户需求").closest(".ant-modal-content") as HTMLElement;
-    expect(modal.closest(".ant-modal")).toHaveStyle({ width: "520px" });
+    expect(modal.closest(".ant-modal")).toHaveStyle({ width: "600px" });
     await ui.click(screen.getByLabelText("客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
     await ui.click(screen.getByLabelText("需求类型").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
@@ -720,6 +720,18 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(within(row).getByRole("button", { name: /转单/ }));
     const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
     await waitFor(() => expect(within(modal).getByLabelText("关联订单号")).toBeInTheDocument());
+  });
+
+  it("关闭需求的启用扩展字段计入弹窗分栏", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "LEADCLOSE" ? Array.from({ length: 4 }, (_, index) => ({
+      id: 800 + index, order_type_code: scope, field_key: `extra_${index}`, label: `补充${index}`,
+      field_type: "TEXT", options: null, required: false, is_active: true, sort_order: index, locked: false, is_custom: true, note: null,
+    })) as never : []);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "关闭" }));
+    const field = await screen.findByLabelText("补充0");
+    expect(field.closest(".business-form-layout-2x5")).not.toBeNull();
   });
 
   it("已关闭需求不渲染行内操作按钮", async () => {

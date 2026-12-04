@@ -17,7 +17,7 @@ import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTabl
 import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigScope, FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
@@ -50,6 +50,11 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const activeExtraCount = Object.values(config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
+  const closeConfig = useOrderFormConfig(closeTarget ? "LEADCLOSE" : undefined);
+  const convertConfig = useOrderFormConfig(convertTarget ? "LEADCONVERT" : undefined);
+  const { labels: closeLabels } = useOrderFormSectionLabels(closeTarget ? "LEADCLOSE" : undefined);
+  const { labels: convertLabels } = useOrderFormSectionLabels(convertTarget ? "LEADCONVERT" : undefined);
+  const countExtra = (fields: typeof config) => Object.values(fields).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const write = useAsyncAction();
   const convertSession = useRequestSession(convertTarget?.id);
   const conflict = write.error?.details;
@@ -210,7 +215,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     {closeTarget ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      size="compact" title="关闭客户需求" open
+      size="compact" title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
       footer={null}
@@ -218,7 +223,9 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     >
       <InlineError error={write.error} />
       {employeeBanner}
-      <FieldConfigScope scope="LEADCLOSE" active={Boolean(closeTarget)}>
+      <FieldConfigContext.Provider value={closeConfig.config}><SectionLabelsContext.Provider value={closeLabels}>
+        <FieldConfigStatus scope="LEADCLOSE" ready={closeConfig.ready} error={closeConfig.error} retry={closeConfig.retry} />
+        {closeConfig.ready && (
         <BusinessRegistrationForm
           disabled={write.pending}
           layout="horizontal"
@@ -230,12 +237,13 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           <CustomFieldSection testIdSuffix="lead-close" />
           {!mobile && closeActions}
         </BusinessRegistrationForm>
-      </FieldConfigScope>
+        )}
+      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
     </BusinessActionModal> : null}
     {convertTarget ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      size="compact" title="需求转单" open
+      size="compact" title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + countExtra(convertConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={null}
@@ -243,7 +251,9 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     >
       <InlineError error={write.error} />
       {employeeBanner}
-      <FieldConfigScope scope="LEADCONVERT" active={Boolean(convertTarget)}>
+      <FieldConfigContext.Provider value={convertConfig.config}><SectionLabelsContext.Provider value={convertLabels}>
+        <FieldConfigStatus scope="LEADCONVERT" ready={convertConfig.ready} error={convertConfig.error} retry={convertConfig.retry} />
+        {convertConfig.ready && (
         <BusinessRegistrationForm
           disabled={write.pending}
           layout="horizontal"
@@ -255,7 +265,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           }}>
           <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id}</Form.Item>
           <LeadOrderField key={convertTarget.id} lead={convertTarget} />
-          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false}
+          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} style={{ gridColumn: "1 / -1" }}
             rules={[{ validator: async (_, checked) => {
               if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
             } }]}>
@@ -265,7 +275,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           <CustomFieldSection testIdSuffix="lead-convert" />
           {!mobile && convertActions}
         </BusinessRegistrationForm>
-      </FieldConfigScope>
+        )}
+      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
     </BusinessActionModal> : null}
   </section>;
 }

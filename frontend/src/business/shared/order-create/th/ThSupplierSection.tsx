@@ -10,7 +10,7 @@ export function ThSupplierSection(props: { participantExtras?: ReactNode } = {})
   return (
     <BusinessRegistrationSection className="th-supplier-section" title={participantTitle}>
       <CfgItem name="supplier_nickname" label="供货方昵称">
-        <Input placeholder="可选填" />
+        <Input placeholder="请输入供货方昵称" />
       </CfgItem>
       <BusinessRegistrationGroup className="supplier-contacts" title="联系方式">
         <CfgNestedItem name="supplier_contact_name" label="公司名"><Input placeholder="可选填" /></CfgNestedItem>

@@ -383,6 +383,7 @@ it.each(["必填", "条件必填"])("提号供货方昵称配置为%s时不能�
       is_active: true, sort_order: 1, locked: false, is_custom: false, note: null },
   ]);
   await openTypedModal("TH");
+  expect(screen.getByLabelText("供货方昵称")).toHaveAttribute("placeholder", "请输入供货方昵称");
   await ui.type(screen.getByLabelText("游戏账号"), "account-test");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();

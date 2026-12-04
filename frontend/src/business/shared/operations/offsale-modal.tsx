@@ -1,6 +1,6 @@
 import { DatePicker, Form, Input } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -47,6 +47,8 @@ export function OrderPlatformOffsaleModal(props: {
   const employeesRequest = useLatestRequest();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
+  const [employeeError, setEmployeeError] = useState<{ message: string; code?: string } | null>(null);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
   const employees = employeeData?.key === accountKey ? employeeData.items : [];
   const open = Boolean(props.account);
   const canSystemOffsale = props.account?.inventory_type === "CONSIGNMENT";
@@ -64,6 +66,21 @@ export function OrderPlatformOffsaleModal(props: {
   const [selectedMode, setSelectedMode] = useState<"PLATFORM" | "SYSTEM">("PLATFORM");
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVOID" : undefined);
   const { labels } = useOrderFormSectionLabels(open ? "INVOID" : undefined);
+  const loadEmployees = useCallback(() => {
+    const request = employeesRequest.start();
+    const token = session.current();
+    setEmployeesLoading(true);
+    void employeesApi.list().then((items) => {
+      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) {
+        setEmployeeData({ key: accountKey, items: items.filter((item) => item.is_active) });
+        setEmployeeError(null);
+      }
+    }).catch((cause) => {
+      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeeError(normalizeError(cause));
+    }).finally(() => {
+      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeesLoading(false);
+    });
+  }, [accountKey, employeesRequest, session]);
 
   useLayoutEffect(() => {
     if (open) form.resetFields();
@@ -75,13 +92,10 @@ export function OrderPlatformOffsaleModal(props: {
     setError(null);
     setSelectedMode(props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
     form.setFieldsValue({ unlisted_at: dayjs().second(0).millisecond(0) });
-    const request = employeesRequest.start();
-    const token = session.current();
-    void employeesApi.list().then((items) => {
-      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeeData({ key: accountKey, items: items.filter((item) => item.is_active) });
-    }).catch((cause) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
+    setEmployeeError(null);
+    loadEmployees();
     return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, form, open, session]);
+  }, [accountKey, canSystemOffsale, employeesRequest, form, loadEmployees, open, session]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
@@ -165,6 +179,7 @@ export function OrderPlatformOffsaleModal(props: {
       }
     >
       <ErrorBanner error={error} />
+      <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
       <p className="muted">选择寄售平台时只取消对应平台的上架记录；选择本系统时按 ERP 出库处理，账号退出库存中心。</p>
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm

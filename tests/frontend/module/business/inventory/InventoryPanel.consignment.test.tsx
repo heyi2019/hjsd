@@ -37,6 +37,19 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each(["上架", "下架"])("%s 的员工名单加载失败后可在弹窗内重试", async (action) => {
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工加载失败"))
+      .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "管理员", is_active: true }] as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    } as never);
+    renderLight(action === "上架"
+      ? <OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={() => undefined} onCreated={() => undefined} />
+      : <OrderPlatformOffsaleModal account={accounts[0] as Account} records={[]} onClose={() => undefined} onSystemOffsale={() => undefined} onChanged={() => undefined} />, { user: "admin" });
+    expect(await screen.findByText(/员工加载失败/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+  });
   it.each(["上架", "下架"])("%s 弹窗切换订单后恢复默认操作人", async (action) => {
     vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
       account: accounts[0], orders: [{ order_id: id, order_no: `HS${id}`, order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],

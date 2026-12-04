@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { DatePicker, Form, InputNumber } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -44,6 +44,8 @@ export function OrderConsignmentModal(props: {
   const employeesRequest = useLatestRequest();
   const session = useRequestSession(actionKey);
   const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
+  const [employeeError, setEmployeeError] = useState<{ message: string; code?: string } | null>(null);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
   const employees = employeeData?.key === actionKey ? employeeData.items : [];
   const [sourceOrderId, setSourceOrderId] = useState<number | null>(props.orderId ?? props.account?.source_order_id ?? null);
   const [form] = Form.useForm();
@@ -53,6 +55,21 @@ export function OrderConsignmentModal(props: {
   const platformResource = useOptionSetResource("INTERMEDIARY_PLATFORM", open);
   const platforms = platformResource.options ?? [];
   const availablePlatforms = availableConsignmentPlatforms(platforms, listed);
+  const loadEmployees = useCallback(() => {
+    const employeeToken = employeesRequest.start();
+    const sessionToken = session.current();
+    setEmployeesLoading(true);
+    void employeesApi.list().then((items) => {
+      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) {
+        setEmployeeData({ key: actionKey, items: items.filter((item) => item.is_active) });
+        setEmployeeError(null);
+      }
+    }).catch((cause) => {
+      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeeError(normalizeError(cause));
+    }).finally(() => {
+      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeesLoading(false);
+    });
+  }, [actionKey, employeesRequest, session]);
 
   const refreshListed = async (orderId: number, generation: number) => {
     const detail = await ordersApi.executionDetail(orderId);
@@ -100,15 +117,12 @@ export function OrderConsignmentModal(props: {
     setListed([]);
     setListingReady(false);
     setSourceOrderId(props.orderId ?? props.account?.source_order_id ?? null);
-    const employeeToken = employeesRequest.start();
-    const sessionToken = session.current();
-    void employeesApi.list().then((items) => {
-      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeeData({ key: actionKey, items: items.filter((item) => item.is_active) });
-    }).catch((cause) => { if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setError(normalizeError(cause)); });
+    setEmployeeError(null);
+    loadEmployees();
     const orderId = props.orderId ?? props.account?.source_order_id;
     if (orderId != null) void reloadListed(orderId);
     return () => { requestGeneration.invalidate(); employeesRequest.invalidate(); };
-  }, [actionKey, employeesRequest, form, open, requestGeneration, session]);
+  }, [actionKey, employeesRequest, form, loadEmployees, open, requestGeneration, session]);
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
@@ -175,6 +189,7 @@ export function OrderConsignmentModal(props: {
       }
     >
       <ErrorBanner error={error} />
+      <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
       <ErrorBanner error={platformResource.error} onRetry={platformResource.retry} retrying={platformResource.loading} />
       <ErrorBanner error={listingError} onRetry={sourceOrderId != null ? () => void reloadListed(sourceOrderId) : undefined} retrying={listingLoading} />
       <InventoryAccountSummary account={props.account} />

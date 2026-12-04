@@ -12,6 +12,7 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { reportsApi } from "@/shared/api/reports.api";
 import { optionSetsApi } from "@/shared/api/options.api";
+import { gameTypesApi } from "@/shared/api/misc.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { workbenchSummary } from "@fixtures/api-responses";
@@ -49,6 +50,18 @@ beforeEach(() => {
 });
 
 describe("工作台消息", () => {
+it("库存提醒在列表与详情显示游戏名称并保留未知编码", async () => {
+    vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: true }]);
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [
+      { id: 9, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "订单 HS0039 · game_01 · 成本 1200.10 · 库存 KU_00089 已超过 7 天", entity_type: "account", entity_id: "9", read_at: "2026-11-21" },
+      { id: 10, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "订单 HS0040 · game_unknown · 成本 1.00 · 库存 KU_00090 已超过 7 天", entity_type: "account", entity_id: "10", read_at: "2026-11-21" },
+    ], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    const item = await screen.findByRole("button", { name: /订单 HS0039 · 王者荣耀/ });
+    expect(screen.getByRole("button", { name: /订单 HS0040 · game_unknown/ })).toBeVisible();
+    fireEvent.click(item);
+    expect(await within(await screen.findByRole("dialog")).findByText(/订单 HS0039 · 王者荣耀/)).toBeVisible();
+});
 it("分润通知详情明确显示未配置公司比例", async () => {
     vi.mocked(reportsApi.commission).mockResolvedValue({ order_groups: [{
       order_id: 1, order_no: "HS1", profit_base: null, personnel_profit_base: null, allocation_unconfigured: true,

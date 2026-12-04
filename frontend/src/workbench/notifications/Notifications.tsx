@@ -2,12 +2,18 @@ import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
 import { useState } from "react";
 import type { NotificationCategory } from "../../shared/api/notifications.api";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
+import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { ProfitNotificationModal } from "./ProfitNotificationModal";
 import { isProfitNotification, useNotifications } from "./useNotifications";
 import "./notifications.css";
 
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { gameLabel } = useGameReferences();
+  const displayMessage = (item: { notification_type?: string | null; message: string }) =>
+    item.notification_type === "INVENTORY_AGING"
+      ? item.message.replace(/^(订单 .+? · )([^·]+)( · 成本 )/, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
+      : item.message;
   const expanded = !props.mobile || mobileOpen;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, inboxOpen: expanded });
   const inbox = expanded && (
@@ -25,10 +31,11 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             renderItem={(item) => {
               const isProfit = isProfitNotification(item);
               const detail = notificationDetails[item.id];
+              const message = displayMessage(item);
               return (
                 <List.Item>
                   <button type="button" className="notification__button notification__message" onClick={() => void openNotification(item)}>
-                    <span className="notification__title" title={item.message}>{item.message}</span>
+                    <span className="notification__title" title={message}>{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
                       ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`}`
@@ -58,7 +65,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onClose={() => setSelected(null)}
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
-      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open title={selected.title} onCancel={() => setSelected(null)} footer={null}>{selected.message}{(selected.notification_type === "INVENTORY_AGING" || selected.notification_type === "INSTALLMENT_OVERDUE") && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}</Modal>}
+      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open title={selected.title} onCancel={() => setSelected(null)} footer={null}>{displayMessage(selected)}{(selected.notification_type === "INVENTORY_AGING" || selected.notification_type === "INSTALLMENT_OVERDUE") && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}</Modal>}
     </section>
   );
 }

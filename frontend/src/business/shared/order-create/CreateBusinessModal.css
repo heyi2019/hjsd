@@ -1,3 +1,13 @@
 .orders-hidden-form {
   display: none;
 }
+
+/* 电脑端建单按两列排布，给账号、渠道等输入保留足够宽度。 */
+@media (min-width: 641px) {
+  @container (min-width: 521px) {
+    .order-create-modal.business-form-layout-build-order .business-registration-form,
+    .order-create-modal.business-form-layout-build-order .business-registration-form :is(.business-registration-section__fields, .business-registration-group__fields, .adaptive-form-grid) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

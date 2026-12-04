@@ -45,6 +45,17 @@ beforeEach(() => {
 });
 
 describe("UsersPanel：用户管理动作", () => {
+  it("人员资料加载期间显示加载状态并禁止新增用户", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(client.api).get.mockImplementation((url) => url === "/users" ? new Promise((resolve) => { finish = resolve; }) as never : Promise.resolve({ data: [] }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
+    expect(screen.queryByText("暂无用户")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增用户" })).toBeDisabled();
+    finish({ data: [user] });
+    expect(await screen.findByText("operator01")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增用户" })).toBeEnabled();
+  });
   it("FE-090：开发态角色不在服务端人员列表时给出明确说明", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
 

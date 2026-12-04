@@ -43,6 +43,12 @@ beforeEach(() => {
 });
 
 describe("UsersPanel.deep：写路径与失败分支", () => {
+  it("全部数据范围展示全部资金账户，而不是已登记的部分账户", async () => {
+    renderLight(<UsersPanel />, { user: "admin" });
+    const row = (await screen.findByText("viewer01")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByText("全部", { selector: "td" })).toHaveLength(2);
+    expect(within(row).queryByText("主池")).not.toBeInTheDocument();
+  });
   it("新增用户成功：提交表单调用 api.post 并提示已创建", async () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<UsersPanel />, { user: "admin" });

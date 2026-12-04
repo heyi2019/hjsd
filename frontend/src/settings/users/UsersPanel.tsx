@@ -58,7 +58,7 @@ export function UsersPanel() {
   const handleLoadError = useCallback((cause: { message: string }) => {
     appMessage.error(cause.message);
   }, []);
-  const { data: loaded, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
+  const { data: loaded, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
   useReferenceRefresh("employees", reload, true);
   useReferenceRefresh("teams", reload);
   useReferenceRefresh("pools", reload);
@@ -79,7 +79,7 @@ export function UsersPanel() {
   const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
   const submit = async (values: Record<string, string>) => {
-    if (createInFlight.current) return;
+    if (createInFlight.current || loading || loadError || !loaded) return;
     createInFlight.current = true;
     setCreating(true);
     try { await usersApi.create(values); appMessage.success("用户已创建"); form.resetFields(); await reload(); }
@@ -99,7 +99,7 @@ export function UsersPanel() {
     await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
   return <Card className="glass" title="用户管理">
-    <ErrorBanner error={loadError} onRetry={() => void reload()} />
+    <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     {import.meta.env.DEV ? (
       <Typography.Paragraph type="secondary">
         开发态当前角色：{role}；开发态角色不纳入服务端人员列表，下面仅展示可由后端管理的用户账号。
@@ -109,6 +109,7 @@ export function UsersPanel() {
       mobileSummary={["display_name", "username", "role"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}
+      loading={loading}
       page={1}
       pageSize={20}
       total={rows.length}
@@ -122,7 +123,7 @@ export function UsersPanel() {
         { title: "角色", dataIndex: "role", render: (v: string) => USER_ROLE_LABEL[v] ?? v },
         { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
         { title: "团队", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
-        { title: "资金账户", render: (_: unknown, user: User) => (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || (user.owner_scope === "ALL" ? "全部" : "-") },
+        { title: "资金账户", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || "-" },
         { title: "状态", dataIndex: "is_active", render: (v: boolean) => v ? "启用" : "停用" },
         { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" onClick={() => { editAction.clearError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
               permission="user.manage"
@@ -147,7 +148,7 @@ export function UsersPanel() {
       <Form.Item name="owner_scope" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids"><Select mode="multiple" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
       <Form.Item name="pool_ids"><Select mode="multiple" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
-      <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={Boolean(loadError) || creating}>新增用户</PermissionButton>
+      <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>新增用户</PermissionButton>
     </BusinessRegistrationForm>
     <BusinessActionModal title={`编辑用户：${editing?.display_name ?? ""}`} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
       <ErrorBanner error={editAction.error} />

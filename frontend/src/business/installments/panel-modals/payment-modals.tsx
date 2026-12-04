@@ -1,9 +1,10 @@
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useEffect, useMemo } from "react";
 import { poolsApi } from "../../../shared/api/pools.api";
 import { useReferenceList } from "../../../shared/hooks/useReferenceList";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../useContractTableController";
 import { InstallmentActionModal } from "./_shared";
@@ -33,6 +34,12 @@ function PaymentPoolField({ previous }: { previous?: number | null }) {
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;
+  const mobile = useMobileViewport();
+  const amountField = (
+    <CfgItem name="amount" label="本次实收" rules={requiredMoneyRules("本次实收")}>
+      <MoneyInput />
+    </CfgItem>
+  );
   return (
     <InstallmentActionModal
       title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
@@ -47,6 +54,13 @@ export function PayModal({ controller }: { controller: ContractTableController }
       employees={employees}
       testIdSuffix="installment-pay"
     >
+      {mobile && payTarget && (
+        <div className="installment-payment-summary">
+          <strong>{payTarget.order.party_name || "—"}</strong>
+          <span>剩余应收 ¥<MoneyText value={payTarget.remaining_receivable} /></span>
+        </div>
+      )}
+      {mobile && amountField}
       {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
       <CfgItem name="period_no" label="期次（0=首付，留空按到期顺序）">
         <Select
@@ -57,9 +71,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
           }))}
         />
       </CfgItem>
-      <CfgItem name="amount" label="本次实收" rules={requiredMoneyRules("本次实收")}>
-        <MoneyInput />
-      </CfgItem>
+      {!mobile && amountField}
       <CfgItem
         name="paid_on"
         label="收款日期"

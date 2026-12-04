@@ -1,3 +1,4 @@
+import "@h5/business/installments/InstallmentActionModal.css";
 import { BusinessActionModal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
@@ -11,6 +12,8 @@ import type { Permission } from "../../../shared/state/session";
 import type { ContractTableController } from "../useContractTableController";
 
 export const Modal = BusinessActionModal;
+
+const contractActionScopes = new Set(["INSTPAY", "INSTSETTLE", "INSTRECOVER", "INSTDELIVER", "INSTCANCEL", "INSTDEFAULT"]);
 
 export type WriteState = { error: NormalizedError | null; pending: boolean };
 
@@ -69,7 +72,14 @@ export function InstallmentActionModal({
     </PermissionButton>
   );
   return (
-    <Modal title={title} open={open} onCancel={onCancel} footer={null} mobileFooterAction={submitButton}>
+    <Modal
+      title={title}
+      open={open}
+      onCancel={onCancel}
+      footer={null}
+      mobileFooterAction={submitButton}
+      wrapClassName={mobile && contractActionScopes.has(scope) ? "h5-installment-action" : undefined}
+    >
       <InlineError error={write.error} />
       <FieldConfigScope scope={scope} active={open}>
         <BusinessRegistrationForm

@@ -173,7 +173,7 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
-  it.each(["employee", "operator"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {
+  it.each(["admin", "operator", "employee", "finance", "auditor"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {
     mockMobileViewport();
     const account = { ...inStockRow, game_type: "王者荣耀", stock_no: "KU_00001", inventory_age_days: 12 };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(activeStockDetail(account));
@@ -195,7 +195,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(screen.queryByRole("searchbox", { name: "搜索库存账号" })).toBeNull();
     expect(screen.queryByRole("button", { name: "售出" })).toBeNull();
     const action = screen.queryByRole("button", { name: "操作" });
-    if (user === "operator") {
+    if (user === "admin" || user === "operator") {
       await ui.click(action!);
       await ui.click(within(await screen.findByRole("menu")).getByText("售出"));
       expect(await screen.findByRole("dialog", { name: "售出回收账号" })).toBeVisible();

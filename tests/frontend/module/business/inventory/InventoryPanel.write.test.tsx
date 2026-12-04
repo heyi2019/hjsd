@@ -83,12 +83,12 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(within(row).getByText("自营")).toBeInTheDocument();
   });
 
-  it.each([["employee", false], ["operator", true], ["viewer", false]] as const)("%s 库存动作入口与事件及导出权限一致", async (role, allowed) => {
+  it.each([["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false], ["viewer", false]] as const)("%s 库存动作入口与事件及导出权限一致", async (role, allowed) => {
     renderLight(<InventoryPanel />, { user: role });
     const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
     expect(Boolean(within(row).queryByRole("button", { name: "售出" }))).toBe(allowed);
     expect(Boolean(within(row).queryByRole("button", { name: "运营" }))).toBe(allowed);
-    expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(allowed);
+    expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(["admin", "operator", "finance", "auditor"].includes(role));
   });
   it("库存筛选失败时隐藏旧列表和统计，重试后恢复", async () => {
     renderLight(<InventoryPanel />, { user: "admin" });

@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
@@ -22,6 +23,27 @@ function setUpTextareaLayout() {
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
+});
+
+it.each(["admin", "operator", "finance", "auditor", "viewer", "employee"])("%s 角色的手机和电脑设置入口权限一致", async (user) => {
+  const base = window.matchMedia("");
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  const setMobile = (mobile: boolean) => matchMedia.mockImplementation((query) => ({
+    ...base, media: query, matches: mobile && (query.includes("max-width: 640px") || query.includes("max-width: 960px")),
+  }));
+  setMobile(true);
+  const mobile = renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user });
+  const mobileItems = within(screen.getByRole("navigation", { name: "设置项目" })).getAllByRole("link").map((item) => item.textContent);
+  mobile.unmount();
+  setMobile(false);
+  const desktop = renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user });
+  const desktopItems = screen.getAllByRole("tab").map((item) => item.textContent);
+  expect(mobileItems).toEqual(desktopItems);
+  expect(mobileItems.includes("人员与团队")).toBe(user === "admin");
+  expect(mobileItems.includes("审计记录")).toBe(["admin", "finance", "auditor"].includes(user));
+  expect(mobileItems.includes("订单导入")).toBe(["admin", "operator", "employee"].includes(user));
+  desktop.unmount();
+  matchMedia.mockRestore();
 });
 
 it("业务字典读取失败时不显示未经确认的默认说明，重试后显示保存内容", async () => {

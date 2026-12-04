@@ -75,3 +75,19 @@
   white-space: nowrap;
   font-size: var(--fs-caption);
 }
+
+.mobile-business .inventory-type-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.mobile-business .inventory-type-filter .ant-segmented {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mobile-business .inventory-type-filter .ant-segmented-item-label {
+  padding-inline: var(--space-1-half);
+}

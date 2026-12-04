@@ -84,6 +84,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
         options={[{ value: "all", label: "全部库龄" }, { value: 7, label: "超过 7 天" }, { value: 30, label: "超过 30 天" }]}
         onChange={(value) => { setAgeGtDays(value === "all" ? undefined : Number(value)); setPage(1); }}
       />
+      <div className={mobile ? "inventory-type-filter" : undefined} style={mobile ? undefined : { display: "contents" }}>
       <Segmented
         aria-label="库存类型筛选"
         value={inventoryType ?? "all"}
@@ -96,6 +97,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
       <Tooltip title="分类数量不受关键词和日期筛选影响，仍受其他筛选和数据权限影响。">
         <QuestionCircleOutlined aria-label="库存类型数量说明" tabIndex={0} />
       </Tooltip>
+      </div>
       <Segmented
         aria-label="库存业务模式筛选"
         value={businessMode ?? "all"}

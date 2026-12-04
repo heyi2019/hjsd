@@ -185,6 +185,7 @@ describe("InstallmentsPanel：分期合约", () => {
     ]);
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [
+        { operation_key: "PAY:0:SR00002", period_no: 0, flow_no: "SR00002", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T09:30:00" },
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
         { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [2], occurred_at: "2026-10-01T11:00:00" },
       ],
@@ -192,6 +193,8 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+    expect(await screen.findByText("收款（首付，SR00002）")).toBeVisible();
+    expect(screen.getByText("2026-10-01 09:30")).toBeVisible();
     expect(await screen.findByText("收款（第1期，SR00001）")).toBeVisible();
     expect(screen.getByText("收款（第2期，历史汇总）")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "编辑收款（第2期，历史汇总）操作人" })).toBeDisabled();

@@ -11,7 +11,7 @@ import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
-import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
+import { formatDateTimeMinute, INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
 
@@ -94,7 +94,7 @@ function ContractTable({
     };
     if (action === "PAY") {
       const details = [
-        operation.period_no == null ? null : `第${operation.period_no}期`,
+        operation.period_no == null ? null : operation.period_no === 0 ? "首付" : `第${operation.period_no}期`,
         operation.flow_no ?? (operation.historical_summary ? "历史汇总" : null),
       ].filter(Boolean);
       return details.length ? `收款（${details.join("，")}）` : "收款";
@@ -113,7 +113,7 @@ function ContractTable({
           total={row.schedules.length}
           onPageChange={() => undefined}
           emptyText="暂无期次"
-          columns={scheduleColumns}
+          columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
         />
         {operationOperators.length > 0 && (
           <div>
@@ -149,7 +149,7 @@ function ContractTable({
                     />
                   ),
                 },
-                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at" },
+                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", render: formatDateTimeMinute },
               ]}
             />
           </div>

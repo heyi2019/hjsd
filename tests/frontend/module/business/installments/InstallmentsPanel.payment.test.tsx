@@ -212,6 +212,22 @@ describe("InstallmentsPanel：动作与减免", () => {
     expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
   });
 
+  it("手机只读角色查看期次时不显示空操作字段", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], schedules: [{ id: 11, installment_id: 1, period_no: 1, due_on: "2026-12-10", due_amount: "50.00", received_amount: "0.00", status: "PENDING" }],
+    }]));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "viewer" });
+    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    expect(within(drawer).getByText("第 1 期")).toBeInTheDocument();
+    expect(within(drawer).queryByText("操作")).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "减免" })).not.toBeInTheDocument();
+  });
+
   it("手机财务角色只显示有权限的收款操作分区", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

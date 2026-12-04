@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
@@ -207,7 +208,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     installmentListFixture.mockResolvedValue(withBackendActions([
       { ...installments[0], remaining_receivable: "1234567.89" },
     ]));
-    renderLight(<InstallmentsPanel />, { user: "admin" });
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     expect(await screen.findByText("¥1,234,567.89")).toBeVisible();
   });
@@ -225,7 +226,7 @@ describe("InstallmentsPanel：动作与减免", () => {
           required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "BUSINESS" },
       ] : []);
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
-      renderLight(<InstallmentsPanel />, { user: "admin" });
+      renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
       await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
       const payButton = screen.getAllByRole("button", { name: /登记收款/ })
         .find((button) => !(button as HTMLButtonElement).disabled) as Element;

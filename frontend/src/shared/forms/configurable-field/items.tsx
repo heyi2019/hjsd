@@ -58,7 +58,7 @@ export function CfgItem(props: {
       className={props.className}
       initialValue={props.initialValue}
     >
-      {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name))}
+      {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name), rules.some((rule) => Boolean((rule as { required?: boolean }).required)))}
     </Form.Item>
   );
 }
@@ -75,17 +75,19 @@ export function CfgGroup(props: { name: string; label: string; children: ReactNo
 export function injectOptionsIfMissing(
   children: ReactNode,
   def?: OrderFormField,
+  required = false,
 ): ReactNode {
   const items = def ? resolveOptionItems(def.options) : [];
   const mapped = Children.map(children, (child) => {
     if (!isValidElement(child)) return child;
-    const childProps = child.props as { options?: unknown };
+    const childProps = child.props as { options?: unknown; placeholder?: unknown };
     // 共享 Select 与 Radio.Group 均接受 options 数组；动态数据源因显式传 options 不被覆盖。
     const isOptionControl = child.type === Select || child.type === Radio.Group;
-    if (items.length > 0 && isOptionControl && childProps.options === undefined) {
-      return cloneElement(child as ReactElement, { options: items } as never);
-    }
-    return child;
+    const options = items.length > 0 && isOptionControl && childProps.options === undefined ? { options: items } : {};
+    const placeholder = required && typeof childProps.placeholder === "string" && childProps.placeholder.includes("可选填")
+      ? { placeholder: undefined } : {};
+    if (!Object.keys(options).length && !Object.keys(placeholder).length) return child;
+    return cloneElement(child as ReactElement, { ...options, ...placeholder } as never);
   });
   // Form.Item(name) 必须接收单一控件。JSX 中控件前后的格式空白也可能被保留为
   // 非元素 child；按可渲染元素归一化，保证单控件场景还原为元素本身。
@@ -120,7 +122,7 @@ export function CfgNestedItem(props: {
         rules={resolvedRules}
         initialValue={props.initialValue}
       >
-        {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name))}
+        {injectOptionsIfMissing(props.children, fieldConfigFor(cfg, props.name), resolvedRules.some((rule) => Boolean((rule as { required?: boolean }).required)))}
       </Form.Item>
     </BusinessRegistrationField>
   );

@@ -114,6 +114,21 @@ it.each([
   expect(input).toHaveAttribute("aria-invalid", "true");
 });
 
+it.each(["普通字段", "嵌套字段"])("%s 按条件必填状态更新可选提示", async (kind) => {
+  const def = makeField({ field_key: "detail", label: "说明", required_when: { field: "trigger", op: "filled" } });
+  renderLight(<FieldConfigContext.Provider value={{ detail: def }}><Form>
+    <Form.Item name="trigger" label="触发"><Input /></Form.Item>
+    {kind === "普通字段" ? <CfgItem name="detail" label="说明"><Input aria-label="说明输入" placeholder="可选填" /></CfgItem>
+      : <CfgNestedItem name="detail" label="说明"><Input aria-label="说明输入" placeholder="可选填" /></CfgNestedItem>}
+  </Form></FieldConfigContext.Provider>);
+  const input = screen.getByLabelText("说明输入");
+  expect(input).toHaveAttribute("placeholder", "可选填");
+  await ui.type(screen.getByLabelText("触发"), "是");
+  await waitFor(() => expect(input).not.toHaveAttribute("placeholder", "可选填"));
+  await ui.clear(screen.getByLabelText("触发"));
+  await waitFor(() => expect(input).toHaveAttribute("placeholder", "可选填"));
+});
+
 it("选填文本仍可留空白", async () => {
   const def = makeField({ field_key: "detail", label: "说明", field_type: "TEXT", required: false });
   const onFinish = vi.fn();

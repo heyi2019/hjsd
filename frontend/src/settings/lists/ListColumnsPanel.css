@@ -42,6 +42,17 @@
   overflow-x: auto;
 }
 
+.list-columns__add-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.list-columns__add-fields > .ant-typography {
+  white-space: nowrap;
+}
+
 @media (max-width: 760px) {
   .list-columns__toolbar .ant-select {
     flex-basis: 100%;

@@ -293,10 +293,10 @@ export function ListColumnsPanel() {
         <Typography.Paragraph type="secondary">
           {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
           选择表单自定义字段或已有的历史字段，添加到当前列表。表单中的选项字段显示对应名称，历史字段按原值展示；
-          没有字段值的记录显示「-」。列名可自定义，新增后可隐藏、排序与固定。
+          没有字段值的记录显示「-」。列名留空时使用字段标签，新增后可隐藏、排序与固定。
           </>}
         </Typography.Paragraph>
-        <Space direction="vertical" className="ui-control-full">
+        <div className="list-columns__add-fields">
           <Typography.Text strong>来源字段</Typography.Text>
           <Select
             aria-label="自定义列来源字段"
@@ -311,7 +311,7 @@ export function ListColumnsPanel() {
             className="ui-control-full"
             classNames={{ popup: { root: "list-column-field-pop" } }}
           />
-          {!bindingColumn && <><Typography.Text strong>列名（可留空，默认用字段标签）</Typography.Text>
+          {!bindingColumn && <><Typography.Text strong>列名</Typography.Text>
           <Input
             aria-label="自定义列列名"
             disabled={saving}
@@ -321,7 +321,7 @@ export function ListColumnsPanel() {
             onChange={(event) => setCustomLabel(event.target.value)}
           />
           </>}
-        </Space>
+        </div>
       </Modal>
     </section>
   );

@@ -88,7 +88,7 @@ function ContractTable({
       RESELL: "转售",
       CANCEL: "终止",
       SETTLE: "提前结清",
-      DEFAULT: "标记坏账",
+      DEFAULT: "登记违约",
       WAIVE: "减免",
       EXTEND: "展期",
     };

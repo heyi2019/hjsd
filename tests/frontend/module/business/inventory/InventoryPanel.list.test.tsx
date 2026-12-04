@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
+import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { inventoryLedgerResponse } from "@fixtures/api-responses";
@@ -34,6 +35,11 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("账号改游戏后不沿用旧游戏名称", () => {
+    const row = mergeInventoryAccount({ id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", account_game_type: "OLD", account_game_type_label: "旧游戏" } as never, { ...accounts[0], game_type: "NEW" });
+    expect(row.account_game_type).toBe("NEW");
+    expect(row.account_game_type_label).toBeNull();
+  });
   it("售出移除后切换页面，不因其他页缺少该账号而重新显示旧库存", async () => {
     const stale = inventoryLedgerResponse([{
       account: accounts[0],

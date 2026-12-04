@@ -21,6 +21,7 @@ export function mergeInventoryAccount(row: Order, account: Account): InventoryOr
     account,
     stock_no: account.stock_no,
     account_game_type: account.game_type,
+    account_game_type_label: row.account_game_type === account.game_type ? row.account_game_type_label : null,
     account_game_account: account.game_account,
     account_channel_region: account.channel_region,
     account_business_mode: account.business_mode,

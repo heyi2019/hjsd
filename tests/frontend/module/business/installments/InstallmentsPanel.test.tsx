@@ -143,6 +143,15 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("违约动作记录使用登记违约名称", async () => {
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], operation_operators: [{ operation_key: "DEFAULT", operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" }],
+    }]));
+    renderLight(<InstallmentsPanel />, { user: "admin" });
+    const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+    await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+    expect(await screen.findByRole("combobox", { name: "编辑登记违约操作人" })).toBeInTheDocument();
+  });
   it("员工目录失败不被列表成功覆盖，可单独重试", async () => {
     let finishList!: (rows: Installment[]) => void;
     const pendingList = new Promise<Installment[]>((resolve) => { finishList = resolve; });

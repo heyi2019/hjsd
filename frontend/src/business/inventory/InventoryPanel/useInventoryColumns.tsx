@@ -28,7 +28,7 @@ export function useInventoryColumns(context: InventoryActionContext) {
       align: "right",
       render: (v: string) => <MoneyText value={v} />,
     },
-    { title: "游戏/产品类型", key: "account_game_type", width: 80, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_type ? gameLabel(row.account_game_type) : null) },
+    { title: "游戏/产品类型", key: "account_game_type", width: 80, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_type_label || (row.account_game_type ? gameLabel(row.account_game_type) : null)) },
     { title: "游戏账号/产品", key: "account_game_account", width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
     { title: "业务模式", key: "business_mode", width: 80, ellipsis: true, render: (_v, row) => {
       const mode = row.business_mode ?? row.account_business_mode;

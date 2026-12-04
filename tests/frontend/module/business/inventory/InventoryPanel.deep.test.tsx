@@ -269,6 +269,15 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(within(card as HTMLElement).getByText("1")).toBeInTheDocument();
   });
 
+  it("库存列表使用订单保存的游戏名称", async () => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
+      account: { ...inStockRow, game_type: "HISTORIC_GAME" },
+      order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE", account_game_type: "HISTORIC_GAME", account_game_type_label: "历史游戏名称" },
+    }]) as never);
+    renderLight(<InventoryPanel />, { user: "admin" });
+    expect(await screen.findByText("历史游戏名称")).toBeVisible();
+  });
+
   it("库存中心可按已停用的入库负责人筛选", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 2, username: "former", display_name: "历史员工", is_active: false }]);
     await openPanel([inStockRow]);

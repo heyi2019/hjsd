@@ -1,3 +1,4 @@
+import "@h5/business/MobileBusiness.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { lazy, Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
@@ -86,7 +87,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   );
 
   return (
-    <section className="ui-stack orders-page">
+    <section className={mobile ? "ui-stack orders-page mobile-business" : "ui-stack orders-page"}>
       {activeTab === "ledger" ? <ErrorBanner error={loadError} onRetry={() => void load()} retrying={loading} /> : null}
       <Tabs
         className="ui-center-tabs"

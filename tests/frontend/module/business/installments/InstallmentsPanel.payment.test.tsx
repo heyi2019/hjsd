@@ -213,7 +213,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       ] : []);
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
       renderLight(<InstallmentsPanel />, { user: "admin" });
-      await screen.findByText("HS0001-INS01");
+      await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
       const payButton = screen.getAllByRole("button", { name: /登记收款/ })
         .find((button) => !(button as HTMLButtonElement).disabled) as Element;
       await ui.click(payButton);

@@ -3,7 +3,7 @@ import { isValidElement, useState, type ReactNode } from "react";
 import { columnKey } from "@/shared/lib/listColumns";
 import "./MobileTableRecord.css";
 
-function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
+export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
   return columns.flatMap((column) => {
     if (column.hidden) return [];
     return "children" in column ? fieldsOf(column.children) : [column];
@@ -24,7 +24,7 @@ function fieldValue<T>(column: ColumnType<T>, row: T, index: number): ReactNode 
   return rendered as ReactNode;
 }
 
-function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[]; row: T; index: number }) {
+export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[]; row: T; index: number }) {
   return <dl className="mobile-record__fields">{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
     const key = columnKey(column) || (typeof label === "string" ? label : position);

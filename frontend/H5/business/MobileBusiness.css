@@ -1,0 +1,62 @@
+.mobile-business .ui-center-tabs > .ant-tabs-nav {
+  margin-bottom: var(--space-3);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
+}
+.mobile-business .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
+  margin-inline-start: 0;
+  padding-inline: var(--space-2);
+}
+@media (orientation: portrait) {
+  .mobile-business .ui-list-card--mobile .ui-stat-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    border-bottom: var(--border-w) solid var(--color-border);
+    padding-block: var(--space-2);
+  }
+  .mobile-business .ui-list-card--mobile .ui-stat-row > .ui-stat {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+.contract-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--sz-48);
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: var(--border-w) solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: start;
+  font: var(--font-body-s);
+  cursor: pointer;
+}
+.contract-mobile-summary { min-width: 0; flex: 1; }
+.contract-mobile-summary dl { align-items: baseline; gap: var(--space-1); }
+.contract-mobile-summary :is([data-field-key="status"], [data-field-key="remaining"]) { grid-column: 2; text-align: end; }
+.contract-mobile-summary [data-field-key="party"] { grid-column: 1; }
+.contract-mobile-summary dt { position: absolute; clip-path: inset(50%); }
+.contract-mobile-summary [data-field-key="remaining"] dt { position: static; clip-path: none; display: inline; margin-inline-end: var(--space-1); }
+.contract-mobile-summary [data-field-key="remaining"] dd { display: inline; }
+.contract-mobile-summary dd { overflow-wrap: anywhere; }
+.contract-mobile-summary [data-field-key="inst_no"] { font-weight: 650; }
+.contract-mobile-summary .ant-tag { margin-inline-end: 0; }
+.contract-mobile-row > .anticon { color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
+.mobile-contract-drawer .ant-drawer-header { background: linear-gradient(110deg, var(--brand-soft), var(--color-antd-bg-container)); }
+.mobile-contract-drawer .ant-drawer-body { padding: var(--space-3); background: var(--color-bg-layout, #f3f5fa); }
+.mobile-contract-card, .mobile-contract-drawer .installment-detail-stack {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+}
+.mobile-contract-card .mobile-record__actions .ant-space { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.mobile-contract-card .mobile-record__actions .ant-btn { width: 100%; }

@@ -1,3 +1,5 @@
+import { MobileContracts } from "@h5/business/installments/MobileContracts";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -31,6 +33,7 @@ function ContractTable({
   initialStatus?: string;
   overdueAction?: ReactNode;
 }) {
+  const mobile = useMobileViewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [status, setStatus] = useState(initialStatus);
   useEffect(() => { setStatus(initialStatus); }, [initialStatus]);
@@ -98,6 +101,69 @@ function ContractTable({
     }
     return period ? `${label[action] ?? action}（第${period}期）` : label[action] ?? action;
   };
+  const renderDetails = (row: Installment) => {
+    const operationOperators = row.operation_operators ?? [];
+    return (
+      <div className="installment-detail-stack">
+        <DataTable<Schedule>
+          mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
+          rows={row.schedules}
+          page={1}
+          pageSize={20}
+          total={row.schedules.length}
+          onPageChange={() => undefined}
+          emptyText="暂无期次"
+          columns={scheduleColumns}
+        />
+        {operationOperators.length > 0 && (
+          <div>
+            <Typography.Text strong>动作操作人</Typography.Text>
+            <DataTable
+              mobileSummary={["operation_key", "operator_user_ids", "occurred_at"]}
+              rows={operationOperators}
+              page={1}
+              pageSize={20}
+              total={operationOperators.length}
+              onPageChange={() => undefined}
+              pagination={false}
+              rowKey="operation_key"
+              size="small"
+              columns={[
+                { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
+                {
+                  title: "操作人",
+                  dataIndex: "operator_user_ids",
+                  key: "operator_user_ids",
+                  render: (ids: number[], operation) => (
+                    <Select
+                      mode="multiple"
+                      showSearch
+                      optionFilterProp="label"
+                      aria-label={`编辑${operationLabel(operation)}操作人`}
+                      title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
+                      value={ids}
+                      labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+                      disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                      options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+                      onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
+                    />
+                  ),
+                },
+                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at" },
+              ]}
+            />
+          </div>
+        )}
+        {row.dispositions.length > 0 && (
+          <Typography.Paragraph>
+            处置记录：{row.dispositions.map((item) =>
+              `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, DISPOSITION_LABEL)}（${item.occurred_on}）`,
+            ).join("、")}
+          </Typography.Paragraph>
+        )}
+      </div>
+    );
+  };
   return (
     <section className="ui-stack">
       <ErrorBanner error={error} onRetry={() => void load()} />
@@ -148,9 +214,10 @@ function ContractTable({
           />
         }
       >
-        <DataTable<Installment>
+        {mobile ? <MobileContracts rows={rows} columns={columns} loading={loading} error={Boolean(listError)}
+          page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
+          onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
           columns={columns}
-          mobileSummary={["inst_no", "status", "party", "remaining", "actions"]}
           rows={rows}
           loading={loading}
           page={page}
@@ -161,71 +228,9 @@ function ContractTable({
           pagination={listError ? false : undefined}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
           expandable={{
-            expandedRowRender: (row) => {
-              const operationOperators = row.operation_operators ?? [];
-              return (
-                <div className="installment-detail-stack">
-                  <DataTable<Schedule>
-                    mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
-                    rows={row.schedules}
-                    page={1}
-                    pageSize={20}
-                    total={row.schedules.length}
-                    onPageChange={() => undefined}
-                    emptyText="暂无期次"
-                    columns={scheduleColumns}
-                  />
-                  {operationOperators.length > 0 && (
-                    <div>
-                      <Typography.Text strong>动作操作人</Typography.Text>
-                      <DataTable
-                        mobileSummary={["operation_key", "operator_user_ids", "occurred_at"]}
-                        rows={operationOperators}
-                        page={1}
-                        pageSize={20}
-                        total={operationOperators.length}
-                        onPageChange={() => undefined}
-                        pagination={false}
-                        rowKey="operation_key"
-                        size="small"
-                        columns={[
-                          { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
-                          {
-                            title: "操作人",
-                            dataIndex: "operator_user_ids",
-                            key: "operator_user_ids",
-                            render: (ids: number[], operation) => (
-                              <Select
-                                mode="multiple"
-                                showSearch
-                                optionFilterProp="label"
-                                aria-label={`编辑${operationLabel(operation)}操作人`}
-                                title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
-                                value={ids}
-                                labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                                disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
-                                options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
-                              />
-                            ),
-                          },
-                          { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at" },
-                        ]}
-                      />
-                    </div>
-                  )}
-                  {row.dispositions.length > 0 && (
-                    <Typography.Paragraph>
-                      处置记录：{row.dispositions.map((item) =>
-                        `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, DISPOSITION_LABEL)}（${item.occurred_on}）`,
-                      ).join("、")}
-                    </Typography.Paragraph>
-                  )}
-                </div>
-              );
-            },
+            expandedRowRender: renderDetails,
           }}
-        />
+        />}
       </ListPanelCard>
 
       <ContractModals controller={controller} />

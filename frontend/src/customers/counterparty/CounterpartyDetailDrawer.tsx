@@ -1,4 +1,5 @@
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
@@ -22,6 +23,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   onClose: () => void;
   onRequestEdit: (target: Counterparty) => void;
 }) {
+  const mobile = useMobileViewport();
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CounterpartyDetailSelection;
@@ -74,7 +76,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
         ) : detailData ? (
           <>
-          <Descriptions column={1} bordered size="small">
+          <Descriptions column={mobile ? 1 : 2} bordered size="small">
             <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
             <Descriptions.Item label="名称">{detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
@@ -83,8 +85,8 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
             <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
-            <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
-            <Descriptions.Item label="备注">{detailData.note || "-"}</Descriptions.Item>
+            <Descriptions.Item label="创建操作人" span={mobile ? 1 : 2}>{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
+            <Descriptions.Item label="备注" span={mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
           {detailData.overview ? (
             <StatRow
@@ -126,7 +128,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               );
             }
             return (
-              <Descriptions column={1} bordered size="small">
+              <Descriptions column={mobile ? 1 : 2} bordered size="small">
                 {items.map((item) => (
                   <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
                     {formatExtraDisplayValue(item.value, fieldDefs.find((field) => field.field_key === item.key)?.options) || "未填写"}

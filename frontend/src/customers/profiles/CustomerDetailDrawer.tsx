@@ -1,4 +1,5 @@
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
@@ -28,6 +29,7 @@ export function CustomerDetailDrawer({
   onClose: () => void;
   onRequestEdit: (target: Customer) => void;
 }) {
+  const mobile = useMobileViewport();
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CustomerDetailSelection;
@@ -81,7 +83,7 @@ export function CustomerDetailDrawer({
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
           <>
-            <Descriptions column={1} bordered size="small">
+            <Descriptions column={mobile ? 1 : 2} bordered size="small">
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
               <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>
               <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
@@ -92,7 +94,7 @@ export function CustomerDetailDrawer({
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
               <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
-              <Descriptions.Item label="备注">{customer.note || "-"}</Descriptions.Item>
+              <Descriptions.Item label="备注" span={mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             <Typography.Title level={5} className="ui-title-spaced">
               扩展字段
@@ -109,7 +111,7 @@ export function CustomerDetailDrawer({
                 );
               }
               return (
-                <Descriptions column={1} bordered size="small">
+                <Descriptions column={mobile ? 1 : 2} bordered size="small">
                   {items.map((it) => (
                     <Descriptions.Item
                       key={it.key}

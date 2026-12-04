@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import Select, func, or_, select
@@ -78,13 +78,20 @@ def list_counterparty_options(session: Session, *, type: str | None = None, keyw
     return session.execute(stmt.order_by(Counterparty.created_at, Counterparty.id).limit(20)).all()
 
 
-def count_counterparties(
-    session: Session, *, type: str | None = None, status: str | None = None,
-    created_by: Sequence[str] | None = None,
-    keyword: str | None = None,
+def counterparty_counts(
+    session: Session, *, today_date: date, type: str | None, status: str | None,
+    created_by: Sequence[str] | None, keyword: str | None,
     created_from: date | None = None, created_to: date | None = None,
-) -> int:
-    stmt = _filter_counterparties(session, select(func.count(Counterparty.id)), type=type, status=status,
-                                  created_by=created_by, keyword=keyword,
-                                  created_from=created_from, created_to=created_to)
-    return int(session.scalar(stmt) or 0)
+) -> tuple[int, int, int]:
+    created = Counterparty.created_at
+    day_end = datetime.combine(today_date, time.max)
+    stmt = select(
+        func.count(Counterparty.id),
+        func.count().filter(created >= today_date.replace(day=1), created <= day_end),
+        func.count().filter(created >= today_date, created <= day_end),
+    )
+    total, month, today = session.execute(_filter_counterparties(
+        session, stmt, type=type, status=status, created_by=created_by, keyword=keyword,
+        created_from=created_from, created_to=created_to,
+    )).one()
+    return total, month, today

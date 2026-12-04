@@ -78,3 +78,7 @@ class LeadOut(BaseModel):
 class LeadSummaryOut(BaseModel):
     total_count: int
     open_count: int
+
+
+class LeadListOut(LeadOut):
+    order_profit: Decimal | None = None

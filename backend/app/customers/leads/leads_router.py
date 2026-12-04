@@ -2,7 +2,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.customers.list_profit import list_profits
+from app.customers.leads.lead_schemas import LeadListOut
+from app.domain.parties import CustomerLead
+from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
@@ -36,7 +42,7 @@ create_customers = require_permissions(PERM_CUSTOMER_CREATE)
 update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 
 
-@router.get("/leads/page", response_model=PageOut[LeadOut])
+@router.get("/leads/page", response_model=PageOut[LeadListOut])
 def list_leads_page(
     customer_id: int | None = Query(default=None, gt=0),
     status: str | None = Query(default=None),
@@ -47,7 +53,7 @@ def list_leads_page(
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
-) -> PageOut[LeadOut]:
+) -> PageOut[LeadListOut]:
     filters = {"customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
     items = parties_list_leads(
         db,
@@ -58,8 +64,12 @@ def list_leads_page(
         sort_desc=sort_desc,
     )
     summary = parties_summarize_leads(db, user=user, **filters)
+    links = select(CustomerLead.id, Order.id).join(
+        Order, Order.id == CustomerLead.converted_order_id
+    ).where(CustomerLead.id.in_([item.id for item in items]))
+    profits = list_profits(db, links, user)
     return PageOut(
-        items=_lead_outputs(db, items),
+        items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id)) for row in _lead_outputs(db, items)],
         total=summary["total_count"],
         limit=limit,
         offset=offset,

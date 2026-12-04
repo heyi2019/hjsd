@@ -403,6 +403,9 @@ class TestListAndGetCustomers:
         assert body["overview"]["active_order_count"] == 1
         assert body["overview"]["completed_order_count"] == 1
         assert body["overview"]["cumulative_profit"] == "350.00"
+        page = seeded_client.get(f"{COUNTERPARTIES}/page", headers={"X-Dev-User": "admin"}).json()
+        row = next(row for row in page["items"] if row["id"] == counterparty["id"])
+        assert row["cumulative_profit"] == body["overview"]["cumulative_profit"]
         assert body["orders"][0]["order_no"] == order.order_no
         assert body["orders"][1]["order_no"] == older_order.order_no
         assert body["orders"][0]["roles"] == ["PEER"]

@@ -1,3 +1,5 @@
+import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -12,7 +14,7 @@ import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
+import { DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -21,10 +23,11 @@ import { CounterpartyDetailDrawer, type CounterpartyDetailSelection } from "./Co
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
 export function CounterpartyPanel({ active = true, focusId, createdPeriod, createdPicker }: { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+  const mobile = useMobileViewport();
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
+    rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { employees, settled: employeesSettled } = useEmployeeOptions();
   const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
@@ -107,6 +110,11 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
             新建合作方
           </PermissionButton>
         }
+        stats={mobile && <StatRow items={[
+          { label: "合作方总数", kind: "count", amount: rows && !loading && !error ? total : null },
+          { label: "本月新增", kind: "count", amount: !loading && !error ? counts.month ?? null : null },
+          { label: "今日新增", kind: "count", amount: !loading && !error ? counts.today ?? null : null },
+        ]} />}
         notices={
           <ErrorBanner error={error} onRetry={() => void load()} />
         }
@@ -126,8 +134,8 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
         }
       >
         <DataTable<Counterparty>
-          mobileSummary={["display_name", "counterparty_no", "type", "status", "actions"]}
-          columns={arrangeColumns(columns)}
+          mobileSummary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
+          columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={loading || (rows === null && !error)}
           page={page}

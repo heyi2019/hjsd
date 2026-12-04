@@ -1,12 +1,19 @@
 """合作方档案 API（BAS-04）。"""
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.customers.list_profit import list_profits
+from app.customers.counterparty.counterparty_schemas import CounterpartyListOut, CounterpartyPageOut
+from app.domain.parties import OrderCounterpartyRole
+from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
-from app.core.schemas import PageOut
 from app.core.security import (
     PERM_COUNTERPARTY_MANAGE,
     PERM_COUNTERPARTY_READ,
@@ -21,7 +28,7 @@ from app.customers.counterparty.counterparties import (
     update_counterparty as parties_update_counterparty,
 )
 from app.customers.counterparty.counterparty_queries import (
-    count_counterparties as parties_count_counterparties,
+    counterparty_counts,
     list_counterparty_options as parties_list_counterparty_options,
     list_counterparties as parties_list_counterparties,
 )
@@ -36,7 +43,7 @@ read_counterparties = require_permissions(PERM_COUNTERPARTY_READ)
 manage_counterparties = require_permissions(PERM_COUNTERPARTY_MANAGE)
 
 
-@router.get("/counterparties/page", response_model=PageOut[CounterpartyOut])
+@router.get("/counterparties/page", response_model=CounterpartyPageOut)
 def list_counterparties_page(
     type: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -45,18 +52,24 @@ def list_counterparties_page(
     sort_desc: bool = Query(default=True),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    today_date: date | None = Query(default=None),
     created_filter: dict = Depends(created_date_filter),
     db: Session = Depends(get_db),
     user: CurrentUser = read_counterparties,
-) -> PageOut[CounterpartyOut]:
+) -> CounterpartyPageOut:
     filters = {"type": type, "status": status, "created_by": created_by, "keyword": keyword, **created_filter}
     items = parties_list_counterparties(
         db, **filters, limit=limit, offset=offset, sort_desc=sort_desc
     )
     names = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    return PageOut(
-        items=[_counterparty_output(db, item, names) for item in items],
-        total=parties_count_counterparties(db, **filters),
+    links = select(OrderCounterpartyRole.counterparty_id, Order.id).join(
+        Order, Order.id == OrderCounterpartyRole.order_id
+    ).where(OrderCounterpartyRole.counterparty_id.in_([item.id for item in items]))
+    profits = list_profits(db, links, user)
+    total, month_count, today_count = counterparty_counts(db, today_date=today_date or date.today(), **filters)
+    return CounterpartyPageOut(
+        items=[CounterpartyListOut(**_counterparty_output(db, item, names).model_dump(), cumulative_profit=profits.get(item.id, 0)) for item in items],
+        total=total, month_count=month_count, today_count=today_count,
         limit=limit,
         offset=offset,
     )

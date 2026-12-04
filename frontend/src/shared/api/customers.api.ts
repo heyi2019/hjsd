@@ -1,3 +1,4 @@
+import { today } from "../lib/format";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
@@ -53,8 +54,8 @@ export const counterpartiesApi = {
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },
   page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }) =>
-    api.get<PageResponse<Counterparty>>("/counterparties/page", {
-      params: { limit: 10, offset: 0, ...params },
+    api.get<PageResponse<Counterparty> & Partial<CustomerSummary>>("/counterparties/page", {
+      params: { today_date: today(), limit: 10, offset: 0, ...params },
       paramsSerializer: { indexes: null },
     }).then((r) => r.data),
   create: (payload: Partial<Counterparty>) =>

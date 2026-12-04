@@ -159,6 +159,7 @@ describe("CustomersPage：联系方式直接展示", () => {
     }));
     renderLight(<CustomersPage />, { user: "admin" });
     const row = within(await screen.findByRole("row", { name: /张三/ }));
+    await user.click(row.getByText("操作", { selector: "summary" }));
     expect(row.getByRole("button", { name: "详情" })).toBeVisible();
     expect(row.getByText("状态")).toBeVisible();
     expect(row.queryByText("CUS-0001")).toBeNull();

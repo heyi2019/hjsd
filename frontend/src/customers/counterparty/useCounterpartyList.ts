@@ -12,6 +12,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [rows, setRows] = useState<Counterparty[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [counts, setCounts] = useState<{ month?: number; today?: number }>({});
   const [total, setTotal] = useState(0);
   const [sortDesc, setSortDesc] = useState(true);
   const [page, setPage] = useState(1);
@@ -37,6 +38,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
       }
       setRows(result.items);
       setTotal(result.total);
+      setCounts({ month: result.month_count, today: result.today_count });
       setError(null);
     } catch (err) {
       if (request.isCurrent(token)) setError(normalizeError(err));
@@ -63,6 +65,6 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
 
   return {
     statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
+    rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
   };
 }

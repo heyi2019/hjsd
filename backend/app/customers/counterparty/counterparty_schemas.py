@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import PageOut, RequestModel
 from app.domain.enums import CounterpartyType
 
 
@@ -80,3 +81,12 @@ class CounterpartyOut(BaseModel):
     extra_values: dict[str, Any] = Field(default_factory=dict)
     overview: CounterpartyOverviewOut | None = None
     orders: list[CounterpartyOrderOut] = Field(default_factory=list)
+
+
+class CounterpartyListOut(CounterpartyOut):
+    cumulative_profit: Decimal
+
+
+class CounterpartyPageOut(PageOut[CounterpartyListOut]):
+    month_count: int
+    today_count: int

@@ -1,3 +1,4 @@
+import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -153,8 +154,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       }
     >
       <DataTable<Lead>
-        mobileSummary={["customer_display_name", "target", "status", "budget", "actions"]}
-        columns={arrangeColumns(columns)}
+        mobileSummary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
+        columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
         rows={error ? [] : rows}
         loading={loading}
         page={page}

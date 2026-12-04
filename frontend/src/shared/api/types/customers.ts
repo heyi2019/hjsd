@@ -102,6 +102,7 @@ export interface CustomerDetail {
 }
 
 export interface Counterparty {
+  cumulative_profit?: string | null;
   id: number;
   counterparty_no: string;
   display_name: string;
@@ -140,6 +141,7 @@ export interface CounterpartyOrder {
 }
 
 export interface Lead {
+  order_profit?: string | null;
   id: number;
   lead_no: string;
   customer_id: number;

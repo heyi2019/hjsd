@@ -1,3 +1,5 @@
+import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -16,6 +18,7 @@ import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+  const mobile = useMobileViewport();
   const { username } = useSession();
   const {
     rows, total, summary, summaryLoading, summaryError, error, loading,
@@ -121,8 +124,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
       >
         <DataTable<Customer>
-          mobileSummary={["display_name", "customer_no", "status", "actions"]}
-          columns={arrangeColumns(columns)}
+          mobileSummary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
+          columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={tableLoading}
           showHeaderWhileLoading

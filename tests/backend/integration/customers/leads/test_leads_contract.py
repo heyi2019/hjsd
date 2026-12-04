@@ -395,6 +395,10 @@ def test_customer_center_creation_period_filters_lists_summaries_and_export(seed
         assert response.status_code == 200, response.text
         assert response.json()["total"] == 1
         assert [item["id"] for item in response.json()["items"]] == [target.id]
+        if path == "/api/leads/page":
+            assert response.json()["items"][0]["order_profit"] is None
+    counts = seeded_client.get("/api/counterparties/page", params={**params, "today_date": "2026-12-15"}, headers=headers).json()
+    assert (counts["total"], counts["month_count"], counts["today_count"]) == (1, 1, 1)
     summary = seeded_client.get("/api/leads/summary", params=params, headers=headers)
     assert summary.json() == {"total_count": 1, "open_count": 1}
     exported = seeded_client.get("/api/customers/export.csv", params=params, headers=headers)

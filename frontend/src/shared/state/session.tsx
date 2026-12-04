@@ -96,6 +96,7 @@ interface SessionValue {
   /** 当前登录人的用户名（users.username）。与 role 分开保存，避免「拿角色当人比」。 */
   username: string;
   displayName: string | null;
+  ownerScope: "SELF" | "TEAM" | "ALL";
   /** 开发态请求以 X-Dev-User 识别，资料同步返回的用户名可能不同。 */
   dataOwnerKey: string;
   permissions: Set<string>;
@@ -125,6 +126,7 @@ export function SessionProvider({
   const [role, setRole] = useState<string>(currentDevUser());
   const [username, setUsername] = useState<string>(currentDevUser());
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [ownerScope, setOwnerScope] = useState<"SELF" | "TEAM" | "ALL">(() => import.meta.env.DEV && currentDevUser() === "admin" ? "ALL" : "SELF");
   // DEV 态始终视为已登录，使用 X-Dev-User 直通，不受残留生产 token 或首次改密状态影响。
   const [authenticated, setAuthenticated] = useState<boolean>(() => import.meta.env.DEV || Boolean(localStorage.getItem(ACCESS_TOKEN_KEY)));
   const [mustChangePassword, setMustChangePassword] = useState(false);
@@ -149,6 +151,7 @@ export function SessionProvider({
       if (token && !isDev) setRole(current.role.toLowerCase());
       setUsername(current.username);
       setDisplayName(current.display_name ?? null);
+      setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
       if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
     }).catch(() => {
       // 网络故障保留会话；实际 401 由客户端统一失效通知处理。
@@ -180,6 +183,7 @@ export function SessionProvider({
         setRole(current.role.toLowerCase());
         setUsername(current.username);
         setDisplayName(current.display_name ?? null);
+        setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
         setMustChangePassword(Boolean(current.must_change_password));
       } catch { /* 客户端负责会话失效，网络错误不改变现有状态。 */ }
     };
@@ -195,6 +199,7 @@ export function SessionProvider({
     setRole(next);
     setUsername(next);
     setDisplayName(null);
+    setOwnerScope(next === "admin" ? "ALL" : "SELF");
   }, []);
   const login = useCallback(async (account: string, password: string) => {
     const generation = ++sessionGeneration.current;
@@ -204,6 +209,7 @@ export function SessionProvider({
       setRole("admin");
       setUsername("admin");
       setDisplayName(null);
+      setOwnerScope("ALL");
       setMustChangePassword(false);
       setAuthenticated(true);
       return;
@@ -214,6 +220,7 @@ export function SessionProvider({
     // 用户名必须单独存：角色来自 users.role，用户名来自 users.username，二者不可互相代替。
     setUsername(loggedIn.username);
     setDisplayName(loggedIn.display_name ?? null);
+    setOwnerScope(loggedIn.owner_scope ?? (loggedIn.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
     setMustChangePassword(Boolean(loggedIn.must_change_password));
     setAuthenticated(true);
   }, []);
@@ -248,8 +255,8 @@ export function SessionProvider({
   const value = useMemo<SessionValue>(() => {
     const permissions = new Set<string>(ROLE_PERMISSIONS[role] ?? []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
-    return { role, username, displayName, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
-  }, [role, username, displayName, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
+    return { role, username, displayName, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
+  }, [role, username, displayName, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

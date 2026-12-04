@@ -23,11 +23,12 @@ beforeEach(() => {
 
 /** 探针组件：把 session 暴露成可断言的文本，避免在测试里重复写 Context 样板。 */
 function Probe() {
-  const { role, username, permissions, can, switchUser, authenticated, mustChangePassword, login, sessionError } = useSession();
+  const { role, username, ownerScope, permissions, can, switchUser, authenticated, mustChangePassword, login, sessionError } = useSession();
   return (
     <div>
       <span data-testid="role">{role}</span>
       <span data-testid="username">{username}</span>
+      <span data-testid="owner-scope">{ownerScope}</span>
       <span data-testid="perm-count">{permissions.size}</span>
       <span data-testid="can-create">{String(can("order.create"))}</span>
       <span data-testid="can-update">{String(can("order.update"))}</span>
@@ -129,6 +130,12 @@ describe("开发版免密登录", () => {
 });
 
 describe("角色与用户分离", () => {
+  it("登录后使用服务端返回的数据范围", async () => {
+    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", role: "OPERATOR", display_name: "小轩", owner_scope: "ALL" });
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "真实登录" }));
+    expect(screen.getByTestId("owner-scope")).toHaveTextContent("ALL");
+  });
   it("开发态同步后端当前用户，负责人默认值按实际用户名匹配", async () => {
     vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "19873133890", role: "ADMIN", display_name: "何一" });
     renderLight(<Probe />, { user: "admin", syncDevUser: true });

@@ -24,6 +24,8 @@ import * as downloads from "@/shared/api/download";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { useReport } from "@/operations/reports/shared";
+import * as client from "@/shared/api/client";
+import { useSession } from "@/shared/state/session";
 
 it("业务周期必须由共享上下文提供", () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -340,6 +342,28 @@ describe("ReportsPage：经营中心报表", () => {
     expect((await screen.findAllByText("我的收益")).length).toBeGreaterThan(0);
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true, ...currentReportPeriod() })));
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
+  });
+
+  it("非全量数据范围的用户只能查看并导出自己的分润", async () => {
+    renderLight(<ReportsPage initialReportTab="commission" />, { user: "operator" });
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
+    expect(reportsApi.commission).not.toHaveBeenCalledWith(expect.objectContaining({ all_people: true }));
+    expect(screen.queryByText("全员分润", { selector: ".ant-segmented-item-label" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    await waitFor(() => expect(reportsApi.exportCsv).toHaveBeenCalledWith("commission", expect.objectContaining({ mine: true })));
+  });
+
+  it("非管理员获得全部数据范围后可查看全员分润", async () => {
+    vi.spyOn(client, "login").mockResolvedValueOnce({ id: 8, username: "manager", role: "OPERATOR", display_name: "负责人", owner_scope: "ALL" });
+    function Login() {
+      const { login } = useSession();
+      return <button onClick={() => void login("manager", "password")}>登录负责人</button>;
+    }
+    renderLight(<><Login /><ReportsPage initialReportTab="commission" /></>, { user: "operator" });
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
+    await ui.click(screen.getByRole("button", { name: "登录负责人" }));
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true })));
+    expect(screen.getByText("全员分润", { selector: ".ant-segmented-item-label" })).toBeInTheDocument();
   });
 
   it("有报表权限时可在我的收益和全员分润间切换，导出与当前视图一致", async () => {

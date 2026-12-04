@@ -18,9 +18,11 @@ import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
-export function Commission({ range, mine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
+export function Commission({ range, mine: requestedMine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
   const { params, picker } = range;
-  const { can } = useSession();
+  const { can, role, ownerScope } = useSession();
+  const canViewAll = role === "admin" || ownerScope === "ALL";
+  const mine = requestedMine || !canViewAll;
   const [sortDesc, setSortDesc] = useState(true);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions();
@@ -67,7 +69,7 @@ export function Commission({ range, mine = false, onMineChange }: { range: Repor
       activeFilterCount={Number(mine || Boolean(selectedUserId))}
       filters={
         <>
-          {onMineChange && can("report.read") ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
+          {onMineChange && can("report.read") && canViewAll ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
             options={[{ label: "我的收益", value: "mine" }, { label: "全员分润", value: "all" }]}
             onChange={(value) => onMineChange(value === "mine")} /> : null}
           {!mine ? (

@@ -142,6 +142,17 @@ it("选填文本仍可留空白", async () => {
 });
 
 describe("CustomFormField", () => {
+  it("客户编辑可通过悬停查看完整文本，并随输入更新", async () => {
+    const def = makeField({ field_key: "referrer", label: "转介绍人" });
+    renderLight(<Form initialValues={{ referrer: "较长的转介绍人名称" }}>
+      <CustomFormField def={def} flat showValueTitle />
+    </Form>);
+    const input = screen.getByLabelText("转介绍人");
+    expect(input).toHaveAttribute("title", "较长的转介绍人名称");
+    await ui.clear(input);
+    await ui.type(input, "新的名称");
+    expect(input).toHaveAttribute("title", "新的名称");
+  });
   it.each(["custom-to-custom", "core-to-custom", "custom-to-core"])("条件必填可监听%s字段并阻止缺值提交", async (sourceKind) => {
     const source = makeField({ field_key: "source", label: "来源" });
     const note = makeField({ field_key: "details", label: "补充说明", required_when: { field: "source", op: "filled" } });

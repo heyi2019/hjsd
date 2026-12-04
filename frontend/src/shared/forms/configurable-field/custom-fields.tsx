@@ -1,6 +1,7 @@
 /** 自定义字段渲染与选项解析；拆分自 ConfigurableField.tsx。 */
 import { DatePicker, Form, Input, InputNumber, Switch, Typography } from "antd";
-import { createContext, useContext, useMemo } from "react";
+import type { InputProps, InputRef } from "antd";
+import { createContext, forwardRef, useContext, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
@@ -91,7 +92,11 @@ export function resolveOptionItems(
 }
 
 /** 默认将值归集到 form_extra；flat 用于已有的平铺字段表单。 */
-export function CustomFormField({ def, flat = false, nested }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord }): ReactElement {
+const ValueTitleInput = forwardRef<InputRef, InputProps>(function ValueTitleInput(props, ref) {
+  return <Input {...props} ref={ref} title={typeof props.value === "string" ? props.value : undefined} />;
+});
+
+export function CustomFormField({ def, flat = false, nested, showValueTitle = false }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord; showValueTitle?: boolean }): ReactElement {
   const name = nested ? [nested.field, nested.extras, def.field_key] : flat ? def.field_key : ["form_extra", def.field_key];
   const condField = def.required_when?.field;
   const depValue = useConditionFieldValue(condField, nested);
@@ -141,7 +146,7 @@ export function CustomFormField({ def, flat = false, nested }: { def: OrderFormF
     default:
       return (
         <Form.Item name={name} label={def.label} rules={rules}>
-          <Input />
+          {showValueTitle ? <ValueTitleInput /> : <Input />}
         </Form.Item>
       );
   }

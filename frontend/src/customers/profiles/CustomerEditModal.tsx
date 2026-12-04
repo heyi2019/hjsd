@@ -95,7 +95,7 @@ export function CustomerEditModal({
             <Input.TextArea rows={3} />
           </Form.Item>
           {activeDefs.map((def) => (
-            <CustomFormField key={def.field_key} def={def} flat />
+            <CustomFormField key={def.field_key} def={def} flat showValueTitle />
           ))}
           {!mobile && saveAction}
         </BusinessRegistrationForm>

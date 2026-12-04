@@ -97,6 +97,25 @@ describe("BusinessReminderSettingsPanel", () => {
 });
 
 describe("CompanyProfitSettingsPanel", () => {
+  it("保存规则期间不能切换到另一条规则", async () => {
+    vi.clearAllMocks();
+    const rules = [
+      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+    ];
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
+    let finishSave!: (value: typeof rules[1]) => void;
+    vi.mocked(profitAllocationApi.updateRule).mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    await act(async () => { fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!); });
+    await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "编辑规则一" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增有效期" })).toBeDisabled();
+    await act(async () => finishSave(rules[1]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑规则一" })).toBeEnabled());
+  });
+
   it("按有效期配置分润规则并可新增后续比例", async () => {
     vi.clearAllMocks();
     const rules = [

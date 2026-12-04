@@ -26,6 +26,7 @@ export function CompanyProfitSettingsPanel() {
   const { data, loading, error: loadError, reload } = useSettingsResource(load);
   const ruleType = Form.useWatch("rule_type", form);
   const startEditing = (rule?: ProfitRule) => {
+    if (inFlight.current) return;
     setMutationError(null);
     setEditing(rule?.id ?? "new");
     form.setFieldsValue({
@@ -67,7 +68,7 @@ export function CompanyProfitSettingsPanel() {
         locale={{ emptyText: "尚未配置分润规则" }}
         renderItem={(rule) => {
           const name = rule.rule_type === "profit_allocation_rule_01" ? "规则一" : "规则二";
-          return <List.Item actions={[<PermissionButton permission="policy.manage" key="edit" aria-label={`编辑${name}`} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
+          return <List.Item actions={[<PermissionButton permission="policy.manage" key="edit" aria-label={`编辑${name}`} disabled={loading || Boolean(loadError) || saving} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
             <div><div>{name} · {rule.starts_on ?? "不限开始"} 至 {rule.ends_on ?? "不限结束"}</div>
               <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : `盈利公司 ${rule.profit_rate}% · 亏损公司 ${rule.loss_rate}%`}</div></div>
           </List.Item>;

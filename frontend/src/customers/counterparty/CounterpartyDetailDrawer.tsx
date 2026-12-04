@@ -127,7 +127,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
               <Descriptions column={1} bordered size="small">
                 {items.map((item) => (
                   <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
-                    {formatExtraDisplayValue(item.value) || "未填写"}
+                    {formatExtraDisplayValue(item.value, fieldDefs.find((field) => field.field_key === item.key)?.options) || "未填写"}
                   </Descriptions.Item>
                 ))}
               </Descriptions>

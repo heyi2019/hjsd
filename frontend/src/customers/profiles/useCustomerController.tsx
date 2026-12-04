@@ -132,7 +132,7 @@ export function useCustomerController({ active = true, focusId, load }: {
         const items = buildFormExtraDisplay(row.extra_values, fieldDefs);
         if (items.length === 0) return "-";
         const shown = items.slice(0, 2).map((it) =>
-          `${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}：${formatExtraDisplayValue(it.value)}`);
+          `${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}：${formatExtraDisplayValue(it.value, fieldDefs.find((field) => field.field_key === it.key)?.options)}`);
         return items.length > 2 ? `${shown.join("；")} 等 ${items.length} 项` : shown.join("；");
       },
     },

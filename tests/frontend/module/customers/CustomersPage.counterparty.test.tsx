@@ -290,6 +290,22 @@ describe("CustomersPage：客户档案", () => {
     })));
   });
 
+  it("合作方详情按配置显示扩展选项名称并保留未知值", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "COUNTERPARTY" ? [{
+      id: 202, order_type_code: scope, field_key: "category", label: "分类", field_type: "MULTI_SELECT",
+      options: [{ value: "option_1", label: "平台服务" }], required: false, is_active: true,
+      sort_order: 1, locked: false, is_custom: true,
+    }] as never : []);
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], extra_values: { category: ["option_1", "old_option"] } });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    const panel = await screen.findByRole("tabpanel");
+    await user.click(within(panel).getByRole("button", { name: /详情/ }));
+    expect(await within(await screen.findByRole("dialog")).findByText("平台服务、old_option")).toBeInTheDocument();
+  });
+
   it("合作方详情编辑使用最新资料而非旧列表行", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));

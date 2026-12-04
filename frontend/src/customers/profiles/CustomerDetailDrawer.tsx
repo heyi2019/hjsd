@@ -112,7 +112,7 @@ export function CustomerDetailDrawer({
                       key={it.key}
                       label={`${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}`}
                     >
-                      {formatExtraDisplayValue(it.value) || "未填写"}
+                      {formatExtraDisplayValue(it.value, fieldDefs.find((field) => field.field_key === it.key)?.options) || "未填写"}
                     </Descriptions.Item>
                   ))}
                 </Descriptions>

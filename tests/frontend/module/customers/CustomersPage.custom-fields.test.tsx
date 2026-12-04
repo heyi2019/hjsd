@@ -276,6 +276,20 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     expect(await screen.findByLabelText("生日")).toHaveValue("2026-11-16");
   });
 
+  it("列表和详情将扩展字段选项编码显示为配置名称，并保留未知历史值", async () => {
+    const fields = liveFieldDefs.map((field) => field.field_key === "game_category"
+      ? { ...field, options: [{ value: "game_1", label: "王者荣耀" }] }
+      : field);
+    const customer = { ...customers[0], extra_values: { game_category: ["game_1", "old_game"] } };
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fields);
+    vi.mocked(customerRows).mockResolvedValue([customer]);
+    vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customer));
+    renderLight(<CustomersPage />, { user: "admin" });
+    expect(await screen.findByText(/常玩品类：王者荣耀、old_game/)).toBeInTheDocument();
+    await ui.click(screen.getAllByRole("button", { name: /详\s*情/ })[0]);
+    expect(await within(await screen.findByRole("dialog")).findByText("王者荣耀、old_game")).toBeInTheDocument();
+  });
+
   it("详情抽屉展示扩展字段值，停用字段标注保留历史值", async () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");

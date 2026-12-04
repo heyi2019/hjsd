@@ -255,7 +255,7 @@ describe("FinancePage：资金总览", () => {
   });
   it("员工目录后台刷新期间资金操作不可提交", async () => {
     renderLight(<FinancePage />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
+    await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
     const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
     const submit = within(dialog).getByRole("button", { name: "确认划转" });
     await waitFor(() => expect(submit).toBeEnabled());
@@ -273,7 +273,7 @@ describe("FinancePage：资金总览", () => {
     const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
     renderLight(<FinancePage />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
+    await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
     const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
     expect(await within(dialog).findByText(/员工目录加载失败/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "确认划转" })).toBeDisabled();
@@ -487,7 +487,7 @@ describe("FinancePage：资金总览", () => {
     try {
       await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00"));
       expect(screen.getByRole("cell", { name: "经营主池" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
     } finally {
       await act(async () => {
         finishDeposits(deposits);
@@ -506,7 +506,7 @@ describe("FinancePage：资金总览", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("1,400.00");
-    expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
   });
 
   // FE-228：资金账户失败时禁用划转，且不等待其他资源即可展示错误。
@@ -520,7 +520,7 @@ describe("FinancePage：资金总览", () => {
     try {
       await waitFor(() => expect(document.querySelector(".ant-alert")).toBeTruthy());
       expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
-      expect(screen.getByRole("button", { name: "划转", exact: true })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
     } finally {
       await act(async () => { finishDeposits(deposits); await pendingDeposits; });
     }
@@ -602,7 +602,7 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([{ id: 51, flow_no: "STUDIO-51", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "100.00", source_type: "MANUAL", source: "MANUAL", ledger_type: "STUDIO", accounting_attribute: "OPERATING_EXPENSE", is_reversed: false }] as never));
     const { rerender } = renderLight(<FinancePage active />, { user: "admin" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled());
     vi.mocked(poolsApi.list).mockReturnValueOnce(pending);
     rerender(<FinancePage active={false} />);
     rerender(<FinancePage active />);
@@ -639,7 +639,7 @@ describe("FinancePage：资金总览", () => {
     rerender(<FinancePage active={false} />);
     rerender(<FinancePage active />);
     expect(await screen.findByRole("cell", { name: "经营主池" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled());
 
     await act(async () => {
       finishPools([{ ...pools[0], name: "旧资金账户" }]);
@@ -670,9 +670,9 @@ describe("FinancePage：资金总览", () => {
     rerender(<FinancePage active />);
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
     await act(async () => { finishOld(pools); await oldRequest; });
-    expect(screen.getByRole("button", { name: "划转", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
     await act(async () => { finishNew(pools); await newRequest; });
-    await waitFor(() => expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled());
   });
 
   it("旧一轮加载失败不能覆盖已成功的新一轮", async () => {
@@ -683,10 +683,10 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(1));
     rerender(<FinancePage active={false} />);
     rerender(<FinancePage active />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled());
     await act(async () => { failOld(new Error("旧请求失败")); await oldRequest.catch(() => undefined); });
     expect(screen.queryByText("旧请求失败")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "划转", exact: true })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^划转$/ })).toBeEnabled();
   });
 
   it("押金失败后可独立重试，不必等待正在加载的对账", async () => {
@@ -734,7 +734,7 @@ describe("FinancePage：资金总览", () => {
     expect(await screen.findByText("Network Error")).toBeInTheDocument();
     expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent("不可用");
-    expect(screen.getByRole("button", { name: "划转", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^划转$/ })).toBeDisabled();
   });
 });
 
@@ -756,7 +756,7 @@ describe("FinancePage：资金写路径", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     await screen.findByText(/经营主池/);
-    await user.click(await screen.findByRole("button", { name: "划转", exact: true }));
+    await user.click(await screen.findByRole("button", { name: /^划转$/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
     const selectors = modal.querySelectorAll(".ant-select-selector");
     const choosePool = async (index: number, title: RegExp) => {

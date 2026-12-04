@@ -2,6 +2,10 @@
   min-width: 0;
 }
 
+.order-form-fields__container {
+  container-type: inline-size;
+}
+
 /* 筛选工具栏按“标签 + 控件”成组排布，避免 Space 的 flex-shrink 把中文标签压成竖排。 */
 .order-form-fields__toolbar {
   display: grid;
@@ -70,9 +74,18 @@
 }
 
 .order-form-fields__edit-container {
+  position: sticky;
+  left: 0;
+  width: min(100%, calc(100cqi - var(--space-4) * 2));
+  box-sizing: border-box;
   padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--glass-hi-tint);
+}
+
+.order-form-fields__edit-container .ant-form-item-label {
+  flex: none !important;
+  max-width: none !important;
 }
 
 .order-form-section-management {

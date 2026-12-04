@@ -91,6 +91,28 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByLabelText("条件_detail")).toHaveTextContent("来源 等于 其他");
   });
 
+  it("编辑条件触发值时可按中文搜索关联选项", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 1, field_key: "intermediary_type", label: "中介类型", field_type: "SELECT" }),
+      makeField({ id: 2, field_key: "compensation_type", label: "包赔类型", required_when: { field: "intermediary_type", op: "eq", values: ["type_01"] } }),
+    ]);
+    vi.mocked(optionSetsApi.list).mockResolvedValue(optionSetList([
+      optionSet({ code: "INTERMEDIARY_TYPE", options: [{ value: "type_01", label: "包赔" }, { value: "type_02", label: "普中" }] }),
+    ]));
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑包赔类型" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    await ui.click(edit);
+    const trigger = await screen.findByLabelText("触发值");
+    await ui.click(trigger);
+    await ui.type(trigger, "普中");
+    await ui.click(await screen.findByText("普中", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(2, expect.objectContaining({
+      required_when: { field: "intermediary_type", op: "eq", values: ["type_01", "type_02"] },
+    })));
+  });
+
   it("游戏和区服作为条件时显示对应名称", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       makeField({ id: 1, field_key: "game_type", label: "游戏类型", field_type: "SELECT" }),

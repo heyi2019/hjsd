@@ -170,6 +170,7 @@ export function renderOrderFormFieldEditorForm(params: {
           <CfgItem name="cond_values" label="触发值">
             <Select
               mode="tags"
+              optionFilterProp="label"
               options={triggerOptions}
               placeholder="选值或输入后回车"
               className="ui-control-width-200"

@@ -82,6 +82,8 @@ export function OrderTypesPanel() {
     <section className="order-types-panel">
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
+        className="master-data-records"
+        mobileSummary={["name", "code"]}
         columns={columns}
         rows={rows}
         loading={loading}

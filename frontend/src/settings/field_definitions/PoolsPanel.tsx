@@ -147,7 +147,8 @@ export function PoolsPanel() {
     <Card className="glass" title="资金账户主数据">
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<Pool>
-        mobileSummary={["name", "pool_type", "status", "actions"]}
+        className="master-data-records"
+        mobileSummary={["name", "status"]}
         columns={columns}
         rows={rows}
         loading={loading}

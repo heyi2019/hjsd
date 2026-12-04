@@ -63,3 +63,65 @@
 .mobile-settings .audit-filter-field .audit-filter-input {
   min-width: 0;
 }
+
+.mobile-settings .master-data-records .ant-table-tbody > tr > td.ant-table-cell {
+  padding: 0 var(--space-2) !important;
+}
+
+.mobile-settings .master-data-records .mobile-record {
+  position: relative;
+  padding: 0;
+}
+
+.mobile-settings .master-data-records .mobile-record > dl:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding-inline-end: 24px;
+}
+
+.mobile-settings .master-data-records .mobile-record > dl:first-child > div:last-child {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.mobile-settings .master-data-records dl:first-child > div:not([data-field-key="sort_order"]) dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.mobile-settings .master-data-records .mobile-record__toggle {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 48px;
+  text-align: end;
+  font-size: 0;
+}
+
+.mobile-settings .master-data-records .mobile-record__toggle::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 4px;
+  border: solid var(--color-text-secondary);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.mobile-settings .master-data-records .mobile-record__toggle[aria-expanded="true"]::after {
+  transform: rotate(135deg);
+}
+
+.mobile-settings .master-data-records .mobile-record__toggle + dl {
+  padding-bottom: var(--space-2);
+}

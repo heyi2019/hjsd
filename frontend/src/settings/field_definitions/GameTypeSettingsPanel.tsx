@@ -174,7 +174,8 @@ export function GameTypeSettingsPanel() {
       <div className="settings-subpanel game-type-settings__container">
         <Typography.Title level={5}>已配置游戏类型</Typography.Title>
         <DataTable<GameTypeOption>
-          mobileSummary={["name", "channel_regions", "is_active", "actions"]}
+          className="master-data-records"
+          mobileSummary={["name", "sort_order"]}
           size="small"
           rowKey="id"
           columns={columns}

@@ -97,7 +97,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
   };
   const columns: ColumnsType<OptionItem> = [
     { title, dataIndex: "label" },
-    { title: "排序", render: (_value, _row, index) => index + 1, width: 80 },
+    { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
     { title: "操作", render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
       <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => { setEditingValue(row.value); form.setFieldsValue({ option: row.label }); }}>编辑</PermissionButton>
       <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
@@ -120,7 +120,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
   ];
   return <Card size="small" title={title}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} /><Typography.Paragraph type="secondary">{description}</Typography.Paragraph>
-    <DataTable<OptionItem> columns={columns} rows={rows} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={`暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
+    <DataTable<OptionItem> className="master-data-records" mobileSummary={["label", "sort_order"]} columns={columns} rows={rows} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={`暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
     <PermissionGate permission={permission}><FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder={`请输入${title}`} /></CfgItem>
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit">{editingValue ? `保存${title}` : `新增${title}`}</PermissionButton></Form.Item>

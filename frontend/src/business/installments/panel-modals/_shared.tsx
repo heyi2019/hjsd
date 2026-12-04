@@ -118,11 +118,11 @@ export function InstallmentActionModal({
           disabled={write.pending}
           onFinish={onFinish}
         >
-          {intro && <div style={{ gridColumn: "1 / -1" }}>{intro}</div>}
+          {intro && <div className="ui-grid-full">{intro}</div>}
           {children}
           <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix={testIdSuffix} />
-          {outro && <div style={{ gridColumn: "1 / -1" }}>{outro}</div>}
+          {outro && <div className="ui-grid-full">{outro}</div>}
           {!mobile && submitButton}
         </BusinessRegistrationForm>
         )}

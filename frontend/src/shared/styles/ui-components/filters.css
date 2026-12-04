@@ -4,6 +4,7 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+.ui-grid-full { grid-column: 1 / -1; }
 
 /* 建单补充字段统一使用独立网格，避免长标签挤压默认 labelCol。 */
 .business-registration-modal .custom-field-section {
@@ -46,6 +47,21 @@
 
 .business-form-layout-1x5 .custom-field-section {
   grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 761px) {
+  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .custom-field-section {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1041px) {
+  :is(.business-form-layout-4x5, .business-form-layout-build-order) .custom-field-section {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .custom-field-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 返点核心字段：四组标签与输入框紧凑横排，避免操作人掉到下一行。 */

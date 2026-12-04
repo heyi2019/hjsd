@@ -265,7 +265,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
           }}>
           <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id}</Form.Item>
           <LeadOrderField key={convertTarget.id} lead={convertTarget} />
-          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} style={{ gridColumn: "1 / -1" }}
+          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
             rules={[{ validator: async (_, checked) => {
               if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
             } }]}>

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class OrderAccountSnapshot(BaseModel):
@@ -10,7 +12,7 @@ class OrderAccountSnapshot(BaseModel):
 
     game_account: str = Field(min_length=1, max_length=128)
     game_type: str | None = Field(default=None, max_length=64)
-    game_password: str | None = Field(default=None, max_length=256)
+    game_password: Annotated[str, StringConstraints(strip_whitespace=False, max_length=256)] | None = None
     camp_account: str | None = Field(default=None, max_length=128)
     channel_region: str | None = Field(default=None, max_length=128)
     bound_phone: str | None = Field(default=None, max_length=64)

@@ -184,10 +184,11 @@ def test_router_locked_delete_rejected_400(seeded_client, seeded_db, headers):
 
 
 @pytest.mark.parametrize(("scope", "key"), [
+    ("HS", "game_account"), ("TH", "game_account"), ("DG", "game_account"),
     ("LEAD", "customer_id"), ("LEAD", "request_type"), ("LEAD", "target"),
     ("LEADCLOSE", "reason"), ("LEADCONVERT", "order_id"),
 ])
-def test_required_customer_fields_remain_active_and_required_in_legacy_configuration(seeded_client, seeded_db, headers, scope, key):
+def test_required_core_fields_remain_active_and_required_in_legacy_configuration(seeded_client, seeded_db, headers, scope, key):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
     row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == key))

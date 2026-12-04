@@ -68,7 +68,7 @@ class CustomerDraftInput(ParticipantDraft):
     phone: str | None = Field(default=None, max_length=64)
     wechat: str | None = Field(default=None, max_length=128)
     qq: str | None = Field(default=None, max_length=64)
-    source: str | None = Field(default=None, max_length=128)
+    source: str | None = Field(default=None, max_length=64)
     note: str | None = None
 
 

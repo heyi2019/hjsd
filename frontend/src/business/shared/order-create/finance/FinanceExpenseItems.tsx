@@ -26,7 +26,7 @@ export function FinanceExpenseItems({ className }: { className?: string }) {
                   name={[field.name, "amount"]}
                   label="金额"
                   rules={[
-                    ...requiredMoneyRules("支出金额"),
+                    ...requiredMoneyRules("支出金额", { maxIntegerDigits: 16 }),
                     { validator: (_rule, value) => value !== undefined && value !== null && value !== "" && Number(value) === 0
                       ? Promise.reject(new Error("支出金额必须大于 0")) : Promise.resolve() },
                   ]}

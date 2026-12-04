@@ -14,13 +14,16 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
   const isDg = orderType === "DG";
   const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
   const resolvedCustomerSource = resolveCustomerSource(values, isDg);
+  const customer = buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource });
   return {
     order_type: orderType,
     trade_date: businessDate,
     account_snapshot: buildAccountSnapshot(values, accountExtraValues),
     confirm_repurchase: false,
     note: buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource),
-    customer_input: buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource }),
+    customer_input: customer,
+    ...(!customer && !isTh && resolvedCustomerSource
+      ? { customer_note: String(values[isDg ? "dg_note" : "note"] ?? "") } : {}),
     counterparty_input: buildCounterpartyInput({ values, isTh }),
     initial_buy: buildInitialBuy(values, isRecovery, isTh, businessDate),
     initial_costs: buildInitialCosts(values, isRecovery, isTh, businessDate),

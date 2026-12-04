@@ -37,7 +37,7 @@ export function moneyRules(label = "金额", options?: MoneyRuleOptions): Rule[]
 }
 
 /** 必填 + 金额格式，一步到位。 */
-export function requiredMoneyRules(label = "金额", options?: { allowNegative?: boolean }): Rule[] {
+export function requiredMoneyRules(label = "金额", options?: MoneyRuleOptions): Rule[] {
   return [{ required: true, message: `请输入${label}` }, ...moneyRules(label, options)];
 }
 

@@ -65,7 +65,7 @@ def delete_order_form_field(session: Session, definition_id: int, *, actor: str)
     reject_retired_form_config_access(definition.order_type_code)
     if any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         raise Validation("系统表单内置字段不可删除")
-    if definition.locked:
+    if definition.locked or definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
         raise Validation(
             f"核心字段 {definition.label} 已锁定，不可删除（仅可改必填/停用）",
             details={"field_key": definition.field_key},

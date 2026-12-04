@@ -305,6 +305,13 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
     expect(screen.getByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).toBeInTheDocument();
   });
 
+  it("显示接口指出的校验字段及原因", () => {
+    render(<ErrorBanner error={{ message: "请求参数校验失败", code: "VALIDATION_ERROR",
+      details: { errors: [{ field: "account_snapshot.game_account", msg: "Field required" }] },
+    }} />);
+    expect(screen.getByText("account_snapshot.game_account：此项必填")).toBeInTheDocument();
+  });
+
   it("标准错误对象可以渲染后端不可达提示", () => {
     render(<ErrorBanner error={{ message: "后端不可达" }} />);
     expect(screen.getByText("后端不可达")).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { ConfigProvider, Form, Input, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BusinessRegistrationSection, Select } from "../../../../shared/ui";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
@@ -15,7 +15,12 @@ import { readImageDataUrl } from "../../../../shared/lib/readImageDataUrl";
 import "./RecoveryAccountSection.css";
 
 /** 佐证图上传：受控值即 data URL 数组，最多 3 张。二次验证与钱包实名注销共用。 */
-function OptionalImagesUpload({ value, onChange, namePrefix = "图片" }: { value?: string[]; onChange?: (next: string[]) => void; namePrefix?: string }) {
+function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
+  namePrefix: string;
+  value?: string[];
+  onChange?: (next: string[]) => void;
+  onReadStatus: (message: string) => void;
+}) {
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const readRequest = useLatestRequest();
   useEffect(() => {
@@ -32,12 +37,17 @@ function OptionalImagesUpload({ value, onChange, namePrefix = "图片" }: { valu
     const request = readRequest.start();
     const sliced = next.fileList.slice(0, 3);
     setFileList(sliced);
+    onReadStatus(sliced.length ? "图片正在读取，请稍后提交" : "");
     void Promise.all(sliced.map(async (file) => (
       file.url ?? (file.originFileObj ? readImageDataUrl(file.originFileObj) : null)
     ))).then((urls) => {
-      if (readRequest.isCurrent(request)) onChange?.(urls.filter((url): url is string => Boolean(url)));
+      if (!readRequest.isCurrent(request)) return;
+      onReadStatus("");
+      onChange?.(urls.filter((url): url is string => Boolean(url)));
     }).catch(() => {
-      if (readRequest.isCurrent(request)) appMessage.error("图片读取失败，请重试");
+      if (!readRequest.isCurrent(request)) return;
+      onReadStatus("图片读取失败，请移除或重新选择");
+      appMessage.error("图片读取失败，请重试");
     });
   };
   return (
@@ -46,12 +56,25 @@ function OptionalImagesUpload({ value, onChange, namePrefix = "图片" }: { valu
       accept="image/*"
       maxCount={3}
       fileList={fileList}
-      beforeUpload={() => false}
+      beforeUpload={() => {
+        onReadStatus("图片正在读取，请稍后提交");
+        return false;
+      }}
       onChange={handleChange}
     >
       <span aria-hidden="true">＋</span>
       <div>上传图片</div>
     </Upload>
+  );
+}
+
+function EvidenceImagesField({ name, title }: { name: string; title: string }) {
+  const status = useRef("");
+  return (
+    <CfgItem name={name} label={title + "（选填）"} className="account-secondary-images"
+      rules={[{ validator: async () => { if (status.current) throw new Error(status.current); } }]}>
+      <OptionalImagesUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
+    </CfgItem>
   );
 }
 
@@ -127,16 +150,16 @@ export function RecoveryAccountSection(props: {
           notFoundContent="没有匹配的库内选项"
         />
       </CfgItem>
-      <CfgItem name={fieldNames.gameAccount} label="游戏账号" rules={[{ required: true, message: "游戏账号必填" }]}>
-        <Input placeholder="请输入游戏账号" />
+      <CfgItem alwaysActive alwaysRequired name={fieldNames.gameAccount} label="游戏账号" rules={[{ required: true, whitespace: true, message: "游戏账号必填" }]}>
+        <Input maxLength={128} placeholder="请输入游戏账号" />
       </CfgItem>
       <CfgItem name={fieldNames.gamePassword} label="账号密码" rules={[{ required: true, message: "账号密码必填" }]}>
-        <Input placeholder="请输入账号密码" />
+        <Input maxLength={256} placeholder="请输入账号密码" />
       </CfgItem>
       <CfgItem name={fieldNames.campAccount} label="营地账号">
-        <Input placeholder="可选填，如绑定营地的账号" autoComplete="off" />
+        <Input maxLength={128} placeholder="可选填，如绑定营地的账号" autoComplete="off" />
       </CfgItem>
-      <CfgItem name={fieldNames.channelRegion} label="渠道／区服" rules={[{ required: true, message: "渠道／区服必填" }]}>
+      <CfgItem name={fieldNames.channelRegion} label="渠道／区服" rules={channelRegions.length ? [{ required: true, message: "渠道／区服必填" }] : []}>
         <Select
           showSearch
           optionFilterProp="label"
@@ -152,9 +175,7 @@ export function RecoveryAccountSection(props: {
         <Select />
       </CfgItem>
       {showSecondaryImages ? (
-        <CfgItem name={fieldNames.secondaryImages} label="二次图片（选填）" className="account-secondary-images">
-          <OptionalImagesUpload namePrefix="二次图片" />
-        </CfgItem>
+        <EvidenceImagesField name={fieldNames.secondaryImages} title="二次图片" />
       ) : null}
       <CfgItem name={fieldNames.walletRealname} label="钱包实名">
         <Select
@@ -167,9 +188,7 @@ export function RecoveryAccountSection(props: {
         />
       </CfgItem>
       {showWalletRealnameImages ? (
-        <CfgItem name={fieldNames.walletRealnameImages} label="钱包实名图片（选填）" className="account-secondary-images">
-          <OptionalImagesUpload namePrefix="钱包实名图片" />
-        </CfgItem>
+        <EvidenceImagesField name={fieldNames.walletRealnameImages} title="钱包实名图片" />
       ) : null}
       {props.businessResponsibleLabel ? <ResponsibleEmployeeSelect name="business_responsible_ids" label={props.businessResponsibleLabel} employees={props.employees ?? []} /> : null}
       <CfgItem name={fieldNames.accountNote} label="账号备注" className="business-registration-section__field--full">

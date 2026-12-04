@@ -420,3 +420,46 @@ class TestCreateOrderValidation:
             )
 
 
+
+
+def test_inline_password_round_trips_verbatim(seeded_db):
+    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
+                         account_snapshot={"game_account": "sample", "game_password": " test "})
+    assert seeded_db.get(Account, order.account_id).game_password == " test "
+
+
+@pytest.mark.parametrize("member", ["initial_buy", "initial_costs", "customer_input"])
+def test_order_field_storage_bounds(member):
+    from pydantic import ValidationError
+    from app.business.orders.creation.create_schema import OrderCreate
+
+    payment = {"amount": "10000000000000000", "occurred_on": D}
+    cases = {"initial_buy": payment, "initial_costs": [payment],
+             "customer_input": {"role": "SELLER", "display_name": "测试", "source": "字" * 65}}
+    with pytest.raises(ValidationError):
+        OrderCreate.model_validate({"trade_date": D, "order_type": "HS", member: cases[member]})
+
+
+@pytest.mark.parametrize("scope,key", [("DG", "dg_note"), ("HS", "note")])
+def test_condition_context_uses_original_customer_note(scope, key):
+    from app.business.orders.creation.create_schema import OrderCreate
+    from app.business.orders.creation.create_inputs import order_create_form_context
+
+    payload = OrderCreate(order_type=scope, trade_date=D, note="客户来源：渠道｜原备注",
+                          customer_input={"role": "SELLER", "display_name": "测试", "note": "原备注"})
+    assert order_create_form_context(payload, scope, None)[key] == "原备注"
+
+
+def test_order_rejects_unknown_delivery_employee(seeded_db):
+    with pytest.raises(Validation, match="在职员工"):
+        create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest",
+                     form_extra={"delivery_responsible_ids": [9999999]})
+
+
+def test_raw_customer_note_preserves_legacy_request_digest():
+    from app.business.orders.creation.create_schema import OrderCreate
+
+    payload = OrderCreate(order_type="HS", trade_date=D)
+    assert "customer_note" not in payload.model_dump(mode="json")
+    payload.customer_note = ""
+    assert payload.model_dump(mode="json")["customer_note"] == ""

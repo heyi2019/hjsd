@@ -11,8 +11,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# 这些字段由客户需求接口契约强制要求，设置只能改展示名称和排序。
+# 这些字段由建单及客户需求接口契约强制要求，设置只能改展示名称和排序。
 REQUIRED_CORE_FIELDS: dict[str, frozenset[str]] = {
+    "HS": frozenset({"game_account"}),
+    "TH": frozenset({"game_account"}),
+    "DG": frozenset({"game_account"}),
     "LEAD": frozenset({"customer_id", "request_type", "target"}),
     "LEADCLOSE": frozenset({"reason"}),
     "LEADCONVERT": frozenset({"order_id"}),

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from app.core.schemas import DatabaseId
 from app.business.orders.account_snapshot_schema import OrderAccountSnapshot
 from app.business.orders.participant_schema import CounterpartyDraftInput, CounterpartyRoleInput, CustomerDraftInput, CustomerRoleInput
@@ -11,7 +11,7 @@ from app.business.orders.participant_schema import CounterpartyDraftInput, Count
 class InitialPaymentBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    amount: Decimal = Field(ge=0)
+    amount: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     occurred_on: date
     pool_id: DatabaseId | None = None
     note: str | None = None
@@ -44,10 +44,19 @@ class OrderCreate(BaseModel):
     form_extra: dict[str, object] | None = None
     customer_roles: list[CustomerRoleInput] = Field(default_factory=list)
     counterparty_roles: list[CounterpartyRoleInput] = Field(default_factory=list)
+    # 无客户档案时仍保留原始备注用于条件校验。旧请求省略此项以保持幂等摘要。
+    customer_note: str | None = None
     customer_input: CustomerDraftInput | None = None
     counterparty_input: CounterpartyDraftInput | None = None
     initial_buy: InitialBuyCreate | None = None
     initial_costs: list[InitialCostCreate] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def serialize_create(self, handler):
+        data = handler(self)
+        if self.customer_note is None:
+            data.pop("customer_note", None)
+        return data
 
 
 class OrderCancelIn(BaseModel):

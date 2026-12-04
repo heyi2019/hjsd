@@ -25,7 +25,7 @@ export function CustomerSourceFields(props: { name: string; otherName: string })
         label="其他来源"
         rules={isOtherSource ? [{ required: true, whitespace: true, message: "请输入其他来源" }] : []}
       >
-        <Input disabled={!isOtherSource} placeholder={isOtherSource ? "请输入来源名称" : "选择其他后可填写"} />
+        <Input maxLength={64} disabled={!isOtherSource} placeholder={isOtherSource ? "请输入来源名称" : "选择其他后可填写"} />
       </CfgItem>
     </>
   );

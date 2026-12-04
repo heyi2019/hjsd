@@ -59,6 +59,9 @@ def order_create_form_context(payload: OrderCreate, order_type: str, payment_poo
             context["supplier_note"] = party.note
         else:
             context[prefix + "source"] = payload.customer_input.source
+    if order_type in {"HS", "DG"}:
+        raw_note = payload.customer_note if payload.customer_note is not None else payload.note
+        context["dg_note" if order_type == "DG" else "note"] = party.note if party else raw_note
     return context
 
 
@@ -106,9 +109,9 @@ def prepare_order_inputs(
                 else None
             ),
             "game_account_note": (account_snapshot or {}).get("note"),
-            **(form_context or {}),
             "trade_date": trade_date,
             "note": note,
+            **(form_context or {}),
         },
     )
     validate_business_responsible(
@@ -116,6 +119,11 @@ def prepare_order_inputs(
         order_type_code=order_type,
         values=merged_extra,
     )
+    if not historical_import and merged_extra.get("delivery_responsible_ids") is not None:
+        validate_business_responsible(
+            session, order_type_code=order_type, values=merged_extra,
+            field_key="delivery_responsible_ids", fallback_label="交付操作人",
+        )
     account_field_keys = set(session.scalars(
         select(OrderFormField.field_key).where(
             OrderFormField.order_type_code == order_type,

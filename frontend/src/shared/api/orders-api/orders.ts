@@ -143,6 +143,7 @@ export const ordersApi = {
     customer_roles?: { customer_id: number; role: string }[];
     counterparty_roles?: { counterparty_id: number; role: string }[];
     /** 建单客户草稿：后端在订单事务内按昵称和联系方式复用或新建。 */
+    customer_note?: string;
     customer_input?: {
       resolution?: ParticipantResolution;
       display_name: string;

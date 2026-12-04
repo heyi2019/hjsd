@@ -536,3 +536,49 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(formExtra.extra_receipt).toBe("凭据A");
   });
 });
+
+it("图片读取期间阻止提交，读取完成后携带图片", async () => {
+  const reader = await import("@/shared/lib/readImageDataUrl");
+  let complete!: (url: string) => void;
+  const read = vi.spyOn(reader, "readImageDataUrl").mockImplementation(() => new Promise<string>((resolve) => { complete = resolve; }));
+  const finish = vi.fn();
+  renderLight(
+    <Form onFinish={finish} initialValues={{
+      has_secondary: "Y", game_account: "sample", game_type: "g", game_password: "sample",
+      channel_region: "c", delivery_responsible_ids: [1],
+    }}>
+      <RecoveryAccountSection gameTypes={[{
+        id: 1, value: "g", name: "游戏", sort_order: 1, is_active: true, is_default: true,
+        channel_regions: [{ value: "c", label: "渠道" }],
+      }]} />
+      <button type="submit">提交测试订单</button>
+    </Form>,
+  );
+  await screen.findByText("上传图片");
+  await ui.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(["x"], "test.png", { type: "image/png" }));
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  await ui.click(screen.getByText("提交测试订单"));
+  await screen.findByText(/图片正在读取/);
+  expect(finish).not.toHaveBeenCalled();
+  await act(async () => complete("data:image/png;base64,eA=="));
+  await ui.click(screen.getByText("提交测试订单"));
+  await waitFor(() => expect(finish.mock.calls[0][0].secondary_images).toEqual(["data:image/png;base64,eA=="]));
+  read.mockRestore();
+});
+
+it("无可选区服且缺配置时允许提交", async () => {
+  const finish = vi.fn();
+  renderLight(
+    <Form onFinish={finish} initialValues={{
+      game_account: "sample", game_type: "g", game_password: "sample", delivery_responsible_ids: [1],
+    }}>
+      <RecoveryAccountSection gameTypes={[{
+        id: 1, value: "g", name: "游戏", sort_order: 1, is_active: true, is_default: true, channel_regions: [],
+      }]} />
+      <button type="submit">校验测试订单</button>
+    </Form>,
+  );
+  expect(screen.getByLabelText("渠道／区服")).toBeDisabled();
+  await ui.click(screen.getByText("校验测试订单"));
+  await waitFor(() => expect(finish).toHaveBeenCalled());
+});

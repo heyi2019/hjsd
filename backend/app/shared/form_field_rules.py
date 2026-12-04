@@ -233,6 +233,8 @@ def validate_business_responsible(
     *,
     order_type_code: str,
     values: Mapping[str, Any] | None,
+    field_key: str = BUSINESS_RESPONSIBLE_FIELD_KEY,
+    fallback_label: str = "业务操作人",
 ) -> None:
     """校验三类账号订单的业务负责人核心字段。"""
     if order_type_code not in BUSINESS_RESPONSIBLE_ORDER_TYPES:
@@ -240,12 +242,12 @@ def validate_business_responsible(
     definition = session.scalar(
         select(OrderFormField).where(
             OrderFormField.order_type_code == order_type_code,
-            OrderFormField.field_key == BUSINESS_RESPONSIBLE_FIELD_KEY,
+            OrderFormField.field_key == field_key,
             OrderFormField.is_active.is_(True),
         )
     )
-    raw = (values or {}).get(BUSINESS_RESPONSIBLE_FIELD_KEY)
-    label = definition.label if definition is not None else "业务操作人"
+    raw = (values or {}).get(field_key)
+    label = definition.label if definition is not None else fallback_label
     if raw in (None, []) and (definition is None or not definition.required):
         return
     if not isinstance(raw, list) or not raw or any(
@@ -253,16 +255,16 @@ def validate_business_responsible(
     ):
         raise Validation(
             f"字段 {label} 必填",
-            details={"field_key": BUSINESS_RESPONSIBLE_FIELD_KEY},
+            details={"field_key": field_key},
         )
     if len(set(raw)) != len(raw):
         raise Validation(
             f"字段 {label} 不能重复选择",
-            details={"field_key": BUSINESS_RESPONSIBLE_FIELD_KEY},
+            details={"field_key": field_key},
         )
     active_ids = set(session.scalars(select(User.id).where(User.id.in_(raw), User.is_active.is_(True))))
     if active_ids != set(raw):
         raise Validation(
             f"字段 {label} 必须选择在职员工",
-            details={"field_key": BUSINESS_RESPONSIBLE_FIELD_KEY},
+            details={"field_key": field_key},
         )

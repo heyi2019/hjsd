@@ -33,7 +33,7 @@ export function PurchaseFinanceSection(props: {
           alwaysActive={props.alwaysActive}
           name={props.amountName}
           label={resolvedAmountLabel}
-          rules={[{ required: true, message: props.requiredMessage }, ...moneyRules(resolvedAmountLabel)]}
+          rules={[{ required: true, message: props.requiredMessage }, ...moneyRules(resolvedAmountLabel, { maxIntegerDigits: 16 })]}
         >
           <MoneyInput placeholder="请输入金额" />
         </CfgItem>

@@ -25,6 +25,15 @@ export function ErrorBanner(props: {
   const code = props.error?.code;
   if (!message) return null;
   const hint = code ? HINTS[code] : undefined;
+  const errors = code === "VALIDATION_ERROR" ? props.error?.details?.errors : undefined;
+  const reasons: string[] = [];
+  if (Array.isArray(errors)) {
+    for (const item of errors) {
+      if (!item || typeof item.msg !== "string" || !item.msg) continue;
+      const reason = item.msg === "Field required" ? "此项必填" : item.msg;
+      reasons.push(typeof item.field === "string" && item.field ? `${item.field}：${reason}` : reason);
+    }
+  }
   const canRetry = Boolean(props.onRetry) && !["AUTH_REQUIRED", "TOKEN_EXPIRED", "PERMISSION_DENIED"].includes(code ?? "");
   return (
     <Alert
@@ -34,7 +43,7 @@ export function ErrorBanner(props: {
       role="alert"
       aria-live="assertive"
       message={message}
-      description={hint}
+      description={reasons.length ? <ul>{reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : hint}
       action={
         canRetry ? (
           <Button type="link" size="small" loading={props.retrying} onClick={props.onRetry}>

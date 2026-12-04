@@ -77,7 +77,9 @@ export function BusinessReminderSettingsPanel() {
             <CfgItem name="overdueInstallmentsEnabled" label="逾期合约提醒" valuePropName="checked">
               <Switch checkedChildren="开启" unCheckedChildren="关闭" />
             </CfgItem>
-            <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton>
+            <Form.Item>
+              <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton>
+            </Form.Item>
           </FieldConfigScope>
         </PermissionGate>
       </BusinessRegistrationForm>

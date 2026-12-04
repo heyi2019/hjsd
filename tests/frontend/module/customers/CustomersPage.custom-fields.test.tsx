@@ -306,4 +306,17 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
   });
+
+  it("客户详情字段配置失败时可重试，不误报字段已删除", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockRejectedValue(new Error("配置暂不可用"));
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await ui.click(screen.getAllByRole("button", { name: /详\s*情/ })[0]);
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText(/字段配置加载失败/)).toBeInTheDocument();
+    expect(within(drawer).queryByText(/已删除|未配置扩展字段/)).not.toBeInTheDocument();
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue(liveFieldDefs);
+    await ui.click(within(drawer).getByRole("button", { name: "重新加载" }));
+    expect(await within(drawer).findByText("信用评级")).toBeInTheDocument();
+  });
 });

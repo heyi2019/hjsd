@@ -11,17 +11,20 @@ import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 
 export type CustomerDetailSelection = { id: number; row?: Customer };
 
 export function CustomerDetailDrawer({
   selection,
   fieldDefs,
+  fieldConfigResource,
   onClose,
   onRequestEdit,
 }: {
   selection: CustomerDetailSelection | null;
   fieldDefs: OrderFormField[];
+  fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
   onRequestEdit: (target: Customer) => void;
 }) {
@@ -94,7 +97,7 @@ export function CustomerDetailDrawer({
             <Typography.Title level={5} className="ui-title-spaced">
               扩展字段
             </Typography.Title>
-            {(() => {
+            {fieldConfigResource.error ? <ErrorBanner error={{ ...fieldConfigResource.error, message: `字段配置加载失败：${fieldConfigResource.error.message}` }} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} /> : !fieldConfigResource.ready ? <div role="status">正在加载字段配置…</div> : (() => {
               const items = buildFormExtraDisplay(customer.extra_values, fieldDefs);
               if (items.length === 0) {
                 return (

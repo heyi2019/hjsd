@@ -11,12 +11,14 @@ import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 
 export type CounterpartyDetailSelection = { id: number; row?: Counterparty };
 
-export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequestEdit }: {
+export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit }: {
   selection: CounterpartyDetailSelection | null;
   fieldDefs: OrderFormField[];
+  fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
   onRequestEdit: (target: Counterparty) => void;
 }) {
@@ -114,7 +116,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, onClose, onRequ
             emptyText="暂无成单明细"
           />
           <Typography.Title level={5} className="ui-title-spaced">扩展字段</Typography.Title>
-          {(() => {
+          {fieldConfigResource.error ? <ErrorBanner error={{ ...fieldConfigResource.error, message: `字段配置加载失败：${fieldConfigResource.error.message}` }} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} /> : !fieldConfigResource.ready ? <div role="status">正在加载字段配置…</div> : (() => {
             const items = buildFormExtraDisplay(detailData.extra_values, fieldDefs);
             if (items.length === 0) {
               return (

@@ -165,6 +165,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       <CustomerDetailDrawer
         selection={detailSelection}
         fieldDefs={fieldDefs}
+        fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
         onRequestEdit={requestEdit}
       />

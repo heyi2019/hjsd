@@ -129,6 +129,7 @@ export function useCustomerController({ active = true, focusId, load }: {
       title: "扩展字段",
       key: "extra_values",
       render: (_v, row) => {
+        if (!fieldConfigResource.ready) return fieldConfigResource.error ? "字段配置加载失败" : "字段配置加载中";
         const items = buildFormExtraDisplay(row.extra_values, fieldDefs);
         if (items.length === 0) return "-";
         const shown = items.slice(0, 2).map((it) =>

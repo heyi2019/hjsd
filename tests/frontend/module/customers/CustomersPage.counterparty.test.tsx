@@ -306,6 +306,27 @@ describe("CustomersPage：客户档案", () => {
     expect(await within(await screen.findByRole("dialog")).findByText("平台服务、old_option")).toBeInTheDocument();
   });
 
+  it("合作方详情字段配置失败时可重试，不误报历史字段已删除", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    let failed = true;
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => {
+      if (scope !== "COUNTERPARTY") return [];
+      if (failed) throw new Error("配置暂不可用");
+      return [{ id: 202, order_type_code: scope, field_key: "category", label: "分类", field_type: "TEXT", options: null, required: false, is_active: true, sort_order: 1, locked: false, is_custom: true }] as never;
+    });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], extra_values: { category: "平台服务" } });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByText("CP-0001"));
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText(/字段配置加载失败/)).toBeInTheDocument();
+    expect(within(drawer).queryByText(/已删除|未配置扩展字段/)).not.toBeInTheDocument();
+    failed = false;
+    await user.click(within(drawer).getByRole("button", { name: "重新加载" }));
+    expect(await within(drawer).findByText("平台服务")).toBeInTheDocument();
+  });
+
   it("合作方详情编辑使用最新资料而非旧列表行", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));

@@ -166,6 +166,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
       <CounterpartyDetailDrawer
         selection={detailSelection}
         fieldDefs={fieldDefs}
+        fieldConfigResource={fieldConfigResource}
         onClose={() => setDetailSelection(null)}
         onRequestEdit={(target) => { setDetailSelection(null); setEditTarget(target); }}
       />

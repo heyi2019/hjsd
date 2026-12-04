@@ -357,7 +357,7 @@ test.describe("UI visual baseline", () => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/funds");
       for (const [tab, title, action] of [
-        ["总览", "总览", "资金账户划转"], ["工作室运营", "工作室运营", "记一笔"],
+        ["总览", "总览", "划转"], ["工作室运营", "工作室运营", "记一笔"],
         ["押金", "押金占用", "新增占用"], ["对账", "资金对账", "新增对账"],
       ]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();

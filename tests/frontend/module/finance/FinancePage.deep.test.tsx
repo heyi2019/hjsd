@@ -33,7 +33,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-200" });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
@@ -52,10 +52,10 @@ describe("FinancePage：资金写路径深覆盖", () => {
     customReceipt("FUNDTRANSFER");
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
     await ui.type(await screen.findByLabelText("自定义凭据"), "上一笔");
     await ui.click(within(modalContent()).getByRole("button", { name: "Close" }));
-    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
     expect(await screen.findByLabelText("自定义凭据")).toHaveValue("");
   });
 
@@ -203,7 +203,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     resolveMockOnce(vi.mocked(transfersApi.create), { id: 200, transfer_id: "TRF-200" });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
@@ -220,7 +220,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
   it("资金账户划转金额不接受负数", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(await screen.findByRole("button", { name: /资金账户划转/ }));
+    await ui.click(await screen.findByRole("button", { name: "划转", exact: true }));
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);

@@ -4,11 +4,11 @@ import { navItem } from "../support/api-stub";
 test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
   await page.goto("/");
   await navItem(page, "资金中心").click();
-  await expect(page.getByRole("button", { name: "资金账户划转" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "划转" })).toBeEnabled();
   const total = page.locator(".ui-stat").filter({ hasText: "资金总额" });
   await expect(total).not.toContainText("—");
   const before = await total.textContent();
-  await page.getByRole("button", { name: "资金账户划转" }).click();
+  await page.getByRole("button", { name: "划转" }).click();
   const dialog = page.getByRole("dialog", { name: "资金账户划转" });
   await dialog.getByRole("combobox", { name: /转出资金池/ }).click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();

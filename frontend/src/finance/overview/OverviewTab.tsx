@@ -31,7 +31,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       title="总览"
       extra={
         <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
-          资金账户划转
+          划转
         </PermissionButton>
       }
     >

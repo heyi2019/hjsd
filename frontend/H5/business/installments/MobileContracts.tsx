@@ -4,6 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { Children, isValidElement, useState, type ReactNode } from "react";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
+import { money } from "@/shared/lib/format";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/MobileTableRecord";
 
 export function MobileContracts({ rows, columns, loading, error, page, pageSize, total, onPageChange, renderDetails }: {
@@ -40,7 +41,7 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
         <div className="mobile-contract-card">
           <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
           {fields.some(field => columnKey(field) === "remaining") && <div className="mobile-contract-remaining">
-            <span>剩余应收</span><strong>¥{details.remaining_receivable}</strong>
+            <span>剩余应收</span><strong>¥{money(details.remaining_receivable)}</strong>
           </div>}
           <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
         </div>

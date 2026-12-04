@@ -199,6 +199,19 @@ describe("InstallmentsPanel：动作与减免", () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([{ id: 10, order_no: "HS-2026-0010", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE" }], { limit: 500 }) as never);
   });
 
+  it("手机合约详情以金额格式展示大额剩余应收", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    installmentListFixture.mockResolvedValue(withBackendActions([
+      { ...installments[0], remaining_receivable: "1234567.89" },
+    ]));
+    renderLight(<InstallmentsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    expect(await screen.findByText("¥1,234,567.89")).toBeVisible();
+  });
+
   describe("InstallmentsPanel：登记收款 / 换绑交付", () => {
     it("收款显示其他板块字段，清空可选数字后提交剩余凭据", async () => {
       const media = window.matchMedia("(max-width: 640px)");

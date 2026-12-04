@@ -11,6 +11,7 @@ import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
+import "@h5/workbench/MobileWorkbench.css";
 import { MobileProfitReminder } from "@h5/workbench/notifications/MobileProfitReminder";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
@@ -81,7 +82,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
     }
   };
   return (
-    <section className="ui-stack workbench-page">
+    <section className={mobile ? "ui-stack workbench-page mobile-workbench" : "ui-stack workbench-page"}>
       <PageHeader title={`${greeting}，${displayName?.trim() || username}`} />
       <QuickAccess mobile={mobile} onNavigate={onNavigate} onCreated={() => void loadSummary()} />
 

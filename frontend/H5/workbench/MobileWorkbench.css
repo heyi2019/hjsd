@@ -1,0 +1,59 @@
+.mobile-workbench.workbench-page .ui-entry-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-workbench .workbench-entry-group .ui-entry-card {
+  --workbench-accent: var(--color-primary);
+  min-width: 0;
+  border-color: var(--brand-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--color-primary) 10%, var(--color-antd-bg-container)),
+    var(--color-antd-bg-container));
+  box-shadow: none;
+}
+
+.mobile-workbench .workbench-entry-group .ui-entry-card::before {
+  content: none;
+}
+
+.mobile-workbench .workbench-entry-group .ui-entry-card__title {
+  color: var(--color-text-primary);
+}
+
+.mobile-workbench .workbench-summary .ui-stat-row--overview {
+  gap: var(--space-2);
+}
+
+.mobile-workbench .workbench-summary .ui-stat-row--overview .ui-stat {
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--sz-48);
+}
+
+.mobile-workbench .notifications--expanded .ant-card-body {
+  padding: var(--space-2);
+}
+
+.mobile-workbench .notifications--expanded .ant-tabs-tab {
+  margin-inline-start: 0;
+  padding-inline: var(--space-2);
+}
+
+.mobile-workbench .notification__message {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+
+.mobile-workbench .notification__details,
+.mobile-workbench .notification__time {
+  grid-column: 1 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font: var(--font-caption-2);
+}
+
+.mobile-workbench .notification__details:empty {
+  display: none;
+}

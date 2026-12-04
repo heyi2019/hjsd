@@ -243,6 +243,17 @@ describe("StudioExpensePanel：工作室支出", () => {
     })));
   });
 
+  it("启用扩展字段后按总字段数调整登记弹窗栏数", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "STUDIOEXP" ? Array.from({ length: 4 }, (_, index) => ({
+      id: 910 + index, order_type_code: scope, field_key: `extra_${index}`, label: `补充${index}`,
+      field_type: "TEXT", required: false, is_active: true, sort_order: index, locked: false, is_custom: true, section: "EXTRA",
+    })) : []);
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
+    const field = await screen.findByLabelText("补充0");
+    expect(field.closest(".business-form-layout-3x5")).not.toBeNull();
+  });
+
   it("工作室收支登记带默认当前操作人", async () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");

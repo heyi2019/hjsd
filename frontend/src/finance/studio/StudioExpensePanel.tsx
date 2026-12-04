@@ -14,7 +14,7 @@ import { DatePicker, Input, Segmented, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import type { OptionItem } from "../../shared/api/types/common";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -83,6 +83,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const { registerOpen, editTarget, deleteTarget, registerDirection, setRegisterDirection,
     registerForm, write, submitRegister, submitDelete, openRegister, openEdit, closeRegister, openDelete, closeDelete } = useStudioActions(pools, ctrl, loadRef);
   const registerVersion = useOpenVersion(registerOpen);
+  const fieldConfig = useOrderFormConfig(registerOpen ? "STUDIOEXP" : undefined);
+  const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";
@@ -208,7 +211,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       <BusinessActionModal
         mobileCard
         size="compact"
-        fieldCount={7}
+        fieldCount={7 + customFieldCount}
         wrapClassName="studio-ledger-modal"
         title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}
         open={registerOpen}
@@ -230,7 +233,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           disabled={write.pending}
           onFinish={(values) => { if (employeesReady) void submitRegister(values); }}
         >
-          <FieldConfigScope scope="STUDIOEXP" active={registerOpen}>
+          <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
+          <FieldConfigStatus scope="STUDIOEXP" ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
           <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
             <Select
               options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
@@ -269,7 +273,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady || Boolean(ctrl && !ctrl.fundsReady)}>
             {editTarget ? "保存修改" : "登记入账"}
           </PermissionButton>
-          </FieldConfigScope>
+          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
         </BusinessRegistrationForm>
       </BusinessActionModal>
 

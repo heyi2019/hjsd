@@ -83,6 +83,16 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item {
   margin-block-end: 10px !important;
 }
+@container (min-width: 761px) {
+  :is(.business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order).studio-ledger-modal .custom-field-section {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1041px) {
+  :is(.business-form-layout-4x5, .business-form-layout-build-order).studio-ledger-modal .custom-field-section {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
   /* 不能用 center：字段报错时错误文案插在 control 内，行变高后标签会被压到控件下方
      （实测标签与控件错位一整行高）。改为顶对齐 + 标签自身 padding-top 对齐控件垂直中心。 */

@@ -3,6 +3,7 @@ import { Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
+import "@h5/customers/MobileCustomerForms.css";
 import { CustomerPanel } from "./profiles/CustomerPanel";
 import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";

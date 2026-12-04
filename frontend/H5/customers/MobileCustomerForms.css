@@ -1,0 +1,47 @@
+.h5-action-card.customer-form-modal .ant-modal-body {
+  padding-inline: 6px;
+}
+
+.h5-action-card.customer-form-modal .business-action-modal__content {
+  padding-inline: var(--space-2);
+}
+
+.h5-action-card.customer-form-modal .business-registration-form {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.h5-action-card.customer-form-modal .customer-create-section {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.h5-action-card.customer-form-modal .ant-form-item .ant-form-item-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+.h5-action-card.customer-merge-modal .ant-form-item .ant-form-item-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.h5-action-card.customer-form-modal .form-cols-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 640px) {
+  .ant-popover.customer-status-confirm {
+    box-sizing: border-box;
+    width: min(358px, 100vw);
+    padding-inline: 24px;
+    pointer-events: none;
+  }
+
+  .customer-status-confirm .ant-popover-inner {
+    pointer-events: auto;
+    overflow-wrap: anywhere;
+  }
+}

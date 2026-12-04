@@ -167,6 +167,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       />
     </ListPanelCard>
     {createOpen ? <BusinessActionModal
+      mobileCard
+      wrapClassName="customer-form-modal"
       title="新增客户需求"
       fieldCount={5}
       open={createOpen}
@@ -194,6 +196,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       </FieldConfigContext.Provider>
     </BusinessActionModal> : null}
     {closeTarget ? <BusinessActionModal
+      mobileCard
+      wrapClassName="customer-form-modal"
       size="compact" title="关闭客户需求" open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
@@ -217,6 +221,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       </FieldConfigScope>
     </BusinessActionModal> : null}
     {convertTarget ? <BusinessActionModal
+      mobileCard
+      wrapClassName="customer-form-modal"
       size="compact" title="需求转单" open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }}

@@ -23,12 +23,13 @@ export function ConfirmButton(
     description?: ReactNode;
     okText?: string;
     cancelText?: string;
+    popupClassName?: string;
     danger?: boolean;
     onConfirm: () => Promise<void>;
     children: ReactNode;
   } & Omit<ButtonProps, "onClick" | "loading">,
 ) {
-  const { permission, title, description, okText, cancelText, danger, onConfirm, children, ...rest } = props;
+  const { permission, title, description, okText, cancelText, popupClassName, danger, onConfirm, children, ...rest } = props;
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   // 受控开关：确认完成后显式关闭。交给 Popconfirm 自行关闭时，
@@ -52,6 +53,7 @@ export function ConfirmButton(
   };
   const trigger = (
     <Popconfirm
+      classNames={{ root: popupClassName }}
       open={open}
       onOpenChange={(next) => {
         if (!pending) setOpen(next);

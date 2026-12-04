@@ -148,6 +148,7 @@ export function useCustomerController({ active = true, focusId, load }: {
                 合并
               </PermissionButton>
               <ConfirmButton
+                popupClassName="customer-status-confirm"
                 permission="customer.update"
                 size="small"
                 title={row.status === "ACTIVE" ? "拉黑该客户" : "解除拉黑"}

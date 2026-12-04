@@ -87,7 +87,10 @@ export function CustomerMergeModal({
     </CompactActions>
   );
   return (
-      <BusinessActionModal size="compact"
+      <BusinessActionModal
+        mobileCard
+        wrapClassName="customer-form-modal customer-merge-modal"
+        size="compact"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
         closable={!write.pending}

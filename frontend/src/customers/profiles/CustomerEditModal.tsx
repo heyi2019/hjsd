@@ -36,6 +36,8 @@ export function CustomerEditModal({
   );
   return (
       <BusinessActionModal
+        mobileCard
+        wrapClassName="customer-form-modal"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
         fieldCount={6 + activeDefs.length}
         open={Boolean(editTarget)}

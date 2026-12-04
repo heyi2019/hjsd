@@ -34,12 +34,13 @@ export function CustomerCreateModal({
   );
   return (
       <BusinessActionModal
+        mobileCard
         title="新建客户"
         open={createOpen}
         closable={!pending}
         maskClosable={!pending}
         onCancel={() => onCancel()}
-        wrapClassName="customer-create-modal"
+        wrapClassName="customer-create-modal customer-form-modal"
         fieldCount={5 + activeDefs.length}
         footer={createAction}
         mobileFooterAction={createAction}

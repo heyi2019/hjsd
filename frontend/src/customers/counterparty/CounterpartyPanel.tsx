@@ -76,6 +76,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
             编辑
           </PermissionButton>
           <ConfirmButton
+            popupClassName="customer-status-confirm"
             permission="counterparty.manage"
             size="small"
             title={row.status === "ACTIVE" ? "拉黑该合作方" : "解除拉黑"}

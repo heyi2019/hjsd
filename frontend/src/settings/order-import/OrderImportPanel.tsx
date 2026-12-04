@@ -2,8 +2,8 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
 import { ConfirmButton, DataTable, ErrorBanner, PermissionButton } from "../../shared/ui";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useOrderImport } from "./useOrderImport";
+import "./OrderImportPanel.css";
 
 const SECTION_OPTIONS: { label: string; value: ImportSection }[] = [
   { label: "订单详情", value: "details" },
@@ -15,7 +15,6 @@ const ACTION_LABEL: Record<ImportRow["action"], string> = { create: "新建", up
 
 
 export function OrderImportPanel() {
-  const mobile = useMobileViewport();
   const {
     file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
@@ -46,10 +45,8 @@ export function OrderImportPanel() {
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>选择订单文件
             <span className="order-import-file">
-              {mobile && <>
-                <span className="order-import-file__button" aria-hidden="true">选择文件</span>
-                <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>
-              </>}
+              <span className="order-import-file__button" aria-hidden="true">选择文件</span>
+              <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
             </span>
           </label>

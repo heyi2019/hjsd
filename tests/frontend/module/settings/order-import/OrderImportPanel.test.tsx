@@ -17,6 +17,15 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: [] });
 });
 
+it("电脑导入文件选择器显示中文和已选文件名", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  expect(screen.getByText("选择文件")).toBeVisible();
+  expect(screen.getByText("尚未选择")).toBeVisible();
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
+  expect(screen.getByText("订单.csv")).toBeVisible();
+});
+
 it("导入记录加载失败后可原地重试并恢复批次", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(api.get)
@@ -174,9 +183,9 @@ it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
   await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "新批次.csv", { type: "text/csv" }));
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
   await ui.click(await screen.findByRole("button", { name: "确认导入" }));
-  expect(await screen.findByText("新批次.csv")).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "新批次.csv" })).toBeInTheDocument();
   await act(async () => finishOld({ data: [] }));
-  expect(screen.getByText("新批次.csv")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "新批次.csv" })).toBeInTheDocument();
 });
 
 it("订单导入模板同帧下载只发送一次并可重试", async () => {

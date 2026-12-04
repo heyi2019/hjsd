@@ -59,7 +59,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       testIdSuffix="installment-deliver-extra"
       outro={
         <Typography.Paragraph type="secondary">
-          仅已结清合约可交付；DELIVER 无金额、不生成现金流，不再确认收入。
+          仅已结清合约可交付；交付不涉及金额，不生成现金流水，也不再确认收入。
         </Typography.Paragraph>
       }
     >
@@ -142,7 +142,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          登记后合约进入 DEFAULTED，仅可继续收款或关闭，不可再交付。
+          登记后合约进入违约状态，仅可继续收款或关闭，不可再交付。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-default"

@@ -42,6 +42,7 @@
   margin-inline: 0;
 }
 .order-detail__meta {
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: none;
   overflow: hidden;
@@ -49,6 +50,10 @@
   border: var(--border-w) solid color-mix(in srgb, var(--color-text-secondary) 42%, var(--color-border));
   border-radius: var(--radius-sm);
   background: var(--color-surface);
+}
+
+.order-detail__meta > .cashflow-details {
+  min-width: 0;
 }
 .order-detail__meta-group {
   width: 100%;

@@ -17,6 +17,7 @@ function fieldValue<T>(column: ColumnType<T>, row: T, index: number): ReactNode 
     value = value == null ? undefined : (value as Record<string, unknown>)[String(key)];
   }
   const rendered = column.render ? column.render(value, row, index) : value;
+  if ((rendered == null || rendered === "") && columnKey(column) === "actions") return null;
   if (rendered == null || rendered === "") return "—";
   if (typeof rendered === "object" && "children" in rendered && !isValidElement(rendered)) {
     return rendered.children as ReactNode;
@@ -28,8 +29,10 @@ export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[
   return <dl className="mobile-record__fields">{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
     const key = columnKey(column) || (typeof label === "string" ? label : position);
+    const value = fieldValue(column, row, index);
+    if (key === "actions" && value == null) return null;
     return <div key={key} data-field-key={columnKey(column)} className={label === "操作" ? "mobile-record__actions" : undefined}>
-      <dt>{label}</dt><dd>{fieldValue(column, row, index)}</dd>
+      <dt>{label}</dt><dd>{value}</dd>
     </div>;
   })}</dl>;
 }

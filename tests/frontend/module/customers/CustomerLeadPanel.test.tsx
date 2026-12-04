@@ -71,6 +71,23 @@ describe("客户中心工具栏搜索", () => {
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
   });
 
+  it("手机需求池仅对有可用操作的记录展示操作入口", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([
+      ...leads, { ...leads[1], id: 3, lead_no: "LD-3", status: "CONVERTED" },
+    ]));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const openRow = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
+    const closedRow = screen.getByText("LD-2").closest("tr") as HTMLElement;
+    const convertedRow = screen.getByText("LD-3").closest("tr") as HTMLElement;
+    expect(within(openRow).getAllByText("操作").length).toBeGreaterThan(0);
+    expect(within(closedRow).queryByText("操作")).not.toBeInTheDocument();
+    expect(within(convertedRow).queryByText("操作")).not.toBeInTheDocument();
+  });
+
   it("待处理需求显示待跟进，关闭需求显示已关闭", async () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const openRow = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;

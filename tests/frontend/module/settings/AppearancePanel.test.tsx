@@ -11,7 +11,7 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
 
   it("默认渲染滑桿，范围正确", () => {
     renderApp(<AppearancePanel />);
-    const slider = screen.getByRole("slider");
+    const slider = screen.getByRole("slider", { name: "玻璃材质透明度" });
     expect(slider).toHaveAttribute("aria-valuemin", String(GLASS_MIN));
     expect(slider).toHaveAttribute("aria-valuemax", String(GLASS_MAX));
     expect(slider).toHaveAttribute("aria-valuenow", String(GLASS_DEFAULT));

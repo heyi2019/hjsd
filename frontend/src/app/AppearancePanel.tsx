@@ -35,7 +35,7 @@ export function AppearancePanel() {
             step={GLASS_STEP}
             value={alpha}
             onChange={setAlpha}
-            aria-label="玻璃材质透明度"
+            ariaLabelForHandle="玻璃材质透明度"
             marks={{ [GLASS_MIN]: "清透", [GLASS_DEFAULT]: "默认", [GLASS_MAX]: "厚实" }}
           />
           {reduced ? (

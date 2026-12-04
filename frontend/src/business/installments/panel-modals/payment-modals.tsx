@@ -173,7 +173,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
     <InstallmentActionModal
       title={
         extendTarget
-          ? `期次展期 · 第 ${extendTarget.period_no} 期（原到期 ${extendTarget.due_on}）`
+          ? `期次展期 · 第 ${extendTarget.period_no} 期`
           : "期次展期"
       }
       open={Boolean(extendTarget)}
@@ -188,7 +188,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          新到期日必须晚于原到期日；如果仍早于今天，该期仍为逾期。
+          {extendTarget ? `原到期日：${extendTarget.due_on}。` : ""}新到期日必须晚于原到期日；如果仍早于今天，该期仍为逾期。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-extend"

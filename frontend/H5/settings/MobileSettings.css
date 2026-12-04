@@ -193,3 +193,11 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+.mobile-settings .order-form-fields__toolbar > .ant-typography:has(+ .ant-segmented),
+.mobile-settings .order-form-fields__toolbar > .ant-segmented {
+  grid-column: 1 / -1;
+}
+.mobile-settings .order-form-fields__toolbar > .ant-segmented {
+  width: 100%;
+}

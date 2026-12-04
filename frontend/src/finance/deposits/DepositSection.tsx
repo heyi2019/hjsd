@@ -10,6 +10,7 @@ import type { FinancePageController } from "../controller/useFinancePageControll
 import type { Deposit } from "../../shared/api/types/finance";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
+const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
 export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "openCancel" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, openCancel, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
@@ -35,7 +36,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         const actions = history.map((action) => `${ACTION_LABEL[action.action]} ${action.flow_no} (${action.occurred_on})：${operatorNamesById(action.operator_user_ids, employeeNames) || `登记人 ${action.operator}（历史操作人未留存）`}`);
         const otherOperations = (row.operation_operators ?? [])
           .filter((operation) => !history.length || !["CREATE", "RELEASE", "LOSS", "CANCEL"].includes(operation.operation_key))
-          .map((operation) => `${operation.operation_key === "UPDATE" ? "最后编辑" : operation.operation_key}：${operatorNamesById(operation.operator_user_ids, employeeNames)}`);
+          .map((operation) => `${OPERATION_LABEL[operation.operation_key] ?? operation.operation_key}：${operatorNamesById(operation.operator_user_ids, employeeNames)}`);
         return [...actions, ...otherOperations].join("；") || "—";
       },
     },

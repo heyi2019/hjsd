@@ -11,6 +11,8 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
+const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销" };
+
 export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -35,7 +37,7 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
       key: "operation_operators",
       render: (_v, row) => (row.operation_operators ?? []).map((operation) => {
         const names = operatorNamesById(operation.operator_user_ids, employeeNames);
-        return `${operation.operation_key}: ${names}`;
+        return `${OPERATION_LABEL[operation.operation_key] ?? operation.operation_key}：${names}`;
       }).join("；") || "—",
     },
     {

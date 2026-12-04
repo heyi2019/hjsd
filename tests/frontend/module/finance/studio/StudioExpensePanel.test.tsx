@@ -107,6 +107,15 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("历史冲销流水的科目显示中文", async () => {
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
+      { ...expenseFlows[0], category: "REVERSAL", source: "REVERSAL" },
+    ] as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByText("冲销").length).toBeGreaterThan(0);
+    expect(within(row).queryByText("REVERSAL")).toBeNull();
+  });
   it("科目筛选变化时复用共享字典而不重新请求科目", async () => {
     clearOptionSetsCache();
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{

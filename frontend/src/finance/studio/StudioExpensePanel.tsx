@@ -107,7 +107,10 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       width: 70,
       render: (v: string) => (v === "IN" ? "收入" : "支出"),
     },
-    { title: "科目", dataIndex: "category", render: (value: string) => [...expenseItems, ...INCOME_ITEMS].find((item) => item.value === value)?.label ?? value },
+    { title: "科目", dataIndex: "category", render: (value: string, row) => {
+      if (row.source === "REVERSAL" && value === "REVERSAL") return "冲销";
+      return [...expenseItems, ...INCOME_ITEMS].find((item) => item.value === value)?.label ?? value;
+    } },
     {
       title: "金额",
       dataIndex: "amount",

@@ -3,9 +3,11 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
+import { useSession } from "@/shared/state/session";
 import * as sessionApi from "@/shared/api/client";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
+import { teamsApi } from "@/shared/api/org.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { workbenchSummary } from "@fixtures/api-responses";
@@ -42,6 +44,23 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("手机工作台显示当前账号所属团队", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.spyOn(sessionApi, "currentUser").mockResolvedValueOnce({ id: 1, username: "admin", display_name: "何一", role: "ADMIN", team_ids: [2] } as never);
+    vi.mocked(teamsApi.list).mockResolvedValue([{ id: 2, code: "T2", name: "运营团队", description: null, is_active: true }]);
+    function Screen() {
+      const { switchUser } = useSession();
+      return <><WorkbenchPage /><button onClick={() => switchUser("viewer")}>切换账号</button></>;
+    }
+    renderLight(<Screen />, { user: "admin", syncDevUser: true });
+    expect(await screen.findByText("运营团队")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "切换账号" }));
+    expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
+  });
+
   it.each([
     ["coarse", "none", 390, /查看库存账号/],
     ["coarse", "hover", 390, /查看库存账号/],

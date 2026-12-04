@@ -355,6 +355,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
       await ui.type(within(modal).getByLabelText("换绑凭证"), "交付完成");
       await ui.type(await within(modal).findByLabelText("交付补充"), "补充凭据");
+      expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
       expect(within(modal).getAllByLabelText("交付补充")).toHaveLength(1);
       await ui.type(within(modal).getByLabelText("交付财务说明"), "已核对");
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));

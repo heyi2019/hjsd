@@ -44,6 +44,10 @@
   width: 100%;
 }
 
+.business-form-layout-1x5 .custom-field-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* 返点核心字段：四组标签与输入框紧凑横排，避免操作人掉到下一行。 */
 .business-registration-modal .rebate-core-fields {
   display: grid;

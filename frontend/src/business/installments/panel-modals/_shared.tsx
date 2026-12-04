@@ -1,7 +1,7 @@
 import "@h5/business/installments/InstallmentActionModal.css";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
@@ -71,6 +71,9 @@ export function InstallmentActionModal({
   const openVersion = useOpenVersion(open);
   const mobile = useMobileViewport();
   const formId = useId();
+  const fieldConfig = useOrderFormConfig(open ? scope : undefined);
+  const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
+  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
   const submitButton = (
     <PermissionButton
       permission={permission}
@@ -86,7 +89,7 @@ export function InstallmentActionModal({
   return (
     <Modal
       title={title}
-      fieldCount={actionFieldCounts[scope]}
+      fieldCount={(actionFieldCounts[scope] ?? 0) + customFieldCount}
       open={open}
       onCancel={onCancel}
       footer={null}
@@ -100,7 +103,10 @@ export function InstallmentActionModal({
         retrying={employeeDirectory.employeesLoading}
         onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
       />
-      <FieldConfigScope scope={scope} active={open}>
+      <FieldConfigContext.Provider value={fieldConfig.config}>
+      <SectionLabelsContext.Provider value={labels}>
+        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+        {fieldConfig.ready && (
         <BusinessRegistrationForm
           id={formId}
           layout="horizontal"
@@ -112,14 +118,16 @@ export function InstallmentActionModal({
           disabled={write.pending}
           onFinish={onFinish}
         >
-          {intro}
+          {intro && <div style={{ gridColumn: "1 / -1" }}>{intro}</div>}
           {children}
           <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
           <CustomFieldSections testIdSuffix={testIdSuffix} />
-          {outro}
+          {outro && <div style={{ gridColumn: "1 / -1" }}>{outro}</div>}
           {!mobile && submitButton}
         </BusinessRegistrationForm>
-      </FieldConfigScope>
+        )}
+      </SectionLabelsContext.Provider>
+      </FieldConfigContext.Provider>
     </Modal>
   );
 }

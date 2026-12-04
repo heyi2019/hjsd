@@ -42,6 +42,33 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it.each(["admin", "finance", "operator", "auditor", "viewer"])("%s 的资金操作入口在手机和电脑权限一致", async (user) => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia");
+    const inspect = async (mobile: boolean) => {
+      media.mockImplementation((query) => ({
+        ...base, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+      }));
+      const view = renderLight(<FinancePage />, { user });
+      await screen.findByRole("tab", { name: "总览" });
+      const transfer = Boolean(screen.queryByRole("button", { name: /^划转$/ }));
+      await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
+      const studio = Boolean(screen.queryByRole("button", { name: "记一笔" }));
+      await ui.click(screen.getByRole("tab", { name: "押金" }));
+      const deposit = Boolean(screen.queryByRole("button", { name: "新增占用" }));
+      await ui.click(screen.getByRole("tab", { name: "对账" }));
+      const reconciliation = Boolean(screen.queryByRole("button", { name: "新增对账" }));
+      view.unmount();
+      return { transfer, studio, deposit, reconciliation };
+    };
+    const mobile = await inspect(true);
+    const desktop = await inspect(false);
+    const allowed = user === "admin" || user === "finance";
+    expect(mobile).toEqual(desktop);
+    expect(mobile).toEqual({ transfer: allowed, studio: allowed, deposit: allowed, reconciliation: allowed });
+    media.mockRestore();
+  });
+
   it("手机只读角色展开对账记录不显示空操作字段", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

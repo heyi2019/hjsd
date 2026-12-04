@@ -129,3 +129,7 @@ export function OrderSectionHeading({ title }: { title: ReactNode }) {
   return <div className="order-detail__section-heading"><Typography.Text strong>{title}</Typography.Text></div>;
 }
 
+
+export function formatOrderCustomers(customers: { name: string; role: string }[] | undefined): string {
+  return (customers ?? []).map(({ name, role }) => `${PARTY_ROLE_LABEL[role] ?? role} ${name}`).join(" · ");
+}

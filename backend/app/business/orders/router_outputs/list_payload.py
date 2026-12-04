@@ -59,6 +59,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     } if inventory_responsible_ids else {}
 
     parties: dict[int, tuple[str, str, str | None, str, datetime, str, int]] = {}
+    customers_by_order: dict[int, list[dict[str, str]]] = {}
     if order_ids:
         for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
             select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name,
@@ -67,6 +68,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             .where(OrderCustomerRole.order_id.in_(order_ids))
         ).all():
             parties.setdefault(order_id, (name, role, source, created_by, created_at, "customer", participant_id))
+            customers_by_order.setdefault(order_id, []).append({"name": name, "role": role})
         for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
             select(OrderCounterpartyRole.order_id, OrderCounterpartyRole.role, Counterparty.display_name,
                    Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id)
@@ -152,7 +154,9 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "account_channel_region_label": snapshot.get("channel_region_label") if not account or not account.channel_region or account.channel_region == snapshot.get("channel_region") else None,
             "account_business_mode": account.business_mode if account else None,
             "account_status": account.status if account else None,
+            "customers": customers_by_order.get(order.id, []),
             "party_name": party[0] if party else None,
+            "party_type": party[5] if party else None,
             "party_role": party[1] if party else None,
             "party_source": party[2] if party else None,
             "party_source_label": (

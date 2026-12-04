@@ -1,3 +1,4 @@
+import { formatOrderCustomers } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined } from "@ant-design/icons";
 import { Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -77,6 +78,7 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
           {visible.has("status") && <span className="orders-mobile-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
           <span className="orders-mobile-row__fields">
             {visible.has("order_no") && <span>{order.order_no}</span>}
+            {visible.has("customers") && order.customers?.length ? <span className="orders-mobile-row__customers">{formatOrderCustomers(order.customers)}</span> : null}
             {summary(order)}
           </span>
           <RightOutlined className="orders-mobile-row__arrow" aria-hidden />

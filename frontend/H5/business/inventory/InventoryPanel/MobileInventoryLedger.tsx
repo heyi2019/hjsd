@@ -1,3 +1,4 @@
+import { formatOrderCustomers } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination, Spin } from "antd";
 import type { ReactNode } from "react";
@@ -51,6 +52,7 @@ export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText,
             <span className="inventory-mobile-row__identity">{[game, account].filter(Boolean).join(" · ") || "库存详情"}</span>
             <span className="inventory-mobile-row__age">{age != null && `在手 ${age} 天`}</span>
             <span className="inventory-mobile-row__ids">{identifiers}</span>
+            {visible.has("customers") && row.customers?.length ? <span className="inventory-mobile-row__customer">{formatOrderCustomers(row.customers)}</span> : null}
             {visible.has("cost_amount") && <span className="inventory-mobile-row__cost">成本 <MoneyText value={row.cost_amount} /></span>}
             <RightOutlined className="inventory-mobile-row__arrow" aria-hidden />
           </button>;

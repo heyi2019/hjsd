@@ -154,13 +154,14 @@ def test_order_list_payload_includes_customer_role(seeded_db):
 
     account = _new_account(seeded_db)
     customer = create_customer(seeded_db, display_name="甲", actor="pytest")
+    seller = create_customer(seeded_db, display_name="乙", actor="pytest")
     order = create_order(
         seeded_db,
         order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=account.id,
-        customer_roles=[(customer.id, "BUYER")],
+        customer_roles=[(customer.id, "BUYER"), (seller.id, "SELLER"), (customer.id, "INSTALLMENT_CUSTOMER")],
         user=_admin(),
     )
     seeded_db.commit()
@@ -180,8 +181,10 @@ def test_order_list_payload_includes_customer_role(seeded_db):
         payloads = order_list_payload(seeded_db, [order])
     finally:
         event.remove(connection, "after_cursor_execute", record_sql)
-    assert payloads[0]["party_name"] == "甲"
-    assert payloads[0]["party_role"] == "BUYER"
+    assert payloads[0]["party_name"] in {"甲", "乙"}
+    assert payloads[0]["party_type"] == "customer"
+    assert {(item["name"], item["role"]) for item in payloads[0]["customers"]} == {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
+    assert (payloads[0]["party_name"], payloads[0]["party_role"]) in {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
     assert len(queries) == 2
     assert all(".phone" not in query and ".wechat" not in query and ".note" not in query for query in queries)
     assert payloads[0]["account_game_account"] == account.game_account
@@ -213,6 +216,7 @@ def test_order_list_payload_includes_counterparty_role(seeded_db):
     seeded_db.commit()
     payloads = order_list_payload(seeded_db, [order])
     assert payloads[0]["party_name"] == "同行乙"
+    assert payloads[0]["party_type"] == "counterparty"
     assert payloads[0]["party_role"] == "PEER"
 
 # ---- pool_balance：无池授权返回 NotFound（端点 2026-11-18 归位 finance/balances_router，URL 不变） ----

@@ -50,3 +50,5 @@
 .orders-mobile-row__fields > :last-child:not(:first-child) { margin-inline-start: auto; }
 .orders-mobile-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .orders-mobile-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
+
+.orders-mobile-row__customers { word-break: keep-all; overflow-wrap: anywhere; }

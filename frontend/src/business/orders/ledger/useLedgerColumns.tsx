@@ -1,3 +1,4 @@
+import { formatOrderCustomers } from "../../shared/order_detail/OrderDetail.shared";
 import type { ColumnsType } from "antd/es/table";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
@@ -23,6 +24,7 @@ export function useLedgerColumns(actions: LedgerActionContext) {
   const ledgerColumns: ColumnsType<Order> = [
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
+    { title: "客户", key: "customers", width: 180, render: (_value, row) => formatOrderCustomers(row.customers) || "-" },
     { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "-" },
     { title: "成本", dataIndex: "cost_amount", width: "var(--col-w-90)", ellipsis: true, render: (_v: string | null, order) => order.cost_amount != null ? `¥${money(order.cost_amount)}` : "-" },

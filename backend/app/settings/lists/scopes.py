@@ -40,6 +40,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("stock_no", "库存编号"),
             ListColumn("order_no", "订单号"),
+            ListColumn("customers", "客户"),
             ListColumn("inventory_entry_at", "入库时间"),
             ListColumn("inventory_operator", "入库操作人"),
             ListColumn("cost_amount", "成本"),
@@ -65,6 +66,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             # 库存中心以订单为列表行；键名必须与 InventoryPanel 的订单级列一致，
             # 否则服务端配置加载后这三列会被当作未知列排到末尾。
             ListColumn("order_no", "订单号"),
+            ListColumn("customers", "客户"),
             ListColumn("inventory_entry_at", "入库时间"),
             ListColumn("inventory_operator", "入库操作人"),
             ListColumn("cost_amount", "成本"),

@@ -1,3 +1,4 @@
+import { formatOrderCustomers } from "../../shared/order_detail/OrderDetail.shared";
 import { type ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { MoneyText, StatusTag } from "../../../shared/ui";
@@ -17,6 +18,7 @@ export function useInventoryColumns(context: InventoryActionContext) {
   const columns: ColumnsType<InventoryOrderRow> = [
     { title: "库存编号", key: "stock_no", width: 86, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account.stock_no) },
     { title: "订单号", dataIndex: "order_no", width: 80, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
+    { title: "客户", key: "customers", width: 180, render: (_value, row) => formatOrderCustomers(row.customers) || "-" },
     { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "入库操作人", dataIndex: "inventory_operator", width: 100, ellipsis: true, render: (v: string | null) => inventoryCellValue(v) },
     {

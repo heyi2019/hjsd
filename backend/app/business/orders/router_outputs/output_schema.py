@@ -31,6 +31,11 @@ class OrderOut(OrderBaseOut):
     form_extra: dict[str, object] | None = None
 
 
+class OrderListCustomer(BaseModel):
+    name: str
+    role: str
+
+
 class OrderListOut(OrderBaseOut):
     """工作台列表摘要：主订单之外只带列表需要的可读业务信息。"""
 
@@ -44,7 +49,9 @@ class OrderListOut(OrderBaseOut):
     account_business_mode: str | None = None
     account_platform: str | None = None
     account_status: str | None = None
+    customers: list[OrderListCustomer] = Field(default_factory=list)
     party_name: str | None = None
+    party_type: Literal["customer", "counterparty"] | None = None
     party_role: str | None = None
     party_source: str | None = None
     party_source_label: str | None = None

@@ -1,7 +1,7 @@
 import { RightOutlined } from "@ant-design/icons";
 import { Drawer, Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useState, type ReactNode } from "react";
+import { Children, isValidElement, useState, type ReactNode } from "react";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/MobileTableRecord";
@@ -16,6 +16,9 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
   const fields = fieldsOf(columns);
   const summary = ["inst_no", "status", "party", "remaining"].flatMap(key => fields.filter(field => columnKey(field) === key));
   const details = rows.find(row => row.id === selectedId);
+  const actionColumn = fields.find(field => columnKey(field) === "actions");
+  const actions = details && actionColumn?.render?.(undefined, details, rows.indexOf(details));
+  const buttons = isValidElement<{ children?: ReactNode }>(actions) ? Children.toArray(actions.props.children) : [];
   return <>
     <section aria-label="分期合约列表" aria-busy={loading}>
       {!error && rows.map((row, index) => <button className="contract-mobile-row" type="button" key={row.id}
@@ -31,11 +34,18 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
     </section>
     {!error && total > 0 && <Pagination size="small" className="orders-mobile-list__paging" current={page}
       pageSize={pageSize} total={total} showLessItems showSizeChanger onChange={onPageChange} />}
-    <Drawer title="合约详情" open={Boolean(details)} onClose={() => select(null)} width="100%" zIndex={950}
+    <Drawer title="合约详情" closeIcon={<span>‹ 分期与回款</span>} open={Boolean(details)} onClose={() => select(null)} width="100%" zIndex={950}
       rootClassName="mobile-contract-drawer" destroyOnHidden>
       {details && <>
-        <div className="mobile-contract-card"><RecordFields fields={fields.filter(field => columnKey(field) !== "actions")} row={details} index={rows.indexOf(details)} /></div>
-        {fields.some(field => columnKey(field) === "actions") && <div className="mobile-contract-card"><RecordFields fields={fields.filter(field => columnKey(field) === "actions")} row={details} index={rows.indexOf(details)} /></div>}
+        <div className="mobile-contract-card">
+          <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
+          {fields.some(field => columnKey(field) === "remaining") && <div className="mobile-contract-remaining">
+            <span>剩余应收</span><strong>¥{details.remaining_receivable}</strong>
+          </div>}
+          <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
+        </div>
+        {buttons.length > 0 && <div className="mobile-contract-card"><h3>合约操作</h3><div className="mobile-contract-buttons">{buttons.filter((_, i) => [0, 1, 2, 4].includes(i))}</div></div>}
+        {buttons.length > 0 && <div className="mobile-contract-card"><h3>违约与退款</h3><div className="mobile-contract-buttons">{buttons.filter((_, i) => [3, 5].includes(i))}</div></div>}
         {renderDetails(details)}
       </>}
     </Drawer>

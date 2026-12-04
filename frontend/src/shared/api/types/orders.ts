@@ -37,7 +37,9 @@ export interface Order {
   account_business_mode?: string | null;
   business_operator?: string | null;
   account_status?: string | null;
+  customers?: { name: string; role: string }[];
   party_name?: string | null;
+  party_type?: "customer" | "counterparty" | null;
   party_role?: string | null;
   party_source?: string | null;
   party_source_label?: string | null;

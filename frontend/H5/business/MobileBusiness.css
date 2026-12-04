@@ -52,7 +52,7 @@
 .mobile-contract-drawer .ant-drawer-header {
   background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 18%, var(--color-antd-bg-container)), var(--color-antd-bg-container)) !important;
 }
-.mobile-contract-drawer .ant-drawer-body { padding: var(--space-3); background: var(--color-bg-layout, #f3f5fa); }
+.mobile-contract-drawer .ant-drawer-body { padding: var(--space-3); background: var(--color-bg); }
 .mobile-contract-card, .mobile-contract-drawer .installment-detail-stack {
   margin-bottom: var(--space-3);
   padding: var(--space-3);
@@ -73,7 +73,7 @@
   width: auto;
   min-width: 0;
   white-space: nowrap;
-  font-size: var(--fs-caption);
+  font-size: var(--fs-caption-1);
 }
 
 .mobile-business .inventory-type-filter {

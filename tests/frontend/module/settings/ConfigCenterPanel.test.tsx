@@ -120,6 +120,22 @@ describe("ConfigCenterPanel", () => {
     errorMessage.mockRestore();
   });
 
+  it("字典删除成功但刷新失败时不再显示已删除入口", async () => {
+    const field = { field_id: 88, label: "字典甲", order_type_code: "CUSTOMER", field_key: "first",
+      field_label: "字段甲", scope_label: "客户建档", field_type: "SELECT", is_active: true };
+    vi.mocked(optionSetsApi.listCustom)
+      .mockResolvedValueOnce({ items: [field], available_fields: [] } as never)
+      .mockRejectedValueOnce(new Error("刷新失败"));
+    vi.mocked(optionSetsApi.deleteCustom).mockResolvedValueOnce(undefined);
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByTestId("center-nav-custom-88"));
+    await userEvent.click(screen.getByRole("button", { name: "删除字典" }));
+    await userEvent.click(await screen.findByRole("button", { name: "删除" }));
+    expect(await screen.findByText("刷新失败")).toBeInTheDocument();
+    expect(screen.queryByTestId("center-nav-custom-88")).not.toBeInTheDocument();
+    expect(screen.getByTestId("center-nav-order-types")).toHaveClass("config-center__item--active");
+  });
+
   it("可在业务主数据中维护供货方来源和工作室费用科目", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);

@@ -13,16 +13,21 @@ import { OptionDictionarySection } from "../options/IntermediaryPlatformSettings
 export function useConfigDictionaries() {
   const { can } = useSession();
   const [createdSets, setCreatedSets] = useState<CustomDictionary[]>([]);
+  const [deletedIds, setDeletedIds] = useState<number[]>([]);
   const load = useCallback(() => optionSetsApi.listCustom(), []);
   const { data: catalog, loading, error, reload } = useSettingsResource(load);
   useReferenceRefresh("optionSets", reload, true);
   useReferenceRefresh("formFields", reload);
   useEffect(() => {
-    if (catalog) setCreatedSets((items) => items.filter((item) => !catalog.items.some((loaded) => loaded.field_id === item.field_id)));
+    if (catalog) {
+      setCreatedSets((items) => items.filter((item) => !catalog.items.some((loaded) => loaded.field_id === item.field_id)));
+      setDeletedIds([]);
+    }
   }, [catalog]);
-  const items = [...(catalog?.items ?? []), ...createdSets.filter((item) => !catalog?.items.some((loaded) => loaded.field_id === item.field_id))];
+  const items = [...(catalog?.items ?? []), ...createdSets.filter((item) => !catalog?.items.some((loaded) => loaded.field_id === item.field_id))]
+    .filter((item) => !deletedIds.includes(item.field_id));
   return {
-    items, loading, error, reload, setCreatedSets,
+    items, loading, error, reload, setCreatedSets, setDeletedIds,
     canManage: can("option-set.manage") && can("field-definition.manage"),
     availableFields: (catalog?.available_fields ?? []).filter((field) => !items.some((item) => item.field_id === field.field_id)),
   };
@@ -82,6 +87,7 @@ export function CustomDictionaryPanel({ dictionary, dictionaries, onDeleted }: {
     const token = session.start();
     await optionSetsApi.deleteCustom(dictionary.field_id);
     dictionaries.setCreatedSets((items) => items.filter((item) => item.field_id !== dictionary.field_id));
+    dictionaries.setDeletedIds((ids) => [...ids, dictionary.field_id]);
     if (session.isCurrent(token)) onDeleted();
     await dictionaries.reload();
   };

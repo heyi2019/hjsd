@@ -101,10 +101,12 @@
   grid-column: 2;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .business-registration-modal .custom-field-section { grid-template-columns: 1fr; }
   .business-registration-modal .custom-field-section > .ant-typography,
   .business-registration-modal .custom-field-section > .ant-form-item { grid-column: 1; }
+}
+@media (max-width: 720px) {
   .business-registration-modal .rebate-core-fields { grid-template-columns: 1fr; }
   .business-registration-modal .rebate-core-fields > .ant-form-item .ant-form-item-row {
     grid-template-columns: max-content minmax(0, 1fr);

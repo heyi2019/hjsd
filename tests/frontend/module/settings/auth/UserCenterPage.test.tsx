@@ -53,6 +53,24 @@ describe("UserCenterPage：账号信息与修改密码", () => {
     await act(async () => { finish(); });
     expect(screen.getByText("alice:需要改密")).toBeInTheDocument();
   });
+  it("切换账号后旧账号的改密失败不显示在新账号表单", async () => {
+    let rejectOld!: (error: Error) => void;
+    vi.mocked(client.changePassword).mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }));
+    function Screen() {
+      const session = useSession();
+      return <><UserCenterPage section="password" /><button onClick={() => session.switchUser("viewer")}>切换账号</button></>;
+    }
+    renderLight(<Screen />, { user: "admin" });
+    fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "old-pass-123" } });
+    fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "new-pass-123" } });
+    fireEvent.change(screen.getByLabelText("确认新密码"), { target: { value: "new-pass-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "修改密码" }));
+    await waitFor(() => expect(client.changePassword).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "切换账号" }));
+    await act(async () => { rejectOld(new Error("旧账号密码错误")); });
+    expect(screen.queryByText("旧账号密码错误")).not.toBeInTheDocument();
+  });
+
   it("修改用户名提交期间锁定该表单", async () => {
     vi.mocked(client.changeUsername).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<UserCenterPage />, { user: "admin" });

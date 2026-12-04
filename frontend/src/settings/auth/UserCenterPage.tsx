@@ -49,10 +49,15 @@ function UsernameForm({ title }: { title?: string }) {
   const { username, changeUsername } = useSession();
   const [form] = Form.useForm();
   const action = useAsyncAction();
-  const session = useRequestSession("username");
+  const session = useRequestSession(username);
   const submit = (values: { username: string; current_password: string }) => action.run(async () => {
     const token = session.start();
-    await changeUsername(values.username.trim(), values.current_password);
+    try {
+      await changeUsername(values.username.trim(), values.current_password);
+    } catch (error) {
+      if (!session.isCurrent(token)) return;
+      throw error;
+    }
     if (!session.isCurrent(token)) return;
     form.resetFields();
     appMessage.success("用户名已更新");
@@ -81,14 +86,19 @@ function UsernameForm({ title }: { title?: string }) {
 }
 
 function PasswordForm({ title }: { title?: string }) {
-  const { changePassword } = useSession();
+  const { username, changePassword } = useSession();
   const [form] = Form.useForm();
   const action = useAsyncAction();
-  const session = useRequestSession("password");
+  const session = useRequestSession(username);
   const submit = (values: { old_password: string; new_password: string; confirm_password: string }) => action.run(async () => {
     if (values.new_password !== values.confirm_password) throw new Error("两次输入的新密码不一致");
     const token = session.start();
-    await changePassword(values.old_password, values.new_password);
+    try {
+      await changePassword(values.old_password, values.new_password);
+    } catch (error) {
+      if (!session.isCurrent(token)) return;
+      throw error;
+    }
     if (!session.isCurrent(token)) return;
     form.resetFields();
     appMessage.success("密码已更新");

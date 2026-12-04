@@ -24,6 +24,22 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it("字典加载中和失败时不误显示空列表，重试后恢复", async () => {
+    let reject!: (reason: Error) => void;
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    vi.mocked(optionSetsApi.get).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }))
+      .mockResolvedValueOnce({ options: [{ value: "one", label: "首保" }] } as never);
+    renderLight(<OptionDictionarySection code="COMPENSATION_TYPE" title="包赔类型" description="字典" />, { user: "admin" });
+    expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
+    expect(screen.queryByText("暂无包赔类型")).not.toBeInTheDocument();
+    await act(async () => reject(new Error("读取失败")));
+    expect(await screen.findByText("包赔类型数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增包赔类型" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("首保")).toBeInTheDocument();
+  });
+
   it("新增选项时只提交名称，由后台分配编码", async () => {
     const addItem = vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);

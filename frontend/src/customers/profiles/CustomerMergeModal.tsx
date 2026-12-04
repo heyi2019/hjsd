@@ -7,7 +7,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import type { CustomerOption } from "../../shared/api/customers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { BusinessActionModal, BusinessRegistrationForm, CompactActions, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 
 export function CustomerMergeModal({
@@ -26,10 +26,14 @@ export function CustomerMergeModal({
   const [mergeForm] = Form.useForm();
   const [candidates, setCandidates] = useState<CustomerOption[] | null>(null);
   const [candidateError, setCandidateError] = useState<NormalizedError | null>(null);
+  const [candidateLoading, setCandidateLoading] = useState(false);
+  const lastSearch = useRef("");
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const request = useLatestRequest();
   const searchCandidates = useCallback(async (keyword: string) => {
     const token = request.start();
+    lastSearch.current = keyword;
+    setCandidateLoading(true);
     try {
       const results = await customersApi.options(keyword);
       if (request.isCurrent(token)) {
@@ -41,6 +45,8 @@ export function CustomerMergeModal({
         setCandidateError(normalizeError(err));
         setCandidates([]);
       }
+    } finally {
+      if (request.isCurrent(token)) setCandidateLoading(false);
     }
   }, [request]);
 
@@ -49,6 +55,7 @@ export function CustomerMergeModal({
     mergeForm.resetFields();
     setCandidates(null);
     setCandidateError(null);
+    setCandidateLoading(false);
     void searchCandidates("");
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -68,6 +75,8 @@ export function CustomerMergeModal({
   const scheduleSearch = (keyword: string) => {
     request.invalidate();
     if (searchTimer.current) clearTimeout(searchTimer.current);
+    setCandidateError(null);
+    setCandidateLoading(true);
     searchTimer.current = setTimeout(() => void searchCandidates(keyword), 300);
   };
   const submit = async (values: Record<string, unknown>) => {
@@ -99,7 +108,11 @@ export function CustomerMergeModal({
         footer={null}
         mobileFooterAction={mergeActions}
       >
-        <InlineError error={write.error ?? candidateError} />
+        <InlineError error={write.error} />
+        <ErrorBanner error={candidateError} retrying={candidateLoading} onRetry={() => {
+          if (searchTimer.current) clearTimeout(searchTimer.current);
+          void searchCandidates(lastSearch.current);
+        }} />
         <BusinessRegistrationForm
           id={formId}
           disabled={write.pending}
@@ -110,6 +123,7 @@ export function CustomerMergeModal({
           <Form.Item name="target_customer_id" label="目标客户（需为有效客户）" rules={[{ required: true }]}>
             <Select
               showSearch
+              loading={candidateLoading}
               placeholder="输入客户编号、姓名或联系方式搜索"
               filterOption={false}
               onSearch={scheduleSearch}

@@ -219,6 +219,21 @@ describe("CustomersPage：行内动作", () => {
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
       await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
     });
+    it("合并候选搜索失败后可使用原搜索词重新加载", async () => {
+      vi.mocked(customersApi.options).mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error("候选加载失败"))
+        .mockResolvedValueOnce([customers[1]]);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      expect(await within(modal).findByText("候选加载失败")).toBeVisible();
+      await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+      await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四"));
+      await ui.click(within(modal).getByLabelText("目标客户（需为有效客户）"));
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    });
     it("H5 新建合作方可以从底部建档按钮提交当前表单", async () => {
       const media = window.matchMedia("(max-width: 640px)");
       vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

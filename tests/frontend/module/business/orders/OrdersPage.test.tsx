@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
@@ -143,12 +144,42 @@ async function openLedger(user?: string) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
-  it.each([["employee", false], ["operator", true], ["viewer", false]] as const)("%s 订单动作入口与事件及导出权限一致", async (role, allowed) => {
+  it.each([
+    ["admin", true], ["operator", true], ["employee", false],
+    ["finance", false], ["auditor", false], ["viewer", false],
+  ] as const)("%s 手机订单详情按权限显示操作", async (role, allowed) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const order = { ...orders[0], account_id: 99, profit_allocation_allowed: true };
+    setupLedgerApi([order]);
+    vi.mocked(ordersApi.ledgerRow).mockResolvedValue(order as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 99, status: "WAITING", inventory_type: "RECOVERY" },
+      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    } as never);
+    const view = renderLight(<MemoryRouter initialEntries={["/business/ledger/1"]}><OrdersPage initialTab="ledger" /></MemoryRouter>, { user: role });
+    await screen.findByRole("heading", { name: "订单详情" });
+    const action = screen.queryByRole("button", { name: "操作" });
+    expect(Boolean(action)).toBe(allowed);
+    if (action) {
+      await ui.click(action);
+      const menu = await screen.findByRole("menu");
+      for (const name of ["售出", "返点", "资金收支", "分润配置", "编辑", "取消"]) {
+        expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+      }
+    }
+    view.unmount();
+    matchMedia.mockRestore();
+  });
+
+  it.each([["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false], ["viewer", false]] as const)("%s 订单动作入口与事件及导出权限一致", async (role, allowed) => {
     await openLedger(role);
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr") as HTMLElement;
     expect(Boolean(within(row).queryByRole("button", { name: "售出" }))).toBe(allowed);
     expect(Boolean(within(row).queryByRole("button", { name: "运营" }))).toBe(allowed);
-    expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(allowed);
+    expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(["admin", "operator", "finance", "auditor"].includes(role));
   });
   it("筛选失败后清除旧订单，避免在新条件下操作旧结果", async () => {
     await openLedger("admin");

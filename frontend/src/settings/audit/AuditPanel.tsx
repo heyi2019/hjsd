@@ -153,7 +153,7 @@ export function AuditPanel() {
             onChange={(value) => setToDate(value?.format("YYYY-MM-DD") ?? "")}
           />
         </>}>
-        <DataTable<AuditLogRow> mobileSummary={["action", "occurred_at", "actor", "entity_type"]}
+        <DataTable<AuditLogRow> className="settings-summary-records" mobileSummary={["action", "occurred_at", "actor"]}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>

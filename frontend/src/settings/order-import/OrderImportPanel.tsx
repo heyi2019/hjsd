@@ -2,6 +2,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
 import { ConfirmButton, DataTable, PermissionButton } from "../../shared/ui";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useOrderImport } from "./useOrderImport";
 
 const SECTION_OPTIONS: { label: string; value: ImportSection }[] = [
@@ -14,6 +15,7 @@ const ACTION_LABEL: Record<ImportRow["action"], string> = { create: "新建", up
 
 
 export function OrderImportPanel() {
+  const mobile = useMobileViewport();
   const {
     file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
     history, historyError, historyLoading, revertingId, blocked,
@@ -42,7 +44,15 @@ export function OrderImportPanel() {
         </Space>
         <Space wrap>
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
-          <label>选择订单文件 <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} /></label>
+          <label>选择订单文件
+            <span className="order-import-file">
+              {mobile && <>
+                <span className="order-import-file__button" aria-hidden="true">选择文件</span>
+                <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>
+              </>}
+              <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
+            </span>
+          </label>
           <PermissionButton permission="order.create" onClick={check} loading={previewing} disabled={!file || executing || revertingId !== null}>预检文件</PermissionButton>
           <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
@@ -61,7 +71,7 @@ export function OrderImportPanel() {
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={5}>导入记录</Typography.Title>
         {historyError && <Alert type="error" showIcon message={historyError} />}
-        <DataTable<ImportHistory> mobileSummary={["file_name", "imported_at", "status", "actions"]}
+        <DataTable<ImportHistory> className="settings-summary-records" mobileSummary={["file_name", "imported_at", "status"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} scroll={{ x: 820 }} columns={[
             { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },

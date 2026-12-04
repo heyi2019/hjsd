@@ -35,8 +35,8 @@ export function TeamsPanel() {
   return <Card className="glass" title="团队管理">
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team>
-      mobileSummary={["name", "is_active", "actions"]}
-      className="ui-admin-table"
+      mobileSummary={["name", "is_active"]}
+      className="ui-admin-table settings-summary-records"
       rows={rows}
       page={1}
       pageSize={20}

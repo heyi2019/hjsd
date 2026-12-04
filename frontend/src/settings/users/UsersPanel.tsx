@@ -106,8 +106,8 @@ export function UsersPanel() {
       </Typography.Paragraph>
     ) : null}
     <DataTable<User>
-      mobileSummary={["display_name", "username", "role", "is_active", "actions"]}
-      className="ui-admin-table"
+      mobileSummary={["display_name", "username", "role"]}
+      className="ui-admin-table settings-summary-records"
       rows={rows}
       page={1}
       pageSize={20}

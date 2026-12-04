@@ -100,7 +100,8 @@ export function OrderFormFieldsPanel({
           </Checkbox>
         </div>
         <DataTable<OrderFormField>
-          mobileSummary={["label", "field_key", "section", "required", "is_active", "actions"]}
+          className="settings-summary-records"
+          mobileSummary={["label", "field_key", "section", "is_active"]}
           key={activeType}
           columns={showFieldKeys ? columns : columns.filter((column) => column.key !== "field_key")}
           rows={visibleRows}

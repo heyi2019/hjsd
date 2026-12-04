@@ -87,6 +87,12 @@ describe("OrderFormFieldsPanel", () => {
     ]);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
 
+    for (const label of ["首字段", "次字段"]) {
+      const row = await screen.findByRole("row", { name: new RegExp(label) });
+      expect(within(row).queryByRole("button", { name: `编辑${label}` })).not.toBeInTheDocument();
+      await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    }
+
     for (const label of ["首字段", "首字段", "次字段", "首字段"]) {
       const edit = await screen.findByRole("button", { name: `编辑${label}` });
       await waitFor(() => expect(edit).toBeEnabled());

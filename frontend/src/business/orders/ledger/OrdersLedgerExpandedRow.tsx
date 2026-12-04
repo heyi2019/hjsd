@@ -1,4 +1,4 @@
-import { Spin } from "antd";
+import { Button, Spin } from "antd";
 import type { Order } from "../../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../businessCenter";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
@@ -9,7 +9,7 @@ import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 
 type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
-  | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails"
+  | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails" | "loadLedgerDetail"
   | "operationDrafts" | "orderDrafts" | "partyDrafts" | "poolError" | "refreshCachedLedgerDetail"
   | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount"
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
@@ -25,7 +25,9 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
 }) {
   if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} ledgerRow={order} />;
   const detail = editor.ledgerOrderDetails[order.id];
-  if (!detail) return <Spin size="small" />;
+  if (!detail) return editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
+    <div role="alert">订单详情加载失败，请重新加载 <Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button></div>
+  );
 
   return (<>
     {editor.inlineEditId === detail.account.id ? <ReferenceDataErrors employeeError={editor.employeeError} poolError={editor.poolError} retryEmployees={editor.retryEmployees} retryPools={editor.retryPools} /> : null}

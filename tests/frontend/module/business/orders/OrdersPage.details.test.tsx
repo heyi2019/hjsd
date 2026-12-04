@@ -143,6 +143,18 @@ async function openLedger(user?: string) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
+  it("订单详情加载失败后可在展开行重试", async () => {
+    setupLedgerApi([{ ...orders[0], account_id: 1 }]);
+    vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("详情加载失败"))
+      .mockResolvedValueOnce({ account: { id: 1, stock_no: "KU_00001", game_account: "seller-001", status: "WAITING" }, orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
+    await openLedger();
+    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
+    fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
+    expect(await screen.findByText("订单详情加载失败，请重新加载")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重新加载订单详情" }));
+    expect(await screen.findByText("游戏账号信息")).toBeInTheDocument();
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
+  });
   it("行展开直接复用库存中心的订单详情", async () => {
     setupLedgerApi([
       { ...orders[0], account_id: 1 },

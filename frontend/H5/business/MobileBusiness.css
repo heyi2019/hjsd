@@ -49,7 +49,9 @@
 .contract-mobile-summary [data-field-key="inst_no"] { font-weight: 650; }
 .contract-mobile-summary .ant-tag { margin-inline-end: 0; }
 .contract-mobile-row > .anticon { color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
-.mobile-contract-drawer .ant-drawer-header { background: linear-gradient(110deg, var(--brand-soft), var(--color-antd-bg-container)); }
+.mobile-contract-drawer .ant-drawer-header {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 18%, var(--color-antd-bg-container)), var(--color-antd-bg-container)) !important;
+}
 .mobile-contract-drawer .ant-drawer-body { padding: var(--space-3); background: var(--color-bg-layout, #f3f5fa); }
 .mobile-contract-card, .mobile-contract-drawer .installment-detail-stack {
   margin-bottom: var(--space-3);

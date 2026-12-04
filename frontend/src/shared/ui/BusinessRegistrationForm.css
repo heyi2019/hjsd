@@ -266,6 +266,14 @@
   }
 }
 
+/* 建单表单包含较长的字段提示，容器较窄时提前降为两栏，保留可读的输入宽度。 */
+@container (max-width: 960px) {
+  .business-form-layout-build-order .business-registration-form,
+  .business-form-layout-build-order .business-registration-form :is(.business-registration-section__fields, .business-registration-group__fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @container (max-width: 760px) {
   .business-form-layout-2x5 .business-registration-form,
   .business-form-layout-3x5 .business-registration-form,

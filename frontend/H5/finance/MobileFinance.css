@@ -105,3 +105,21 @@
 .mobile-finance .ui-stat__hint {
   display: none;
 }
+
+.h5-action-card.deposit-modal .deposit-counterparty-mode .ant-form-item-row {
+  display: block;
+}
+.h5-action-card.deposit-modal .deposit-counterparty-mode .ant-form-item-label {
+  padding-bottom: var(--space-1);
+}
+.h5-action-card.deposit-modal .deposit-counterparty-mode .ant-radio-group {
+  display: flex;
+  width: 100%;
+}
+.h5-action-card.deposit-modal .deposit-counterparty-mode .ant-radio-button-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  text-align: center;
+  white-space: nowrap;
+}

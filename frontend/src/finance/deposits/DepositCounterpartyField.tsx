@@ -20,7 +20,7 @@ export function DepositCounterpartyField({ required, deposit }: { required: bool
   const picker = useRef({ open: false, typedName: "" });
 
   return <>
-    <Form.Item name="counterparty_mode" label="合作方登记" initialValue="existing">
+    <Form.Item className="deposit-counterparty-mode" name="counterparty_mode" label="合作方登记" initialValue="existing">
       <Radio.Group onChange={({ target }) => {
         form.setFieldValue("counterparty_id", undefined);
         form.setFieldValue("counterparty_input", target.value === "new" ? { display_name: picker.current.typedName } : undefined);

@@ -1,5 +1,5 @@
 import "@h5/business/installments/InstallmentActionModal.css";
-import { BusinessActionModal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
@@ -32,6 +32,7 @@ export interface InstallmentActionModalProps {
   outro?: ReactNode;
   testIdSuffix: string;
   employees: ContractTableController["employees"];
+  employeeDirectory: Pick<ContractTableController, "employeeError" | "employeesLoading" | "reloadEmployees">;
   children?: ReactNode;
 }
 
@@ -54,6 +55,7 @@ export function InstallmentActionModal({
   outro,
   testIdSuffix,
   employees,
+  employeeDirectory,
   children,
 }: InstallmentActionModalProps) {
   const openVersion = useOpenVersion(open);
@@ -82,6 +84,11 @@ export function InstallmentActionModal({
       wrapClassName={mobile && contractActionScopes.has(scope) ? "h5-installment-action" : undefined}
     >
       <InlineError error={write.error} />
+      <ErrorBanner
+        error={employeeDirectory.employeeError ? { ...employeeDirectory.employeeError, message: `员工目录加载失败：${employeeDirectory.employeeError.message}` } : null}
+        retrying={employeeDirectory.employeesLoading}
+        onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
+      />
       <FieldConfigScope scope={scope} active={open}>
         <BusinessRegistrationForm
           id={formId}

@@ -52,6 +52,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       permission={paymentPermission}
       submitLabel="确认收款"
       employees={employees}
+      employeeDirectory={controller}
       testIdSuffix="installment-pay"
     >
       {mobile && payTarget && (
@@ -100,6 +101,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       permission={paymentPermission}
       submitLabel="确认提前结清"
       employees={employees}
+      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           剩余应收将逐期记入本次选择的账户。
@@ -138,6 +140,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       permission="order.update"
       submitLabel="确认减免"
       employees={employees}
+      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           已收款部分不可减免，减免额不得超过该期未收金额；减免后该期不再计入催收。
@@ -182,6 +185,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       permission="order.update"
       submitLabel="确认展期"
       employees={employees}
+      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           新到期日必须晚于原到期日；如果仍早于今天，该期仍为逾期。

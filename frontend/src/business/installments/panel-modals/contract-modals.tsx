@@ -19,6 +19,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       permission="order.update"
       submitLabel="确认回收"
       employees={employees}
+      employeeDirectory={controller}
       testIdSuffix="installment-recover"
     >
       <CfgItem
@@ -54,6 +55,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       permission="order.event.post"
       submitLabel="确认交付"
       employees={employees}
+      employeeDirectory={controller}
       testIdSuffix="installment-deliver-extra"
       outro={
         <Typography.Paragraph type="secondary">
@@ -98,6 +100,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       danger
       submitLabel="确认退款并终止分期"
       employees={employees}
+      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           {cancelRefundIntro()}
@@ -136,6 +139,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       danger
       submitLabel="确认登记违约"
       employees={employees}
+      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           登记后合约进入 DEFAULTED，仅可继续收款或关闭，不可再交付。

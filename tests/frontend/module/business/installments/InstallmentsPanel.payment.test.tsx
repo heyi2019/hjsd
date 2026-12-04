@@ -256,6 +256,25 @@ describe("InstallmentsPanel：动作与减免", () => {
   });
 
   describe("InstallmentsPanel：登记收款 / 换绑交付", () => {
+    it("员工目录加载失败时可在收款弹窗内重试并保留已填金额", async () => {
+      vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工目录不可用"));
+      notifyReferenceDataChanged("employees");
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText(/员工目录加载失败/);
+      await screen.findByText("HS0001-INS01");
+      const payButton = screen.getAllByRole("button", { name: /登记收款/ })
+        .find((button) => !(button as HTMLButtonElement).disabled) as Element;
+      await ui.click(payButton);
+      const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      const amount = within(modal).getByLabelText("本次实收");
+      await ui.type(amount, "50");
+      expect(within(modal).getByText(/员工目录加载失败/)).toBeInTheDocument();
+      await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+      await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+      expect(amount).toHaveValue("50");
+      expect(within(modal).queryByText(/员工目录加载失败/)).not.toBeInTheDocument();
+    });
+
     it("收款显示其他板块字段，清空可选数字后提交剩余凭据", async () => {
       const media = window.matchMedia("(max-width: 640px)");
       vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

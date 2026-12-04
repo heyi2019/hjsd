@@ -45,6 +45,21 @@ beforeEach(() => {
 });
 
 describe("UsersPanel：用户管理动作", () => {
+  it.each([
+    [false, "所属团队", "运营团队"], [false, "可见资金账户", "运营账户"],
+    [true, "所属团队", "运营团队"], [true, "可见资金账户", "运营账户"],
+  ])("编辑状态 %s 下%s可按中文搜索", async (editing, field, name) => {
+    vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/teams" ? [{ id: 5, name: "运营团队", is_active: true }] : url === "/pools" ? [{ id: 9, name: "运营账户", status: "ACTIVE" }] : [] }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    if (editing) await ui.click(screen.getByRole("button", { name: /编辑/ }));
+    const container = editing ? within(screen.getByRole("dialog", { name: "编辑用户：业务同事" })) : within(screen.getByPlaceholderText("用户名").closest("form") as HTMLElement);
+    const input = container.getByRole("combobox", { name: field });
+    await ui.click(input);
+    await ui.type(input, name);
+    expect(await screen.findByText(name, { selector: ".ant-select-item-option-content" })).toBeVisible();
+  });
+
   it("人员资料加载期间显示加载状态并禁止新增用户", async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(client.api).get.mockImplementation((url) => url === "/users" ? new Promise((resolve) => { finish = resolve; }) as never : Promise.resolve({ data: [] }) as never);

@@ -14,6 +14,16 @@ import type { ContractTableController } from "../useContractTableController";
 export const Modal = BusinessActionModal;
 
 const contractActionScopes = new Set(["INSTPAY", "INSTSETTLE", "INSTRECOVER", "INSTDELIVER", "INSTCANCEL", "INSTDEFAULT"]);
+const actionFieldCounts: Record<string, number> = {
+  INSTPAY: 5,
+  INSTSETTLE: 4,
+  INSTWAIVE: 4,
+  INSTEXTEND: 3,
+  INSTRECOVER: 4,
+  INSTDELIVER: 5,
+  INSTCANCEL: 3,
+  INSTDEFAULT: 2,
+};
 
 export type WriteState = { error: NormalizedError | null; pending: boolean };
 
@@ -76,6 +86,7 @@ export function InstallmentActionModal({
   return (
     <Modal
       title={title}
+      fieldCount={actionFieldCounts[scope]}
       open={open}
       onCancel={onCancel}
       footer={null}

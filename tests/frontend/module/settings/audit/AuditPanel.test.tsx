@@ -36,6 +36,22 @@ beforeEach(() => {
 });
 
 describe("AuditPanel：审计记录", () => {
+  it.each([false, true])("手机布局 %s 下动作和对象类型均显示中文", async (mobile) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const action = await screen.findByText("新建订单");
+    const row = action.closest("tr") as HTMLElement;
+    if (mobile) await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    expect(within(row).getByText("订单")).toBeVisible();
+    expect(within(row).getByText("审计经办人")).toBeVisible();
+    expect(within(row).queryByText("ORDER_CREATE")).toBeNull();
+    expect(within(row).queryByText("order", { exact: true })).toBeNull();
+    matchMedia.mockRestore();
+  });
+
   it.each([
     [".audit-config-item-select", "资金账户", "资金账户 · 资金账户"],
     [".audit-entity-type-select", "押金", "押金"],

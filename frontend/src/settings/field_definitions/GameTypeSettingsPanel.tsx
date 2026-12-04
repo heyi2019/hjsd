@@ -9,12 +9,14 @@ import type { GameTypeOption } from "../../shared/api/types/org";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
+import { useSession } from "../../shared/state/session";
 import { useMobileEditorFocus } from "@h5/settings/useMobileEditorFocus";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 import "../panels/SettingsSubpanel.css";
 import "./GameTypeSettingsPanel.css";
 
 export function GameTypeSettingsPanel() {
+  const { can } = useSession();
   const { editorRef, focusEditor } = useMobileEditorFocus<HTMLHeadingElement>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingSnapshot, setEditingSnapshot] = useState<GameTypeOption | null>(null);
@@ -107,7 +109,7 @@ export function GameTypeSettingsPanel() {
         <Checkbox
           checked={row.is_default}
           aria-label={`${row.name}设为默认`}
-          disabled={!row.is_active || busy}
+          disabled={!can("order-type.manage") || !row.is_active || busy}
           onChange={(event) => void run(() => gameTypesApi.setDefault(row.id, event.target.checked))}
         />
       ),

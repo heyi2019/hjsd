@@ -201,6 +201,18 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).setDefault).toHaveBeenCalledWith(2, true));
   });
 
+  it("无主数据维护权限时只能查看默认游戏，不能发起修改", async () => {
+    renderLight(<GameTypeSettingsPanel />, { user: "viewer" });
+    const current = await screen.findByRole("checkbox", { name: "王者荣耀设为默认" });
+    const other = screen.getByRole("checkbox", { name: "原神设为默认" });
+    expect(current).toBeChecked();
+    expect(current).toBeDisabled();
+    expect(other).not.toBeChecked();
+    expect(other).toBeDisabled();
+    await ui.click(other);
+    expect(gameTypesApi.setDefault).not.toHaveBeenCalled();
+  });
+
   it("切换默认游戏进行中禁止其他写操作", async () => {
     let finish!: (value: never) => void;
     vi.mocked(gameTypesApi.setDefault).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -230,6 +242,8 @@ describe("设置面板：游戏类型", () => {
       ...media, media: query, matches: query.includes("max-width: 640px"),
     }));
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    const record = (await screen.findByText("原神")).closest(".mobile-record") as HTMLElement;
+    await ui.click(within(record).getByRole("button", { name: "更多字段" }));
     const edit = await screen.findByRole("button", { name: "编辑原神" });
     await ui.click(edit);
     const heading = screen.getByRole("heading", { name: "编辑游戏类型" });

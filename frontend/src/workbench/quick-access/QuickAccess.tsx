@@ -8,13 +8,12 @@ import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
 const CreateBusinessModal = lazy(() => import("../../business/shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
-export function QuickAccess({ mobile = false, onNavigate, onCreated }: {
-  mobile?: boolean;
+export function QuickAccess({ onNavigate, onCreated }: {
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void;
 }) {
   const { can } = useSession();
-  const viewInventoryOnly = mobile && !canSellInventory(can);
+  const viewInventoryOnly = !canSellInventory(can);
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState<BusinessOrderType>("HS");
   const openCreate = (orderType: BusinessOrderType) => {

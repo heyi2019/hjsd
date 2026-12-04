@@ -45,12 +45,11 @@ describe("QuickAccess 快捷入口", () => {
   });
 
   it.each([
-    { user: "employee", mobile: true, entry: /查看库存账号/ },
-    { user: "operator", mobile: true, entry: /售出库存账号/ },
-    { user: "employee", mobile: false, entry: /售出库存账号/ },
-  ])("$user 在 mobile=$mobile 时从对应入口进入库存中心", async ({ user, mobile, entry }) => {
+    { user: "employee", entry: /查看库存账号/ },
+    { user: "operator", entry: /售出库存账号/ },
+  ])("$user 从对应入口进入库存中心", async ({ user, entry }) => {
     const onNavigate = vi.fn();
-    renderLight(<QuickAccess mobile={mobile} onNavigate={onNavigate} />, { user });
+    renderLight(<QuickAccess onNavigate={onNavigate} />, { user });
     fireEvent.click(await screen.findByRole("button", { name: entry }));
     expect(onNavigate).toHaveBeenCalledWith("business", "inventory");
   });

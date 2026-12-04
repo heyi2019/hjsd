@@ -66,7 +66,7 @@ export function BusinessOverview({
   const primary = [orderStat, showEarnings ? earningsStat : customerStat];
   return (
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
-      <StatRow className="ui-stat-row--overview" items={mobile ? primary : items} />
+      <StatRow className="ui-stat-row--overview" items={mobile ? primary : items.filter((item) => showEarnings || item !== earningsStat)} />
       {mobile && <details className="workbench-disclosure">
         <summary>查看业务总览</summary>
         <StatRow className="ui-stat-row--overview" items={items.filter((item) => !primary.includes(item) && (showEarnings || item !== earningsStat))} />

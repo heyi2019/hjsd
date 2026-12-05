@@ -13,8 +13,27 @@ from app.domain.notifications import Notification
 
 PROFIT_PENDING = "PROFIT_PENDING"
 PROFIT_ALLOCATED = "PROFIT_ALLOCATED"
+PROFIT_REMOVED = "PROFIT_REMOVED"
 INVENTORY_AGING = "INVENTORY_AGING"
 INSTALLMENT_OVERDUE = "INSTALLMENT_OVERDUE"
+
+
+PENDING_MESSAGE = "你经手的 {order_no} 已售出，分润待配置。"
+ALLOCATED_MESSAGE = "{order_no} 分润已配置，查看你的分润明细。"
+
+_LEGACY_PROFIT_MESSAGES = {
+    PROFIT_PENDING: ("订单 {order_no} 已售出完成，请前往配置分润。", PENDING_MESSAGE),
+    PROFIT_ALLOCATED: ("订单 {order_no} 分润配置已保存，请到收益明细查看。", ALLOCATED_MESSAGE),
+}
+
+
+def inbox_message(item: Notification) -> str:
+    templates = _LEGACY_PROFIT_MESSAGES.get(item.notification_type)
+    if templates and item.entity_type == "order":
+        previous, current = templates
+        if item.message == previous.format(order_no=item.entity_id):
+            return current.format(order_no=item.entity_id)
+    return item.message
 
 
 def create_notification(

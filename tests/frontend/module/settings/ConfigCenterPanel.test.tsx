@@ -266,9 +266,12 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByTestId("center-nav-business-reminders"));
 
-    expect(await screen.findByText("库存订单超过多少天提醒")).toBeInTheDocument();
-    expect(screen.getByText("新的分润通知")).toBeInTheDocument();
-    expect(screen.getByText("逾期合约提醒")).toBeInTheDocument();
+    for (const label of ["分润提醒", "库存提醒", "逾期提醒"]) {
+      expect(await screen.findByText(label)).toBeInTheDocument();
+    }
+    for (const label of ["待配置", "已配置", "已修改"]) {
+      expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
+    }
   });
 
   it("业务提醒面板复用配置中心容器，不嵌套重复卡片标题", async () => {

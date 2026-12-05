@@ -39,7 +39,7 @@ def notify_seller_to_allocate(
     收件人优先取事件上的多操作人 `operator_user_ids`（前端售出表单的「操作人」），
     为空时回退到事件登记人 actor 对应的用户 id。
     """
-    if order.status != OrderStatus.COMPLETED.value or not read_reminder_config(session)["profit_notifications_enabled"]:
+    if order.status != OrderStatus.COMPLETED.value or not read_reminder_config(session)["profit_pending_enabled"]:
         return 0
     candidates = {
         int(uid)
@@ -54,18 +54,22 @@ def notify_seller_to_allocate(
     if recipients:
         notification_service.create_notifications(
             session, recipient_user_ids=recipients, notification_type=notification_service.PROFIT_PENDING,
-            title="订单分润待配置", message=f"订单 {order.order_no} 已售出完成，请前往配置分润。",
+            title="订单分润待配置", message=notification_service.PENDING_MESSAGE.format(order_no=order.order_no),
             entity_type="order", entity_id=order.order_no, actor=actor,
         )
     return len(recipients)
 
 
-def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_revision: bool = False) -> int:
+def notify_profit_recipients(
+    session: Session, order: Order, *, actor: str, new_revision: bool = False,
+    previous_recipients: set[int] | None = None,
+) -> int:
     """段②：分润配置保存后通知利润接收人（排除公司归属），返回新建条数。
 
     普通订单售出完成或分期结束后，保存分润时发送。
     """
-    if order_allocation_block_reason(session, order) or not read_reminder_config(session)["profit_notifications_enabled"]:
+    switch = "profit_modified_enabled" if previous_recipients is not None else "profit_allocated_enabled"
+    if order_allocation_block_reason(session, order) or not read_reminder_config(session)[switch]:
         return 0
     rows = session.scalars(
         select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)
@@ -75,6 +79,7 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
         if row.user_id is not None and (row.allocation_type or "").upper() != "COMPANY"
         and (row.allocation_rate != 0 or row.allocation_amount != 0)
     }
+    removed = (previous_recipients or set()) - recipient_ids
     if recipient_ids and not new_revision:
         existing = set(session.scalars(select(Notification.recipient_user_id).where(
             Notification.recipient_user_id.in_(recipient_ids),
@@ -87,13 +92,20 @@ def notify_profit_recipients(session: Session, order: Order, *, actor: str, new_
             session,
             recipient_user_ids=sorted(recipient_ids),
             notification_type=notification_service.PROFIT_ALLOCATED,
-            title="订单分润已配置",
-            message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。",
+            title="订单分润已修改" if previous_recipients is not None else "订单分润已配置",
+            message=(f"{order.order_no} 分润已修改，查看最新分润明细。" if previous_recipients is not None
+                     else notification_service.ALLOCATED_MESSAGE.format(order_no=order.order_no)),
             entity_type="order",
             entity_id=order.order_no,
             actor=actor,
         )
-    return len(recipient_ids)
+    if removed:
+        notification_service.create_notifications(
+            session, recipient_user_ids=sorted(removed), notification_type=notification_service.PROFIT_REMOVED,
+            title="订单分润已修改", message=f"{order.order_no} 分润已修改，你在此单的分润份额已取消。",
+            entity_type="order", entity_id=order.order_no, actor=actor,
+        )
+    return len(recipient_ids) + len(removed)
 
 
 __all__ = [

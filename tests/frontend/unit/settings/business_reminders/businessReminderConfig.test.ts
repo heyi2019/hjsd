@@ -13,7 +13,7 @@ describe("业务提醒配置", () => {
       { value: "overdue_installments_enabled", label: "1" },
     ])).toEqual({
       inventoryAgingDays: 14,
-      profitNotificationsEnabled: false,
+      profitNotificationsEnabled: [],
       overdueInstallmentsEnabled: true,
     });
     expect(() => parseBusinessReminderConfig([{ value: "profit_notifications_enabled", label: "invalid" }])).toThrow("业务提醒开关配置无效");
@@ -29,18 +29,12 @@ describe("业务提醒配置", () => {
     expect(parseBusinessReminderConfig([{ value: "inventory_aging_days", label: "365" }]).inventoryAgingDays).toBe(365);
   });
 
-  it("保存并读取时保留提醒天数和两项开关状态", () => {
-    for (const config of [
-      { inventoryAgingDays: 14, profitNotificationsEnabled: false, overdueInstallmentsEnabled: true },
-      { inventoryAgingDays: 30, profitNotificationsEnabled: true, overdueInstallmentsEnabled: false },
-    ]) {
+  it("三类分润可以独立保存，也可全部关闭", () => {
+    for (const selected of [[], ["profit_modified_enabled"], ["profit_allocated_enabled", "profit_modified_enabled"]] as const) {
+      const config = { inventoryAgingDays: 14, profitNotificationsEnabled: [...selected], overdueInstallmentsEnabled: false };
       const options = buildBusinessReminderOptions(config);
-      expect(options).toEqual([
-        { value: "inventory_aging_days", label: String(config.inventoryAgingDays) },
-        { value: "profit_notifications_enabled", label: config.profitNotificationsEnabled ? "1" : "0" },
-        { value: "overdue_installments_enabled", label: config.overdueInstallmentsEnabled ? "1" : "0" },
-      ]);
       expect(parseBusinessReminderConfig(options)).toEqual(config);
+      expect(options.find((item) => item.value === "profit_pending_enabled")?.label).toBe("0");
     }
   });
 });

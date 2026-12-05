@@ -61,6 +61,21 @@ def test_profit_notification_setting_controls_new_messages_only(seeded_db):
     assert {item.notification_type for item in messages(after)} == {PROFIT_PENDING, PROFIT_ALLOCATED}
     assert messages(disabled) == []
 
+    for stage in ("pending", "allocated", "modified"):
+        settings.options = [
+            {"value": key, "label": "1" if kind == stage else "0"}
+            for kind, key in (("pending", "profit_pending_enabled"), ("allocated", "profit_allocated_enabled"),
+                              ("modified", "profit_modified_enabled"))
+        ]
+        order = sell_and_allocate(stage)
+        changed = [{"user_id": seller_id, "role": "OWNER", "allocation_rate": "60"}]
+        set_allocations(seeded_db, order.id, items=changed, actor="pytest")
+        set_allocations(seeded_db, order.id, items=changed, actor="pytest")
+        assert sorted(item.title for item in messages(order)) == {
+            "pending": ["订单分润待配置"], "allocated": ["订单分润已配置"],
+            "modified": ["订单分润已修改", "订单分润已修改"],
+        }[stage]
+
     configure("false")
     with pytest.raises(Validation, match="业务提醒开关配置无效"):
         sell_and_allocate("invalid")

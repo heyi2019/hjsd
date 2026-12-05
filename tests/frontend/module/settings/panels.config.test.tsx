@@ -63,11 +63,11 @@ describe("BusinessReminderSettingsPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /保存配置/ })).toBeEnabled(),
     );
-    expect(await screen.findByText("提醒天数")).toBeInTheDocument();
-    expect(screen.queryByText("新的分润通知")).toBeNull();
+    expect(await screen.findByText("库存提醒")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "待配置" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /保存配置/ }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
-      options: expect.arrayContaining([{ value: "profit_notifications_enabled", label: "1" }]),
+      options: expect.arrayContaining([{ value: "profit_pending_enabled", label: "1" }, { value: "profit_allocated_enabled", label: "1" }, { value: "profit_modified_enabled", label: "1" }]),
     })));
   });
 

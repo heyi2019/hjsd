@@ -15,7 +15,8 @@ DEFAULT_REMINDERS = {
     "profit_notifications_enabled": True,
     "overdue_installments_enabled": True,
 }
-REMINDER_SWITCH_KEYS = frozenset({"profit_notifications_enabled", "overdue_installments_enabled"})
+PROFIT_SWITCH_KEYS = ("profit_pending_enabled", "profit_allocated_enabled", "profit_modified_enabled")
+REMINDER_SWITCH_KEYS = frozenset((*PROFIT_SWITCH_KEYS, "profit_notifications_enabled", "overdue_installments_enabled"))
 
 
 def _inventory_aging_days(value: object) -> int | None:
@@ -30,7 +31,7 @@ def _inventory_aging_days(value: object) -> int | None:
 
 def _enabled(key: str, value: str | None) -> bool:
     if value is None:
-        return DEFAULT_REMINDERS[key]
+        return DEFAULT_REMINDERS.get(key, True)
     if value not in {"0", "1"}:
         raise Validation("业务提醒开关配置无效", details={"field": key})
     return value == "1"
@@ -54,6 +55,6 @@ def read_reminder_config(session: Session) -> dict[str, Any]:
 
     return {
         "inventory_aging_days": aging_days,
-        "profit_notifications_enabled": _enabled("profit_notifications_enabled", values.get("profit_notifications_enabled")),
+        **{key: _enabled(key, values.get(key, values.get("profit_notifications_enabled"))) for key in PROFIT_SWITCH_KEYS},
         "overdue_installments_enabled": _enabled("overdue_installments_enabled", values.get("overdue_installments_enabled")),
     }

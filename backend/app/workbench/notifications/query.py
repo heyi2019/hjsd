@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
-from app.workbench.notifications.service import INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING
+from app.workbench.notifications.service import INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_REPORT_READ
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -20,7 +20,7 @@ from app.shared.scope import owner_scope_filter
 
 def visibility_filter(session: Session, user: CurrentUser):
     """历史业务提醒始终遵守当前用户的权限及数据范围。"""
-    profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED)
+    profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
     other = Notification.notification_type.notin_((INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
     order_scope = owner_scope_filter(Order.owner_id, user, session)
     visible_orders = select(Order.order_no)
@@ -51,7 +51,7 @@ def visibility_filter(session: Session, user: CurrentUser):
 def _notification_query(recipient_user_id: int, *, category: str):
     stmt = select(Notification).where(Notification.recipient_user_id == recipient_user_id)
     if category == "sale":
-        stmt = stmt.where(Notification.notification_type.in_([PROFIT_PENDING, PROFIT_ALLOCATED]))
+        stmt = stmt.where(Notification.notification_type.in_([PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED]))
     elif category == "inventory":
         stmt = stmt.where(Notification.notification_type == INVENTORY_AGING)
     elif category == "contract":

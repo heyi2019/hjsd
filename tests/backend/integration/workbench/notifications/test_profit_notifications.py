@@ -112,7 +112,7 @@ def test_sell_completed_notifies_seller_to_allocate(seeded_db):
     rows = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)
     assert len(rows) == 1
     assert "分润" in rows[0].title
-    assert "分润" in rows[0].message
+    assert rows[0].message == f"你经手的 {order.order_no} 已售出，分润待配置。"
     assert rows[0].entity_type == "order"
     assert rows[0].entity_id == order.order_no
     assert not _notifs(seeded_db, seller_id, notification_service.PROFIT_ALLOCATED)
@@ -238,7 +238,9 @@ def test_set_allocations_after_completion_notifies_recipients(seeded_db):
         [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}],
     )
 
-    assert len(_notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 1
+    allocated = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
+    assert len(allocated) == 1
+    assert allocated[0].message == f"{order.order_no} 分润已配置，查看你的分润明细。"
     assert len(_notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)) == 1
     assert _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0].read_at is None
     assert _notifs(seeded_db, recipient_id, notification_service.PROFIT_PENDING)[0].read_at is None
@@ -262,6 +264,7 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     rows = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
     assert len(rows) == 2
     assert sum(row.read_at is None for row in rows) == 1
+    assert next(row for row in rows if row.read_at is None).message == f"{order.order_no} 分润已修改，查看最新分润明细。"
     from sqlalchemy import event
     checks = []
     def capture(_conn, _cursor, statement, _params, _context, _many):
@@ -273,7 +276,7 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
         _set_person_allocations(seeded_db, order, changed)
     finally:
         event.remove(connection, "before_cursor_execute", capture)
-    assert len(checks) == 1
+    assert not checks
     assert len(_notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 2
 
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
@@ -289,6 +292,11 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "60"}])
     assert sum(row.read_at is None for row in _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 2
     assert len([row for row in _notifs(seeded_db, replacement_id, notification_service.PROFIT_ALLOCATED) if row.read_at is None]) == 1
+    removed = _notifs(seeded_db, recipient_id, "PROFIT_REMOVED")
+    assert len(removed) == 1 and removed[0].read_at is None
+    assert removed[0].message == f"{order.order_no} 分润已修改，你在此单的分润份额已取消。"
+    _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "60"}])
+    assert len(_notifs(seeded_db, recipient_id, "PROFIT_REMOVED")) == 1
     from app.business.profit_allocation.rules import list_rules, save_rule
     current_rule = next(rule for rule in list_rules(seeded_db) if rule.rule_type == "profit_allocation_rule_02")
     save_rule(seeded_db, rule_id=current_rule.id, rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1),
@@ -395,6 +403,11 @@ def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, se
         "分润" in (item.get("title", "") + item.get("message", ""))
         for item in body["items"]
     )
+    pending = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0]
+    pending.message = f"订单 {order.order_no} 已售出完成，请前往配置分润。"
+    _make_unread(seeded_db, recipient_user_id=seller_id, notification_type="PROFIT_ALLOCATED",
+                 entity_type="order", entity_id=order.order_no,
+                 message=f"订单 {order.order_no} 分润配置已保存，请到收益明细查看。")
     _make_unread(seeded_db, recipient_user_id=seller_id, notification_type="OTHER", entity_id="newer")
     filtered = seeded_client.get(
         "/api/notifications/inbox",
@@ -402,7 +415,9 @@ def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, se
         headers={"Authorization": f"Bearer {build_access_token(seller)}"},
     )
     assert filtered.status_code == 200, filtered.text
-    assert any(item["notification_type"] == "PROFIT_PENDING" for item in filtered.json()["items"])
+    messages = {item["notification_type"]: item["message"] for item in filtered.json()["items"]}
+    assert messages["PROFIT_PENDING"] == f"你经手的 {order.order_no} 已售出，分润待配置。"
+    assert messages["PROFIT_ALLOCATED"] == f"{order.order_no} 分润已配置，查看你的分润明细。"
 
 
 def test_profit_notification_details_only_returns_visible_owned_notifications(seeded_client, seeded_db):

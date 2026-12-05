@@ -13,7 +13,9 @@ from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.money import to_money
 from app.shared.form_field_rules import validate_form_extra
 from app.core.security import CurrentUser
-from app.domain.notifications import Notification
+from app.domain.enums import AuditAction
+from app.domain.foundation import AuditLog
+from app.domain.trade_models.order import OrderEvent
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.order_access import get_order
@@ -91,15 +93,24 @@ def set_allocations(
     order_profit = order_profit_of(session, order)
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
 
-    def snapshot(rows: Sequence[dict[str, Any]]) -> frozenset[tuple]:
-        return frozenset((row["user_id"], row["role"], row["allocation_type"], row["allocation_rate"], row["allocation_amount"]) for row in rows)
+    def snapshot(rows: Sequence[dict[str, Any]]) -> tuple:
+        last_staff = next(((row["user_id"], row["allocation_type"], row["role"]) for row in reversed(rows)
+                           if row["user_id"] is not None and row["allocation_type"] != "COMPANY"), None)
+        return last_staff, frozenset((row["user_id"], row["role"], row["allocation_type"], row["allocation_rate"], row["allocation_amount"]) for row in rows)
 
-    previous_allocations = snapshot(collect_allocations(session, order))
-    pending_id, allocated_id = session.execute(select(
-        func.max(Notification.id).filter(Notification.notification_type == "PROFIT_PENDING"),
-        func.max(Notification.id).filter(Notification.notification_type == "PROFIT_ALLOCATED"),
-    ).where(Notification.entity_type == "order", Notification.entity_id == order.order_no)).one()
-    pending_sale = (pending_id or 0) > (allocated_id or 0)
+    previous_allocations = collect_allocations(session, order)
+    # 再售后的首次保存按新配置通知。以业务记录判断，独立于当时哪些提醒开启。
+    last_save = select(func.max(AuditLog.id)).where(
+        AuditLog.entity_type == "order", AuditLog.entity_id == order.order_no,
+        AuditLog.action == AuditAction.PROFIT_ALLOCATION_SET.value,
+    ).scalar_subquery()
+    sale_events = select(OrderEvent.event_no).where(
+        OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
+    )
+    new_sale = bool(previous_allocations) and bool(session.scalar(select(AuditLog.id).where(
+        AuditLog.entity_type == "order_event", AuditLog.entity_id.in_(sale_events),
+        AuditLog.action == AuditAction.EVENT_POST.value, AuditLog.id > last_save,
+    ).limit(1)))
 
     normalized_items = [_normalize_allocation_item(item) for item in items]
     if not normalized_items:
@@ -182,8 +193,18 @@ def set_allocations(
     # 分润配置保存完成 → 通知利润接收人（幂等，重复保存不重复打扰）。
     from app.workbench.notifications.triggers import notify_profit_recipients
 
-    notify_profit_recipients(session, order, actor=actor,
-                             new_revision=pending_sale or previous_allocations != snapshot(result))
+    changed = snapshot(previous_allocations) != snapshot(result)
+    previous_recipients = None
+    if not changed and not new_sale:
+        return result
+    if changed and previous_allocations and not new_sale:
+        previous_recipients = {
+            row["user_id"] for row in previous_allocations
+            if row["user_id"] is not None and row["allocation_type"] != "COMPANY"
+            and (to_money(row["allocation_rate"]) or to_money(row["allocation_amount"]))
+        }
+    notify_profit_recipients(session, order, actor=actor, new_revision=True,
+                             previous_recipients=previous_recipients)
     return result
 
 

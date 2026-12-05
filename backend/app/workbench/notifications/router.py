@@ -91,7 +91,12 @@ def notification_inbox(
 ) -> schemas.NotificationInboxOut:
     items, next_cursor = query.inbox_page(db, recipient_user_id=user.id, category=category, cursor=cursor, limit=limit, user=user)
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    return schemas.NotificationInboxOut(items=[schemas.NotificationOut.model_validate(item).model_copy(update={"creator_display_name": creators.get(item.created_by, item.created_by)}) for item in items], next_cursor=next_cursor)
+    return schemas.NotificationInboxOut(items=[
+        schemas.NotificationOut.model_validate(item).model_copy(update={
+            "creator_display_name": creators.get(item.created_by, item.created_by),
+            "message": service.inbox_message(item),
+        }) for item in items
+    ], next_cursor=next_cursor)
 
 
 @router.post("/notifications/read", response_model=schemas.NotificationReadOut)

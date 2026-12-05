@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auditApi.list).mockResolvedValue(listResponse(rows));
   vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE"]);
+  vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
 });
 
 async function pickSelect(selector: string, optionLabel: string) {

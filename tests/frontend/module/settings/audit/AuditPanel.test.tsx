@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auditApi.list).mockResolvedValue(listResponse(rows));
   vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE"]);
+  vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
 });
 
 describe("AuditPanel：审计记录", () => {
@@ -164,6 +165,37 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText("导入订单")).toBeInTheDocument();
     expect(screen.getByText("撤回订单导入")).toBeInTheDocument();
     expect(screen.getAllByText("订单导入批次")).toHaveLength(2);
+  });
+
+  it("按审计快照区分配置的启用、停用和取消默认", async () => {
+    const samples = [
+      ["POOL_DISABLE", { status: "ACTIVE" }, "启用资金账户"],
+      ["POOL_DISABLE", { status: "DISABLED" }, "停用资金账户"],
+      ["POOL_DISABLE", null, "变更资金账户状态"],
+      ["GAME_TYPE_DISABLE", { is_active: true }, "启用游戏类型"],
+      ["GAME_TYPE_DISABLE", { is_active: false }, "停用游戏类型"],
+      ["GAME_TYPE_DISABLE", { is_active: "true" }, "变更游戏类型状态"],
+      ["ORDER_TYPE_DISABLE", { is_active: true }, "启用业务类型"],
+      ["ORDER_TYPE_DISABLE", { is_active: false }, "停用业务类型"],
+      ["ORDER_TYPE_DISABLE", null, "变更业务类型状态"],
+      ["GAME_TYPE_DEFAULT", { is_default: true }, "设置默认游戏类型"],
+      ["GAME_TYPE_DEFAULT", { is_default: false }, "取消默认游戏类型"],
+      ["GAME_TYPE_DEFAULT", null, "变更游戏类型默认状态"],
+    ] as const;
+    vi.mocked(auditApi.actions).mockResolvedValue(["POOL_DISABLE", "GAME_TYPE_DISABLE", "ORDER_TYPE_DISABLE", "GAME_TYPE_DEFAULT"]);
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(samples.map(([action, after], index) => ({
+      ...rows[0], id: index + 1, entity_id: `状态记录${index}`, action, after,
+    }))));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("状态记录0");
+    for (const [index, [, , label]] of samples.entries()) {
+      const row = screen.getByText(`状态记录${index}`).closest("tr") as HTMLElement;
+      expect(within(row).getByText(label)).toBeInTheDocument();
+    }
+    const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
+    await ui.click(actionSelect);
+    expect(screen.getByText("启用或停用资金账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    expect(screen.getByText("设置或取消默认游戏类型", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
   it.each([
@@ -327,6 +359,18 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText("新建资金账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
+  it("历史和未知审计动作可在筛选中选择", async () => {
+    vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE", "ROUTE_UPDATE", "legacy_custom_action"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
+    await ui.click(actionSelect);
+    await ui.click(await screen.findByText("更新资金路由", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "ROUTE_UPDATE" })));
+    await ui.click(actionSelect);
+    await ui.click(await screen.findByText("legacy_custom_action", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "legacy_custom_action" })));
+  });
+
   it("FE-150：选择对象类型后只查询对应审计记录", async () => {
     const otherRow = { ...rows[0], id: 2, actor: "finance", actor_display_name: "财务经办人", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
     vi.mocked(auditApi.list).mockImplementation(async (params) =>
@@ -352,6 +396,26 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
       entity_type: undefined, entity_types: "Pool,pool", option_set_codes: undefined,
     })));
+  });
+
+  it("对象类型可筛选审计记录中出现的未知历史类型", async () => {
+    vi.mocked(auditApi.entityTypes).mockResolvedValue(["legacy_stock", "Pool", "pool"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    await ui.click(await screen.findByText("legacy_stock", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "legacy_stock" })));
+    await ui.click(entitySelect);
+    expect(screen.getAllByText("资金账户", { selector: ".ant-select-item-option-content" })).toHaveLength(1);
+  });
+
+  it("历史对象类型加载失败时仍可使用固定类型筛选", async () => {
+    vi.mocked(auditApi.entityTypes).mockRejectedValue(new Error("types unavailable"));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order" })));
   });
 
   it.each([["业务类型", "OrderTypeDef"], ["游戏与渠道", "GameTypeOption"], ["用户", "user"]])(

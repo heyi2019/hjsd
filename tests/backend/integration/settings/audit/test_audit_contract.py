@@ -25,9 +25,14 @@ def test_audit_routes_publish_typed_response_models(app):
 
     logs_schema = paths["/api/audit-logs"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
     actions_schema = paths["/api/audit-logs/actions"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    entity_types_schema = paths["/api/audit-logs/entity-types"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
 
     assert logs_schema["$ref"].endswith("/AuditLogListOut")
     assert actions_schema["$ref"].endswith("/AuditActionListOut")
+    assert entity_types_schema["$ref"].endswith("/AuditEntityTypeListOut")
+    params = {param["name"] for param in paths["/api/audit-logs"]["get"]["parameters"]}
+    assert {"entity_types", "option_set_codes", "option_field_scopes"} <= params
+    assert "include_option_sets" not in params
 
 
 def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
@@ -43,6 +48,16 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_entity_types_include_observed_legacy_values_without_duplicates(self, seeded_client, seeded_db, headers):
+        for entity_type in ("legacy_stock", "legacy_stock", "Pool"):
+            _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="type-auditor", entity_id="1", entity_type=entity_type)
+        response = seeded_client.get("/api/audit-logs/entity-types", headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["items"].count("legacy_stock") == 1
+        assert "Pool" in response.json()["items"]
+        rows = seeded_client.get("/api/audit-logs", headers=headers, params={"entity_type": "legacy_stock", "actor": "type-auditor"})
+        assert rows.json()["total"] == 2
+
     def test_account_entity_type_filter_covers_both_capitalizations(self, seeded_client, seeded_db, headers):
         for entity_type, entity_id in [("Pool", "current"), ("pool", "historical"), ("option_set", "POOL_TYPE")]:
             _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="account-type-auditor", entity_id=entity_id, entity_type=entity_type)
@@ -106,7 +121,7 @@ class TestAuditLogApi:
             _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor=actor, entity_id=entity_id, entity_type=entity_type)
         _audit(seeded_db, action=AuditAction.EVENT_POST, actor="pool-auditor", entity_id="pool-other-action", entity_type="Pool")
 
-        params = {"entity_type": "Pool", "include_option_sets": "POOL_TYPE", "actor": "pool-auditor", "action": "ORDER_CREATE", "from": TODAY.isoformat(), "to": TODAY.isoformat(), "limit": 1}
+        params = {"entity_types": "Pool,pool", "option_set_codes": "POOL_TYPE", "actor": "pool-auditor", "action": "ORDER_CREATE", "from": TODAY.isoformat(), "to": TODAY.isoformat(), "limit": 1}
         first = seeded_client.get("/api/audit-logs", params=params, headers=headers)
         second = seeded_client.get("/api/audit-logs", params={**params, "offset": 1}, headers=headers)
         assert first.status_code == second.status_code == 200
@@ -233,6 +248,22 @@ class TestAuditLogApi:
         assert AuditAction.ORDER_CREATE.value in response.json()["items"]
         # 分润单独成动作（不再混进 EXCEPTION_APPROVE），前端下拉由此清单驱动。
         assert AuditAction.PROFIT_ALLOCATION_SET.value in response.json()["items"]
+
+    def test_actions_include_historical_records_and_can_filter_original_case(self, seeded_client, seeded_db, headers):
+        _audit(seeded_db, action="ROUTE_UPDATE", actor="historical-auditor", entity_id="old-route")
+        _audit(seeded_db, action="legacy_custom_action", actor="historical-auditor", entity_id="old-custom")
+        _audit(seeded_db, action="LEGACY_CUSTOM_ACTION", actor="historical-auditor", entity_id="upper-custom")
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-auditor", entity_id="known")
+        actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
+        assert actions.status_code == 200, actions.text
+        assert "ROUTE_UPDATE" in actions.json()["items"]
+        assert "legacy_custom_action" in actions.json()["items"]
+        assert actions.json()["items"].count("ORDER_CREATE") == 1
+        result = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "legacy_custom_action", "actor": "historical-auditor"})
+        assert result.status_code == 200, result.text
+        assert [row["entity_id"] for row in result.json()["items"]] == ["old-custom"]
+        upper = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "LEGACY_CUSTOM_ACTION", "actor": "historical-auditor"})
+        assert [row["entity_id"] for row in upper.json()["items"]] == ["upper-custom"]
 
     def test_entity_id_accepts_business_numbers(self, seeded_client, seeded_db, headers):
         _audit(

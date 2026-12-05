@@ -33,7 +33,6 @@ export const reportsApi = {
 export const auditApi = {
   list: (params?: {
     entity_type?: string;
-    include_option_sets?: string;
     entity_types?: string;
     option_set_codes?: string;
     option_field_scopes?: string;
@@ -47,6 +46,7 @@ export const auditApi = {
   }) =>
     api.get<{ items: AuditLogRow[]; total: number }>("/audit-logs", { params }).then((r) => r.data),
   actions: () => api.get<{ items: string[] }>("/audit-logs/actions").then((r) => r.data.items),
+  entityTypes: () => api.get<{ items: string[] }>("/audit-logs/entity-types").then((r) => r.data.items),
 };
 
 

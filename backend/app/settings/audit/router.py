@@ -30,7 +30,6 @@ def list_audit_logs(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
     entity_type: str | None = Query(default=None),
-    include_option_sets: str | None = Query(default=None, description="与对象类型合并查询的选项词典编码，以逗号分隔"),
     entity_types: str | None = Query(default=None, description="配置项关联的对象类型，以逗号分隔"),
     option_set_codes: str | None = Query(default=None, description="配置项关联的选项词典编码，以逗号分隔"),
     option_field_scopes: str | None = Query(default=None, description="配置项关联的自定义选择字段作用域，以逗号分隔"),
@@ -46,11 +45,7 @@ def list_audit_logs(
     del user
     stmt = select(AuditLog).order_by(AuditLog.id.desc())
     if entity_type:
-        option_sets = [code.strip() for code in (include_option_sets or "").split(",") if code.strip()]
-        entity_filter = AuditLog.entity_type == entity_type
-        if option_sets:
-            entity_filter = or_(entity_filter, and_(AuditLog.entity_type == "option_set", AuditLog.entity_id.in_(option_sets)))
-        stmt = stmt.where(entity_filter)
+        stmt = stmt.where(AuditLog.entity_type == entity_type)
     if entity_types is not None or option_set_codes is not None or option_field_scopes is not None:
         types = [value.strip() for value in (entity_types or "").split(",") if value.strip()]
         codes = [value.strip() for value in (option_set_codes or "").split(",") if value.strip()]
@@ -72,7 +67,11 @@ def list_audit_logs(
     if entity_id is not None:
         stmt = stmt.where(AuditLog.entity_id == entity_id)
     if action:
-        stmt = stmt.where(AuditLog.action == action.upper())
+        # 历史动作可能保留小写；优先精确匹配，同时保留旧调用方小写查询大写动作的行为。
+        exact_exists = action != action.upper() and db.scalar(
+            select(AuditLog.id).where(AuditLog.action == action).limit(1)
+        ) is not None
+        stmt = stmt.where(AuditLog.action == (action if exact_exists else action.upper()))
     if actor:
         usernames = list(db.scalars(select(User.username).where(User.display_name == actor)))
         stmt = stmt.where(AuditLog.actor.in_(actor_names(db, [actor, *usernames])))
@@ -151,10 +150,22 @@ def list_actions(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
 ) -> schemas.AuditActionListOut:
-    del db, user
+    del user
     from app.domain.enums import AuditAction
 
-    return schemas.AuditActionListOut(items=[action.value for action in AuditAction])
+    known = [action.value for action in AuditAction]
+    observed = db.scalars(select(AuditLog.action).distinct().order_by(AuditLog.action)).all()
+    return schemas.AuditActionListOut(items=list(dict.fromkeys([*known, *(action for action in observed if action)])))
+
+
+@router.get("/audit-logs/entity-types", response_model=schemas.AuditEntityTypeListOut)
+def list_entity_types(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+) -> schemas.AuditEntityTypeListOut:
+    del user
+    observed = db.scalars(select(AuditLog.entity_type).distinct().order_by(AuditLog.entity_type)).all()
+    return schemas.AuditEntityTypeListOut(items=[value for value in observed if value])
 
 
 __all__ = ["router"]

@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.mocked(gameTypesApi.list).mockResolvedValue([]);
   vi.mocked(auditApi.list).mockResolvedValue(listResponse([]));
   vi.mocked(auditApi.actions).mockResolvedValue([]);
+  vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
   vi.mocked(client.api).get.mockResolvedValue({ data: [] });
   // 默认非紧凑：matchMedia 对任何查询返回 matches=false（与 setup.ts afterEach 一致）。
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({

@@ -36,6 +36,12 @@ class AuditActionListOut(BaseModel):
     items: list[str]
 
 
+class AuditEntityTypeListOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[str]
+
+
 class AuditEntityStatOut(BaseModel):
     """单个 entity_type 的聚合结果。
 
@@ -60,6 +66,7 @@ __all__ = [
     "AuditActionListOut",
     "AuditEntityStatOut",
     "AuditEntityStatsOut",
+    "AuditEntityTypeListOut",
     "AuditLogListOut",
     "AuditLogOut",
 ]

@@ -25,12 +25,41 @@ const CONFIG_ITEM_OPTIONS = [
 const ENTITY_TYPE_OPTIONS = Object.entries({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL })
   .filter(([value]) => value !== "Seed" && value !== "Pool")
   .map(([value, label]) => ({ value, label }));
+const STATUS_ACTION_FILTER_LABEL: Record<string, string> = {
+  POOL_DISABLE: "启用或停用资金账户",
+  GAME_TYPE_DISABLE: "启用或停用游戏类型",
+  ORDER_TYPE_DISABLE: "启用或停用业务类型",
+  GAME_TYPE_DEFAULT: "设置或取消默认游戏类型",
+};
 function actionFilterLabel(value: string): string {
+  if (STATUS_ACTION_FILTER_LABEL[value]) return STATUS_ACTION_FILTER_LABEL[value];
   const label = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
   if (label === "删除" && value === "ACCOUNT_DELETE") return "删除账号";
   if (label === "删除" && value === "ORDER_DELETE") return "删除订单";
   if (label === "取消" && value === "ORDER_CANCEL") return "取消订单";
   return label;
+}
+
+function auditActionLabel(row: AuditLogRow): string {
+  const action = row.action ?? "";
+  const after = row.after && typeof row.after === "object" ? row.after as Record<string, unknown> : {};
+  if (action === "POOL_DISABLE") {
+    if (after.status === "ACTIVE") return "启用资金账户";
+    if (after.status === "DISABLED") return "停用资金账户";
+    return "变更资金账户状态";
+  }
+  if (action === "GAME_TYPE_DISABLE" || action === "ORDER_TYPE_DISABLE") {
+    const name = action === "GAME_TYPE_DISABLE" ? "游戏类型" : "业务类型";
+    if (after.is_active === true) return `启用${name}`;
+    if (after.is_active === false) return `停用${name}`;
+    return `变更${name}状态`;
+  }
+  if (action === "GAME_TYPE_DEFAULT") {
+    if (after.is_default === true) return "设置默认游戏类型";
+    if (after.is_default === false) return "取消默认游戏类型";
+    return "变更游戏类型默认状态";
+  }
+  return configurableLabel("AUDIT_ACTION", action, AUDIT_ACTION_LABEL);
 }
 import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -51,6 +80,7 @@ export function AuditPanel() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
+  const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const load = useCallback(async () => {
@@ -91,12 +121,24 @@ export function AuditPanel() {
   useEffect(() => {
     auditApi.actions().then(setActionOptions).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    let active = true;
+    auditApi.entityTypes().then((types) => { if (active) setObservedEntityTypes(types); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const knownEntityTypes = new Set(ENTITY_TYPE_OPTIONS.map((option) => option.value));
+  const entityTypeOptions = [
+    ...ENTITY_TYPE_OPTIONS,
+    ...Array.from(new Set(observedEntityTypes))
+      .filter((value) => value && value !== "Seed" && value !== "Pool" && !knownEntityTypes.has(value))
+      .map((value) => ({ value, label: CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value] ?? value })),
+  ];
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
     { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
-    { title: "动作", dataIndex: "action", render: (v: string) => configurableLabel("AUDIT_ACTION", v, AUDIT_ACTION_LABEL) },
+    { title: "动作", dataIndex: "action", render: (_value, row) => auditActionLabel(row) },
     { title: "对象类型", dataIndex: "entity_type", render: (v: string) => {
       // 词典优先 → 配置类型翻译（Pool/GameTypeOption 等类名写点）→ 原值兜底
       const dictLabel = configurableLabel("ENTITY_TYPE", v, ENTITY_TYPE_LABEL);
@@ -138,7 +180,7 @@ export function AuditPanel() {
               setEntityType(value ?? "");
               if (value) setConfigItem("");
             }}
-            options={ENTITY_TYPE_OPTIONS}
+            options={entityTypeOptions}
           />
           <label className="audit-filter-field">对象编号<Input className="audit-filter-input" placeholder="对象编号" value={entityId} onChange={(event) => setEntityId(event.target.value)} onPressEnter={() => void load()} /></label>
           <Select

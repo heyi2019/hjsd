@@ -47,7 +47,6 @@ _EXAMPLE_OPTION_SETS = {'CUSTOMER_SOURCE': [{'value': 'customer_source_01', 'lab
                          {'value': 'studio_expense_item_03', 'label': '水电'},
                          {'value': 'studio_expense_item_04', 'label': '物业'},
                          {'value': 'studio_expense_item_05', 'label': '其他'}],
- 'STUDIO_EXPENSE_POOL': [{'value': 'HJ_RUN', 'label': '经营资金池'}],
  'SUPPLIER_SOURCE': [{'value': 'supplier_source_01', 'label': '自营'},
                      {'value': 'supplier_source_02', 'label': '微博'},
                      {'value': 'supplier_source_03', 'label': '小红书'},
@@ -58,16 +57,7 @@ _EXAMPLE_OPTION_SETS = {'CUSTOMER_SOURCE': [{'value': 'customer_source_01', 'lab
                        {'value': 'compensation_type_02', 'label': '续保'},
                        {'value': 'compensation_type_03', 'label': '转续'}],
  'INTERMEDIARY_TYPE': [{'value': 'intermediary_type_01', 'label': '普中'},
-                       {'value': 'intermediary_type_02', 'label': '包赔', 'behavior': 'COMPENSATION'}],
- 'QUALITY_SEVERITY': [{'value': 'LOW', 'label': '低'},
-                      {'value': 'MEDIUM', 'label': '中'},
-                      {'value': 'HIGH', 'label': '高'},
-                      {'value': 'CRITICAL', 'label': '严重'}],
- 'REFUND_RESPONSIBILITY': [{'value': 'COMPANY', 'label': '公司'},
-                           {'value': 'CUSTOMER', 'label': '客户'},
-                           {'value': 'CONSIGNOR', 'label': '寄售方'},
-                           {'value': 'PLATFORM', 'label': '平台'},
-                           {'value': 'OTHER', 'label': '其他'}]}
+                       {'value': 'intermediary_type_02', 'label': '包赔', 'behavior': 'COMPENSATION'}]}
 
 _EXAMPLE_FORM_FIELDS = {('CONSIGN', 'platform_ids'): [{'value': 'panzhi', 'label': '盼之'}, {'value': 'pangxie', 'label': '螃蟹'}],
  ('CUSTOMER', 'game_category'): [{'value': 'game_category_01', 'label': '王者荣耀'},

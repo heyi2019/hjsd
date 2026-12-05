@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0010"
+EXPECTED_HEAD = "0011"
 
 EXPECTED_TABLES = {
     "pools",
@@ -127,9 +127,10 @@ def test_upgrade_creates_v1_schema_and_seeds(migration_db):
         assert pools == set()
         assert connection.execute(text("SELECT COUNT(*) FROM game_type_options")).scalar_one() == 0
         option_sets = dict(connection.execute(text("SELECT code, options FROM option_sets")).all())
-        for code in ("INTERMEDIARY_PLATFORM", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "STUDIO_EXPENSE_ITEM", "STUDIO_EXPENSE_POOL",
-                     "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY"):
+        for code in ("INTERMEDIARY_PLATFORM", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "STUDIO_EXPENSE_ITEM",
+                     "INTERMEDIARY_TYPE", "COMPENSATION_TYPE"):
             assert option_sets[code] == [], code
+        assert option_sets.keys().isdisjoint({"STUDIO_EXPENSE_POOL", "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY"})
         fields = {(row[0], row[1]): row[2] for row in connection.execute(
             text("SELECT order_type_code, field_key, options FROM order_form_fields")
         )}
@@ -251,7 +252,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_remove_unused_option_sets.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])

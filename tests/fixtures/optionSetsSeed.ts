@@ -57,9 +57,6 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
   { code: "ORDER_STATUS", label: "订单状态", group: "ORDER", editable: false, options: [
     { value: "ACTIVE", label: "进行中" }, { value: "INSTALLMENT", label: "分期中" }, { value: "COMPLETED", label: "已完成" }, { value: "CANCELLED", label: "已取消" },
   ] },
-  { code: "REFUND_RESPONSIBILITY", label: "退款责任方", group: "ORDER", editable: true, options: [
-    { value: "COMPANY", label: "公司" }, { value: "CUSTOMER", label: "客户" }, { value: "CONSIGNOR", label: "寄售方" }, { value: "PLATFORM", label: "平台" }, { value: "OTHER", label: "其他" },
-  ] },
   { code: "ORDER_BUSINESS", label: "订单业务类型", group: "ORDER", editable: false, options: [
     { value: "HS", label: "回收" }, { value: "TH", label: "提号" }, { value: "DG", label: "代挂" },
   ] },

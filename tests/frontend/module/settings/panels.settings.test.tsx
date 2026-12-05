@@ -51,6 +51,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("设置面板：资金账户", () => {
+  it("停用资金账户期间锁定其他写操作", async () => {
+    vi.mocked(poolsApi.setStatus).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认" }));
+    await waitFor(() => expect(poolsApi.setStatus).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "新增资金账户" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "删除" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "托管池设为默认" })).toBeDisabled();
+  });
   it("资金账户状态显示启用和停用", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([
       { id: 1, code: "P1", name: "账户甲", pool_type: "OTHER", status: "ACTIVE" },

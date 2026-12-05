@@ -152,7 +152,10 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
             permission="deposit.post"
             type="primary"
             disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
-            onClick={openRegister}
+            onClick={() => {
+              openRegister();
+              registerForm.setFieldValue("category", expenseItems.find((item) => item.is_default && !item.disabled)?.value);
+            }}
           >
             记一笔
           </PermissionButton>

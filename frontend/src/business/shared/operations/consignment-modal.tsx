@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { Form, InputNumber } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -38,6 +38,8 @@ export function OrderConsignmentModal(props: {
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);
   const [listingReady, setListingReady] = useState(false);
+  const listingKey = useRef<string | null>(null);
+  const initializedPlatformKey = useRef<string | null>(null);
   const [listingLoading, setListingLoading] = useState(false);
   const [listingError, setListingError] = useState<{ message: string; code?: string } | null>(null);
   const requestGeneration = useLatestRequest();
@@ -86,6 +88,7 @@ export function OrderConsignmentModal(props: {
     }));
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
+    listingKey.current = actionKey;
     setListingReady(Boolean(sourceOrder) && detail.account.status !== "VOID");
   };
 
@@ -103,6 +106,8 @@ export function OrderConsignmentModal(props: {
   };
 
   useLayoutEffect(() => {
+    listingKey.current = null;
+    initializedPlatformKey.current = null;
     if (!open) {
       setEmployeeData(null);
       return;
@@ -110,6 +115,13 @@ export function OrderConsignmentModal(props: {
     form.resetFields();
     form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
   }, [actionKey, form, open]);
+
+  useEffect(() => {
+    if (!open || !listingReady || listingKey.current !== actionKey || !platformResource.options || initializedPlatformKey.current === actionKey) return;
+    initializedPlatformKey.current = actionKey;
+    const choice = availableConsignmentPlatforms(platformResource.options, listed).find((item) => item.is_default && !item.disabled);
+    if (choice && !form.isFieldTouched("platform_ids") && form.getFieldValue("platform_ids") == null) form.setFieldValue("platform_ids", choice.value);
+  }, [actionKey, form, listed, listingReady, open, platformResource.options]);
 
   useEffect(() => {
     if (!open) return;

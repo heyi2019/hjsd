@@ -13,12 +13,12 @@ export function IntermediaryPlatformSettingsPanel() {
   if (mobile) return <>
     <Typography.Paragraph type="secondary">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</Typography.Paragraph>
     <div className="ui-stack">
-      {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable />)}
+      {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable allowDefault />)}
     </div>
   </>;
   return <Tabs className="dictionary-tabs" destroyOnHidden items={dictionaries.map((item) => ({
     key: item.code,
     label: item.title,
-    children: <OptionDictionarySection {...item} allowDisable />,
+    children: <OptionDictionarySection {...item} allowDisable allowDefault />,
   }))} />;
 }

@@ -29,7 +29,7 @@ export function CustomerProfileSettingsPanel() {
       ...(data ?? []).map((field) => ({
         key: String(field.id),
         label: field.is_active ? field.label : `${field.label}（已停用）`,
-        children: <OptionDictionarySection code={`field-${field.id}`} title={field.label} allowDisable
+        children: <OptionDictionarySection code={`field-${field.id}`} title={field.label} allowDisable allowDefault
           linkedField={{ field_id: field.id, order_type_code: "CUSTOMER" }} />,
       })),
     ]} />

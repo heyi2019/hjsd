@@ -157,6 +157,10 @@ def _normalize_field_options(
                 if not isinstance(option["disabled"], bool):
                     raise Validation("选项停用状态必须为布尔值", details={"field": "options"})
                 item["disabled"] = option["disabled"]
+            if "is_default" in option:
+                if not isinstance(option["is_default"], bool):
+                    raise Validation("选项默认状态必须为布尔值", details={"field": "options"})
+                item["is_default"] = option["is_default"]
         else:
             raise Validation("字段选项须为对象", details={"field": "options"})
         if not item["value"]:
@@ -165,6 +169,9 @@ def _normalize_field_options(
             raise Validation("字段选项不能重复", details={"field": "options"})
         seen.add(item["value"])
         normalized.append(item)
+    defaults = [item for item in normalized if item.get("is_default")]
+    if len(defaults) > 1 or any(item.get("disabled") for item in defaults):
+        raise Validation("默认选项只能有一个，且须为启用状态", details={"field": "options"})
     if not normalized:
         raise Validation("选择型字段至少需要一个选项", details={"field": "options"})
     return normalized

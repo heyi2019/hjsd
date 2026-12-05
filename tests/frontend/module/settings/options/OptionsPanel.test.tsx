@@ -107,6 +107,25 @@ describe("OptionDictionarySection", () => {
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("CUSTOMER_SOURCE", "新来源", true));
   });
 
+  it("客户自定义选项新增时可以替换默认项", async () => {
+    const options = [{ value: "old", label: "旧项", is_default: true }];
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ id: 19, options }] as never);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    vi.mocked(orderFormFieldsApi.update).mockResolvedValue(undefined as never);
+    renderLight(<OptionDictionarySection code="field-19" title="信用评级" allowDisable allowDefault linkedField={{ field_id: 19, order_type_code: "CUSTOMER" }} />, { user: "admin" });
+    const add = await screen.findByRole("button", { name: "新增" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    const input = screen.getByPlaceholderText("请输入名称");
+    fireEvent.change(input, { target: { value: "新项" } });
+    fireEvent.click(screen.getByRole("switch", { name: "默认" }));
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(19, {
+      expected_options: options,
+      options: [{ ...options[0], is_default: false }, { value: "", label: "新项", is_default: true }],
+    }));
+  });
+
   it("新增选项时只提交名称，由后台分配编码", async () => {
     const addItem = vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
@@ -140,7 +159,7 @@ describe("OptionDictionarySection", () => {
     }));
   });
 
-  it("版本冲突重新加载后清除已失效的编辑目标", async () => {
+  it("版本冲突重新加载后保留草稿并禁止将编辑误存为新增", async () => {
     vi.mocked(optionSetsApi.get)
       .mockResolvedValueOnce({ options: [{ value: "old", label: "旧项" }] } as never)
       .mockResolvedValue({ options: [{ value: "new", label: "新项" }] } as never);
@@ -157,10 +176,16 @@ describe("OptionDictionarySection", () => {
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("修改名称");
+    expect(screen.getByRole("button", { name: "保存测试字典" })).toBeDisabled();
+    expect(screen.getByText(/请重新选择要编辑的选项/)).toBeVisible();
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    expect(optionSetsApi.addItem).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    expect(screen.getByRole("button", { name: "保存测试字典" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
   });
 
-  it("其他页面修改字典后退出旧编辑并保留输入", async () => {
+  it("其他页面修改字典后保留草稿并阻止误新增", async () => {
     vi.mocked(optionSetsApi.get)
       .mockResolvedValueOnce({ options: [{ value: "old", label: "旧项" }] } as never)
       .mockResolvedValue({ options: [{ value: "new", label: "新项" }] } as never);
@@ -177,6 +202,30 @@ describe("OptionDictionarySection", () => {
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("尚未保存");
     expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存测试字典" })).toBeDisabled();
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    expect(optionSetsApi.addItem).not.toHaveBeenCalled();
+  });
+
+  it("刷新后重新选择同一项时保留编辑草稿", async () => {
+    const options = [{ value: "one", label: "原名称" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue(undefined as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" />, { user: "admin" });
+    await screen.findByText("原名称");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const input = screen.getByLabelText("测试字典");
+    fireEvent.change(input, { target: { value: "保留的名称" } });
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "optionSets", id: "other-tab" }) })); });
+    await waitFor(() => expect(screen.getByText(/请重新选择要编辑的选项/)).toBeVisible());
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    expect(input).toHaveValue("保留的名称");
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("TEST_DICT", {
+      expected_options: options, options: [{ value: "one", label: "保留的名称" }],
+    }));
   });
 
   it("字典写入和刷新期间禁止再次提交及其他修改", async () => {

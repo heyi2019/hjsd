@@ -23,7 +23,7 @@ export interface OrderFormField {
   field_key: string;
   label: string;
   field_type: string;
-  options?: Array<{ value: string; label: string; disabled?: boolean }> | null;
+  options?: Array<{ value: string; label: string; disabled?: boolean; is_default?: boolean }> | null;
   flow_direction?: "IN" | "OUT" | null;
   required: boolean;
   /** 条件必填：与 required 互斥；为空即纯选填 */

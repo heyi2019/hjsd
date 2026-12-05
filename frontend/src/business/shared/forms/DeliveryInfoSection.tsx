@@ -1,4 +1,5 @@
 import { ConfigProvider, Form, Input } from "antd";
+import { useEffect, useRef } from "react";
 import { AdaptiveFormGrid, BusinessRegistrationGroup, ErrorBanner, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { sectionLabel } from "../../../shared/forms/configurable-field/context";
@@ -12,6 +13,8 @@ export function DeliveryInfoSection(props: {
   showIntermediary?: boolean;
   employees?: EmployeeOption[];
   showSaleOperator?: boolean;
+  active?: boolean;
+  onDefault?: (name: string, value: string) => void;
 }) {
   const form = Form.useFormInstance();
   const { componentDisabled } = ConfigProvider.useConfig();
@@ -27,6 +30,23 @@ export function DeliveryInfoSection(props: {
   const optionError = platformResource.error ?? intermediaryTypeResource.error ?? compensationTypeResource.error;
   const compensationEnabled = hasOptionBehavior(intermediaryTypeOptions, intermediaryType, "COMPENSATION");
   const isOtherPlatform = hasOptionBehavior(platformOptions, platform, "OTHER");
+  const initializedDefaults = useRef(new Set<string>());
+  useEffect(() => {
+    if (props.active === false || !props.showIntermediary) { initializedDefaults.current.clear(); return; }
+    const fields = [
+      { name: "intermediary_platform", options: platformResource.options },
+      { name: "intermediary_type", options: intermediaryTypeResource.options },
+      ...(compensationEnabled ? [{ name: "compensation_type", options: compensationTypeResource.options }] : []),
+    ];
+    for (const field of fields) {
+      if (!field.options || initializedDefaults.current.has(field.name)) continue;
+      initializedDefaults.current.add(field.name);
+      const choice = field.options.find((item) => item.is_default && !item.disabled);
+      if (!choice || form.isFieldTouched(field.name) || form.getFieldValue(field.name) != null) continue;
+      form.setFieldValue(field.name, choice.value);
+      props.onDefault?.(field.name, choice.value);
+    }
+  }, [form, props.active, props.showIntermediary, props.onDefault, platformResource.options, intermediaryTypeResource.options, compensationTypeResource.options, compensationEnabled]);
 
   // L254：交易平台选「其他」时显示「其他平台」输入框（与客户来源「其他」联动保持一致）；
   // 切换离开「其他」时清空自定义值，避免脏数据残留。
@@ -54,7 +74,7 @@ export function DeliveryInfoSection(props: {
               <Input placeholder="请输入交易平台名称" />
             </CfgItem>
           ) : null}
-          <CfgItem name="intermediary_type" label="中介类型" rules={[{ validator: (_rule, value) => value && (intermediaryTypeResource.options === null || (compensationEnabled && compensationTypeResource.options === null)) ? Promise.reject(new Error("中介类型字典不可用，请重新加载")) : Promise.resolve() }]}><Select options={intermediaryTypeOptions} disabled={componentDisabled || intermediaryTypeResource.options === null} placeholder="可选填" /></CfgItem>
+          <CfgItem name="intermediary_type" label="中介类型" rules={[{ validator: (_rule, value) => value && (intermediaryTypeResource.options === null || (compensationEnabled && compensationTypeResource.options === null)) ? Promise.reject(new Error("中介类型字典不可用，请重新加载")) : Promise.resolve() }]}><Select options={intermediaryTypeOptions} disabled={componentDisabled || intermediaryTypeResource.options === null} placeholder="可选填" onChange={(value) => { if (!hasOptionBehavior(intermediaryTypeOptions, value, "COMPENSATION")) form.setFieldValue("compensation_type", undefined); }} /></CfgItem>
           <CfgItem name="compensation_type" label="包赔类型" rules={compensationEnabled ? [{ required: true, message: "请选择包赔类型" }] : []}><Select options={compensationTypeOptions} disabled={componentDisabled || !compensationEnabled || compensationTypeResource.options === null} placeholder={compensationEnabled ? "请选择" : "选择包赔后可选"} /></CfgItem>
         </> : null}
         <ResponsibleEmployeeSelect className="delivery-info-section__responsibles" name="delivery_responsible_ids" label="交付操作人" employees={props.employees ?? []} />

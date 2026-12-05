@@ -44,6 +44,17 @@ MANAGED_OPTION_CODES = frozenset({
     "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE",
     "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM",
 })
+OPTION_CAPABILITIES = {
+    "LEAD_TYPE": frozenset({"disable", "default"}),
+    "CUSTOMER_SOURCE": frozenset({"disable", "default"}),
+    "COUNTERPARTY_TYPE": frozenset({"disable", "default"}),
+    "POOL_TYPE": frozenset({"disable", "default"}),
+    "SUPPLIER_SOURCE": frozenset({"disable"}),
+    "INTERMEDIARY_PLATFORM": frozenset({"disable", "default"}),
+    "INTERMEDIARY_TYPE": frozenset({"disable", "default"}),
+    "COMPENSATION_TYPE": frozenset({"disable", "default"}),
+    "STUDIO_EXPENSE_ITEM": frozenset({"disable", "default"}),
+}
 
 
 def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
@@ -169,11 +180,12 @@ def update_option_set(
         row.editable = payload.editable
     if payload.options is not None:
         incoming = _validate_options(payload.options)
-        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "COUNTERPARTY_TYPE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "POOL_TYPE"} and any("disabled" in item for item in incoming):
+        capabilities = OPTION_CAPABILITIES.get(code, frozenset())
+        if "disable" not in capabilities and any("disabled" in item for item in incoming):
             raise Validation("该字典不支持停用选项")
-        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE", "COUNTERPARTY_TYPE"} and any("is_default" in item for item in incoming):
+        if "default" not in capabilities and any("is_default" in item for item in incoming):
             raise Validation("该字典不支持默认选项")
-        if code in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE", "COUNTERPARTY_TYPE"}:
+        if "default" in capabilities:
             defaults = [item for item in incoming if item.get("is_default")]
             if len(defaults) > 1 or any(item.get("disabled") for item in defaults):
                 raise Validation("默认选项只能有一个，且须为启用状态")
@@ -239,7 +251,7 @@ def create_option_item(
     if not row.editable or code in fixed or code in {COMPANY_PROFIT_CODE, PERIOD_CONFIG_CODE, REMINDER_CODE}:
         raise Validation("该配置不支持新增字典项", details={"code": code})
     options = list(row.options or [])
-    if payload.is_default and code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"}:
+    if payload.is_default and "default" not in OPTION_CAPABILITIES.get(code, frozenset()):
         raise Validation("该字典不支持默认选项")
     if any(str(item.get("label", "")).strip() == payload.label for item in options):
         raise Validation("字典项名称已存在", code=ErrorCode.DUPLICATE_CODE, details={"label": payload.label})

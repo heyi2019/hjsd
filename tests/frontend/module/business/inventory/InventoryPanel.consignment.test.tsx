@@ -12,6 +12,8 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { optionSetsApi } from "@/shared/api/options.api";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");
@@ -38,6 +40,17 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each([false, true])("寄售平台默认项按已上架状态处理：已上架=%s", async (alreadyListed) => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"
+      ? { ...set, options: [{ value: "default_platform", label: "默认平台", is_default: true }] } : set) } as never);
+    clearOptionSetsCache();
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: alreadyListed ? [{ event_id: 1, platform: "default_platform", price: null, listed_at: "2026-10-12T09:10:00" }] : [] }] } as never);
+    renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const platform = await screen.findByRole("combobox", { name: "寄售平台" });
+    await waitFor(() => expect(platform).toBeEnabled());
+    if (alreadyListed) expect(platform.closest(".ant-select")).not.toHaveTextContent("默认平台");
+    else await waitFor(() => expect(platform.closest(".ant-select")).toHaveTextContent("默认平台"));
+  });
   it.each(["上架", "下架"])("%s 的员工名单加载失败后可在弹窗内重试", async (action) => {
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工加载失败"))
       .mockResolvedValueOnce([{ id: 1, username: "admin", display_name: "管理员", is_active: true }] as never);

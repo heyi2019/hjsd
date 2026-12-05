@@ -1,5 +1,6 @@
 import { Input, Typography } from "antd";
 import type { FormInstance } from "antd";
+import { useEffect, useRef } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
@@ -27,6 +28,19 @@ export function CustomerCreateModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
+  const initializedFields = useRef(new Set<string>());
+  useEffect(() => {
+    if (!createOpen) { initializedFields.current.clear(); return; }
+    if (!fieldConfigResource.ready) return;
+    for (const field of activeDefs) {
+      if (initializedFields.current.has(field.field_key)) continue;
+      initializedFields.current.add(field.field_key);
+      const choice = field.options?.find((item) => item.is_default && !item.disabled);
+      if (!choice || form.isFieldTouched(field.field_key) || form.getFieldValue(field.field_key) !== undefined) continue;
+      if (field.field_type === "SELECT") form.setFieldValue(field.field_key, choice.value);
+      if (field.field_type === "MULTI_SELECT") form.setFieldValue(field.field_key, [choice.value]);
+    }
+  }, [createOpen, activeDefs, fieldConfigResource.ready, form]);
   const createAction = (
     <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={CUSTOMER_CREATE_FORM_ID} loading={pending} disabled={!fieldConfigResource.ready}>
       建档

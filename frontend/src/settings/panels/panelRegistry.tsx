@@ -53,7 +53,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
   "customer-profile": () => <CustomerProfileSettingsPanel />,
   "counterparty-profile": () => <CounterpartyProfileSettingsPanel />,
-  "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" allowDisable description="维护工作室支出使用的费用科目。" />,
+  "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" allowDisable allowDefault description="维护工作室支出使用的费用科目。" />,
   "organization": () => <OrganizationSettingsPanel />,
   "audit": () => <AuditPanel />,
   "appearance": () => <AppearancePanel />,

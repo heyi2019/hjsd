@@ -43,12 +43,18 @@ export function PoolsPanel() {
     setMutationError(null);
     await reload();
   }, [reload]);
+  const writeInFlight = useRef(false);
+  const [writePending, setWritePending] = useState(false);
+  const withPoolWrite = async (action: () => Promise<void>) => {
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    setWritePending(true);
+    try { await action(); }
+    finally { writeInFlight.current = false; setWritePending(false); }
+  };
 
-  const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
-  const submit = async (values: Record<string, unknown>) => {
-    if (createInFlight.current) return;
-    createInFlight.current = true;
+  const submit = async (values: Record<string, unknown>) => withPoolWrite(async () => {
     setCreating(true);
     try {
       await poolsApi.create({
@@ -64,17 +70,16 @@ export function PoolsPanel() {
     } catch (err) {
       setMutationError(normalizeError(err));
     } finally {
-      createInFlight.current = false;
       setCreating(false);
     }
-  };
+  });
 
-  const toggleStatus = async (row: Pool) => {
+  const toggleStatus = async (row: Pool) => withPoolWrite(async () => {
     try { await poolsApi.setStatus(row.id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE"); appMessage.success(row.status === "ACTIVE" ? "资金账户已停用" : "资金账户已启用"); setMutationError(null); await reload(); }
     catch (err) { setMutationError(normalizeError(err)); }
-  };
+  });
 
-  const remove = async (row: Pool) => {
+  const remove = async (row: Pool) => withPoolWrite(async () => {
     try {
       await poolsApi.remove(row.id);
       appMessage.success("资金账户已删除");
@@ -83,13 +88,11 @@ export function PoolsPanel() {
     } catch (err) {
       setMutationError(normalizeError(err));
     }
-  };
+  });
 
-  const updateInFlight = useRef(false);
   const [updating, setUpdating] = useState(false);
-  const update = async (values: Record<string, unknown>) => {
-    if (!editing || updateInFlight.current) return;
-    updateInFlight.current = true;
+  const update = async (values: Record<string, unknown>) => withPoolWrite(async () => {
+    if (!editing) return;
     setUpdating(true);
     setEditError(null);
     try {
@@ -107,13 +110,12 @@ export function PoolsPanel() {
     } catch (err) {
       setEditError(normalizeError(err));
     } finally {
-      updateInFlight.current = false;
       setUpdating(false);
     }
-  };
+  });
 
   const closeEditing = () => {
-    if (updateInFlight.current) return;
+    if (writeInFlight.current) return;
     const stale = editError?.code === "VERSION_CONFLICT";
     setEditing(null);
     setEditError(null);
@@ -121,60 +123,46 @@ export function PoolsPanel() {
     if (stale) void reload();
   };
 
-  const [settingDefault, setSettingDefault] = useState(false);
-  const defaultInFlight = useRef(false);
-  const setPoolDefault = async (pool: Pool, checked: boolean) => {
-    if (defaultInFlight.current || reordering) return;
-    defaultInFlight.current = true;
-    setSettingDefault(true);
+  const setPoolDefault = async (pool: Pool, checked: boolean) => withPoolWrite(async () => {
     try {
       await poolsApi.update(pool.id, { is_default: checked, expected: { name: pool.name, pool_type: pool.pool_type, note: pool.note ?? null, is_default: Boolean(pool.is_default) } });
       setMutationError(null);
       await reload();
     } catch (err) {
       setMutationError(normalizeError(err));
-    } finally {
-      defaultInFlight.current = false;
-      setSettingDefault(false);
     }
-  };
+  });
 
-  const [reordering, setReordering] = useState(false);
-  const reorderInFlight = useRef(false);
-  const movePool = async (pool: Pool, offset: -1 | 1) => {
-    if (reorderInFlight.current || loading || error) return;
+  const movePool = async (pool: Pool, offset: -1 | 1) => withPoolWrite(async () => {
+    if (loading || error) return;
     const ids = rows.map((item) => item.id);
     const index = ids.indexOf(pool.id);
     const target = index + offset;
     if (index < 0 || target < 0 || target >= ids.length) return;
     const reordered = [...ids];
     [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-    reorderInFlight.current = true;
-    setReordering(true);
     try {
       await poolsApi.reorder(reordered, ids);
       setMutationError(null);
       await reload();
     } catch (err) {
       setMutationError(normalizeError(err));
-    } finally {
-      reorderInFlight.current = false;
-      setReordering(false);
     }
-  };
+  });
 
   const columns: ColumnsType<Pool> = [
     { title: "名称", dataIndex: "name", width: 160 },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "类型", dataIndex: "pool_type", width: 120, render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
     { title: "默认", dataIndex: "is_default", width: 70, render: (value: boolean | undefined, row) => (
-      <Checkbox checked={Boolean(value)} aria-label={`${row.name}设为默认`} disabled={!can("pool.manage") || loading || creating || reordering || settingDefault || row.status !== "ACTIVE"}
+      <Checkbox checked={Boolean(value)} aria-label={`${row.name}设为默认`} disabled={!can("pool.manage") || loading || writePending || row.status !== "ACTIVE"}
         onChange={(event) => void setPoolDefault(row, event.target.checked)} />
     ) },
     { title: "状态", dataIndex: "status", width: 90, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
-    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || reordering || settingDefault || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || reordering || settingDefault || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
+    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || writePending || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || writePending || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading || writePending} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"
+              disabled={loading || writePending}
               title={row.status === "ACTIVE" ? "停用该资金账户" : "启用该资金账户"}
               description={row.status === "ACTIVE"
                 ? "停用后不可登记新的收支、划转或押金；已有押金仍可退回、登记损失或取消。请先确认账户余额与在途业务。"
@@ -186,6 +174,7 @@ export function PoolsPanel() {
             </ConfirmButton><ConfirmButton
               permission="pool.manage"
               size="small"
+              disabled={loading || writePending}
               danger
               title="删除该资金账户"
               description="仅可删除没有流水及其他业务记录的资金账户；已有业务记录的账户只能停用。删除后不可恢复，请确认。"
@@ -197,7 +186,7 @@ export function PoolsPanel() {
   ];
   return (
     <Card className="glass" title="已配置资金账户" extra={!creatingOpen && <PermissionGate permission="pool.manage">
-      <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || creating}
+      <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
         aria-label="新增资金账户" onClick={() => {
           form.resetFields();
           const defaultType = poolTypeOptions.find((item) => item.is_default && !item.disabled)
@@ -224,7 +213,7 @@ export function PoolsPanel() {
         permission="pool.manage"
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
-        {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={creating}>
+        {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={writePending}>
           <CfgItem name="name" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>
@@ -242,14 +231,14 @@ export function PoolsPanel() {
         <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
         </BusinessRegistrationForm></FieldConfigScope>}
       </PermissionGate>
-      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存">
         <InlineError error={editError} />
         {editError?.code === "VERSION_CONFLICT" && <PermissionButton permission="pool.manage" size="small" onClick={closeEditing}>放弃修改并重新加载</PermissionButton>}
         <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={updating}>
+          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={writePending}>
           <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
           <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
           <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Checkbox /></CfgItem>

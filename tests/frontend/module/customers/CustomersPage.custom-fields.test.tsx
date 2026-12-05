@@ -182,6 +182,36 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     expect(vi.mocked(customersApi.create).mock.calls[0][0]).toMatchObject({ display_name: "王五", extra_values: { referrer: "老王" } });
   });
 
+  it("新建客户带出配置的单选和多选默认值", async () => {
+    const fields = liveFieldDefs.map((field) => field.field_key === "game_category" || field.field_key === "credit_level"
+      ? { ...field, options: field.options?.map((item, index) => ({ ...item, is_default: index === 1 })) }
+      : field);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fields);
+    resolveMockOnce(vi.mocked(customersApi.create), { customer: { id: 3 }, duplicate_candidates: [] });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await ui.click(screen.getByRole("button", { name: /新建/ }));
+    await ui.type(await screen.findByLabelText("名字"), "王五");
+    await ui.click(screen.getByRole("button", { name: /建\s*档/ }));
+    await waitFor(() => expect(customersApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      extra_values: expect.objectContaining({ game_category: ["和平精英"], credit_level: "一般" }),
+    })));
+  });
+
+  it("编辑客户时不把默认选项写入原本为空的字段", async () => {
+    const def = { ...liveFieldDefs[1], options: liveFieldDefs[1].options?.map((item, index) => ({ ...item, is_default: index === 1 })) };
+    const submit = vi.fn();
+    const fieldConfigResource = { config: {}, ready: true, loading: false, error: null, retry: () => undefined };
+    function Harness() {
+      const [form] = Form.useForm();
+      return <CustomerEditModal editTarget={{ ...customers[0], extra_values: {} } as never} activeDefs={[def]} fieldConfigResource={fieldConfigResource} editForm={form} onCancel={() => undefined} onSubmit={submit} />;
+    }
+    renderLight(<Harness />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "保存" }));
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit.mock.calls[0][0].credit_level).toBeUndefined();
+  });
+
   it.each([["新建", "必填"], ["编辑", "必填"], ["新建", "条件必填"], ["编辑", "条件必填"]])(
     "客户%s时自定义文本%s不接受纯空白", async (mode, requiredMode) => {
       const def = { ...liveFieldDefs[2], required: requiredMode === "必填",

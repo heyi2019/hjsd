@@ -19,7 +19,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -107,6 +107,20 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("新增支出带出费用科目的默认项，编辑历史流水不覆盖", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "STUDIO_EXPENSE_ITEM"
+      ? { ...set, options: set.options.map((item) => ({ ...item, is_default: item.value === "日用" })) } : set) } as never);
+    clearOptionSetsCache();
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "记一笔" }));
+    let dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "科目" }).closest(".ant-select")).toHaveTextContent("日用"));
+    await ui.click(within(dialog).getByRole("button", { name: "Close" }));
+    const row = (await screen.findByText("CF-001")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "科目" }).closest(".ant-select")).toHaveTextContent("房租"));
+  });
   it.each(["登记", "编辑"])("工作室收支%s提交期间锁定金额", async (action) => {
     if (action === "登记") vi.mocked(cashflowsApi.create).mockReturnValueOnce(new Promise(() => {}));
     else vi.mocked(cashflowsApi.update).mockReturnValueOnce(new Promise(() => {}));

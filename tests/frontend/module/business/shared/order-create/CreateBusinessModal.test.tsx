@@ -62,6 +62,26 @@ it("包赔选项改名后仍启用包赔类型", async () => {
   await waitFor(() => expect(screen.getByLabelText("包赔类型")).toBeEnabled());
 });
 
+it("交付信息带出已配置的中介默认值", async () => {
+  clearOptionSetsCache();
+  resolveMock(vi.mocked(optionSetsApi.list), { items: [
+    { code: "INTERMEDIARY_PLATFORM", options: [{ value: "platform_1", label: "平台甲", is_default: true }] },
+    { code: "INTERMEDIARY_TYPE", options: [{ value: "type_1", label: "包赔", behavior: "COMPENSATION", is_default: true }, { value: "type_2", label: "普通中介" }] },
+    { code: "COMPENSATION_TYPE", options: [{ value: "cover_1", label: "首保", is_default: true }] },
+  ] });
+  const submit = vi.fn();
+  renderLight(<Form initialValues={{ delivery_responsible_ids: [1] }} onFinish={submit}><DeliveryInfoSection showIntermediary /><button type="submit">提交</button></Form>, { user: "admin" });
+  await waitFor(() => expect(screen.getByLabelText("包赔类型").closest(".ant-select")).toHaveTextContent("首保"));
+  await userEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ intermediary_platform: "platform_1", intermediary_type: "type_1", compensation_type: "cover_1" })));
+  await userEvent.click(screen.getByLabelText("中介类型"));
+  await userEvent.click(await screen.findByText("普通中介", { selector: ".ant-select-item-option-content" }));
+  submit.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalled());
+  expect(submit.mock.calls[0][0].compensation_type).toBeUndefined();
+});
+
 it("建单提交期间客户来源和其他来源都不可编辑", async () => {
   renderLight(<Form disabled initialValues={{ customer_source: "其他", customer_source_other: "线下" }}>
     <CustomerSourceFields name="customer_source" otherName="customer_source_other" />

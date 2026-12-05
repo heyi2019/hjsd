@@ -246,6 +246,22 @@ def test_new_customer_source_can_be_default(seeded_client, seeded_db, headers):
     assert defaults == ["新渠道"]
 
 
+@pytest.mark.parametrize("code", ["INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
+def test_business_dictionary_can_configure_one_enabled_default(seeded_client, seeded_db, headers, code):
+    from scripts.test_example_seed import seed_example_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    seed_example_catalog(seeded_db)
+    url = f"{OPTION_SETS}/{code}"
+    original = seeded_client.get(url, headers=headers).json()["options"]
+    assert original
+    changed = [{**item, "is_default": index == 0} for index, item in enumerate(original)]
+    result = _put_options(seeded_client, url, json={"options": changed}, headers=headers)
+    assert result.status_code == 200, result.text
+    added = seeded_client.post(f"{url}/items", json={"label": "新分类", "is_default": True}, headers=headers)
+    assert added.status_code == 201, added.text
+    assert [item["label"] for item in added.json()["options"] if item.get("is_default")] == ["新分类"]
+
+
 def test_example_dictionary_seed_has_codes_and_special_behavior(seeded_db):
     from scripts.test_example_seed import seed_example_catalog
     seed_catalog(seeded_db, actor="pytest")
@@ -362,3 +378,22 @@ def test_customer_field_option_disabled_state_round_trips(seeded_client, seeded_
     enabled = seeded_client.patch(f"/api/order-form-fields/{field['id']}", headers=headers,
                                  json={"options": original, "expected_options": disabled})
     assert enabled.status_code == 200, enabled.text
+
+
+def test_customer_field_default_round_trips_and_rejects_invalid_defaults(seeded_client, seeded_db, headers):
+    created = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": "CUSTOMER", "field_key": "test_default", "label": "等级",
+        "field_type": "SELECT", "options": [{"value": "", "label": "甲"}, {"value": "", "label": "乙"}],
+    })
+    assert created.status_code == 201, created.text
+    field = created.json()
+    original = field["options"]
+    options = [{**item, "is_default": index == 1} for index, item in enumerate(original)]
+    url = f"/api/order-form-fields/{field['id']}"
+    saved = seeded_client.patch(url, headers=headers, json={"options": options, "expected_options": original})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["options"] == options
+    invalid = [{**item, "is_default": True} for item in options]
+    assert seeded_client.patch(url, headers=headers, json={"options": invalid, "expected_options": options}).status_code == 422
+    invalid = [{**item, "disabled": True} if item["is_default"] else item for item in options]
+    assert seeded_client.patch(url, headers=headers, json={"options": invalid, "expected_options": options}).status_code == 422

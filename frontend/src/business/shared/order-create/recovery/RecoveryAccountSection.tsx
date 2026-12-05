@@ -101,6 +101,8 @@ export function RecoveryAccountSection(props: {
   employees?: EmployeeOption[];
   businessResponsibleLabel?: string;
   showIntermediaryDelivery?: boolean;
+  active?: boolean;
+  onDeliveryDefault?: (name: string, value: string) => void;
 }) {
   const fieldNames = {
     gameType: "game_type",
@@ -196,7 +198,7 @@ export function RecoveryAccountSection(props: {
       </CfgItem>
       {props.accountExtras}
       {props.children}
-      <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} />
+      <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
     </BusinessRegistrationSection>
   );
 }

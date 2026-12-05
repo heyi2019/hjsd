@@ -13,12 +13,15 @@ class FieldOption(BaseModel):
     value: str = ""
     label: str
     disabled: bool | None = None
+    is_default: bool | None = None
 
     @model_serializer(mode="wrap")
     def omit_unset_disabled(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
         if data.get("disabled") is None:
             data.pop("disabled", None)
+        if data.get("is_default") is None:
+            data.pop("is_default", None)
         return data
 
 

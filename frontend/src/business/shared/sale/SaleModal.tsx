@@ -233,7 +233,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}
           onValuesChange={(changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); }}>
           <RecoveryCustomerSection title={buyerInfoTitle} customerOptional />
-          <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator />
+          <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
           <SaleFinanceCard
             isConsignment={isConsignment}
             paymentMethod={paymentMethod}

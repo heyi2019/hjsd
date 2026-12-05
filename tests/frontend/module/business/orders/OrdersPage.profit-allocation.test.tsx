@@ -825,15 +825,22 @@ describe("OrdersPage：订单分润", () => {
   it("分润保存成功后不等待台账刷新即可关闭弹窗", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse(actionAllocationRows, { order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00" }));
     await openLedger();
+    await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
+    await ui.click(screen.getByRole("option", { name: "待分润" }));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" })));
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
     let finish!: (value: never) => void;
     const slowReload = new Promise<never>((resolve) => { finish = resolve; });
     vi.mocked(ordersApi.listPage).mockReturnValueOnce(slowReload);
+    vi.mocked(ordersApi.ledgerSummary).mockClear();
+    vi.mocked(ordersApi.ledgerSummary).mockResolvedValueOnce(orderLedgerSummary({ total_count: 0 }));
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /分润 · HS-2026-0001/ })).toBeNull());
-    await act(async () => { finish(pageResponse(orders) as never); await slowReload; });
+    await act(async () => { finish(pageResponse([]) as never); await slowReload; });
+    await waitFor(() => expect(screen.queryByText(order1.order_no)).not.toBeInTheDocument());
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledWith(expect.objectContaining({ allocation_status: "pending" }));
   });
 
   it("分润：提交表单数据并由后端决定保存口径", async () => {

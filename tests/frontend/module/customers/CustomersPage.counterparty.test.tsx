@@ -15,7 +15,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { resolveMockOnce } from "@fixtures/mock-api";
-import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";
+import { customerDetail, customerSummary, optionSet, pageResponse } from "@fixtures/api-responses";
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
@@ -245,7 +245,12 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("tab", { name: /合作方/ }));
     await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1));
     await user.click(await screen.findByRole("button", { name: "新建合作方" }));
-    await screen.findByRole("dialog", { name: "新建合作方" });
+    const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
+      code: "COUNTERPARTY_TYPE", editable: false, options: [{ value: "PEER", label: "同行商户" }],
+    })] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    expect(await within(dialog).findByText("同行商户")).toBeVisible();
     await screen.findByLabelText("名称");
     expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
   });

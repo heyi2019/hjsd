@@ -136,6 +136,33 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByTestId("center-nav-order-types")).toHaveClass("config-center__item--active");
   });
 
+  it("合作方类型只允许修改显示名称，保留原编码和顺序", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    const options = [
+      { value: "PEER", label: "同行" },
+      { value: "SUPPLIER", label: "供货方" },
+      { value: "PLATFORM", label: "平台" },
+    ];
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "COUNTERPARTY_TYPE", options }));
+    const ui = userEvent.setup();
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "合作方类型" }));
+    const panel = within(screen.getByTestId("center-content"));
+    const peerRow = (await panel.findByText("同行")).closest("tr")!;
+    expect(panel.queryByRole("button", { name: "新增合作方类型" })).toBeNull();
+    await ui.click(within(peerRow).getByText("编辑"));
+    expect(panel.queryByRole("button", { name: /新增|上移|下移|删除/ })).toBeNull();
+    const input = panel.getByDisplayValue("同行");
+    await ui.clear(input);
+    await ui.type(input, "同行商户");
+    await ui.click(panel.getByRole("button", { name: "保存合作方类型" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("COUNTERPARTY_TYPE", {
+      expected_options: options,
+      options: [{ value: "PEER", label: "同行商户" }, ...options.slice(1)],
+    }));
+  });
+
   it("可在业务主数据中维护供货方来源和工作室费用科目", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);

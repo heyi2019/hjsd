@@ -49,6 +49,10 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "pools": () => <PoolsAndRoutesPanel />,
   "game-types": () => <GameTypeSettingsPanel />,
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
+  "counterparty-types": () => (
+    <OptionDictionarySection key="counterparty-types" code="COUNTERPARTY_TYPE" title="合作方类型"
+      description="修改显示名称后，合作方建档时会显示新名称。" renameOnly />
+  ),
   "party-sources": () => <PartySourceSettingsPanel />,
   "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" description="维护工作室支出使用的费用科目。" />,
   "organization": () => <OrganizationSettingsPanel />,

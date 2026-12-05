@@ -12,8 +12,8 @@ import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate } from "../../shared/ui";
 
-export function OptionDictionarySection({ code, title, description, linkedField }: {
-  code: string; title: string; description: string; linkedField?: CustomDictionaryField;
+export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false }: {
+  code: string; title: string; description: string; linkedField?: CustomDictionaryField; renameOnly?: boolean;
 }) {
   const [editingValue, setEditingValue] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
@@ -70,7 +70,7 @@ export function OptionDictionarySection({ code, title, description, linkedField 
       ? orderFormFieldsApi.update(linkedFieldId, { options, expected_options: rows })
       : optionSetsApi.update(code, { options, expected_options: rows }), onSuccess);
   const save = async ({ option }: { option: string }) => {
-    if (!canEdit) return;
+    if (!canEdit || (renameOnly && editingValue === null)) return;
     const label = option.trim(); if (!label) return;
     if (rows.some((item) => item.value !== editingValue && item.label === label)) { form.setFields([{ name: "option", errors: [`${title}不能重复`] }]); return; }
     const onSuccess = () => {
@@ -100,32 +100,34 @@ export function OptionDictionarySection({ code, title, description, linkedField 
     { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
     { title: "操作", render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
       <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => { setEditingValue(row.value); form.setFieldsValue({ option: row.label }); }}>编辑</PermissionButton>
-      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
-      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
-      <ConfirmButton
-        permission={permission}
-        size="small"
-        danger
-        disabled={!canEdit}
-        title={`删除${title}「${row.label}」？`}
-        description="删除后不可恢复。"
-        okText="删除"
-        onConfirm={async () => {
-          await updateOptions(rows.filter((item) => item.value !== row.value), () => appMessage.success(`${title}已删除`));
-        }}
-      >
-        删除
-      </ConfirmButton>
+      {!renameOnly && <>
+        <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
+        <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
+        <ConfirmButton
+          permission={permission}
+          size="small"
+          danger
+          disabled={!canEdit}
+          title={`删除${title}「${row.label}」？`}
+          description="删除后不可恢复。"
+          okText="删除"
+          onConfirm={async () => {
+            await updateOptions(rows.filter((item) => item.value !== row.value), () => appMessage.success(`${title}已删除`));
+          }}
+        >
+          删除
+        </ConfirmButton>
+      </>}
     </Space></PermissionGate> },
   ];
   return <Card size="small" title={title}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} /><Typography.Paragraph type="secondary">{description}</Typography.Paragraph>
     <DataTable<OptionItem> className="master-data-records" mobileSummary={["label", "sort_order"]} columns={columns} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
-    <PermissionGate permission={permission}><FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={!canEdit}>
+    <PermissionGate permission={permission}><div hidden={renameOnly && editingValue === null}><FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
-      <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit">{editingValue ? `保存${title}` : `新增${title}`}</PermissionButton></Form.Item>
+      <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving}>{editingValue ? `保存${title}` : `新增${title}`}</PermissionButton></Form.Item>
       {editingValue ? <Form.Item><PermissionButton permission={permission} onClick={() => { setEditingValue(null); form.resetFields(); }}>取消编辑</PermissionButton></Form.Item> : null}
-    </BusinessRegistrationForm></FieldConfigScope></PermissionGate>
+    </BusinessRegistrationForm></FieldConfigScope></div></PermissionGate>
   </Card>;
 }
 

@@ -100,6 +100,14 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     optionSetCodes: ["INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE"],
   },
   {
+    key: "counterparty-types",
+    label: "合作方类型",
+    summary: "维护合作方建档使用的类型名称",
+    group: "MASTER",
+    entityTypes: [],
+    optionSetCodes: ["COUNTERPARTY_TYPE"],
+  },
+  {
     key: "party-sources",
     label: "参与方来源",
     summary: "维护客户来源与供货方来源选项",

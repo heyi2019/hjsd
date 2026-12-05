@@ -4,6 +4,7 @@
 
 export interface MonthlyPnlRow {
   month: string;
+  net_profit: string;
   sales_income: string;
   studio_other_income: string;
   cost: string;
@@ -66,6 +67,7 @@ export interface BusinessPnlReport {
 }
 
 export interface DataCenterSummary {
+  net_profit: string;
   order_count: number;
   active_order_count: number;
   sold_cost: string;

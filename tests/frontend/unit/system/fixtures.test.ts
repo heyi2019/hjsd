@@ -80,6 +80,7 @@ describe("测试夹具隔离", () => {
       account_sale_profit: "0.00",
       studio_other_income: "0.00",
       profit: "80.00",
+      net_profit: "0.00",
     });
     expect(listResponse([{ id: 1 }])).toEqual({ items: [{ id: 1 }], total: 1 });
     expect(listResponse([{ id: 1 }], 3)).toEqual({ items: [{ id: 1 }], total: 3 });

@@ -211,11 +211,13 @@ class TestMonthlyPnl:
         assert october["cost"] == Decimal("100.00")
         assert october["operating_expense"] == Decimal("30.00")
         assert october["operating_profit"] == Decimal("50.00")
+        assert october["net_profit"] == Decimal("50.00")
 
         november = _month_item(monthly_pnl_report(seeded_db, from_date=later, to_date=later), "2026-11")
         assert november["studio_other_income"] == Decimal("-20.00")
         assert november["operating_expense"] == Decimal("-30.00")
         assert november["operating_profit"] == Decimal("10.00")
+        assert november["net_profit"] == Decimal("10.00")
 
         for day, income, cost, profit in (
             (D, "20.00", "30.00", "50.00"),
@@ -406,3 +408,43 @@ class TestReports:
         assert month
         assert month[0]["cost"] == 1300
         assert month[0]["operating_expense"] == 0
+
+
+def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order = _order(seeded_db)
+    post_event(seeded_db, order.id, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')
+    post_event(seeded_db, order.id, event_type='SELL', amount='160', occurred_on=D, actor='pytest')
+    for no, direction, amount, source, attribute, category, order_id in (
+        ('test-deposit-hold', 'OUT', '40', 'DEPOSIT', 'DEPOSIT', 'DEPOSIT_HOLD', order.id),
+        ('test-deposit-back', 'IN', '10', 'DEPOSIT', 'DEPOSIT', 'DEPOSIT_RELEASE', order.id),
+        ('test-transfer', 'OUT', '50', 'TRANSFER', 'INTERNAL_TRANSFER', 'OTHER', None),
+        ('test-other', 'IN', '20', 'MANUAL', 'SELF_REVENUE', 'OTHER', None),
+    ):
+        seeded_db.add(Cashflow(flow_no=no, pool_id=1, occurred_on=D, direction=direction,
+            amount=Decimal(amount), source_type=source, source_id='test' if source == 'TRANSFER' else None,
+            accounting_attribute=attribute, category=category, order_id=order_id))
+    seeded_db.flush()
+    report = monthly_pnl_report(seeded_db)
+    assert _month_item(report, '2026-10')['net_profit'] == Decimal('80')
+    assert report['total']['net_profit'] == Decimal('80')
+    response = seeded_client.get('/api/reports/data-center', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()['net_profit']) == Decimal('80')
+
+
+def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, seeded_client, headers):
+    from app.finance.cashflow.writes.studio import delete_cashflow
+    from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction='OUT', ledger_type='STUDIO',
+        accounting_attribute='OPERATING_EXPENSE', category='RENT', amount='30', actor='pytest')
+    period = {'from': D.isoformat(), 'to': D.isoformat()}
+    before = seeded_client.get('/api/reports/data-center', params=period, headers=headers)
+    assert Decimal(before.json()['net_profit']) == Decimal('-30')
+    expected = StudioCashflowDeleteExpected.model_validate(flow, from_attributes=True)
+    delete_cashflow(seeded_db, flow.id, expected=expected, actor='pytest')
+    after = seeded_client.get('/api/reports/data-center', params=period, headers=headers)
+    assert Decimal(after.json()['net_profit']) == Decimal('0')
+    assert monthly_pnl_report(seeded_db, from_date=D, to_date=D)['total']['net_profit'] == Decimal('0')

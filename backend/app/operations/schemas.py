@@ -14,6 +14,7 @@ class ReportModel(BaseModel):
 
 class MonthlyPnlItemOut(ReportModel):
     month: str
+    net_profit: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     cost: Decimal
@@ -23,6 +24,7 @@ class MonthlyPnlItemOut(ReportModel):
 
 
 class MonthlyPnlTotalOut(ReportModel):
+    net_profit: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     cost: Decimal
@@ -126,6 +128,7 @@ class FinanceOverviewOut(BaseModel):
 
 
 class DataCenterOut(ReportModel):
+    net_profit: Decimal
     order_count: int
     active_order_count: int
     sold_cost: Decimal

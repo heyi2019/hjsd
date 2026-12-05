@@ -19,6 +19,7 @@ const summary = dataCenterSummary({
   account_sale_profit: "60.00",
   studio_other_income: "20.00",
   profit: "50.00",
+  net_profit: "80.00",
 });
 
 beforeEach(() => {
@@ -49,6 +50,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("账号售出利润").closest(".ui-stat")?.textContent).toContain("60.00");
     expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
     expect(screen.getByText("利润").closest(".ui-stat")?.textContent).toContain("50.00");
+    expect(screen.getByText("当期净利润").closest(".ui-stat")?.textContent).toContain("80.00");
   });
 
   it("日期范围只传给经营指标接口", async () => {

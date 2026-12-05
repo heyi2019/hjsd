@@ -158,6 +158,7 @@ export function dataCenterSummary(overrides: Partial<DataCenterSummary> = {}): D
     account_sale_profit: "0.00",
     studio_other_income: "0.00",
     profit: "0.00",
+    net_profit: "0.00",
     ...overrides,
   };
 }

@@ -18,6 +18,7 @@ from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts
 from app.business.inventory.inventory import in_transit_cost_by_entry_date
 
+from .reports.monthly_pnl import monthly_pnl_report
 from ._shared import ZERO, _apply_order_scope, _validate_date_range, cashflow_totals_by_order, profit_report_filters
 
 
@@ -96,4 +97,5 @@ def data_center_summary(
         "account_sale_profit": to_money(account_sale_profit),
         "studio_other_income": studio_other_income,
         "profit": to_money(account_sale_profit + studio_other_income - studio_cost),
+        "net_profit": monthly_pnl_report(session, from_date=from_date, to_date=to_date, user=user)["total"]["net_profit"],
     }

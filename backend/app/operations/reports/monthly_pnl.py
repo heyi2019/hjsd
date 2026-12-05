@@ -130,11 +130,46 @@ def monthly_pnl_report(
         studio_income[_month_key(occurred_on)] += income
         operating[_month_key(occurred_on)] += expense
 
+    # 当期净利润：已售订单按售出月归期，其他收支按实际发生月；押金和内部划转排除。
+    net_profit: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for order_id, (income, expense, _account_cost) in totals.items():
+        net_profit[_month_key(sale_dates[order_id])] += income - expense
+
+    excluded = (CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)
+    all_flows = session.scalars(select(Cashflow).where(
+        or_(Cashflow.order_id.in_(sale_dates), Cashflow.order_id.is_(None)),
+        Cashflow.deleted_at.is_(None),
+    )).all()
+    reversal_ids = {flow.source_id for flow in all_flows
+                    if flow.source_type == CashflowSourceType.REVERSAL.value and flow.source_id}
+    originals = {flow.flow_no: flow for flow in session.scalars(
+        select(Cashflow).where(Cashflow.flow_no.in_(reversal_ids))
+    )} if reversal_ids else {}
+    for flow in all_flows:
+        original = originals.get(flow.source_id) if flow.source_type == CashflowSourceType.REVERSAL.value else None
+        effective = original or flow
+        is_excluded = (effective.source_type in excluded or
+                       effective.accounting_attribute in (AccountingAttribute.DEPOSIT.value, AccountingAttribute.INTERNAL_TRANSFER.value))
+        signed = to_money_or_zero(flow.amount) * (1 if flow.direction == Direction.IN.value else -1)
+        if flow.order_id is not None:
+            # 订单总额已经含押金占用/退回，只需把这部分从净利润中移除。
+            if is_excluded and (flow.accounting_attribute != AccountingAttribute.DEPOSIT.value
+                                or flow.direction == Direction.IN.value or flow.category == "DEPOSIT_HOLD"):
+                net_profit[_month_key(sale_dates[flow.order_id])] -= signed
+        elif not is_excluded:
+            if pool_ids is not None and flow.pool_id not in pool_ids:
+                continue
+            if from_date is not None and flow.occurred_on < from_date:
+                continue
+            if to_date is not None and flow.occurred_on > to_date:
+                continue
+            net_profit[_month_key(flow.occurred_on)] += signed
+
     for bucket in (revenue, cost, operating, rebate_income, studio_income):
         for month in list(bucket):
             if bucket[month] == ZERO:
                 del bucket[month]
-    months = sorted(set(revenue) | set(cost) | set(operating) | set(rebate_income) | set(studio_income))
+    months = sorted(set(revenue) | set(cost) | set(operating) | set(rebate_income) | set(studio_income) | set(net_profit))
     items = []
     for month in months:
         income = revenue[month]
@@ -144,6 +179,7 @@ def monthly_pnl_report(
         items.append(
             {
                 "month": month,
+                "net_profit": net_profit[month],
                 "sales_income": income,
                 "studio_other_income": studio_income[month],
                 "cost": month_cost,
@@ -156,6 +192,7 @@ def monthly_pnl_report(
     return {
         "items": items,
         "total": {
+            "net_profit": _sum_report_field(items, "net_profit"),
             "sales_income": _sum_report_field(items, "sales_income"),
             "studio_other_income": _sum_report_field(items, "studio_other_income"),
             "cost": _sum_report_field(items, "cost"),

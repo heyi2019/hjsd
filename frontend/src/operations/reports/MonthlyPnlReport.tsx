@@ -22,6 +22,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
+    { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
     { title: "销售收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室其他收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
@@ -47,11 +48,11 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       <StatRow
         items={[
           { label: "销售收入", amount: data?.total.sales_income ?? "-" },
-          { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
+          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />
       <DataTable<MonthlyPnlRow>
-        mobileSummary={["month", "operating_profit", "sales_income", "cost"]}
+        mobileSummary={["month", "net_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

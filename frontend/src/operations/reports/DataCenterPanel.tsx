@@ -69,6 +69,7 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
           { label: "账号售出利润", amount: summary?.account_sale_profit ?? "—", tone: "auto" },
           { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—", tone: "auto" },
           { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
+          { label: "当期净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
         ]}
       />
 

@@ -160,7 +160,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "用户账号、角色权限、团队与资金可见范围",
     group: "ORG",
     permission: "user.manage",
-    entityTypes: ["user"],
+    entityTypes: ["user", "team"],
   },
   {
     key: "sequences",
@@ -194,7 +194,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "下载订单导入模板，预检并导入台账与所选明细",
     group: "OPS",
     permission: "order.create",
-    entityTypes: [],
+    entityTypes: ["order_import_batch"],
   },
   {
     key: "appearance",

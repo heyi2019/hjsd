@@ -166,6 +166,21 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getAllByText("订单导入批次")).toHaveLength(2);
   });
 
+  it.each([
+    ["team", "人员与团队", "user,team"],
+    ["order_import_batch", "订单导入", "order_import_batch"],
+  ])("%s 审计记录显示并支持按%s筛选", async (entityType, itemLabel, filterTypes) => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: entityType, entity_id: "audit-target" }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const row = (await screen.findByText("audit-target")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(itemLabel)).toBeInTheDocument();
+
+    const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
+    await ui.click(configSelect);
+    await ui.click(await screen.findByText(itemLabel, { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: filterTypes })));
+  });
+
   it("常见审计对象和资金流水编辑动作显示中文，未知类型保留原值", async () => {
     const samples = [
       ["deposit", "押金"], ["rebate_record", "返点记录"], ["reconciliation", "对账"],

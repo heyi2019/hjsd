@@ -13,7 +13,7 @@ from app.domain.notifications import Notification
 from app.domain.options import OptionSet
 from app.domain.users import User
 from app.business.profit_allocation.write import set_allocations
-from app.workbench.notifications.service import PROFIT_ALLOCATED, PROFIT_PENDING
+from app.workbench.notifications.service import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.shared.fixed_option_codes import REMINDER_CODE
 
 
@@ -68,13 +68,24 @@ def test_profit_notification_setting_controls_new_messages_only(seeded_db):
                               ("modified", "profit_modified_enabled"))
         ]
         order = sell_and_allocate(stage)
+        initial = messages(order)
+        assert [item.notification_type for item in initial] == {
+            "pending": [PROFIT_PENDING], "allocated": [PROFIT_ALLOCATED], "modified": [],
+        }[stage]
         changed = [{"user_id": seller_id, "role": "OWNER", "allocation_rate": "60"}]
         set_allocations(seeded_db, order.id, items=changed, actor="pytest")
+        updated = messages(order)
+        if stage == "modified":
+            assert len(updated) == 2
+            assert {(item.recipient_user_id, item.notification_type, item.title) for item in updated} == {
+                (seller_id, PROFIT_ALLOCATED, "订单分润已修改"),
+                (recipient_id, PROFIT_REMOVED, "订单分润已修改"),
+            }
+        else:
+            assert {item.id for item in updated} == {item.id for item in initial}
+
         set_allocations(seeded_db, order.id, items=changed, actor="pytest")
-        assert sorted(item.title for item in messages(order)) == {
-            "pending": ["订单分润待配置"], "allocated": ["订单分润已配置"],
-            "modified": ["订单分润已修改", "订单分润已修改"],
-        }[stage]
+        assert {item.id for item in messages(order)} == {item.id for item in updated}
 
     configure("false")
     with pytest.raises(Validation, match="业务提醒开关配置无效"):

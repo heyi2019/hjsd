@@ -9,6 +9,24 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
+def verify_lead_status_options(before, after, *, migration_applied):
+    """Only the 0010 correction to the legacy OPEN label is permitted."""
+    if before is None:
+        if after is not None:
+            raise ValueError("需求状态字典被新增")
+        return
+    if not isinstance(before, list) or any(not isinstance(item, dict) for item in before):
+        raise ValueError("需求状态字典格式异常")
+    expected = [
+        {**item, "label": "待跟进"}
+        if migration_applied and item.get("value") == "OPEN" and item.get("label") == "未结算"
+        else item
+        for item in before
+    ]
+    if after != expected:
+        raise ValueError("需求状态字典发生未声明的变更")
+
+
 def verify_audit_action_options(before, after, labels, *, migration_applied):
     """只允许已跨越迁移声明的系统动作文案变更，其他配置逐项保持。"""
     if before is None:

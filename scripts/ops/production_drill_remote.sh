@@ -70,7 +70,7 @@ query_database() {
   docker compose exec -T db sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -A -t -c "$2"' sh "$database" "$1" </dev/null
 }
 rows_sql="SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM cashflow), (SELECT count(*) FROM pools), (SELECT count(*) FROM teams), (SELECT count(*) FROM users), (SELECT count(*) FROM game_type_options)"
-labels_body="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code NOT IN ('GAME_REFERENCE_ARCHIVE', 'AUDIT_ACTION')"
+labels_body="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code NOT IN ('GAME_REFERENCE_ARCHIVE', 'AUDIT_ACTION', 'LEAD_STATUS')"
 labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
 # 明细查询仅在摘要不一致时用于白名单判定（0005 迁移有意新增押金部分损失状态）。
 labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
@@ -95,7 +95,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 sys.path.insert(0, '/candidate/backend')
-from scripts.release_form_field_impact import verify_audit_action_options, verify_migration_fields
+from scripts.release_form_field_impact import verify_audit_action_options, verify_lead_status_options, verify_migration_fields
 
 def migration_field_snapshot(engine):
     with engine.connect() as connection:
@@ -134,14 +134,20 @@ cfg = Config('/candidate/backend/alembic.ini')
 before_revision, before_rows = migration_field_snapshot(engine)
 with engine.connect() as connection:
     before_audit = connection.execute(text("SELECT options FROM option_sets WHERE code='AUDIT_ACTION'")).first()
+    before_lead = connection.execute(text("SELECT options FROM option_sets WHERE code='LEAD_STATUS'")).first()
 subprocess.run(['alembic', 'upgrade', 'head'], env=env, check=True)
 after_revision, after_rows = migration_field_snapshot(engine)
 verify_migration_fields(before_revision, after_revision, before_rows, after_rows, cfg)
 with engine.connect() as connection:
     after_audit = connection.execute(text("SELECT options FROM option_sets WHERE code='AUDIT_ACTION'")).first()
+    after_lead = connection.execute(text("SELECT options FROM option_sets WHERE code='LEAD_STATUS'")).first()
 if (before_audit is None) != (after_audit is None):
     raise RuntimeError('审计动作字典被新增或删除')
 scripts = ScriptDirectory.from_config(cfg)
+if (before_lead is None) != (after_lead is None):
+    raise RuntimeError('需求状态字典被新增或删除')
+crossed_0010 = any(revision.revision == '0010' for revision in scripts.iterate_revisions(after_revision, before_revision))
+verify_lead_status_options(before_lead[0] if before_lead else None, after_lead[0] if after_lead else None, migration_applied=crossed_0010)
 crossed_0008 = any(revision.revision == '0008' for revision in scripts.iterate_revisions(after_revision, before_revision))
 labels = run_path('/candidate/backend/alembic/steps_0008/0010_audit_action_labels.py')['LABELS']
 verify_audit_action_options(before_audit[0] if before_audit else None, after_audit[0] if after_audit else None, labels, migration_applied=crossed_0008)

@@ -739,3 +739,19 @@ def test_release_audit_labels_allow_only_declared_system_updates():
     with pytest.raises(ValueError):
         verify_audit_action_options(before, expected, labels, migration_applied=False)
     verify_audit_action_options(None, None, labels, migration_applied=True)
+
+
+def test_lead_status_migration_only_changes_the_legacy_open_label():
+    from scripts.release_form_field_impact import verify_lead_status_options
+
+    before = [{"value": "OPEN", "label": "未结算"}, {"value": "CLOSED", "label": "已关闭"}]
+    expected = [{"value": "OPEN", "label": "待跟进"}, before[1]]
+    verify_lead_status_options(before, expected, migration_applied=True)
+    verify_lead_status_options(before, before, migration_applied=False)
+    custom = [{"value": "OPEN", "label": "自定义"}]
+    verify_lead_status_options(custom, custom, migration_applied=True)
+    for invalid in (before, [expected[0], {"value": "CLOSED", "label": "其他"}], None):
+        with pytest.raises(ValueError):
+            verify_lead_status_options(before, invalid, migration_applied=True)
+    with pytest.raises(ValueError):
+        verify_lead_status_options(before, expected, migration_applied=False)

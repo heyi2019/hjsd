@@ -19,6 +19,8 @@ export const BUSINESS_TYPE_LABEL: Record<string, string> = {
   CONSIGNMENT: "代挂",
 };
 
+export const POOL_STATUS_LABEL: Record<string, string> = { ACTIVE: "启用", DISABLED: "停用" };
+
 export const POOL_TYPE_LABEL: Record<string, string> = {
   INVEST: "投资款",
   PROFIT: "利润",

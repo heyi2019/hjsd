@@ -9,3 +9,36 @@
 .game-type-settings__container .ui-form-spaced {
   margin-top: var(--space-3);
 }
+
+.config-center .game-type-settings__editor {
+  padding: var(--space-2) var(--space-3);
+}
+
+.config-center .game-type-settings__editor h5 {
+  margin-bottom: var(--space-1);
+}
+
+.config-center .game-type-settings__editor .settings-editor {
+  gap: var(--space-1) var(--space-3);
+  margin-top: 0;
+  align-items: flex-start;
+}
+
+.config-center .game-type-settings__editor .settings-editor > .ant-form-item {
+  margin: 0;
+}
+
+.config-center .game-type-settings__editor .ant-input-number {
+  width: 5em;
+}
+
+.game-type-settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.game-type-settings__header .ant-typography {
+  margin-bottom: 0;
+}

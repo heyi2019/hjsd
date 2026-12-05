@@ -3,14 +3,14 @@ import { OptionDictionarySection } from "./OptionDictionarySection";
 
 export function CounterpartyProfileSettingsPanel() {
   return (
-    <Tabs destroyOnHidden items={[
+    <Tabs className="dictionary-tabs" destroyOnHidden items={[
       {
         key: "supplier-source", label: "供货方来源",
-        children: <OptionDictionarySection code="SUPPLIER_SOURCE" title="供货方来源主数据" />,
+        children: <OptionDictionarySection code="SUPPLIER_SOURCE" title="供货方来源分类" allowDisable />,
       },
       {
         key: "counterparty-type", label: "合作方类型",
-        children: <OptionDictionarySection code="COUNTERPARTY_TYPE" title="合作方类型" renameOnly />,
+        children: <OptionDictionarySection code="COUNTERPARTY_TYPE" title="合作方类型" renameOnly allowReorder allowDisable />,
       },
     ]} />
   );

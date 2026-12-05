@@ -187,7 +187,7 @@ describe("OrderFormFieldsPanel", () => {
     const alert = (await screen.findByText("字段刷新失败")).closest('[role="alert"]') as HTMLElement;
     expect(screen.getByRole("button", { name: "编辑字段开关" })).toBeDisabled();
     expect(screen.getByLabelText("必填_flag")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "新增字段" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增自定义字段" })).toBeDisabled();
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([makeField({ id: 300, field_key: "flag", label: "字段开关", required: true })]);
     await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "编辑字段开关" })).toBeEnabled());
@@ -425,6 +425,7 @@ describe("OrderFormFieldsPanel", () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     await screen.findByText("该表单暂无字段配置");
 
+    await ui.click(screen.getByRole("button", { name: "新增自定义字段" }));
     await ui.type(screen.getByLabelText("字段键"), "vip_tag");
     await ui.type(screen.getByLabelText("标签"), "VIP标签");
     await ui.click(screen.getByRole("button", { name: /新增字段/ }));

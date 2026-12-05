@@ -8,7 +8,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
 import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
@@ -30,7 +30,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const { can } = useSession();
   const canActOnLead = can("customer.create") || can("customer.update");
   const leadTypes = useOptionSetResource("LEAD_TYPE", active);
-  const leadTypesReady = Boolean(leadTypes.options?.length);
+  const leadTypesReady = Boolean(leadTypes.options?.some((option) => !option.disabled));
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
@@ -45,6 +45,12 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
   } = useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError: () => setError(null) });
+
+  useEffect(() => {
+    if (!createOpen || createForm.isFieldTouched("request_type") || createForm.getFieldValue("request_type") !== undefined) return;
+    const defaultType = leadTypes.options?.find((option) => option.is_default && !option.disabled);
+    if (defaultType) createForm.setFieldValue("request_type", defaultType.value);
+  }, [createOpen, createForm, leadTypes.options]);
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const columns: ColumnsType<Lead> = [

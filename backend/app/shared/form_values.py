@@ -19,7 +19,7 @@ from app.domain.enums import OrderType
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value
+from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
 
 # 每种实体的模型、字段作用域和展示名称在同一处维护。
 _EXTRA_ENTITIES: dict[str, tuple[type, tuple[str, ...], str]] = {
@@ -101,6 +101,9 @@ def _validate_extra_values(
         definition.field_key: definition
         for definition in definitions
     }
+    entity_config = _EXTRA_ENTITIES.get(entity_type)
+    entity = session.get(entity_config[0], entity_id) if entity_id is not None and entity_config else None
+    existing = (entity.form_extra or {}) if entity is not None else {}
     validated: dict[str, Any] = {}
     for field_key, value in values:
         definition = definitions_by_key.get(field_key)
@@ -109,7 +112,10 @@ def _validate_extra_values(
                 f"字段 {field_key} 未启用或不存在",
                 details={"entity_type": entity_type, "entity_id": entity_id, "field_key": field_key},
             )
-        validated[field_key] = validate_field_value(definition, value, strict=True)
+        if field_key in existing:
+            validated[field_key] = validate_field_value_for_edit(definition, value, existing[field_key], strict=True)
+        else:
+            validated[field_key] = validate_field_value(definition, value, strict=True)
     return validated
 
 

@@ -45,11 +45,18 @@ beforeEach(() => {
 });
 
 describe("OrderTypesPanel 业务类型主数据", () => {
+  it("上移业务类型并提交原顺序", async () => {
+    vi.mocked(orderTypesApi.reorder).mockResolvedValue(rows);
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "上移代挂" }));
+    await waitFor(() => expect(orderTypesApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
+  });
+
   it("编辑类型提交期间锁定输入", async () => {
     vi.mocked(orderTypesApi.update).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    await ui.click(within(await rowOf("HS")).getByRole("button", { name: "编辑" }));
-    const modal = (await screen.findByText(/编辑业务类型 · HS/)).closest(".ant-modal-content") as HTMLElement;
+    await ui.click(within(await rowOf("回收")).getByRole("button", { name: "编辑" }));
+    const modal = (await screen.findByText(/编辑业务类型 · 回收/)).closest(".ant-modal-content") as HTMLElement;
     const name = within(modal).getByLabelText("名称");
     await ui.click(within(modal).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(orderTypesApi.update).toHaveBeenCalledTimes(1));
@@ -58,7 +65,8 @@ describe("OrderTypesPanel 业务类型主数据", () => {
 
   it("加载并渲染列表（启用状态）", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    expect(await screen.findByText("HS")).toBeInTheDocument();
+    expect(await screen.findByText("回收")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "代码" })).toBeNull();
     expect(screen.getByText("回收")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "零本金" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "启用" })).toBeInTheDocument();
@@ -79,7 +87,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
 
   it("停用：二次确认后调用 setActive(false) 并刷新列表", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /停用/ }));
     expect(await screen.findByText(/停用后无法新建该类型订单/)).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
@@ -90,7 +98,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   it("停用失败显示错误横幅", async () => {
     vi.mocked(orderTypesApi.setActive).mockRejectedValue(new Error("stop fail"));
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /停用/ }));
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
     expect(await screen.findByText(/stop fail/)).toBeInTheDocument();
@@ -98,7 +106,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
 
   it("启用：未启用行显示启用按钮且描述不同", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("DG");
+    const row = await rowOf("代挂");
     await ui.click(within(row).getByRole("button", { name: /启用/ }));
     expect(await screen.findByText(/启用后可重新新建该类型订单/)).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
@@ -107,9 +115,9 @@ describe("OrderTypesPanel 业务类型主数据", () => {
 
   it("编辑：打开弹窗改名称后保存调用 update", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const modal = (await screen.findByText(/编辑业务类型 · HS/)).closest(".ant-modal-content") as HTMLElement;
+    const modal = (await screen.findByText(/编辑业务类型 · 回收/)).closest(".ant-modal-content") as HTMLElement;
     const nameInput = within(modal).getByLabelText("名称");
     await ui.clear(nameInput);
     await ui.type(nameInput, "回收2");
@@ -123,9 +131,9 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   it("编辑保存失败显示错误横幅", async () => {
     vi.mocked(orderTypesApi.update).mockRejectedValue(new Error("update fail"));
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const modal = (await screen.findByText(/编辑业务类型 · HS/)).closest(".ant-modal-content") as HTMLElement;
+    const modal = (await screen.findByText(/编辑业务类型 · 回收/)).closest(".ant-modal-content") as HTMLElement;
     await ui.click(within(modal).getByRole("button", { name: /保存/ }));
     expect(await within(modal).findByText(/update fail/)).toBeInTheDocument();
   });
@@ -136,7 +144,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
     }));
     renderLight(<OrderTypesPanel />, { user: "operator" });
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
   });
@@ -144,7 +152,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
   it("无主数据维护权限时隐藏操作按钮并给出提示", async () => {
     renderLight(<OrderTypesPanel />, { user: "operator" });
     expect(await screen.findByText("当前角色无主数据维护权限，仅可查看。")).toBeInTheDocument();
-    const row = await rowOf("HS");
+    const row = await rowOf("回收");
     expect(within(row).queryByRole("button", { name: /编辑/ })).toBeNull();
     expect(within(row).queryByRole("button", { name: /停用/ })).toBeNull();
   });

@@ -26,6 +26,24 @@ def _lock_game_types(session: Session) -> None:
     session.execute(select(func.pg_advisory_xact_lock(1212831574, 1)))
 
 
+def reorder_game_types(session: Session, ids: list[int], expected_ids: list[int], *, actor: str) -> list[GameTypeOption]:
+    _lock_game_types(session)
+    rows = list(session.scalars(select(GameTypeOption).order_by(GameTypeOption.sort_order, GameTypeOption.id).execution_options(populate_existing=True)))
+    current = [row.id for row in rows]
+    if current != expected_ids:
+        raise Conflict("游戏类型顺序已变更，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
+    if len(ids) != len(current) or set(ids) != set(current):
+        raise Validation("游戏类型排序列表不完整")
+    by_id = {row.id: row for row in rows}
+    for index, item_id in enumerate(ids):
+        by_id[item_id].sort_order = index
+        by_id[item_id].updated_by = actor
+    record_audit(session, action=AuditAction.GAME_TYPE_UPDATE, entity_type="GameTypeOption", entity_id="order",
+                 actor=actor, before={"order": current}, after={"order": ids})
+    session.flush()
+    return [by_id[item_id] for item_id in ids]
+
+
 def _get_game_type_or_404(session: Session, game_type_id: int) -> GameTypeOption:
     item = session.scalar(select(GameTypeOption).where(GameTypeOption.id == game_type_id).execution_options(populate_existing=True))
     if item is None:
@@ -56,11 +74,11 @@ def _channel_regions(session: Session, regions: list[dict[str, str]], existing: 
 
 
 def create_game_type(
-    session: Session, *, name: str, actor: str, sort_order: int = 0, is_default: bool = False, channel_regions: list[dict[str, str]] | None = None
+    session: Session, *, name: str, actor: str, sort_order: int | None = None, is_default: bool = False, channel_regions: list[dict[str, str]] | None = None
 ) -> GameTypeOption:
     normalized_name = _required_name(name, field="name")
-    sort_order = _non_negative_int(sort_order, field="sort_order")
     _lock_game_types(session)
+    sort_order = (session.scalar(select(func.max(GameTypeOption.sort_order))) or 0) + 1 if sort_order is None else _non_negative_int(sort_order, field="sort_order")
     regions = _channel_regions(session, channel_regions or [])
     if session.scalar(select(GameTypeOption).where(GameTypeOption.name == normalized_name)) is not None:
         raise Validation(

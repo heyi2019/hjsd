@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
@@ -12,6 +13,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
 from app.domain.parties import CustomerLead
+from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 from app.shared.form_values import _validate_required_extras, set_extra_values
 from app.shared.numbering import allocate_number
@@ -42,13 +44,10 @@ def create_lead(
     operator_user_ids: list[int] | None = None,
 ) -> CustomerLead:
     customer = assert_customer_usable(session, customer_id, user=user)
-    try:
-        LeadType(request_type)
-    except ValueError as exc:
-        raise Validation(
-            f"需求类型必须为 {LeadType.values()}",
-            details={"field": "request_type", "value": request_type},
-        ) from exc
+    option_set = session.scalar(select(OptionSet).where(OptionSet.code == "LEAD_TYPE"))
+    valid_types = {item.get("value") for item in (option_set.options or []) if not item.get("disabled", False)} if option_set else set(LeadType.values())
+    if request_type not in valid_types:
+        raise Validation("请选择有效的需求类型", details={"field": "request_type", "value": request_type})
     target_text = required_text(target, message="需求目标必填", field="target")
     if budget is not None and to_money(budget) < 0:
         raise Validation("需求预算不能为负数", details={"field": "budget"})

@@ -12,6 +12,7 @@ from app.settings.field_definitions.pools import (
     create_pool as foundation_create_pool,
     delete_pool as foundation_delete_pool,
     list_pools as foundation_list_pools,
+    reorder_pools as foundation_reorder_pools,
     set_pool_status as foundation_set_pool_status,
     update_pool as foundation_update_pool,
 )
@@ -27,6 +28,16 @@ def list_pools(
     _user: CurrentUser = read_access,
 ) -> list[schemas.PoolOut]:
     pools = foundation_list_pools(db, include_disabled=include_disabled, user=_user)
+    return [schemas.PoolOut.model_validate(pool) for pool in pools]
+
+
+@router.put("/pools/order", response_model=list[schemas.PoolOut])
+def reorder_pools(
+    payload: schemas.PoolOrderUpdate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = manage_pools,
+) -> list[schemas.PoolOut]:
+    pools = foundation_reorder_pools(db, payload.ids, payload.expected_ids, actor=_actor(user))
     return [schemas.PoolOut.model_validate(pool) for pool in pools]
 
 

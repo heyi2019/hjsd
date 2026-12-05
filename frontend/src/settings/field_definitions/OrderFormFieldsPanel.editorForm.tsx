@@ -90,6 +90,7 @@ export function renderOrderFormFieldEditorForm(params: {
                   {fields.map(({ key, name, ...restField }) => (
                     <Space key={key} align="baseline" wrap>
                       <Form.Item {...restField} name={[name, "value"]} hidden><Input /></Form.Item>
+                      <Form.Item {...restField} name={[name, "disabled"]} valuePropName="checked" hidden><Switch /></Form.Item>
                       <Form.Item {...restField} name={[name, "label"]} noStyle rules={[{ required: true, whitespace: true, message: "请输入选项名称" }]}>
                         <Input placeholder="选项名称" className="ui-control-width-200" />
                       </Form.Item>
@@ -180,8 +181,8 @@ export function renderOrderFormFieldEditorForm(params: {
         ) : null}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
         <Form.Item>
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={editorDisabled}>
-            {editingId === null ? "新增字段" : "保存字段"}
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={editorDisabled} aria-label={editingId === null ? "新增字段" : undefined}>
+            {editingId === null ? "新增" : "保存字段"}
           </PermissionButton>
         </Form.Item>
         {editingId !== null && (

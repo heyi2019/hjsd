@@ -90,22 +90,25 @@ def _option_values(definition: FieldDefinition) -> list[str]:
         text = str(item.get("value") or "").strip()
         if not text:
             raise Validation("字段选项 value 不能为空", details={"field": "options"})
-        values.append(text)
+        if not item.get("disabled", False):
+            values.append(text)
     return values
 
 
-def validate_field_value_for_edit(definition: FieldDefinition, value: Any, previous: Any) -> Any:
+def validate_field_value_for_edit(definition: FieldDefinition, value: Any, previous: Any, *, strict: bool = False) -> Any:
     """已有记录可保留已下线选项；新增选项仍按当前配置校验。"""
     if definition.field_type == "SELECT" and isinstance(value, str) and value == previous:
         return value
     if definition.field_type == "MULTI_SELECT" and isinstance(value, list) and isinstance(previous, list):
         if any(not isinstance(item, str) for item in value):
-            return validate_field_value(definition, value, strict=False)
+            return validate_field_value(definition, value, strict=strict)
         if len(set(value)) != len(value):
             raise Validation(f"字段 {definition.label} 的取值必须在选项内", details={"field_key": definition.field_key})
-        validate_field_value(definition, [item for item in value if item not in previous], strict=False)
+        added = [item for item in value if item not in previous]
+        if added:
+            validate_field_value(definition, added, strict=strict)
         return value
-    return validate_field_value(definition, value, strict=False)
+    return validate_field_value(definition, value, strict=strict)
 
 
 def validate_field_value(
@@ -156,7 +159,7 @@ def validate_field_value(
                     f"字段 {definition.label} 未配置有效选项",
                     details={"field_key": definition.field_key},
                 )
-            if options and value not in options:
+            if definition.options and value not in options:
                 raise Validation(
                     f"字段 {definition.label} 的取值必须在选项内",
                     details={"field_key": definition.field_key, "value": str(value)[:64]},
@@ -179,7 +182,7 @@ def validate_field_value(
                 details={"field_key": definition.field_key},
             )
         has_dup = len(set(value)) != len(value)
-        if has_dup or (options and any(item not in options for item in value)):
+        if has_dup or (definition.options and any(item not in options for item in value)):
             raise Validation(
                 f"字段 {definition.label} 的取值必须在选项内",
                 details={"field_key": definition.field_key},

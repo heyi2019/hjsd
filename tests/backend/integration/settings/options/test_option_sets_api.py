@@ -469,3 +469,31 @@ def test_delete_set(client, headers):
 def test_viewer_cannot_create(client, viewer_headers):
     resp = client.post(OPTION_SETS, json={"code": "X", "label": "X"}, headers=viewer_headers)
     assert resp.status_code == 403
+
+
+def test_counterparty_type_can_reorder_without_changing_values(seeded_client, seeded_db, headers):
+    seed_catalog(seeded_db, actor="pytest")
+    url = "/api/option-sets/COUNTERPARTY_TYPE"
+    before = seeded_client.get(url, headers=headers).json()["options"]
+    response = seeded_client.put(url, json={"options": list(reversed(before)), "expected_options": before}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["options"] == list(reversed(before))
+    removed = seeded_client.put(url, json={"options": before[:-1], "expected_options": list(reversed(before))}, headers=headers)
+    assert removed.status_code == 422
+
+
+def test_counterparty_type_can_be_disabled_without_changing_codes(seeded_client, seeded_db, headers):
+    seed_catalog(seeded_db, actor="pytest")
+    url = "/api/option-sets/COUNTERPARTY_TYPE"
+    before = seeded_client.get(url, headers=headers).json()["options"]
+    options = [{**before[0], "disabled": True}, *before[1:]]
+    result = seeded_client.put(url, json={"options": options, "expected_options": before}, headers=headers)
+    assert result.status_code == 200, result.text
+    assert result.json()["options"] == options
+
+
+def test_pool_status_uses_enabled_disabled_labels(seeded_client, seeded_db, headers):
+    seed_catalog(seeded_db, actor="pytest")
+    response = seeded_client.get("/api/option-sets/POOL_STATUS", headers=headers)
+    assert response.status_code == 200
+    assert {item["value"]: item["label"] for item in response.json()["options"]} == {"ACTIVE": "启用", "DISABLED": "停用"}

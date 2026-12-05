@@ -75,6 +75,7 @@ class Pool(Base, AuditMixin):
     # 落账默认池：删除业务↔池路由后，未显式指定 pool_id 的流水一律进此池。
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class OrderTypeDef(Base, AuditMixin):

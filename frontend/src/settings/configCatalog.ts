@@ -12,7 +12,7 @@ export type ConfigGroupCode = "FIELD" | "MASTER" | "BUSINESS" | "SEQUENCE" | "PO
 
 export const CONFIG_GROUP_LABEL: Record<ConfigGroupCode, string> = {
   FIELD: "字段配置",
-  MASTER: "业务主数据",
+  MASTER: "业务分类",
   BUSINESS: "业务规则",
   SEQUENCE: "编号管理",
   POLICY: "业务规则",

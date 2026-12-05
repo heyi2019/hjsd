@@ -354,6 +354,16 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1"));
   });
 
+  it("新建需求自动带出配置的默认类型", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
+      code: "LEAD_TYPE", options: [{ value: "SELL_ACCOUNT", label: "卖号", is_default: true }],
+    })] });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新增需求" }));
+    const modal = await screen.findByRole("dialog", { name: "新增客户需求" });
+    expect(await within(modal).findByText("卖号")).toBeVisible();
+  });
+
   it("登记下拉和列表使用同一需求类型名称", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
       code: "LEAD_TYPE", editable: false, options: [{ value: "FIND_ACCOUNT", label: "定向找号" }],

@@ -1,14 +1,14 @@
-/** 资金账户设置：只保留「池定义」。2026-11-17 删除业务↔池过账路由后不再需要视图切换。 */
-import { Typography } from "antd";
+import { Tabs } from "antd";
+import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { OptionDictionarySection } from "../options/OptionDictionarySection";
 import { PoolsPanel } from "./PoolsPanel";
 
 export function PoolsAndRoutesPanel() {
-  return (
-    <div className="ui-stack">
-      <Typography.Paragraph type="secondary">
-        资金账户决定「钱归谁」；未显式指定资金账户的流水进标记为默认的那个池。
-      </Typography.Paragraph>
-      <PoolsPanel />
-    </div>
-  );
+  const mobile = useMobileViewport();
+  const types = <OptionDictionarySection code="POOL_TYPE" title="资金账户类型" columnTitle="名称" allowDisable allowDefault />;
+  if (mobile) return <div className="ui-stack"><PoolsPanel />{types}</div>;
+  return <Tabs className="dictionary-tabs" destroyOnHidden items={[
+    { key: "accounts", label: "资金账户", children: <PoolsPanel /> },
+    { key: "types", label: "账户类型", children: types },
+  ]} />;
 }

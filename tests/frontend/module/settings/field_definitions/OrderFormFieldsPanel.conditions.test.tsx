@@ -166,6 +166,7 @@ describe("OrderFormFieldsPanel 字段键格式校验", () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     await screen.findByText("该表单暂无字段配置");
 
+    await ui.click(screen.getByRole("button", { name: "新增自定义字段" }));
     await ui.type(screen.getByLabelText("字段键"), "TEST_FIELD");
     await ui.type(screen.getByLabelText("标签"), "测试字段");
     await ui.click(screen.getByRole("button", { name: /新增字段/ }));

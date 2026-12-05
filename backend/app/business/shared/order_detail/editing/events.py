@@ -17,6 +17,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.users import User
 from app.shared.order_access import get_order
+from app.shared.option_status import validate_enabled_options
 from app.business.shared.listing_state import active_listings, validate_unique_platforms
 
 from .schemas import ExecutionEditItem, ExecutionEditRequest
@@ -124,6 +125,11 @@ def validate_event_edits(
             old_platforms = (event.form_extra or {}).get("consignment_platforms") or []
             new_platforms = item.form_extra.get("consignment_platforms") or []
             validate_unique_platforms(new_platforms)
+            if isinstance(new_platforms, list):
+                previous = {value.strip() for value in old_platforms if isinstance(value, str)} if isinstance(old_platforms, list) else set()
+                validate_enabled_options(db, "INTERMEDIARY_PLATFORM",
+                                         [value for value in new_platforms if isinstance(value, str) and value.strip() not in previous],
+                                         field="consignment_platforms")
             if old_platforms != new_platforms:
                 if active_listing_snapshot is None:
                     active_listing_snapshot = active_listings(db, order_id)

@@ -109,7 +109,7 @@ def create_lead(
     item = parties_create_lead(
         db,
         customer_id=payload.customer_id,
-        request_type=payload.request_type.value,
+        request_type=payload.request_type,
         budget=payload.budget,
         target=payload.target,
         owner_id=owner_id,

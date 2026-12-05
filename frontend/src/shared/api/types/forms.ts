@@ -23,7 +23,7 @@ export interface OrderFormField {
   field_key: string;
   label: string;
   field_type: string;
-  options?: Array<{ value: string; label: string }> | null;
+  options?: Array<{ value: string; label: string; disabled?: boolean }> | null;
   flow_direction?: "IN" | "OUT" | null;
   required: boolean;
   /** 条件必填：与 required 互斥；为空即纯选填 */
@@ -73,7 +73,7 @@ export interface ListCustomFieldOption {
   field_key: string;
   label: string;
   field_type: string;
-  options: Array<{ value: string; label: string }>;
+  options: Array<{ value: string; label: string; disabled?: boolean }>;
   /** 数据中已有值的键（无字段定义，按原值展示，标注来源与行数） */
   data_only?: boolean;
   source_label?: string | null;

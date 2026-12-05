@@ -5,7 +5,7 @@
 import { Checkbox, Segmented, Typography } from "antd";
 import { useState } from "react";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { DataTable, ErrorBanner, Select } from "../../shared/ui";
+import { DataTable, ErrorBanner, PermissionButton, PermissionGate, Select } from "../../shared/ui";
 import "../panels/SettingsSubpanel.css";
 import "./OrderFormFieldsPanel.css";
 import { useOrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
@@ -21,6 +21,7 @@ export function OrderFormFieldsPanel({
   onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const controller = useOrderFormFieldsPanelController({
     initialScope,
     onConfigureGameTypes,
@@ -36,6 +37,7 @@ export function OrderFormFieldsPanel({
     editingId,
     editorRef,
     editorForm,
+    saving,
     error,
     groupedScopeOptions,
     load,
@@ -57,12 +59,19 @@ export function OrderFormFieldsPanel({
       <ErrorBanner error={rowsError} onRetry={() => void load(activeType)} retrying={rowsLoading} />
       <ErrorBanner error={sectionError} onRetry={() => void loadSectionLabels(activeType)} retrying={sectionLoading} />
       <div className="settings-subpanel order-form-fields__container">
+        <div className="settings-list-header">
+          <Typography.Text strong>已配置字段</Typography.Text>
+          {!groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) &&
+            <PermissionGate permission="field-definition.manage">
+              <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError)} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
+            </PermissionGate>}
+        </div>
         <div className="order-form-fields__toolbar">
           <Typography.Text strong>表单</Typography.Text>
           <Select
             className="ui-control-width-260"
             value={activeType}
-            onChange={changeScope}
+            onChange={(value) => { setCreateOpen(false); changeScope(value); }}
             options={groupedScopeOptions}
             optionFilterProp="label"
             showSearch
@@ -128,10 +137,11 @@ export function OrderFormFieldsPanel({
           }}
         />
       </div>
-      {editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
+      {createOpen && editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
         <div className="settings-subpanel order-form-fields__container order-form-fields__create-container">
           <Typography.Title level={5}>新增自定义字段</Typography.Title>
           {editorForm}
+          <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>
         </div>
       ) : null}
       <SectionManagementCard controller={controller} />

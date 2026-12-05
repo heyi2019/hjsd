@@ -183,3 +183,13 @@ class TestLookupAndZeroPrincipal:
 def test_initialization_does_not_accept_custom_order_prefix(db):
     with pytest.raises(TypeError, match="sequence_prefix"):
         create_order_type(db, code="HS", name="回收", sequence_prefix="CUSTOM", actor="pytest")
+
+
+def test_reorder_order_types_rejects_stale_order(seeded_client, headers):
+    original = [row["id"] for row in seeded_client.get("/api/order-types", headers=headers).json()]
+    reordered = list(reversed(original))
+    response = seeded_client.put("/api/order-types/order", json={"ids": reordered, "expected_ids": original}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in seeded_client.get("/api/order-types", headers=headers).json()] == reordered
+    stale = seeded_client.put("/api/order-types/order", json={"ids": original, "expected_ids": original}, headers=headers)
+    assert stale.status_code == 409

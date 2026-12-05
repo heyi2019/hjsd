@@ -5,12 +5,11 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.schemas import RequestModel
-from app.domain.enums import LeadType
 
 
 class LeadCreate(RequestModel):
     customer_id: int = Field(gt=0)
-    request_type: LeadType
+    request_type: str = Field(min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str = Field(min_length=1, max_length=2000)
     owner_id: int | None = Field(default=None, gt=0)

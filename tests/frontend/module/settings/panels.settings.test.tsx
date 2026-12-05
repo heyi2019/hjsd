@@ -51,15 +51,51 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("设置面板：资金账户", () => {
+  it("资金账户状态显示启用和停用", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValue([
+      { id: 1, code: "P1", name: "账户甲", pool_type: "OTHER", status: "ACTIVE" },
+      { id: 2, code: "P2", name: "账户乙", pool_type: "OTHER", status: "DISABLED" },
+    ]);
+    renderLight(<PoolsPanel />, { user: "admin" });
+    const activeRow = (await screen.findByText("账户甲")).closest("tr")!;
+    const inactiveRow = (await screen.findByText("账户乙")).closest("tr")!;
+    expect(within(activeRow).getByText("启用", { selector: ".ant-tag" })).toBeVisible();
+    expect(within(inactiveRow).getByText("停用", { selector: ".ant-tag" })).toBeVisible();
+  });
+
   it("admin 可见新增资金账户入口", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
-    expect(await screen.findByText("HJ_CUSTODY")).toBeInTheDocument();
+    expect(await screen.findByText("托管池")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增资金账户/ })).toBeInTheDocument();
+  });
+
+  it("资金账户可上移并切换默认账户", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValue([
+      { id: 1, code: "P1", name: "账户甲", pool_type: "OTHER", status: "ACTIVE", is_default: true },
+      { id: 2, code: "P2", name: "账户乙", pool_type: "OTHER", status: "ACTIVE", is_default: false },
+    ]);
+    vi.mocked(poolsApi.reorder).mockResolvedValue([] as never);
+    vi.mocked(poolsApi.update).mockResolvedValue({} as never);
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "上移账户乙" }));
+    await waitFor(() => expect(poolsApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
+    await ui.click(screen.getByRole("checkbox", { name: "账户乙设为默认" }));
+    await waitFor(() => expect(poolsApi.update).toHaveBeenCalledWith(2, expect.objectContaining({ is_default: true })));
+  });
+
+  it("新增资金账户时隐藏入口，取消后恢复", async () => {
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新增资金账户" }));
+    expect(screen.queryByRole("button", { name: "新增资金账户" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "保存" })).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByPlaceholderText("显示名")).toBeNull();
+    expect(screen.getByRole("button", { name: "新增资金账户" })).toBeVisible();
   });
 
   it("viewer 无 pool.manage 时显示只读回退且无新增按钮", async () => {
     renderLight(<PoolsPanel />, { user: "viewer" });
-    expect(await screen.findByText("HJ_CUSTODY")).toBeInTheDocument();
+    expect(await screen.findByText("托管池")).toBeInTheDocument();
     expect(screen.getByText("当前角色无主数据维护权限。")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /新增资金账户/ })).toBeNull();
   });
@@ -67,10 +103,10 @@ describe("设置面板：资金账户", () => {
   it("admin 可编辑资金账户名称和用途", async () => {
     vi.mocked(poolsApi).update.mockResolvedValue({ ...pools[0], name: "新托管池" });
     renderLight(<PoolsPanel />, { user: "admin" });
-    expect(await screen.findByText("HJ_CUSTODY")).toBeInTheDocument();
+    expect(await screen.findByText("托管池")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /编辑/ }));
     const dialog = screen.getByRole("dialog", { name: /编辑资金账户/ });
-    const name = within(dialog).getAllByRole("textbox")[1];
+    const name = within(dialog).getAllByRole("textbox")[0];
     await ui.clear(name);
     await ui.type(name, "新托管池");
     await ui.click(within(dialog).getByRole("button", { name: /保存/ }));
@@ -82,10 +118,11 @@ describe("PoolsPanel：失败态与空态", () => {
   it("新增资金账户期间锁定输入", async () => {
     vi.mocked(poolsApi.create).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("HJ_CUSTODY");
-    const name = screen.getByPlaceholderText("显示名");
-    await ui.type(name, "新账户");
+    await screen.findByText("托管池");
     await ui.click(screen.getByRole("button", { name: "新增资金账户" }));
+    const name = await screen.findByPlaceholderText("显示名");
+    await ui.type(name, "新账户");
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(1));
     expect(name).toBeDisabled();
   });
@@ -114,7 +151,7 @@ describe("PoolsPanel：失败态与空态", () => {
     let finish!: (value: typeof pools[0]) => void;
     vi.mocked(poolsApi.update).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("HJ_CUSTODY");
+    await screen.findByText("托管池");
     await ui.click(screen.getByRole("button", { name: "编辑" }));
     const dialog = await screen.findByRole("dialog", { name: /编辑资金账户/ });
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
@@ -129,7 +166,7 @@ describe("PoolsPanel：失败态与空态", () => {
   it("shows pool configuration without the removed pool account feature", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
 
-    expect(await screen.findByText("HJ_CUSTODY")).toBeInTheDocument();
+    expect(await screen.findByText("托管池")).toBeInTheDocument();
     expect(screen.queryByText("资金账户账户")).not.toBeInTheDocument();
   });
 
@@ -137,17 +174,17 @@ describe("PoolsPanel：失败态与空态", () => {
     const local = userEvent.setup();
     vi.mocked(poolsApi).update.mockRejectedValue(new Error("资金账户保存失败"));
     renderLight(<PoolsPanel />, { user: "admin" });
-    await screen.findByText("HJ_CUSTODY");
+    await screen.findByText("托管池");
 
     await local.click(screen.getByText("编辑"));
-    expect(await screen.findByText("编辑资金账户 · HJ_CUSTODY")).toBeInTheDocument();
+    expect(await screen.findByText("编辑资金账户 · 托管池")).toBeInTheDocument();
     await local.click(screen.getByText("保存"));
 
     // 编辑弹窗内即时显示错误，用户无需关闭弹窗去页面顶部找错误（限定弹窗体，避开页面级 ErrorBanner 的同文案）
     const modalBody = document.querySelector(".ant-modal-body") as HTMLElement;
     expect(await within(modalBody).findByText(/资金账户保存失败/)).toBeInTheDocument();
     // 弹窗保持打开，保留已填表单供修正
-    expect(screen.getByText("编辑资金账户 · HJ_CUSTODY")).toBeInTheDocument();
+    expect(screen.getByText("编辑资金账户 · 托管池")).toBeInTheDocument();
     // 失败不触发列表重载，避免覆盖错误态
     expect(vi.mocked(poolsApi).list).toHaveBeenCalledTimes(1);
     await local.keyboard("{Escape}");
@@ -247,14 +284,22 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled());
   });
 
+  it("游戏类型可上移并提交原顺序", async () => {
+    vi.mocked(gameTypesApi.reorder).mockResolvedValue([] as never);
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "上移原神" }));
+    await waitFor(() => expect(gameTypesApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
+  });
+
   it("管理员可新增游戏类型", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 
     await screen.findByText("王者荣耀");
-    await ui.type(screen.getByPlaceholderText("如：王者荣耀"), "和平精英");
-    await ui.click(screen.getByRole("button", { name: /新增游戏类型/ }));
+    await ui.click(screen.getByRole("button", { name: "新增游戏类型" }));
+    await ui.type(await screen.findByPlaceholderText("如：王者荣耀"), "和平精英");
+    await ui.click(within(screen.getByPlaceholderText("如：王者荣耀").closest("form")!).getByRole("button", { name: "新增" }));
 
-    await waitFor(() => expect(vi.mocked(gameTypesApi).create).toHaveBeenCalledWith({ name: "和平精英", sort_order: 0, channel_regions: [] }));
+    await waitFor(() => expect(vi.mocked(gameTypesApi).create).toHaveBeenCalledWith({ name: "和平精英", channel_regions: [] }));
   });
 
   it("手机点击编辑会把焦点移到游戏编辑区，重复选择同一条也会定位", async () => {
@@ -333,9 +378,19 @@ describe("GameTypeSettingsPanel：表单细节", () => {
     vi.mocked(gameTypesApi).list.mockResolvedValue([]);
   });
 
+  it("新增入口展开游戏类型表单并可取消", async () => {
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    expect(screen.queryByPlaceholderText("如：王者荣耀")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "新增游戏类型" }));
+    expect(await screen.findByPlaceholderText("如：王者荣耀")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "取消新增" }));
+    expect(screen.queryByPlaceholderText("如：王者荣耀")).not.toBeInTheDocument();
+  });
+
   it("does not let browser form-history values appear as game type suggestions", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 
+    await ui.click(await screen.findByRole("button", { name: "新增游戏类型" }));
     const input = await screen.findByPlaceholderText("如：王者荣耀");
     expect(input).toHaveAttribute("name", "game_type_name");
     expect(input).toHaveAttribute("autocomplete", "off");
@@ -345,9 +400,10 @@ describe("GameTypeSettingsPanel：表单细节", () => {
     vi.mocked(gameTypesApi).create.mockResolvedValue({ id: 3, value: "game_03", name: "蛋仔派对", sort_order: 0, is_active: true, is_default: true });
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
 
+    await ui.click(await screen.findByRole("button", { name: "新增游戏类型" }));
     await ui.type(await screen.findByPlaceholderText("如：王者荣耀"), "蛋仔派对");
-    await ui.click(screen.getByRole("checkbox", { name: /新建表单自动带出/ }));
-    await ui.click(screen.getByRole("button", { name: /新增游戏类型/ }));
+    await ui.click(screen.getByRole("switch", { name: "默认" }));
+    await ui.click(within(screen.getByPlaceholderText("如：王者荣耀").closest("form")!).getByRole("button", { name: "新增" }));
     await waitFor(() => expect(vi.mocked(gameTypesApi).create).toHaveBeenCalledWith(
       expect.objectContaining({ name: "蛋仔派对", is_default: true }),
     ));

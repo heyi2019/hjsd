@@ -540,3 +540,22 @@ def test_platform_unlist_waits_for_listing_edit(v1_engine):
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
         admin.dispose()
+
+
+def test_disabled_platform_can_be_unlisted_but_cannot_be_listed_again(seeded_db):
+    from app.business.shared.operations.consignment import platform_unlist_consignment
+    from app.core.errors import Validation
+    from app.domain.options import OptionSet
+    account = create_account(seeded_db, game_account="disabled-platform-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                            occurred_on=date(2026, 10, 1), actor="pytest", form_extra={"consignment_platforms": ["platform_01"]})
+    seeded_db.add(OptionSet(code="INTERMEDIARY_PLATFORM", label="平台", group="BUSINESS", editable=True,
+                            options=[{"value": "platform_01", "label": "旧平台", "disabled": True}],
+                            created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 10, 2), actor="pytest",
+                                form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["platform_01"]})
+    with pytest.raises(Validation, match="已停用"):
+        post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                   occurred_on=date(2026, 10, 3), actor="pytest", form_extra={"consignment_platforms": ["platform_01"]})

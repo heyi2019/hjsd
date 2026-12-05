@@ -31,6 +31,27 @@ describe("CustomerSourceFields：客户来源校验文案", () => {
     );
   }
 
+  it("客户来源自动带出配置的默认项", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
+      id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
+      options: [{ value: "source_weibo", label: "微博", is_default: true }],
+    }] });
+    renderLight(<Harness />, { user: "admin" });
+    expect(await screen.findByText("微博", { selector: ".ant-select-selection-item" })).toBeVisible();
+  });
+
+  it("已有客户来源时不被默认值覆盖", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
+      id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
+      options: [{ value: "weibo", label: "微博", is_default: true }, { value: "xhs", label: "小红书" }],
+    }] });
+    renderLight(<Form initialValues={{ customer_source: "xhs" }}>
+      <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
+    </Form>, { user: "admin" });
+    expect(await screen.findByText("小红书", { selector: ".ant-select-selection-item" })).toBeVisible();
+    expect(screen.queryByText("微博", { selector: ".ant-select-selection-item" })).toBeNull();
+  });
+
   it("来源字典缺失时保留已填来源并阻止提交", async () => {
     const submit = vi.fn();
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });

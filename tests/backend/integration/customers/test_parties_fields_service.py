@@ -394,3 +394,41 @@ def test_set_values_empty_input_is_noop(seeded_db):
 def test_set_values_rejects_unsupported_entities(seeded_db, values):
     with pytest.raises(Validation, match="该实体未启用扩展字段"):
         set_extra_values(seeded_db, entity_type="order", entity_id=1, values=values)
+
+
+def test_disabled_counterparty_types_and_sources_cannot_create(seeded_db):
+    from app.core.errors import Validation
+    from app.domain.options import OptionSet
+    from app.customers.counterparty.counterparties import create_counterparty
+    for code, value in (("COUNTERPARTY_TYPE", "PEER"), ("SUPPLIER_SOURCE", "source_old")):
+        seeded_db.add(OptionSet(code=code, label=code, group="BUSINESS", editable=code != "COUNTERPARTY_TYPE",
+                               options=[{"value": value, "label": "已停用", "disabled": True}],
+                               created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    with pytest.raises(Validation, match="合作方类型已停用"):
+        create_counterparty(seeded_db, display_name="同行甲", type="PEER", actor="pytest")
+    with pytest.raises(Validation, match="供货方来源已停用"):
+        create_counterparty(seeded_db, display_name="平台甲", type="PLATFORM", source="source_old", actor="pytest")
+
+
+def test_disabled_custom_options_rejected_for_new_values_but_preserved_on_edit():
+    from types import SimpleNamespace
+    from app.core.errors import Validation
+    field = SimpleNamespace(field_type="SELECT", label="客户等级", field_key="level",
+                            options=[{"value": "A", "label": "甲", "disabled": True}])
+    with pytest.raises(Validation):
+        validate_field_value(field, "A", strict=False)
+    assert validate_field_value_for_edit(field, "A", "A") == "A"
+
+
+def test_customer_edit_preserves_disabled_option_but_rejects_new_selection(seeded_db):
+    from app.customers.profiles.customer_ops.writes import update_customer
+    field = _add_field(seeded_db, "tier", field_type="SELECT", options=[{"value": "A", "label": "甲"}, {"value": "B", "label": "乙"}])
+    first = create_customer(seeded_db, display_name="历史选项客户", actor="pytest", extra_values={"tier": "A"})
+    second = create_customer(seeded_db, display_name="新选择客户", actor="pytest", extra_values={"tier": "B"})
+    field.options = [{"value": "A", "label": "甲", "disabled": True}, {"value": "B", "label": "乙"}]
+    seeded_db.flush()
+    updated = update_customer(seeded_db, first.id, actor="pytest", extra_values={"tier": "A"})
+    assert updated.form_extra["tier"] == "A"
+    with pytest.raises(Validation):
+        update_customer(seeded_db, second.id, actor="pytest", extra_values={"tier": "A"})

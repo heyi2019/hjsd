@@ -14,6 +14,7 @@ export interface OptionItem {
   label: string;
   behavior?: "OTHER" | "COMPENSATION";
   disabled?: boolean;
+  is_default?: boolean;
 }
 
 export interface OptionSet {

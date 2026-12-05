@@ -247,6 +247,7 @@ export function useOrderFormFieldsPanelController({
     loadSectionLabels,
     columns,
     editorForm,
+    saving,
   };
 }
 

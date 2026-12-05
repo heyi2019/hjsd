@@ -32,7 +32,6 @@ from app.domain.enums import (
     CustomerRole,
     CustomerStatus,
     LeadStatus,
-    LeadType,
     CounterpartyRole,
 )
 
@@ -86,10 +85,6 @@ class CustomerLead(Base, AuditMixin):
     __tablename__ = "customer_leads"
     __table_args__ = (
         Index("ix_customer_leads_converted_order_id", "converted_order_id"),
-        CheckConstraint(
-            f"request_type IN {LeadType.values()!r}".replace("[", "(").replace("]", ")"),
-            name="lead_type_valid",
-        ),
         CheckConstraint(
             f"status IN {LeadStatus.values()!r}".replace("[", "(").replace("]", ")"),
             name="lead_status_valid",

@@ -224,3 +224,36 @@ def test_seed_preserves_existing_order_type_and_number_sequence(db):
     seed_foundation(db, actor="pytest")
     assert (definition.name, definition.is_active, sequence.current_value) == ("自定义回收名称", False, 37)
     assert (definition.sequence_prefix, sequence.prefix) == ("HSOLD", "HSOLD")
+
+
+def test_pool_reorder_persists_and_rejects_stale_order(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.pools import create_pool
+    first = create_pool(seeded_db, name="排序甲", actor="pytest")
+    second = create_pool(seeded_db, name="排序乙", actor="pytest")
+    original = seeded_client.get("/api/pools", headers=headers).json()
+    ids = [item["id"] for item in original]
+    reordered = list(ids)
+    a, b = reordered.index(first.id), reordered.index(second.id)
+    reordered[a], reordered[b] = reordered[b], reordered[a]
+    response = seeded_client.put("/api/pools/order", json={"ids": reordered, "expected_ids": ids}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in seeded_client.get("/api/pools", headers=headers).json()] == reordered
+    stale = seeded_client.put("/api/pools/order", json={"ids": ids, "expected_ids": ids}, headers=headers)
+    assert stale.status_code == 409
+
+
+def test_pool_type_can_be_configured_and_used(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    added = seeded_client.post("/api/option-sets/POOL_TYPE/items", json={"label": "项目款"}, headers=headers)
+    assert added.status_code == 201, added.text
+    item = next(option for option in added.json()["options"] if option["label"] == "项目款")
+    created = seeded_client.post("/api/pools", json={"name": "项目账户", "pool_type": item["value"]}, headers=headers)
+    assert created.status_code == 201, created.text
+    options = added.json()["options"]
+    disabled = [{**option, "disabled": True} if option["value"] == item["value"] else option for option in options]
+    updated = seeded_client.put("/api/option-sets/POOL_TYPE", json={"options": disabled, "expected_options": options}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    refused = seeded_client.post("/api/pools", json={"name": "停用类型账户", "pool_type": item["value"]}, headers=headers)
+    assert refused.status_code in (400, 422)
+    assert created.json()["pool_type"] == item["value"]

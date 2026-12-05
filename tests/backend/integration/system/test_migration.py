@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0011"
+EXPECTED_HEAD = "0015"
 
 EXPECTED_TABLES = {
     "pools",
@@ -252,7 +252,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_remove_unused_option_sets.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_remove_unused_option_sets.py", "0012_editable_lead_type.py", "0013_pool_sort_order.py", "0014_editable_pool_type.py", "0015_pool_status_labels.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])

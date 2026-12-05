@@ -74,7 +74,7 @@ export function CompanyProfitSettingsPanel() {
           </List.Item>;
         }}
       />
-      <PermissionButton permission="policy.manage" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving}>新增有效期</PermissionButton>
+      <PermissionButton permission="policy.manage" aria-label="新增有效期" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving}>新增</PermissionButton>
       {editing !== null ? <BusinessRegistrationForm className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || Boolean(loadError) || saving}>
         <div className="company-profit-settings__fields">
           <Form.Item name="rule_type" label="分润规则" rules={[{ required: true, message: "请选择分润规则" }]}>

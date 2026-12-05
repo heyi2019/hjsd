@@ -4,6 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
+import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
 import type { Pool } from "../../shared/api/types/finance";
 
 export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
@@ -19,7 +20,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       className: "ui-col-wrap",
       onCell: () => ({ className: "ui-col-wrap" }),
     },
-    { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} optionSet="POOL_STATUS" /> },
+    { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
     { title: "收入", key: "income", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.income} /> },
     { title: "支出", key: "expense", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.expense} /> },
     { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.deposit_held} /> },

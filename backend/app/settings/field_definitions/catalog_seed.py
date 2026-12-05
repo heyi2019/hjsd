@@ -242,7 +242,7 @@ def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
     fixed = frozenset(row["code"] for row in data["option_sets"] if not row.get("editable")) | {
         "ALLOCATION_TYPE", "BUSINESS_PERIOD", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY,
     }
-    return builtins, fixed
+    return builtins, fixed - {"LEAD_TYPE", "POOL_TYPE"}
 
 
 def accounting_attribute_options() -> list[dict[str, str]]:
@@ -255,6 +255,14 @@ def accounting_attribute_options() -> list[dict[str, str]]:
 
 def _normalized_option_set(values: dict) -> dict:
     """Return the current option dictionary without retired business concepts."""
+    if values.get("code") in {"LEAD_TYPE", "POOL_TYPE"}:
+        return {**values, "editable": True}
+    if values.get("code") == "POOL_STATUS":
+        labels = {"ACTIVE": "启用", "DISABLED": "停用"}
+        return {**values, "options": [
+            {**item, "label": labels.get(item.get("value"), item.get("label"))}
+            for item in (values.get("options") or [])
+        ]}
     if values.get("code") == "LEAD_STATUS":
         return {**values, "options": [
             {**item, "label": "待跟进"} if item.get("value") == "OPEN" and item.get("label") == "未结算" else item

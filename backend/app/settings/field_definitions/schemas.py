@@ -41,6 +41,11 @@ class PoolUpdate(RequestModel):
     is_default: bool | None = None
 
 
+class PoolOrderUpdate(RequestModel):
+    ids: list[int]
+    expected_ids: list[int]
+
+
 class PoolStatusUpdate(RequestModel):
     status: PoolStatus
 
@@ -103,7 +108,7 @@ class GameTypeCreate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=64)
-    sort_order: int = Field(default=0, ge=0)
+    sort_order: int | None = Field(default=None, ge=0)
     is_default: bool = False
     channel_regions: list[GameChannelInput] = Field(default_factory=list)
 

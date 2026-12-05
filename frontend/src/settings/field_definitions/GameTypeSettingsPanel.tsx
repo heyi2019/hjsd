@@ -1,7 +1,7 @@
 import { CfgGroup, CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Checkbox, Form, Input, InputNumber, Space, Typography } from "antd";
+import { Checkbox, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { gameTypesApi } from "../../shared/api/misc.api";
@@ -18,6 +18,7 @@ import "./GameTypeSettingsPanel.css";
 export function GameTypeSettingsPanel() {
   const { can } = useSession();
   const { editorRef, focusEditor } = useMobileEditorFocus<HTMLHeadingElement>();
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingSnapshot, setEditingSnapshot] = useState<GameTypeOption | null>(null);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
@@ -41,7 +42,7 @@ export function GameTypeSettingsPanel() {
     setSubmitting(true);
     try {
       const previous = rows.find((row) => row.id === editingId);
-      const payload = { name: values.game_type_name, sort_order: Number(values.sort_order ?? previous?.sort_order ?? 0), channel_regions: (values.channel_regions ?? previous?.channel_regions ?? []).map((item) => ({ ...(item.value ? { value: item.value } : {}), label: item.label.trim() })).filter((item) => item.label) };
+      const payload = { name: values.game_type_name, ...(editingId !== null ? { sort_order: Number(values.sort_order ?? previous?.sort_order ?? 0) } : {}), channel_regions: (values.channel_regions ?? previous?.channel_regions ?? []).map((item) => ({ ...(item.value ? { value: item.value } : {}), label: item.label.trim() })).filter((item) => item.label) };
       if (editingId === null) {
         // 后端 create 支持 is_default（自动清其他默认项）；update 不支持，编辑态不传。
         await gameTypesApi.create(values.is_default ? { ...payload, is_default: true } : payload);
@@ -56,6 +57,7 @@ export function GameTypeSettingsPanel() {
       }
       setEditingId(null);
       setEditingSnapshot(null);
+      setEditorOpen(false);
       form.resetFields();
       setMutationError(null);
       await reload();
@@ -70,6 +72,7 @@ export function GameTypeSettingsPanel() {
   const startEditing = (row: GameTypeOption) => {
     if (submitInFlight.current || runInFlight.current || unavailable) return;
     setMutationError(null);
+    setEditorOpen(true);
     setEditingId(row.id);
     setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
     form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
@@ -80,6 +83,7 @@ export function GameTypeSettingsPanel() {
     if (submitInFlight.current || runInFlight.current) return;
     setEditingId(null);
     setEditingSnapshot(null);
+    setEditorOpen(false);
     form.resetFields();
   };
 
@@ -99,10 +103,20 @@ export function GameTypeSettingsPanel() {
     }
   };
 
+  const move = (row: GameTypeOption, offset: -1 | 1) => {
+    const ids = rows.map((item) => item.id);
+    const index = ids.indexOf(row.id);
+    const target = index + offset;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    const reordered = [...ids];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    void run(() => gameTypesApi.reorder(reordered, ids));
+  };
+
   const columns: ColumnsType<GameTypeOption> = [
     { title: "游戏类型", dataIndex: "name" },
     { title: "渠道／区服", key: "channel_regions", render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
-    { title: "排序", dataIndex: "sort_order" },
+    { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1 },
     {
       title: "默认",
       dataIndex: "is_default",
@@ -126,6 +140,8 @@ export function GameTypeSettingsPanel() {
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>
+            <PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={busy || unavailable || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton>
+            <PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={busy || unavailable || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton>
             <PermissionButton
               permission="order-type.manage"
               size="small"
@@ -175,7 +191,15 @@ export function GameTypeSettingsPanel() {
         新建订单和账号时使用这里的标准选项，支持模糊搜索；每个游戏类型可配置对应的渠道／区服。勾选默认后，新建表单会自动带出该类型。默认项不能停用。
       </Typography.Paragraph>
       <div className="settings-subpanel game-type-settings__container">
-        <Typography.Title level={5}>已配置游戏类型</Typography.Title>
+        <div className="game-type-settings__header">
+          <Typography.Title level={5}>已配置游戏类型</Typography.Title>
+          <PermissionGate permission="order-type.manage">
+            <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
+              aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>
+              新增
+            </PermissionButton>
+          </PermissionGate>
+        </div>
         <DataTable<GameTypeOption>
           className="master-data-records"
           mobileSummary={["name", "sort_order"]}
@@ -193,15 +217,13 @@ export function GameTypeSettingsPanel() {
         />
       </div>
       <PermissionGate permission="order-type.manage">
-        <div className="settings-subpanel game-type-settings__container">
+        {editorOpen && <div className="settings-subpanel game-type-settings__container game-type-settings__editor">
           <Typography.Title level={5} ref={editorRef} tabIndex={-1}>{editingId === null ? "新增游戏类型" : "编辑游戏类型"}</Typography.Title>
-        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={busy || unavailable} initialValues={{ sort_order: 0 }}>
+        <FieldConfigScope scope="SYSGAME" active={true}><BusinessRegistrationForm className="settings-editor" labelCol={{}} form={form} layout="inline" onFinish={submit} disabled={busy || unavailable} initialValues={{ sort_order: 0 }}>
             <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
-            <CfgItem name="sort_order" label="排序">
-              <InputNumber min={0} />
-            </CfgItem>
+
             <CfgGroup name="channel_regions" label="渠道／区服">
               <Form.List name="channel_regions">
                 {(fields, { add, remove }) => <Space direction="vertical">
@@ -217,22 +239,22 @@ export function GameTypeSettingsPanel() {
               </Form.List>
             </CfgGroup>
             {editingId === null ? (
-              <CfgItem name="is_default" valuePropName="checked" label="默认类型">
-                <Checkbox>新建表单自动带出（保存后其他类型取消默认）</Checkbox>
+              <CfgItem name="is_default" valuePropName="checked" label="默认">
+                <Switch checkedChildren="是" unCheckedChildren="否" />
               </CfgItem>
             ) : null}
             <Form.Item>
               <PermissionButton permission="order-type.manage" type="primary" htmlType="submit" loading={submitting} disabled={busy || unavailable}>
-                {editingId === null ? "新增游戏类型" : "保存游戏类型"}
+                {editingId === null ? "新增" : "保存游戏类型"}
               </PermissionButton>
             </Form.Item>
-            {editingId !== null && (
+            {(
               <Form.Item>
-                <PermissionButton permission="order-type.manage" disabled={busy} onClick={cancelEditing}>取消编辑</PermissionButton>
+                <PermissionButton permission="order-type.manage" disabled={busy} onClick={cancelEditing}>{editingId === null ? "取消新增" : "取消编辑"}</PermissionButton>
               </Form.Item>
             )}
           </BusinessRegistrationForm></FieldConfigScope>
-        </div>
+        </div>}
       </PermissionGate>
     </section>
   );

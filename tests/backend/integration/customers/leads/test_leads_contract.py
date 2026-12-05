@@ -423,6 +423,50 @@ def test_customer_export_matches_list_order_and_filters(seeded_client, seeded_db
     assert [row["客户编号"] for row in rows] == [item["customer_no"] for item in listed.json()["items"]]
 
 
+def test_custom_lead_type_can_be_used_in_new_lead(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    customer = create_customer(seeded_db, display_name="新增需求客户", owner_id=9, actor="pytest")
+    added = seeded_client.post("/api/option-sets/LEAD_TYPE/items", json={"label": "租号"}, headers=headers)
+    assert added.status_code == 201, added.text
+    code = next(item["value"] for item in added.json()["options"] if item["label"] == "租号")
+    created = seeded_client.post("/api/leads", json={"customer_id": customer.id, "request_type": code, "target": "测试需求"}, headers=headers)
+    assert created.status_code == 201, created.text
+    assert created.json()["request_type"] == code
+    invalid = seeded_client.post("/api/leads", json={"customer_id": customer.id, "request_type": "INVALID", "target": "测试需求"}, headers=headers)
+    assert invalid.status_code in (400, 422)
+
+
+def test_lead_type_can_be_disabled_reordered_and_deleted(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    customer = create_customer(seeded_db, display_name="停用类型客户", owner_id=9, actor="pytest")
+    response = seeded_client.post("/api/option-sets/LEAD_TYPE/items", json={"label": "租号"}, headers=headers)
+    assert response.status_code == 201, response.text
+    options = response.json()["options"]
+    custom = options[-1]
+    lead = seeded_client.post("/api/leads", json={"customer_id": customer.id, "request_type": custom["value"], "target": "历史需求"}, headers=headers)
+    assert lead.status_code == 201, lead.text
+    invalid_defaults = [{**options[0], "is_default": True}, {**options[1], "is_default": True}, *options[2:]]
+    multiple = seeded_client.put("/api/option-sets/LEAD_TYPE", json={"options": invalid_defaults, "expected_options": options}, headers=headers)
+    assert multiple.status_code in (400, 422)
+    disabled_default = [{**custom, "disabled": True, "is_default": True}, *options[:-1]]
+    invalid_default = seeded_client.put("/api/option-sets/LEAD_TYPE", json={"options": disabled_default, "expected_options": options}, headers=headers)
+    assert invalid_default.status_code in (400, 422)
+    reordered = [{**custom, "disabled": True}, *options[:-1]]
+    updated = seeded_client.put("/api/option-sets/LEAD_TYPE", json={"options": reordered, "expected_options": options}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["options"] == reordered
+    invalid = seeded_client.post("/api/leads", json={"customer_id": customer.id, "request_type": custom["value"], "target": "新需求"}, headers=headers)
+    assert invalid.status_code in (400, 422)
+    deleted = seeded_client.put("/api/option-sets/LEAD_TYPE", json={"options": reordered[1:], "expected_options": reordered}, headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    saved = seeded_client.get(f"/api/leads/{lead.json()['id']}", headers=headers)
+    assert saved.status_code == 200 and saved.json()["request_type"] == custom["value"]
+    archives = seeded_client.get("/api/option-sets/OPTION_ITEM_ARCHIVE", headers=headers).json()["options"]
+    assert any(item["value"] == f"LEAD_TYPE:{custom['value']}" and item["label"] == "租号" for item in archives)
+
+
 def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, headers):
     customer = create_customer(
         seeded_db, display_name="需求客户", owner_id=9, actor="pytest"

@@ -70,7 +70,27 @@ describe("ConfigCenterPanel", () => {
     expect(await screen.findByText("卖家")).toBeVisible();
     expect(screen.queryByTestId("center-nav-custom-37")).toBeNull();
     expect(screen.queryByRole("button", { name: "新增字典" })).toBeNull();
-    expect(screen.getByRole("button", { name: "新增交易角色" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "新增" })).toBeVisible();
+  });
+
+  it("客户建档字段选项可停用", async () => {
+    const options = [{ value: "seller", label: "卖家" }];
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "CUSTOMER" ? [{
+      id: 37, order_type_code: "CUSTOMER", field_key: "trade_role", field_type: "MULTI_SELECT",
+      label: "交易角色", is_active: true, is_custom: true, locked: false, required: false,
+      sort_order: 1, options,
+    }] : []);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    vi.mocked(orderFormFieldsApi.update).mockResolvedValue(undefined as never);
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "客户建档" }));
+    await ui.click(await screen.findByRole("tab", { name: "交易角色" }));
+    const row = (await screen.findByText("卖家")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "停用" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(37, {
+      options: [{ ...options[0], disabled: true }], expected_options: options,
+    }));
   });
 
   it("客户建档按现有字段展示五项配置并保存到所选字段", async () => {
@@ -87,15 +107,17 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "客户建档" }));
     const sourcePanel = within(await screen.findByRole("tabpanel", { name: "客户来源" }));
+    await ui.click(await sourcePanel.findByRole("button", { name: "新增" }));
     await ui.type(await sourcePanel.findByPlaceholderText("请输入名称"), "朋友推荐");
-    await ui.click(sourcePanel.getByRole("button", { name: "新增客户来源主数据" }));
+    await ui.click(sourcePanel.getByRole("button", { name: "保存客户来源分类" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("CUSTOMER_SOURCE", "朋友推荐"));
     for (const name of names) expect(await screen.findByRole("tab", { name })).toBeVisible();
     await ui.click(screen.getByRole("tab", { name: "结算偏好" }));
     const panel = within(screen.getByRole("tabpanel", { name: "结算偏好" }));
     await panel.findByText("原选项");
+    await ui.click(panel.getByRole("button", { name: "新增" }));
     await ui.type(panel.getByPlaceholderText("请输入名称"), "月结");
-    await ui.click(panel.getByRole("button", { name: "新增结算偏好" }));
+    await ui.click(panel.getByRole("button", { name: "保存结算偏好" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(5, {
       options: [...options, { value: "", label: "月结" }], expected_options: options,
     }));
@@ -117,9 +139,10 @@ describe("ConfigCenterPanel", () => {
     await ui.click(screen.getByRole("tab", { name: title }));
     const panel = within(screen.getByTestId("center-content"));
     const firstRow = (await panel.findByText(options[0].label)).closest("tr")!;
-    expect(panel.queryByRole("button", { name: `新增${title}` })).toBeNull();
+    if (code === "LEAD_TYPE") expect(panel.getByRole("button", { name: "新增" })).toBeEnabled();
+    else expect(panel.queryByRole("button", { name: "新增" })).toBeNull();
     await ui.click(within(firstRow).getByText("编辑"));
-    expect(panel.queryByRole("button", { name: /新增|上移|下移|删除/ })).toBeNull();
+    if (code === "COUNTERPARTY_TYPE") expect(panel.queryByRole("button", { name: "删除" })).toBeNull();
     const input = panel.getByDisplayValue(options[0].label);
     await ui.clear(input);
     await ui.type(input, renamed);
@@ -130,7 +153,25 @@ describe("ConfigCenterPanel", () => {
     }));
   });
 
-  it("可在业务主数据中维护供货方来源和工作室费用科目", async () => {
+  it.each([
+    { tab: "供货方来源", code: "SUPPLIER_SOURCE", value: "source_01", label: "渠道甲" },
+    { tab: "合作方类型", code: "COUNTERPARTY_TYPE", value: "PEER", label: "同行" },
+  ])("$tab 可以停用和启用", async ({ tab, code, value, label }) => {
+    const options = [{ value, label }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, options }));
+    vi.mocked(optionSetsApi.update).mockResolvedValue(optionSet({ code, options: [{ ...options[0], disabled: true }] }));
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "合作方建档" }));
+    await ui.click(screen.getByRole("tab", { name: tab }));
+    const row = (await screen.findByText(label)).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "停用" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
+      options: [{ value, label, disabled: true }], expected_options: options,
+    }));
+  });
+
+  it("可在业务分类中维护供货方来源和工作室费用科目", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
@@ -139,33 +180,34 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
 
     await ui.click(screen.getByRole("button", { name: "合作方建档" }));
-    expect(screen.queryByRole("button", { name: "新增客户来源主数据" })).toBeNull();
-    const supplierForm = (await screen.findByRole("button", { name: "新增供货方来源主数据" })).closest("form")!;
+    await ui.click(await screen.findByRole("button", { name: "新增" }));
+    const supplierForm = (await screen.findByRole("button", { name: "保存供货方来源分类" })).closest("form")!;
     const supplierInput = within(supplierForm).getByPlaceholderText("请输入名称");
     await ui.type(supplierInput, "供货渠道甲");
-    await ui.click(screen.getByRole("button", { name: "新增供货方来源主数据" }));
+    await ui.click(screen.getByRole("button", { name: "保存供货方来源分类" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("SUPPLIER_SOURCE", "供货渠道甲"));
 
     await ui.click(screen.getByTestId("center-nav-studio-expense-items"));
-    const expenseForm = (await screen.findByRole("button", { name: "新增工作室支出费用科目" })).closest("form")!;
+    await ui.click(await screen.findByRole("button", { name: "新增" }));
+    const expenseForm = (await screen.findByRole("button", { name: "保存工作室支出费用科目" })).closest("form")!;
     const expenseInput = within(expenseForm).getByPlaceholderText("请输入名称");
     await ui.type(expenseInput, "办公室用品");
-    await ui.click(screen.getByRole("button", { name: "新增工作室支出费用科目" }));
+    await ui.click(screen.getByRole("button", { name: "保存工作室支出费用科目" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("STUDIO_EXPENSE_ITEM", "办公室用品"));
   });
 
-  it("顶部渲染字段配置、业务主数据与编号管理，默认显示业务类型页面", async () => {
+  it("顶部渲染字段配置、业务分类与编号管理，默认显示业务类型页面", async () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     // 仅展示配置中心纳入的四组标题
     expect(await screen.findByText("字段配置")).toBeInTheDocument();
-    expect(screen.getByText("业务主数据")).toBeInTheDocument();
+    expect(screen.getByText("业务分类")).toBeInTheDocument();
     expect(screen.getByText("业务规则")).toBeInTheDocument();
     expect(screen.queryByText("数据治理")).toBeNull();
     expect(screen.queryByText("组织与权限")).toBeNull();
     expect(screen.queryByText("作业与外观")).toBeNull();
     expect(screen.getByText("编号管理")).toBeInTheDocument();
     // 默认选中业务类型（无权限门槛），渲染其现有页面（mock 数据 HS）
-    expect(await screen.findByText("HS")).toBeInTheDocument();
+    expect(await screen.findByText("回收")).toBeInTheDocument();
     // 三组导航项均存在
     expect(screen.getByTestId("center-nav-form-fields")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-order-types")).toBeInTheDocument();
@@ -173,6 +215,36 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByTestId("center-nav-intermediary-platforms")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-counterparty-profile")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-sequences")).toBeInTheDocument();
+  });
+
+  it("标准版按页签切换中介配置，每次展示一张字典表", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByTestId("center-nav-intermediary-platforms"));
+    expect(screen.getByRole("tab", { name: "经手平台" })).toHaveAttribute("aria-selected", "true");
+    await ui.click(screen.getByRole("tab", { name: "包赔类型" }));
+    expect(await screen.findByRole("button", { name: "新增" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新增经手平台" })).toBeNull();
+  });
+
+  it("资金账户页签提供账户类型配置", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "POOL_TYPE", editable: true,
+      options: [{ value: "OTHER", label: "其他" }] }));
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByTestId("center-nav-pools"));
+    await ui.click(screen.getByRole("tab", { name: "账户类型" }));
+    const panel = screen.getByRole("tabpanel", { name: "账户类型" });
+    expect(await within(panel).findByText("其他")).toBeVisible();
+    expect(within(panel).getByRole("columnheader", { name: "名称" })).toBeVisible();
+    expect(within(panel).getByRole("columnheader", { name: "状态" })).toBeVisible();
+    expect(within(panel).getByText("启用", { selector: ".ant-tag" })).toBeVisible();
+    expect(within(panel).getByRole("button", { name: "新增" })).toBeEnabled();
+    expect(within(panel).getByRole("button", { name: "停用" })).toBeEnabled();
   });
 
   it("点击编号序列后显示只读编号页面", async () => {
@@ -212,10 +284,10 @@ describe("ConfigCenterPanel", () => {
   it("点击顶部页签切换到对应现有页面（业务类型 → 列表字段）", async () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
-    await screen.findByText("HS");
+    await screen.findByText("回收");
     await ui.click(screen.getByTestId("center-nav-list-columns"));
     // 业务类型页面已卸载
-    expect(screen.queryByText("HS")).toBeNull();
+    expect(screen.queryByText("回收")).toBeNull();
     // 选中态高亮切到列表字段
     expect(screen.getByTestId("center-nav-list-columns").className).toContain("config-center__item--active");
     expect(screen.getByTestId("center-nav-order-types").className).not.toContain("config-center__item--active");

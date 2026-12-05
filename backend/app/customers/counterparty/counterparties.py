@@ -22,9 +22,18 @@ from app.domain.enums import (
     SequenceKey,
 )
 from app.domain.parties import Counterparty
+from app.domain.options import OptionSet
 
 from .._common import _UNSET, _normalize_extra_values
 from app.shared.form_values import _validate_required_extras, set_extra_values
+
+def _validate_option_enabled(session: Session, code: str, value: str | None, label: str) -> None:
+    if not value:
+        return
+    row = session.scalar(select(OptionSet).where(OptionSet.code == code))
+    if row and any(option.get("value") == value and option.get("disabled") for option in (row.options or [])):
+        raise Validation(f"{label}已停用，请重新选择", details={"field": "type" if code == "COUNTERPARTY_TYPE" else "source"})
+
 
 # --------------------------------------------------------------------- 合作方
 def create_counterparty(
@@ -52,6 +61,8 @@ def create_counterparty(
             details={"field": "type", "value": type},
         ) from exc
 
+    _validate_option_enabled(session, "COUNTERPARTY_TYPE", type, "合作方类型")
+    _validate_option_enabled(session, "SUPPLIER_SOURCE", source, "供货方来源")
     counterparty = Counterparty(
         counterparty_no=allocate_number(session, SequenceKey.COUNTERPARTY),
         display_name=name,
@@ -114,6 +125,9 @@ def update_counterparty(
     for name in fields:
         if name not in allowed_fields:
             raise Validation("合作方更新字段不受支持", details={"field": name})
+
+    if "source" in fields and fields["source"] != item.source:
+        _validate_option_enabled(session, "SUPPLIER_SOURCE", fields["source"], "供货方来源")
 
     normalized_fields: dict[str, Any] = {}
     for name, value in fields.items():

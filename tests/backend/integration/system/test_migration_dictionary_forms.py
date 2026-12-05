@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0011"
+EXPECTED_HEAD = "0015"
 
 EXPECTED_TABLES = {
     "pools",
@@ -276,3 +276,17 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
         assert next(field for field in fields if field.field_key == "name").label == "保留设置"
         assert session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSGAME", OrderFormField.field_key == "sequence_prefix")).label == "保留其他表单"
         assert session.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
+
+
+def test_pool_status_labels_upgrade_preserves_values_and_metadata(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE option_sets SET options = CAST(:options AS JSON) WHERE code = 'POOL_STATUS'"),
+                           {"options": json.dumps([{"value": "ACTIVE", "label": "进行中"},
+                                                   {"value": "DISABLED", "label": "已停用"}], ensure_ascii=False)})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0014'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code = 'POOL_STATUS'"))
+        assert options == [{"value": "ACTIVE", "label": "启用"}, {"value": "DISABLED", "label": "停用"}]

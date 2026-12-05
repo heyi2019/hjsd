@@ -18,12 +18,18 @@ class OptionItem(BaseModel):
     value: str
     label: str
     behavior: Literal["OTHER", "COMPENSATION"] | None = None
+    disabled: bool | None = None
+    is_default: bool | None = None
 
     @model_serializer(mode="wrap")
     def omit_empty_behavior(self, handler: Any) -> dict[str, Any]:
         result = handler(self)
         if result.get("behavior") is None:
             result.pop("behavior", None)
+        if result.get("disabled") is None:
+            result.pop("disabled", None)
+        if result.get("is_default") is None:
+            result.pop("is_default", None)
         return result
 
 
@@ -56,6 +62,7 @@ class OptionItemCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     label: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]*$")
+    is_default: bool = False
 
 
 class OptionSetOut(BaseModel):

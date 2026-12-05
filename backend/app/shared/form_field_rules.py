@@ -153,6 +153,10 @@ def _normalize_field_options(
             if not v:
                 raise Validation("字段选项 value 不能为空", details={"field": "options"})
             item = {"value": v, "label": l}
+            if "disabled" in option:
+                if not isinstance(option["disabled"], bool):
+                    raise Validation("选项停用状态必须为布尔值", details={"field": "options"})
+                item["disabled"] = option["disabled"]
         else:
             raise Validation("字段选项须为对象", details={"field": "options"})
         if not item["value"]:
@@ -201,6 +205,25 @@ def validate_form_extra(
     """
     scope = normalize_form_scope(order_type_code)
     normalized = dict(values or {})
+    managed_options = {
+        "intermediary_platform": "INTERMEDIARY_PLATFORM",
+        "intermediary_type": "INTERMEDIARY_TYPE",
+        "compensation_type": "COMPENSATION_TYPE",
+    }
+    changed_managed = {
+        key: (managed_options.get(key) or managed_options.get(key.removeprefix("sell_")), value)
+        for key, value in normalized.items()
+        if value and (existing is None or existing.get(key) != value)
+        and (key in managed_options or key.removeprefix("sell_") in managed_options)
+    }
+    if changed_managed:
+        from app.domain.options import OptionSet
+        groups = {group for group, _value in changed_managed.values()}
+        option_sets = {row.code: row for row in session.scalars(select(OptionSet).where(OptionSet.code.in_(groups)))}
+        for key, (group, value) in changed_managed.items():
+            row = option_sets.get(group)
+            if row and any(item.get("value") == value and item.get("disabled") for item in (row.options or [])):
+                raise Validation("选项已停用，请重新选择", details={"field": key})
     effective_values = {**(existing or {}), **normalized}
     condition_values = {**effective_values, **(context or {})}
     active_custom = list(session.scalars(

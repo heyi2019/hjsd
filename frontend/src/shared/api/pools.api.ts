@@ -17,6 +17,7 @@ export const poolsApi = {
     const request = options?.fresh ? api.get<Pool[]>("/pools", config) : api.get<Pool[]>("/pools");
     return request.then((r) => r.data);
   },
+  reorder: (ids: number[], expected_ids: number[]) => api.put<Pool[]>("/pools/order", { ids, expected_ids }).then((r) => poolChanged(r.data)),
   create: (payload: Partial<Pool>) => api.post<Pool>("/pools", payload).then((r) => poolChanged(r.data)),
   remove: (id: number) => api.delete<void>(`/pools/${id}`).then(r => poolChanged(r.data)),
   /** 全部可见池的余额 + 服务端汇总；替代逐池 N+1 与前端累加。 */

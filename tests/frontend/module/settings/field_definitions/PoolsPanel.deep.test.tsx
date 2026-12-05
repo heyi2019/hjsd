@@ -63,8 +63,9 @@ describe("PoolsPanel.deep", () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     await screen.findByText("托管池");
     expect(screen.queryByPlaceholderText("请输入资金账户编码")).not.toBeInTheDocument();
-    await ui.type(screen.getByPlaceholderText("显示名"), "新池");
     await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
+    await ui.type(await screen.findByPlaceholderText("显示名"), "新池");
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() =>
       expect(vi.mocked(poolsApi.create)).toHaveBeenCalledWith({
         name: "新池",
@@ -80,8 +81,9 @@ describe("PoolsPanel.deep", () => {
     vi.mocked(poolsApi).create.mockRejectedValue(new Error("create fail"));
     renderLight(<PoolsPanel />, { user: "admin" });
     await screen.findByText("托管池");
-    await ui.type(screen.getByPlaceholderText("显示名"), "坏池");
     await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
+    await ui.type(await screen.findByPlaceholderText("显示名"), "坏池");
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText(/create fail/)).toBeInTheDocument();
   });
 
@@ -89,7 +91,7 @@ describe("PoolsPanel.deep", () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const modal = (await screen.findByText(/编辑资金账户 · HJ_CUSTODY/)).closest(".ant-modal-content") as HTMLElement;
+    const modal = (await screen.findByText(/编辑资金账户 · 托管池/)).closest(".ant-modal-content") as HTMLElement;
     const nameInput = within(modal).getByDisplayValue("托管池") as HTMLInputElement;
     await ui.clear(nameInput);
     await ui.type(nameInput, "托管池改");
@@ -108,7 +110,7 @@ describe("PoolsPanel.deep", () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: /编辑/ }));
-    const modal = (await screen.findByText(/编辑资金账户 · HJ_CUSTODY/)).closest(".ant-modal-content") as HTMLElement;
+    const modal = (await screen.findByText(/编辑资金账户 · 托管池/)).closest(".ant-modal-content") as HTMLElement;
     await ui.click(within(modal).getByRole("button", { name: /保存/ }));
     expect(await within(modal).findByText(/update fail/)).toBeInTheDocument();
   });

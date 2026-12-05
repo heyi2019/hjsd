@@ -86,6 +86,20 @@ def test_customer_source_explicit_empty_string_accepted(seeded_client, headers, 
     resp = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert resp.status_code == 201, resp.text
 
+def test_disabled_customer_source_cannot_be_used_for_new_customer(seeded_client, seeded_db, headers):
+    from app.domain.options import OptionSet
+    source = OptionSet(code="CUSTOMER_SOURCE", label="客户来源", group="BUSINESS", editable=True,
+                       options=[{"value": "source_disabled", "label": "停用来源", "disabled": True}],
+                       created_by="pytest", updated_by="pytest")
+    seeded_db.add(source)
+    seeded_db.flush()
+    payload = _base_payload("DG")
+    payload["customer_input"] = {"display_name": "客户", "role": "CONSIGNOR", "source": "source_disabled"}
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code in (400, 422), response.text
+    assert "客户来源已停用" in response.text
+
+
 # ------------------------------------------------------------------ 三类建单：落库级断言
 @pytest.mark.parametrize(
     ("order_type", "prefix", "inventory_type", "business_mode"),

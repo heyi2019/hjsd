@@ -259,8 +259,8 @@ export function CreateBusinessModal(props: {
             <SectionLabelsContext.Provider value={labels}>
               {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
                 <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
-              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} />}
-              {isRecovery ? <RecoveryCustomerSection customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onSourceDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} />}
+              {isRecovery ? <RecoveryCustomerSection onSourceDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
               <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
               <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
                 ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]

@@ -13,6 +13,7 @@ from app.settings.field_definitions.game_types import (
     create_game_type as foundation_create_game_type,
     delete_game_type as foundation_delete_game_type,
     list_game_types as foundation_list_game_types,
+    reorder_game_types as foundation_reorder_game_types,
     set_game_type_active as foundation_set_game_type_active,
     set_game_type_default as foundation_set_game_type_default,
     update_game_type as foundation_update_game_type,
@@ -32,6 +33,16 @@ def list_game_types(
         schemas.GameTypeOut.model_validate(item)
         for item in foundation_list_game_types(db, include_inactive=include_inactive)
     ]
+
+
+@router.put("/game-types/order", response_model=list[schemas.GameTypeOut])
+def reorder_game_types(
+    payload: schemas.PoolOrderUpdate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = manage_game_types,
+) -> list[schemas.GameTypeOut]:
+    return [schemas.GameTypeOut.model_validate(item) for item in foundation_reorder_game_types(
+        db, payload.ids, payload.expected_ids, actor=_actor(user))]
 
 
 @router.post("/game-types", response_model=schemas.GameTypeOut, status_code=201)

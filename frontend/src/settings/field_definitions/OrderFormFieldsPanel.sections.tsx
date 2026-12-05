@@ -24,7 +24,11 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
   } = controller;
 
   return (
-      <Card className="glass order-form-section-management" title="板块管理">
+      <Card className="glass order-form-section-management" title="已配置板块" extra={
+        <PermissionGate permission="field-definition.manage">
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
+        </PermissionGate>
+      }>
         <div data-testid="form-section-management">
           <DataTable<SectionManagementRow>
             mobileSummary={["label", "count"]}
@@ -90,9 +94,6 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
               <PermissionButton permission="field-definition.manage" htmlType="button" onClick={() => { setEditingSectionValue(null); setAddingSection(false); setSectionDraft({ value: "", label: "" }); }}>取消编辑</PermissionButton>
             </div>
           ) : null}
-        </PermissionGate>
-        <PermissionGate permission="field-definition.manage">
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} onClick={beginAddSection}>新增板块</PermissionButton>
         </PermissionGate>
       </Card>
   );

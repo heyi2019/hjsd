@@ -1,5 +1,5 @@
 /** 设置选项字典及业务周期配置。 */
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -35,9 +35,64 @@ describe("OptionDictionarySection", () => {
     expect(screen.queryByText("暂无包赔类型")).not.toBeInTheDocument();
     await act(async () => reject(new Error("读取失败")));
     expect(await screen.findByText("包赔类型数据不可用，请点击重新加载")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新增包赔类型" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("首保")).toBeInTheDocument();
+  });
+
+  it.each(["LEAD_TYPE", "CUSTOMER_SOURCE"])("%s 支持默认、停用和上下移动", async (code) => {
+    const options = [{ value: "A", label: "甲" }, { value: "B", label: "乙" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue(undefined as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code={code} title="配置项" allowDisable allowDefault />, { user: "admin" });
+    const first = (await screen.findByText("甲")).closest("tr")!;
+    await waitFor(() => expect(within(first).getByRole("checkbox", { name: "甲设为默认" })).toBeEnabled());
+    fireEvent.click(within(first).getByRole("checkbox", { name: "甲设为默认" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
+      expected_options: options, options: [{ ...options[0], is_default: true }, { ...options[1], is_default: false }],
+    }));
+    await waitFor(() => expect(within(first).getByRole("button", { name: "停用" })).toBeEnabled());
+    fireEvent.click(within(first).getByRole("button", { name: "停用" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
+      expected_options: options, options: [{ ...options[0], disabled: true }, options[1]],
+    }));
+    await waitFor(() => expect(within(first).getByRole("button", { name: "下移" })).toBeEnabled());
+    fireEvent.click(within(first).getByRole("button", { name: "下移" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
+      expected_options: options, options: [options[1], options[0]],
+    }));
+  });
+
+  it("新增入口展开字典表单并可取消", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" />, { user: "admin" });
+    expect(await screen.findByPlaceholderText("请输入名称")).not.toBeVisible();
+    const add = await screen.findByRole("button", { name: "新增" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(await screen.findByPlaceholderText("请输入名称")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(await screen.findByPlaceholderText("请输入名称")).not.toBeVisible();
+  });
+
+  it("新增客户来源时可以设置默认", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" allowDisable allowDefault />, { user: "admin" });
+    const add = screen.getByRole("button", { name: "新增" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    const input = await screen.findByPlaceholderText("请输入名称");
+    fireEvent.change(input, { target: { value: "新来源" } });
+    fireEvent.click(screen.getByRole("switch", { name: "默认" }));
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("CUSTOMER_SOURCE", "新来源", true));
   });
 
   it("新增选项时只提交名称，由后台分配编码", async () => {
@@ -46,8 +101,9 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" description="字典" />, { user: "admin" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "新增" }));
     const input = await screen.findByLabelText("客户来源");
-    await waitFor(() => expect(screen.getByRole("button", { name: "新增客户来源" })).toBeEnabled());
     fireEvent.change(input, { target: { value: "微博" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await waitFor(() => expect(addItem).toHaveBeenCalledWith("CUSTOMER_SOURCE", "微博"));
@@ -89,7 +145,7 @@ describe("OptionDictionarySection", () => {
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("修改名称");
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
   });
 
   it("其他页面修改字典后退出旧编辑并保留输入", async () => {
@@ -108,7 +164,7 @@ describe("OptionDictionarySection", () => {
     });
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("尚未保存");
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
   });
 
   it("字典写入和刷新期间禁止再次提交及其他修改", async () => {
@@ -121,23 +177,24 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
-    const input = await screen.findByLabelText("测试字典");
     await screen.findByText("旧选项");
+    fireEvent.click(screen.getByRole("button", { name: "新增" }));
+    const input = await screen.findByLabelText("测试字典");
     fireEvent.change(input, { target: { value: "新选项" } });
     const form = input.closest("form")!;
     await act(async () => { fireEvent.submit(form); fireEvent.submit(form); });
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "上移" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "删除" })).toBeDisabled();
     await act(async () => { fireEvent.submit(form); });
     expect(optionSetsApi.addItem).toHaveBeenCalledTimes(1);
     await act(async () => finishUpdate());
     await waitFor(() => expect(optionSetsApi.get).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     await act(async () => finishReload({ options: [...original, { value: "新选项", label: "新选项" }] } as never));
     expect(await screen.findByText("新选项")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toBeEnabled());
   });
 
   it("读取失败时禁止覆盖字典，重试成功后保留已有选项", async () => {
@@ -147,10 +204,10 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
     const input = await screen.findByLabelText("测试字典");
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     await act(async () => rejectLoad(new Error("字典读取失败")));
     expect(await screen.findByText(/字典读取失败/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新增测试字典" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     fireEvent.change(input, { target: { value: "新选项" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     expect(optionSetsApi.addItem).not.toHaveBeenCalled();
@@ -158,7 +215,7 @@ describe("OptionDictionarySection", () => {
     vi.mocked(optionSetsApi.addItem).mockResolvedValue(undefined as never);
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText("原选项")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "新增测试字典" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toBeEnabled());
     fireEvent.change(input, { target: { value: "新选项" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("TEST_DICT", "新选项"));

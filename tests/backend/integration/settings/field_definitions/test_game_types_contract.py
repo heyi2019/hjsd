@@ -56,9 +56,10 @@ class TestGameTypeService:
             create_game_type(seeded_db, name="无效排序", actor="pytest", sort_order=-1)
 
         item = create_game_type(seeded_db, name="有效排序", actor="pytest")
+        original_order = item.sort_order
         with pytest.raises(Validation, match="排序值不能为负数"):
             update_game_type(seeded_db, item.id, expected={"name": item.name, "sort_order": item.sort_order, "channel_regions": item.channel_regions}, actor="pytest", sort_order=-1)
-        assert item.sort_order == 0
+        assert item.sort_order == original_order
 
     def test_list_excludes_inactive_when_requested(self, seeded_db):
         created = create_game_type(seeded_db, name="临时停用类型", actor="pytest")
@@ -225,3 +226,16 @@ class TestGameTypeApi:
             headers=headers,
         )
         assert resp.status_code == 404, resp.text
+
+
+def test_reorder_game_types_rejects_stale_order(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.game_types import create_game_type
+    create_game_type(seeded_db, name="排序游戏甲", actor="pytest")
+    create_game_type(seeded_db, name="排序游戏乙", actor="pytest")
+    original = [row["id"] for row in seeded_client.get("/api/game-types", headers=headers).json()]
+    reordered = [*original[:-2], original[-1], original[-2]]
+    result = seeded_client.put("/api/game-types/order", json={"ids": reordered, "expected_ids": original}, headers=headers)
+    assert result.status_code == 200, result.text
+    assert [row["id"] for row in seeded_client.get("/api/game-types", headers=headers).json()] == reordered
+    stale = seeded_client.put("/api/game-types/order", json={"ids": original, "expected_ids": original}, headers=headers)
+    assert stale.status_code == 409

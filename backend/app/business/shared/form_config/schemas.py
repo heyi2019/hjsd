@@ -1,9 +1,9 @@
 """业务表单配置的请求与响应模型。"""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 from app.domain.form_scopes import REQUIRED_CORE_FIELDS
 
 FlowDirection = Literal["BASE", "IN", "OUT"]
@@ -12,6 +12,14 @@ FlowDirection = Literal["BASE", "IN", "OUT"]
 class FieldOption(BaseModel):
     value: str = ""
     label: str
+    disabled: bool | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_unset_disabled(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("disabled") is None:
+            data.pop("disabled", None)
+        return data
 
 
 class RequiredWhen(BaseModel):

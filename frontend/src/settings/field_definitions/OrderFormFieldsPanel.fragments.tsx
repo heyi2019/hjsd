@@ -59,13 +59,13 @@ export const describeCondition = (fieldLabel: string, cond: { op: string; values
 };
 
 /** 校验后端规范化的 options 字段。 */
-export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Array<{ value: string; label: string }> => {
+export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Array<{ value: string; label: string; disabled?: boolean }> => {
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
     if (!item || typeof item !== "object") {
       throw new Error("选项必须使用 value/label 对象");
     }
-    const option = item as { value?: unknown; label?: unknown };
+    const option = item as { value?: unknown; label?: unknown; disabled?: unknown };
     if (typeof option.value !== "string" || typeof option.label !== "string") {
       throw new Error("选项必须使用 value/label 对象");
     }
@@ -74,7 +74,7 @@ export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Arr
     if ((!value && !allowEmptyValue) || !label) {
       throw new Error("选项名称不能为空");
     }
-    return { value, label };
+    return { value, label, ...(typeof option.disabled === "boolean" ? { disabled: option.disabled } : {}) };
   });
 };
 

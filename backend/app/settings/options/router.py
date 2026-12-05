@@ -169,6 +169,15 @@ def update_option_set(
         row.editable = payload.editable
     if payload.options is not None:
         incoming = _validate_options(payload.options)
+        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "COUNTERPARTY_TYPE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "POOL_TYPE"} and any("disabled" in item for item in incoming):
+            raise Validation("该字典不支持停用选项")
+        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"} and any("is_default" in item for item in incoming):
+            raise Validation("该字典不支持默认选项")
+        if code in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"}:
+            defaults = [item for item in incoming if item.get("is_default")]
+            if len(defaults) > 1 or any(item.get("disabled") for item in defaults):
+                raise Validation("默认选项只能有一个，且须为启用状态")
+
         # 赋值前的旧值快照：editable 分支归档用、死枚举分支校验用，
         # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
         previous_options = row.options or []
@@ -191,7 +200,9 @@ def update_option_set(
             current = accounting_attribute_options() if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" else [
                 {"value": opt["value"], "label": opt["label"]} for opt in previous_options
             ]
-            if [opt["value"] for opt in incoming] != [opt["value"] for opt in current]:
+            incoming_values = [opt["value"] for opt in incoming]
+            current_values = [opt["value"] for opt in current]
+            if (set(incoming_values) != set(current_values) if code == "COUNTERPARTY_TYPE" else incoming_values != current_values):
                 raise AppError(
                     "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
                     code=ErrorCode.VALIDATION_ERROR,
@@ -228,6 +239,8 @@ def create_option_item(
     if not row.editable or code in fixed or code in {COMPANY_PROFIT_CODE, PERIOD_CONFIG_CODE, REMINDER_CODE}:
         raise Validation("该配置不支持新增字典项", details={"code": code})
     options = list(row.options or [])
+    if payload.is_default and code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"}:
+        raise Validation("该字典不支持默认选项")
     if any(str(item.get("label", "")).strip() == payload.label for item in options):
         raise Validation("字典项名称已存在", code=ErrorCode.DUPLICATE_CODE, details={"label": payload.label})
     if payload.label in {"有", "对", "是"}:
@@ -244,6 +257,9 @@ def create_option_item(
         raise Validation("该字典已有相同含义的选项", code=ErrorCode.DUPLICATE_CODE, details={"value": value})
     before = [dict(item) for item in options]
     new_option = {"value": value, "label": payload.label}
+    if payload.is_default:
+        options = [{**item, "is_default": False} if item.get("is_default") else item for item in options]
+        new_option["is_default"] = True
     behavior = SPECIAL_OPTION_BEHAVIORS.get((code, payload.label))
     if behavior:
         if any(item.get("behavior") == behavior for item in options):

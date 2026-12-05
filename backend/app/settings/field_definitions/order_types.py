@@ -1,11 +1,11 @@
 """业务类型主数据服务（资金账户由 pools.get_default_pool 统一解析）。"""
 from __future__ import annotations
 from typing import cast
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
-from app.core.errors import ErrorCode, NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import AuditAction, OrderType
 from app.domain.foundation import OrderTypeDef
@@ -16,6 +16,24 @@ def list_order_types(session: Session, *, include_inactive: bool = True) -> list
     if not include_inactive:
         stmt = stmt.where(OrderTypeDef.is_active.is_(True))
     return list(session.scalars(stmt))
+def reorder_order_types(session: Session, ids: list[int], expected_ids: list[int], *, actor: str) -> list[OrderTypeDef]:
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
+    rows = list(session.scalars(select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id).execution_options(populate_existing=True)))
+    current = [row.id for row in rows]
+    if current != expected_ids:
+        raise Conflict("业务类型顺序已变更，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
+    if len(ids) != len(current) or set(ids) != set(current):
+        raise Validation("业务类型排序列表不完整")
+    by_id = {row.id: row for row in rows}
+    for index, item_id in enumerate(ids):
+        by_id[item_id].sort_order = index
+        by_id[item_id].updated_by = actor
+    record_audit(session, action=AuditAction.ORDER_TYPE_UPDATE, entity_type="OrderTypeDef", entity_id="order",
+                 actor=actor, before={"order": current}, after={"order": ids})
+    session.flush()
+    return [by_id[item_id] for item_id in ids]
+
+
 def get_order_type_by_code(session: Session, code: str) -> OrderTypeDef | None:
     return session.scalar(select(OrderTypeDef).where(OrderTypeDef.code == _normalize_code(code)))
 def require_order_type_by_code(session: Session, code: str) -> OrderTypeDef:
@@ -89,6 +107,7 @@ def update_order_type(
     is_zero_principal: bool | None = None,
 ) -> OrderTypeDef:
     """BAS-02-03：code / 编号前缀一旦使用即不可改。"""
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
     order_type = _get_order_type_or_404(session, order_type_id)
     if sort_order is not None:
         sort_order = _non_negative_int(sort_order, field="sort_order")

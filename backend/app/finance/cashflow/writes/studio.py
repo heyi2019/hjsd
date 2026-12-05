@@ -16,6 +16,7 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.options import OptionSet
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES,
     STUDIO_EXPENSE_ATTRIBUTE,
@@ -57,6 +58,14 @@ def _assert_editable_studio_cashflow(
     ):
         raise Validation(f"已冲销的工作室收支不能{action}", details={"cashflow_id": flow.id})
     return flow
+
+
+def _validate_studio_expense_enabled(session: Session, direction: str, category: str) -> None:
+    if direction != Direction.OUT.value:
+        return
+    row = session.scalar(select(OptionSet).where(OptionSet.code == "STUDIO_EXPENSE_ITEM"))
+    if row and any(item.get("value") == category and item.get("disabled") for item in (row.options or [])):
+        raise Validation("费用科目已停用，请重新选择", details={"field": "category"})
 
 
 def _normalize_studio_cashflow_fields(
@@ -141,6 +150,8 @@ def update_cashflow(
         category=category,
         amount=amount,
     )
+    if normalized_direction != flow.direction or label != flow.category:
+        _validate_studio_expense_enabled(session, normalized_direction, label)
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
     effective_extra = merge_form_extra_for_edit(
         session, order_type_code="STUDIOEXP", existing=flow.form_extra, values=form_extra,

@@ -9,6 +9,7 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
+from app.domain.options import OptionSet
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.order import OrderEvent
@@ -16,12 +17,29 @@ from app.shared.option_codes import allocate_option_code
 from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
-    stmt = select(Pool).order_by(Pool.id)
+    stmt = select(Pool).order_by(Pool.sort_order, Pool.id)
     if not include_disabled:
         stmt = stmt.where(Pool.status == PoolStatus.ACTIVE.value)
     if user is not None and not user.is_admin and user.owner_scope != "ALL":
         stmt = stmt.where(Pool.id.in_(sorted(user.pool_ids)))
     return list(session.scalars(stmt))
+def reorder_pools(session: Session, ids: list[int], expected_ids: list[int], *, actor: str) -> list[Pool]:
+    session.execute(select(func.pg_advisory_xact_lock(1212831572, 2)))
+    rows = list(session.scalars(select(Pool).order_by(Pool.sort_order, Pool.id).with_for_update().execution_options(populate_existing=True)))
+    current = [row.id for row in rows]
+    if current != expected_ids:
+        raise Conflict("资金账户顺序已变更，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
+    if len(ids) != len(current) or set(ids) != set(current):
+        raise Validation("资金账户排序列表不完整")
+    by_id = {row.id: row for row in rows}
+    for index, pool_id in enumerate(ids):
+        by_id[pool_id].sort_order = index
+    record_audit(session, action=AuditAction.POOL_UPDATE, entity_type="Pool", entity_id="order",
+                 actor=actor, before={"order": current}, after={"order": ids})
+    session.flush()
+    return [by_id[pool_id] for pool_id in ids]
+
+
 def _resolve_default_pool(active: list[Pool]) -> Pool | None:
     marked = [pool for pool in active if pool.is_default]
     if len(marked) == 1:
@@ -62,6 +80,12 @@ def _switch_default_pool(session: Session, pool: Pool) -> None:
     pool.is_default = True
 
 
+def _validate_pool_type_enabled(session: Session, value: str) -> None:
+    row = session.scalar(select(OptionSet).where(OptionSet.code == "POOL_TYPE"))
+    if row and any(item.get("value") == value and item.get("disabled") for item in (row.options or [])):
+        raise Validation("资金账户类型已停用，请重新选择", details={"field": "pool_type"})
+
+
 def create_pool(
     session: Session,
     *,
@@ -72,10 +96,13 @@ def create_pool(
     note: str | None = None,
 ) -> Pool:
     """新增资金账户：新增池无需改代码（PRD §1.2）。"""
+    session.execute(select(func.pg_advisory_xact_lock(1212831572, 2)))
     normalized_name = _required_name(name, field="name")
+    _validate_pool_type_enabled(session, pool_type)
     normalized = allocate_option_code(session, "fund-pool", "pool", list(session.scalars(select(Pool.code))))
     pool = Pool(
         code=normalized,
+        sort_order=(session.scalar(select(func.max(Pool.sort_order))) or 0) + 1,
         name=normalized_name,
         pool_type=_required_pool_type(pool_type),
         status=PoolStatus.ACTIVE.value,
@@ -128,6 +155,8 @@ def update_pool(
     next_pool_type = (
         _required_pool_type(pool_type) if pool_type is not None else pool.pool_type
     )
+    if pool_type is not None and next_pool_type != pool.pool_type:
+        _validate_pool_type_enabled(session, next_pool_type)
     before = _snapshot(pool, ("name", "note", "pool_type", "is_default"))
     if name is not None:
         pool.name = next_name
@@ -182,6 +211,7 @@ def _has_cashflow(session: Session, pool_id: int) -> bool:
     """判断资金账户是否有流水；数据库异常必须阻止删除。"""
     return bool(session.scalar(select(select(Cashflow.id).where(Cashflow.pool_id == pool_id).exists())))
 def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
+    session.execute(select(func.pg_advisory_xact_lock(1212831572, 2)))
     """V17：有流水的池禁止物理删除，只能停用。"""
     _validate_pool_id(pool_id)
     # 与账户编辑和默认切换先取得同一全局锁，再按账户锁等待记账。

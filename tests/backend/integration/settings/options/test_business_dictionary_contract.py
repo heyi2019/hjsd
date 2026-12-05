@@ -232,6 +232,20 @@ def test_seeded_customer_and_yes_no_options_use_codes(seeded_db):
     assert by_key["has_secondary"] == [{"value": "Y", "label": "有"}, {"value": "N", "label": "无"}]
     assert by_key["wallet_realname"] == [{"value": "N", "label": "未注销"}, {"value": "Y", "label": "已注销"}]
 
+def test_new_customer_source_can_be_default(seeded_client, seeded_db, headers):
+    from scripts.test_example_seed import seed_example_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    seed_example_catalog(seeded_db)
+    url = f"{OPTION_SETS}/CUSTOMER_SOURCE"
+    original = seeded_client.get(url, headers=headers).json()["options"]
+    changed = [{**item, "is_default": index == 0} for index, item in enumerate(original)]
+    assert _put_options(seeded_client, url, json={"options": changed}, headers=headers).status_code == 200
+    added = seeded_client.post(f"{url}/items", json={"label": "新渠道", "is_default": True}, headers=headers)
+    assert added.status_code == 201, added.text
+    defaults = [item["label"] for item in added.json()["options"] if item.get("is_default")]
+    assert defaults == ["新渠道"]
+
+
 def test_example_dictionary_seed_has_codes_and_special_behavior(seeded_db):
     from scripts.test_example_seed import seed_example_catalog
     seed_catalog(seeded_db, actor="pytest")
@@ -316,3 +330,35 @@ def test_business_reminder_configuration_rejects_invalid_switches(client, header
     saved = _put_options(client, url, json={"options": valid}, headers=headers)
     assert saved.status_code == 200, saved.text
     assert saved.json()["options"] == valid
+
+
+def test_disabled_intermediary_option_allows_history_but_rejects_new_selection(seeded_db):
+    from app.core.errors import Validation
+    from app.shared.form_field_rules import validate_form_extra
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
+    row.options = [{"value": "platform_disabled", "label": "旧平台", "disabled": True}]
+    seeded_db.flush()
+    with pytest.raises(Validation, match="已停用"):
+        validate_form_extra(seeded_db, order_type_code="HS", values={"intermediary_platform": "platform_disabled"})
+    result = validate_form_extra(seeded_db, order_type_code="HS", values={"intermediary_platform": "platform_disabled"},
+                                 existing={"intermediary_platform": "platform_disabled"})
+    assert result["intermediary_platform"] == "platform_disabled"
+
+
+def test_customer_field_option_disabled_state_round_trips(seeded_client, seeded_db, headers):
+    created = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": "CUSTOMER", "field_key": "test_level", "label": "等级",
+        "field_type": "SELECT", "options": [{"value": "", "label": "甲"}],
+    })
+    assert created.status_code == 201, created.text
+    field = created.json()
+    original = field["options"]
+    disabled = [{**original[0], "disabled": True}]
+    saved = seeded_client.patch(f"/api/order-form-fields/{field['id']}", headers=headers,
+                               json={"options": disabled, "expected_options": original})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["options"] == disabled
+    enabled = seeded_client.patch(f"/api/order-form-fields/{field['id']}", headers=headers,
+                                 json={"options": original, "expected_options": disabled})
+    assert enabled.status_code == 200, enabled.text

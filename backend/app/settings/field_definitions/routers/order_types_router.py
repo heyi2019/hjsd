@@ -11,6 +11,7 @@ from app.core.actor import actor_name as _actor
 from app.settings.field_definitions import schemas
 from app.settings.field_definitions.order_types import (
     list_order_types as foundation_list_order_types,
+    reorder_order_types as foundation_reorder_order_types,
     set_order_type_active as foundation_set_order_type_active,
     update_order_type as foundation_update_order_type,
 )
@@ -29,6 +30,13 @@ def list_order_types(
     del user  # 登录即可读；数据范围由上层查询条件施加
     items = foundation_list_order_types(db, include_inactive=include_inactive)
     return [_order_type_output(item) for item in items]
+
+
+@router.put("/order-types/order", response_model=list[schemas.OrderTypeOut])
+def reorder_order_types(payload: schemas.PoolOrderUpdate, db: Session = Depends(get_db),
+                        user: CurrentUser = manage_order_types) -> list[schemas.OrderTypeOut]:
+    return [_order_type_output(item) for item in foundation_reorder_order_types(
+        db, payload.ids, payload.expected_ids, actor=_actor(user))]
 
 
 @router.patch("/order-types/{order_type_id}", response_model=schemas.OrderTypeOut)

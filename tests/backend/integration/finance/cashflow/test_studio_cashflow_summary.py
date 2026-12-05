@@ -626,3 +626,16 @@ def test_pool_ids_must_be_integers(seeded_client, headers):
 def test_pool_ids_rejects_invalid_database_ids(seeded_client, headers, pool_ids):
     response = seeded_client.get("/api/cashflows/studio-summary", headers=headers, params={"pool_ids": pool_ids})
     assert response.status_code == 422
+
+
+def test_disabled_studio_expense_item_cannot_create_but_history_remains(seeded_db):
+    from app.core.errors import Validation
+    from app.domain.options import OptionSet
+    historical = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="12", category="expense_01")
+    seeded_db.add(OptionSet(code="STUDIO_EXPENSE_ITEM", label="费用科目", group="BUSINESS", editable=True,
+                            options=[{"value": "expense_01", "label": "旧费用", "disabled": True}],
+                            created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    with pytest.raises(Validation, match="已停用"):
+        _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="12", category="expense_01")
+    assert seeded_db.get(Cashflow, historical.id).category == "expense_01"

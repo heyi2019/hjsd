@@ -13,6 +13,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
+from app.shared.option_status import validate_enabled_options
 from ...shared.listing_state import active_listings, validate_unique_platforms
 def _assert_consignment_listing(
     session: Session, order: Order, *, event_type: str, operation_type: str | None,
@@ -28,6 +29,7 @@ def _assert_consignment_listing(
             raise Validation("账号已出库，不能登记寄售上架")
     platforms = (form_extra or {}).get("consignment_platforms") or []
     validate_unique_platforms(platforms)
+    validate_enabled_options(session, "INTERMEDIARY_PLATFORM", platforms, field="consignment_platforms")
     active_platforms = {platform for _, platform in active_listings(session, order.id)}
     if isinstance(platforms, list) and any(isinstance(platform, str) and platform.strip() in active_platforms for platform in platforms):
         raise Validation("该平台已上架，请先下架后再重新上架")

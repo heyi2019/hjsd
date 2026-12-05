@@ -14,6 +14,7 @@ export const gameTypesApi = {
     const config: CacheAwareRequestConfig = { params, ...(options?.fresh ? { refreshCache: true } : {}) };
     return api.get<GameTypeOption[]>("/game-types", config).then((r) => r.data);
   },
+  reorder: (ids: number[], expected_ids: number[]) => api.put<GameTypeOption[]>("/game-types/order", { ids, expected_ids }).then((r) => gameTypesChanged(r.data)),
   create: (payload: { name: string; sort_order?: number; is_default?: boolean; channel_regions?: Array<{ value?: string; label: string }> }) =>
     api.post<GameTypeOption>("/game-types", payload).then((r) => gameTypesChanged(r.data)),
   update: (id: number, payload: { expected: { name: string; sort_order: number; channel_regions: Array<{ value: string; label: string }> }; name?: string; sort_order?: number; channel_regions?: Array<{ value?: string; label: string }> }) =>

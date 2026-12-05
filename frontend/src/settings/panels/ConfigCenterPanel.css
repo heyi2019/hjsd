@@ -61,3 +61,60 @@
 }
 
 .config-center__content > .ant-card { position: relative; }
+
+.config-center .dictionary-tabs > .ant-tabs-nav {
+  margin-bottom: var(--space-2);
+}
+
+.config-center .dictionary-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab {
+  padding: var(--space-1) var(--space-2);
+  margin-inline-start: 0;
+}
+
+/* 页签已经标明字典名称，表格直接沿用外层卡片。 */
+.config-center .dictionary-tabs .dictionary-section,
+.config-center .dictionary-tabs .dictionary-section > .ant-card-body {
+  display: contents;
+}
+
+.config-center .dictionary-tabs .dictionary-section > .ant-card-head {
+  display: none;
+}
+
+.config-center .dictionary-tabs .dictionary-section .ant-typography {
+  margin-bottom: var(--space-2);
+}
+
+.settings-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.config-center .dictionary-editor {
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.config-center .dictionary-editor > .ant-form-item {
+  margin: 0;
+}
+
+.config-center .dictionary-editor > .ant-form-item .ant-form-item-label {
+  flex: 0 0 auto !important;
+}
+
+.config-center .pool-create-form {
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.config-center .pool-create-form > .ant-form-item {
+  margin: 0;
+}
+
+.config-center .pool-create-form > .ant-form-item .ant-form-item-label {
+  flex: 0 0 auto !important;
+}

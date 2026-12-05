@@ -94,7 +94,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const flowCount = summary?.count ?? 0;
   const summaryUnavailable = loading || Boolean(error) || !summary;
   const categoryOptions = Array.from(
-    new Map([...expenseItems, ...INCOME_ITEMS].map((item) => [item.value, item])).values(),
+    new Map([...expenseItems, ...INCOME_ITEMS].map((item) => [item.value, { value: item.value, label: item.label }])).values(),
   );
 
   const { can } = useSession();

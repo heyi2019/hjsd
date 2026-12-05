@@ -3,20 +3,21 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import "./SettingsEditModal.css";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input, Space, Switch, Typography } from "antd";
+import { Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { Pool } from "../../shared/api/types/finance";
+import type { OptionItem } from "../../shared/api/types/common";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { POOL_TYPE_LABEL } from "../../shared/lib/labels";
-import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
+import { POOL_STATUS_LABEL, POOL_TYPE_LABEL } from "../../shared/lib/labels";
+import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { BusinessActionModal, BusinessRegistrationForm, Select } from "../../shared/ui";
 
 /** 词典未加载/未打桩时的回落值，与改造前硬编码完全一致，保证零行为变化。 */
-const POOL_TYPE_FALLBACK = [
+const POOL_TYPE_FALLBACK: OptionItem[] = [
   { value: "INVEST", label: "投资款" },
   { value: "PROFIT", label: "利润" },
   { value: "OTHER", label: "其他" },
@@ -26,10 +27,12 @@ import { ConfirmButton, DataTable, ErrorBanner, InlineError, PermissionButton, P
 export function PoolsPanel() {
   const { can } = useSession();
   const poolTypeOptions = useOptionSet("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
+  const poolTypeOptionsWithHistory = useOptionSetWithHistory("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [editError, setEditError] = useState<NormalizedError | null>(null);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
+  const [creatingOpen, setCreatingOpen] = useState(false);
   const [editing, setEditing] = useState<Pool | null>(null);
   const load = useCallback(() => poolsApi.list({ fresh: true }), []);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
@@ -54,6 +57,7 @@ export function PoolsPanel() {
         is_default: Boolean(values.is_default),
       });
       appMessage.success("资金账户已创建");
+      setCreatingOpen(false);
       form.resetFields();
       setMutationError(null);
       await reload();
@@ -117,13 +121,58 @@ export function PoolsPanel() {
     if (stale) void reload();
   };
 
+  const [settingDefault, setSettingDefault] = useState(false);
+  const defaultInFlight = useRef(false);
+  const setPoolDefault = async (pool: Pool, checked: boolean) => {
+    if (defaultInFlight.current || reordering) return;
+    defaultInFlight.current = true;
+    setSettingDefault(true);
+    try {
+      await poolsApi.update(pool.id, { is_default: checked, expected: { name: pool.name, pool_type: pool.pool_type, note: pool.note ?? null, is_default: Boolean(pool.is_default) } });
+      setMutationError(null);
+      await reload();
+    } catch (err) {
+      setMutationError(normalizeError(err));
+    } finally {
+      defaultInFlight.current = false;
+      setSettingDefault(false);
+    }
+  };
+
+  const [reordering, setReordering] = useState(false);
+  const reorderInFlight = useRef(false);
+  const movePool = async (pool: Pool, offset: -1 | 1) => {
+    if (reorderInFlight.current || loading || error) return;
+    const ids = rows.map((item) => item.id);
+    const index = ids.indexOf(pool.id);
+    const target = index + offset;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    const reordered = [...ids];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    reorderInFlight.current = true;
+    setReordering(true);
+    try {
+      await poolsApi.reorder(reordered, ids);
+      setMutationError(null);
+      await reload();
+    } catch (err) {
+      setMutationError(normalizeError(err));
+    } finally {
+      reorderInFlight.current = false;
+      setReordering(false);
+    }
+  };
+
   const columns: ColumnsType<Pool> = [
-    { title: "代码", dataIndex: "code" },
     { title: "名称", dataIndex: "name" },
+    { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "类型", dataIndex: "pool_type", render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
-    { title: "默认", dataIndex: "is_default", width: 70, render: (v: boolean | undefined) => (v ? <StatusTag status="ACTIVE" label="默认" /> : null) },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} optionSet="POOL_STATUS" /> },
-    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
+    { title: "默认", dataIndex: "is_default", width: 70, render: (value: boolean | undefined, row) => (
+      <Checkbox checked={Boolean(value)} aria-label={`${row.name}设为默认`} disabled={!can("pool.manage") || loading || creating || reordering || settingDefault || row.status !== "ACTIVE"}
+        onChange={(event) => void setPoolDefault(row, event.target.checked)} />
+    ) },
+    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
+    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || reordering || settingDefault || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || reordering || settingDefault || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"
               title={row.status === "ACTIVE" ? "停用该资金账户" : "启用该资金账户"}
@@ -147,7 +196,16 @@ export function PoolsPanel() {
             </ConfirmButton></Space> },
   ];
   return (
-    <Card className="glass" title="资金账户主数据">
+    <Card className="glass" title="已配置资金账户" extra={!creatingOpen && <PermissionGate permission="pool.manage">
+      <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || creating}
+        aria-label="新增资金账户" onClick={() => {
+          form.resetFields();
+          const defaultType = poolTypeOptions.find((item) => item.is_default && !item.disabled)
+            ?? poolTypeOptions.find((item) => item.value === "OTHER" && !item.disabled);
+          form.setFieldsValue({ pool_type: defaultType?.value });
+          setCreatingOpen(true);
+        }}>新增</PermissionButton>
+    </PermissionGate>}>
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<Pool>
         className="master-data-records"
@@ -160,26 +218,31 @@ export function PoolsPanel() {
         total={rows.length}
         emptyText={error ? "资金账户数据不可用，请点击重新加载" : "暂无资金账户"}
         onPageChange={() => undefined}
+        pagination={false}
      />
       <PermissionGate
         permission="pool.manage"
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
-        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
+        {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={creating}>
           <CfgItem name="name" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>
-          <CfgItem name="is_default" valuePropName="checked">
-            <Switch checkedChildren="默认" unCheckedChildren="否" />
+          <CfgItem name="pool_type" label="类型" rules={[{ required: true, message: "请选择类型" }]}>
+            <Select options={poolTypeOptions} placeholder="请选择类型" />
+          </CfgItem>
+          <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked">
+            <Switch checkedChildren="是" unCheckedChildren="否" />
           </CfgItem>
           <Form.Item>
             <PermissionButton permission="pool.manage" type="primary" htmlType="submit" loading={creating} disabled={Boolean(error) || creating}>
-              新增资金账户
+              保存
             </PermissionButton>
           </Form.Item>
-        </BusinessRegistrationForm></FieldConfigScope>
+        <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
+        </BusinessRegistrationForm></FieldConfigScope>}
       </PermissionGate>
-      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.code}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
+      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: updating }} okText="保存">
         <InlineError error={editError} />
         {editError?.code === "VERSION_CONFLICT" && <PermissionButton permission="pool.manage" size="small" onClick={closeEditing}>放弃修改并重新加载</PermissionButton>}
         <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm
@@ -187,10 +250,9 @@ export function PoolsPanel() {
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={updating}>
-          <Form.Item label="代码"><Input value={editing?.code} disabled /></Form.Item>
           <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
-          <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptions} /></CfgItem>
-          <CfgItem name="is_default" label="默认账户" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Switch checkedChildren="是" unCheckedChildren="否" /></CfgItem>
+          <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
+          <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Checkbox /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
         </BusinessRegistrationForm></FieldConfigScope>
       </BusinessActionModal>

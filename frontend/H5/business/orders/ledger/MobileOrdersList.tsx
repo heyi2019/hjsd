@@ -8,7 +8,7 @@ import { INSTALLMENT_STATUS_LABEL, money } from "@/shared/lib/format";
 import { columnKey } from "@/shared/lib/listColumns";
 import { useOptionSetWithHistory } from "@/shared/lib/optionSets";
 import { StatusTag } from "@/shared/ui";
-import { getLedgerProfit } from "@/business/orders/helpers";
+import { ALLOCATION_STATUS_LABEL, getLedgerProfit } from "@/business/orders/helpers";
 import "./MobileOrdersList.css";
 
 type Props = {
@@ -80,6 +80,7 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
             {visible.has("order_no") && <span>{order.order_no}</span>}
             {visible.has("customers") && order.customers?.length ? <span className="orders-mobile-row__customers">{formatOrderCustomers(order.customers)}</span> : null}
             {summary(order)}
+            {visible.has("allocation_status") && <span>分润状态 {order.allocation_status ? ALLOCATION_STATUS_LABEL[order.allocation_status] : "—"}</span>}
           </span>
           <RightOutlined className="orders-mobile-row__arrow" aria-hidden />
         </button>;

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from datetime import date
+from app.business.profit_allocation.ledger_status import AllocationStatus
 from app.core.security import CurrentUser
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ def list_orders(
     business_mode: str | None = None,
     game_type: str | None = None,
     account_status: str | None = None,
+    allocation_status: AllocationStatus | None = None,
     sort_desc: bool | None = None,
     limit: int | None = 100,
     offset: int = 0,
@@ -33,7 +35,7 @@ def list_orders(
         trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,
         keyword=keyword, inventory_operator_ids=inventory_operator_ids,
         sale_operator_ids=sale_operator_ids, business_mode=business_mode, game_type=game_type,
-        account_status=account_status, user=user, mine=mine, session=session,
+        account_status=account_status, allocation_status=allocation_status, user=user, mine=mine, session=session,
     )
     ordering = (
         (Order.id.desc(),) if sort_desc is True
@@ -54,6 +56,7 @@ def count_orders(
     keyword: str | None = None, inventory_operator_ids: list[int] | None = None,
     sale_operator_ids: list[int] | None = None, business_mode: str | None = None,
     game_type: str | None = None, account_status: str | None = None,
+    allocation_status: AllocationStatus | None = None,
     user: CurrentUser | None = None, mine: bool = False,
 ) -> int:
     stmt = order_list_statement(
@@ -61,6 +64,6 @@ def count_orders(
         trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,
         keyword=keyword, inventory_operator_ids=inventory_operator_ids,
         sale_operator_ids=sale_operator_ids, business_mode=business_mode, game_type=game_type,
-        account_status=account_status, user=user, mine=mine, session=session,
+        account_status=account_status, allocation_status=allocation_status, user=user, mine=mine, session=session,
     )
     return int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)

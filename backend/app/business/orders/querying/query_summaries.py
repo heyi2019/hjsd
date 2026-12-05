@@ -1,5 +1,6 @@
 """订单台账、数据中心和工作台的聚合查询。"""
 from datetime import date
+from app.business.profit_allocation.ledger_status import AllocationStatus
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -90,6 +91,7 @@ def order_ledger_summary(
     business_mode: str | None = None,
     game_type: str | None = None,
     account_status: str | None = None,
+    allocation_status: AllocationStatus | None = None,
     keyword: str | None = None,
     inventory_operator_ids: list[int] | None = None,
     sale_operator_ids: list[int] | None = None,
@@ -111,7 +113,7 @@ def order_ledger_summary(
         sale_operator_ids=sale_operator_ids,
         business_mode=business_mode,
         game_type=game_type,
-        account_status=account_status,
+        account_status=account_status, allocation_status=allocation_status,
         user=user,
         mine=mine,
         session=session,

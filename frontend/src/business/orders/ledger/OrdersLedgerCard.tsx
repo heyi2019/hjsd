@@ -10,10 +10,12 @@ import { ORDER_STATUS_LABEL } from "../../../shared/lib/format";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
+import { ALLOCATION_STATUS_LABEL } from "../helpers";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";
 import type { useLedgerList } from "./useLedgerList";
 
 type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
+  | "allocationStatus" | "setAllocationStatus"
   | "businessModeFilter" | "dateRange" | "exportLedger" | "exportLedgerXlsx"
   | "gameTypeFilter" | "gameTypeOptions" | "inventoryOperatorIds" | "inventoryStatusFilter"
   | "inventoryStatusOptions" | "keyword" | "ledgerExporting" | "ledgerSortDesc"
@@ -32,7 +34,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
   employees: EmployeeOption[];
 }) {
   const {
-    businessModeFilter, dateRange, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
+    allocationStatus, setAllocationStatus, businessModeFilter, dateRange, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
     inventoryOperatorIds, inventoryStatusFilter, inventoryStatusOptions, keyword, ledgerExporting,
     ledgerSortDesc, ledgerSummary, myOperator, orderBusinessModeOptions, orderBusinessOptions,
     orderStatusFilter, orderTypeFilter, saleOperatorIds, setBusinessModeFilter, setDateRange,
@@ -53,7 +55,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
   ];
   const operatorNames = indexEmployeeNames(operatorOptions.map((option) => ({ id: option.value, display_name: option.label })));
   const activeFilterCount = [dateRange, orderStatusFilter !== "all", gameTypeFilter !== "all",
-    inventoryStatusFilter !== "all", inventoryOperatorIds.length, saleOperatorIds.length,
+    allocationStatus !== "all", inventoryStatusFilter !== "all", inventoryOperatorIds.length, saleOperatorIds.length,
     orderTypeFilter !== "all", businessModeFilter !== "all"].filter(Boolean).length;
 
   return <ListPanelCard title="订单台账" className="orders-ledger-card" createAction={createAction}
@@ -88,6 +90,9 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
         ) : null}
         <ToolbarSelect aria-label="游戏类型筛选" value={gameTypeFilter} options={gameTypeOptions} onChange={(value) => { setGameTypeFilter(value); setPage(1); }} />
         <ToolbarSelect aria-label="库存状态筛选" value={inventoryStatusFilter} options={inventoryStatusOptions} onChange={(value) => { setInventoryStatusFilter(value); setPage(1); }} />
+        <ToolbarSelect aria-label="分润状态筛选" value={allocationStatus}
+          options={[{ value: "all", label: "全部分润状态" }, ...Object.entries(ALLOCATION_STATUS_LABEL).map(([value, label]) => ({ value, label }))]}
+          onChange={(value) => { setAllocationStatus(value); setPage(1); }} />
         <ToolbarMultiSelect
           allowClear
           aria-label="入库负责人筛选"

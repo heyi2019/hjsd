@@ -21,6 +21,7 @@ from app.shared.option_snapshots import option_label_maps
 from app.shared.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
+from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
@@ -33,6 +34,8 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     order_ids = [item.id for item in orders]
     profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
+    confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules,
+                                        profits={key: summary.profit_base for key, summary in amount_summaries.items()})
     account_ids = [item.account_id for item in orders if item.account_id is not None]
     accounts_by_id = (
         {item.id: item for item in accounts}
@@ -181,6 +184,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "installment_display_status": installment_display_status(
                 installment.status, is_overdue=installment.is_overdue,
             ) if installment else None,
+            "allocation_status": None if block_reason else "allocated" if order.id in confirmed else "pending",
             "profit_allocation_allowed": block_reason is None,
             "profit_allocation_block_reason": block_reason,
         })

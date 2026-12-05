@@ -4,7 +4,7 @@ import { idempotencyConfig } from "../idempotency";
 import type { PageResponse } from "../types/common";
 import type { ParticipantResolution } from "../types/customers";
 import type { EventPostResult } from "../types/order-events";
-import type { Order } from "../types/orders";
+import type { AllocationStatus, Order } from "../types/orders";
 import type { AccountExecutionDetail } from "../types/account-execution";
 
 export interface OrderListParams {
@@ -15,6 +15,7 @@ export interface OrderListParams {
   business_mode?: string;
   game_type?: string;
   account_status?: string;
+  allocation_status?: AllocationStatus;
   keyword?: string;
   inventory_operator_ids?: number[];
   sale_operator_ids?: number[];
@@ -62,6 +63,7 @@ export const ordersApi = {
     business_mode?: string;
     game_type?: string;
     account_status?: string;
+    allocation_status?: AllocationStatus;
     keyword?: string;
     inventory_operator_ids?: number[];
     sale_operator_ids?: number[];

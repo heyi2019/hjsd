@@ -74,6 +74,7 @@ class OrderListOut(OrderBaseOut):
     installment_periods: int | None = None
     installment_status: str | None = None
     installment_display_status: str | None = None
+    allocation_status: Literal["pending", "allocated"] | None = None
     profit_allocation_allowed: bool = False
     profit_allocation_block_reason: str | None = None
 

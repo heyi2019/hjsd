@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
-import type { Order } from "../../../shared/api/types/orders";
+import type { AllocationStatus, Order } from "../../../shared/api/types/orders";
 import { normalizeError } from "../../../shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "../../../shared/lib/format";
 import { useOptionSet } from "../../../shared/lib/optionSets";
@@ -48,6 +48,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");
   const [businessModeFilter, setBusinessModeFilter] = useState<BusinessModeFilterKey>("all");
   const [gameTypeFilter, setGameTypeFilter] = useState("all");
+  const [allocationStatus, setAllocationStatus] = useState<AllocationStatus | "all">("all");
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState("all");
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [saleOperatorIds, setSaleOperatorIds] = useState<number[]>([]);
@@ -77,6 +78,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ...(orderTypeFilter !== "all" ? { order_type: orderTypeFilter } : {}),
     ...(businessModeFilter !== "all" ? { business_mode: businessModeFilter } : {}),
     ...(gameTypeFilter !== "all" ? { game_type: gameTypeFilter } : {}),
+    ...(allocationStatus !== "all" ? { allocation_status: allocationStatus } : {}),
     ...(inventoryStatusFilter !== "all" ? { account_status: inventoryStatusFilter } : {}),
     ...(!mineOrders && inventoryOperatorIds.length ? { inventory_operator_ids: inventoryOperatorIds } : {}),
     ...(!mineOrders && saleOperatorIds.length ? { sale_operator_ids: saleOperatorIds } : {}),
@@ -85,7 +87,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       trade_date_from: dateRange[0].format("YYYY-MM-DD"),
       trade_date_to: dateRange[1].format("YYYY-MM-DD"),
     } : {}),
-  }), [mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+  }), [mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, allocationStatus, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
   const queryFilters = useMemo(() => ({
     ...summaryFilters,
     ...(orderStatusFilter !== "all" ? { status: orderStatusFilter } : {}),
@@ -138,6 +140,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         setBusinessModeFilter("all");
         setGameTypeFilter("all");
         setInventoryStatusFilter("all");
+        setAllocationStatus("all");
       }
       setDateRange((previous) => {
         if (previous?.[0].format("YYYY-MM-DD") === initialTradeDateFrom && previous?.[1].format("YYYY-MM-DD") === initialTradeDateTo) return previous;
@@ -229,6 +232,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     orderBusinessOptions,
     orderBusinessModeOptions,
     inventoryStatusOptions,
+    allocationStatus,
+    setAllocationStatus,
     gameTypeOptions,
     load: reloadCurrent,
   };

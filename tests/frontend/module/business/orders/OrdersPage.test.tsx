@@ -84,6 +84,7 @@ function setupLedgerApi(source: unknown[] = orders) {
     if (params?.order_type && item.order_type !== params.order_type) return false;
     if (params?.business_mode && item.business_mode !== params.business_mode) return false;
     if (params?.game_type && item.account_game_type !== params.game_type) return false;
+    if (params?.allocation_status && item.allocation_status !== params.allocation_status) return false;
     if (params?.account_status && item.account_status !== params.account_status) return false;
     return true;
   });
@@ -181,6 +182,18 @@ describe("OrdersPage：四类订单台账", () => {
     expect(Boolean(within(row).queryByRole("button", { name: "运营" }))).toBe(allowed);
     expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(["admin", "operator", "finance", "auditor"].includes(role));
   });
+  it("分润状态列和筛选联动", async () => {
+    setupLedgerApi([{ ...orders[0], status: "COMPLETED", allocation_status: "allocated" }, { ...orders[1], allocation_status: "pending" }]);
+    await openLedger("admin");
+    expect(screen.getByRole("columnheader", { name: "分润状态" })).toBeVisible();
+    const row = screen.getByText("HS-2026-0001").closest("tr")!;
+    expect(within(row).getByText("已分润")).toBeVisible();
+    await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
+    await ui.click(screen.getByRole("option", { name: "待分润" }));
+    await waitFor(() => expect(screen.queryByText("HS-2026-0001")).not.toBeInTheDocument());
+    expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" }));
+  });
+
   it("筛选失败后清除旧订单，避免在新条件下操作旧结果", async () => {
     await openLedger("admin");
     vi.mocked(ordersApi.listPage).mockRejectedValue(new Error("订单查询失败"));

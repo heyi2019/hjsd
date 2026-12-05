@@ -35,6 +35,38 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
+    def test_ledger_filters_pending_and_confirmed_allocations(self, seeded_client, seeded_db, headers):
+        from app.domain.trade_models.cashflow import OrderProfitAllocation
+        from app.domain.trade_models.profit_rule import ProfitAllocationRule
+
+        _order(seeded_db)
+        pending, adjusted, confirmed = [_order(seeded_db) for _ in range(3)]
+        rule = seeded_db.scalars(select(ProfitAllocationRule).where(
+            ProfitAllocationRule.rule_type == "profit_allocation_rule_01")).first()
+        for order in (pending, adjusted, confirmed):
+            order.status = "COMPLETED"
+            order.profit_rule_id = rule.id
+        for order, rate in ((adjusted, 40), (confirmed, 100)):
+            seeded_db.add(OrderProfitAllocation(order_id=order.id, role="OWNER", allocation_type="COMPANY",
+                                                allocation_rate=rate, allocation_amount=0))
+        seeded_db.flush()
+        for status, expected in (("pending", [pending.id, adjusted.id]), ("allocated", [confirmed.id])):
+            params = {"allocation_status": status}
+            response = seeded_client.get("/api/orders", headers=headers,
+                                         params={**params, "limit": 1, "sort_desc": False})
+            assert response.status_code == 200, response.text
+            assert response.json()["items"][0]["allocation_status"] == status
+            assert response.json()["total"] == len(expected)
+            assert [row["id"] for row in response.json()["items"]] == expected[:1]
+            summary = seeded_client.get("/api/orders/ledger-summary", headers=headers, params=params)
+            assert summary.json()["total_count"] == len(expected)
+            exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={**params, "mode": "visible"})
+            assert exported.status_code == 200, exported.text
+            assert "分润状态" in exported.text
+            assert ("已分润" if status == "allocated" else "待分润") in exported.text
+            for order in (pending, adjusted, confirmed):
+                assert (order.order_no in exported.text) == (order.id in expected)
+
     def test_direct_ledger_row_matches_list_and_checks_owner(self, seeded_client, seeded_db):
         from app.settings.auth.session import get_current_user
 

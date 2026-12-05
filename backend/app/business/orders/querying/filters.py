@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from datetime import date
+from app.business.profit_allocation.ledger_status import AllocationStatus, confirmed_allocation_ids
+from app.shared.profit_allocation import allocation_block_reason
+from app.domain.trade_models.installment import Installment
 from decimal import Decimal
 
 from sqlalchemy import Numeric, case, cast, exists, func, or_, select
@@ -62,6 +65,7 @@ def order_list_statement(
     sale_operator_ids: list[int] | None = None,
     business_mode: str | None = None, game_type: str | None = None,
     account_status: str | None = None,
+    allocation_status: AllocationStatus | None = None,
     user: CurrentUser | None, mine: bool, session: Session,
 ):
     stmt = select(Order).outerjoin(Account, Account.id == Order.account_id)
@@ -147,5 +151,17 @@ def order_list_statement(
                 *([_order_price_matches(amount)] if amount is not None else []),
             )
         )
-    return scope_orders(stmt, session, user=user, mine=mine,
+    stmt = scope_orders(stmt, session, user=user, mine=mine,
                         trade_date_from=trade_date_from, trade_date_to=trade_date_to)
+    if allocation_status is None:
+        return stmt
+    latest_contract_status = (
+        select(Installment.status).where(Installment.order_id == Order.id)
+        .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
+    )
+    candidates = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).add_columns(latest_contract_status)
+    eligible = [order for order, contract in session.execute(candidates)
+                if allocation_block_reason(order.status, contract) is None]
+    confirmed = confirmed_allocation_ids(session, eligible)
+    matched = confirmed if allocation_status == "allocated" else {order.id for order in eligible} - confirmed
+    return stmt.where(Order.id.in_(matched))

@@ -5,6 +5,7 @@ from __future__ import annotations
 # {列 key: {代码值: 中文}}：主列表导出时并入 value_labels，动态字典优先于本表。
 COLUMN_VALUE_LABELS: dict[str, dict[str, str]] = {
     # BusinessMode（前端 labels.ts BUSINESS_MODE_LABEL）
+    "allocation_status": {"pending": "待分润", "allocated": "已分润"},
     "business_mode": {"SELF": "自营", "DISTRIBUTION": "分销"},
     # InventoryType（前端 labels.ts BUSINESS_TYPE_LABEL）
     "inventory_type": {"RECOVERY": "回收", "PICKUP": "提号", "CONSIGNMENT": "代挂"},

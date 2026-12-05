@@ -4,6 +4,8 @@
 
 import type { OrderAttachment, OrderAuditEntry, OrderEvent } from "./order-events";
 
+export type AllocationStatus = "pending" | "allocated";
+
 export interface OrderType {
   id: number;
   code: string;
@@ -61,6 +63,7 @@ export interface Order {
   installment_periods?: number | null;
   installment_status?: string | null;
   installment_display_status?: string | null;
+  allocation_status?: AllocationStatus | null;
   profit_allocation_allowed?: boolean;
   profit_allocation_block_reason?: string | null;
   events?: OrderEvent[];

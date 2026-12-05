@@ -23,7 +23,7 @@
   border: 0;
   background: transparent;
   color: var(--color-primary-text);
-  min-height: var(--sz-44, 44px);
+  min-height: 44px;
 }
 
 .mobile-latest-messages > section .mobile-latest-messages__row {

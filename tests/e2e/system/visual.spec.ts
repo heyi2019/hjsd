@@ -777,14 +777,18 @@ test.describe("UI visual baseline", () => {
     });
 
     test("手机审计按实际状态显示资金账户启用记录", async ({ page }) => {
-      await page.route("**/api/audit-logs?*", (route) => route.fulfill({ json: { total: 1, items: [{
+      await page.route("**/api/audit-logs?*", (route) => route.fulfill({ json: { total: 2, items: [{
         id: 1, action: "POOL_DISABLE", entity_type: "Pool", entity_id: "1", actor: "admin",
         occurred_at: "2026-12-06T10:00:00", before: { status: "DISABLED" }, after: { status: "ACTIVE" },
+      }, {
+        id: 2, action: "ORDER_DELETE", entity_type: "order", entity_id: "2", actor: "admin",
+        occurred_at: "2026-12-06T10:00:00",
       }] } }));
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/audit");
         await expect(page.getByText("启用资金账户", { exact: true })).toBeVisible();
+        await expect(page.getByText("删除订单", { exact: true })).toBeVisible();
       }
     });
 

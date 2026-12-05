@@ -58,7 +58,7 @@ function auditActionLabel(row: AuditLogRow): string {
     if (after.is_default === false) return "取消默认游戏类型";
     return "变更游戏类型默认状态";
   }
-  return configurableLabel("AUDIT_ACTION", action, AUDIT_ACTION_LABEL);
+  return actionFilterLabel(action);
 }
 import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";

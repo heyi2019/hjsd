@@ -373,6 +373,21 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "legacy_custom_action" })));
   });
 
+  it.each([
+    ["ACCOUNT_DELETE", "删除账号"],
+    ["ORDER_DELETE", "删除订单"],
+    ["ORDER_CANCEL", "取消订单"],
+  ])("%s 在记录和筛选中使用一致的明确名称", async (action, label) => {
+    vi.mocked(auditApi.actions).mockResolvedValue([action]);
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action, entity_id: "动作记录" }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const row = (await screen.findByText("动作记录")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(label)).toBeInTheDocument();
+    const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
+    await ui.click(actionSelect);
+    expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+  });
+
   it("FE-150：选择对象类型后只查询对应审计记录", async () => {
     const otherRow = { ...rows[0], id: 2, actor: "finance", actor_display_name: "财务经办人", action: "POOL_DISABLE", entity_type: "Pool", entity_id: "3" } as AuditLogRow;
     vi.mocked(auditApi.list).mockImplementation(async (params) =>

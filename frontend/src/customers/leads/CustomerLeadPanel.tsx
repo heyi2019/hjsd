@@ -5,28 +5,23 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { appMessage } from "../../shared/ui/appFeedback";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead } from "../../shared/api/types/customers";
 import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../shared/forms/configurable-field/context";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
 import { LeadOrderField } from "./LeadOrderField";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
+import { useCustomerLeadActions } from "./useCustomerLeadActions";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
@@ -36,75 +31,18 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const canActOnLead = can("customer.create") || can("customer.update");
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
-  const createFormId = useId();
-  const closeFormId = useId();
-  const convertFormId = useId();
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
-  const customerSearch = useLeadCustomerSearch();
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
-  const [createOpen, setCreateOpen] = useState(false);
-  const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
-  const activeExtraCount = Object.values(config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
-  const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
-  const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
-  const closeConfig = useOrderFormConfig(closeTarget ? "LEADCLOSE" : undefined);
-  const convertConfig = useOrderFormConfig(convertTarget ? "LEADCONVERT" : undefined);
-  const { labels: closeLabels } = useOrderFormSectionLabels(closeTarget ? "LEADCLOSE" : undefined);
-  const { labels: convertLabels } = useOrderFormSectionLabels(convertTarget ? "LEADCONVERT" : undefined);
-  const countExtra = (fields: typeof config) => Object.values(fields).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
-  const write = useAsyncAction();
-  const convertSession = useRequestSession(convertTarget?.id);
-  const conflict = write.error?.details;
-  const confirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === convertTarget?.id
-    && typeof conflict.order_no === "string" ? conflict.order_no : undefined;
-  const [createForm] = Form.useForm();
-  const [closeForm] = Form.useForm();
-  const [convertForm] = Form.useForm();
-
-  const openCreate = () => {
-    setError(null);
-    write.clearError();
-    setCreateOpen(true);
-    customerSearch.open();
-  };
-
-  const createLead = async (values: Record<string, unknown>) => {
-    if (!configReady || customerSearch.loading || !employeesReady) return;
-    await write.run(async () => {
-      await leadsApi.create({ customer_id: Number(values.customer_id), request_type: values.request_type as string, budget: values.budget as string, target: values.target as string, note: values.note as string, extra_values: values.form_extra, operator_user_ids: values.operator_user_ids as number[] | undefined });
-      appMessage.success("客户需求已创建"); customerSearch.close(); setCreateOpen(false); createForm.resetFields(); await load();
-    });
-  };
-  const closeLead = async (values: Record<string, unknown>) => {
-    if (!closeTarget || !employeesReady) return;
-    await write.run(async () => {
-      const operatorUserIds = values.operator_user_ids as number[] | undefined;
-      if (operatorUserIds?.length) await leadsApi.close(closeTarget.id, values.reason as string, values.form_extra as Record<string, unknown> | undefined, operatorUserIds);
-      else await leadsApi.close(closeTarget.id, values.reason as string, values.form_extra as Record<string, unknown> | undefined);
-      appMessage.success("需求已关闭"); setCloseTarget(null); closeForm.resetFields(); await load();
-    });
-  };
-  const convertLead = async (values: Record<string, unknown>) => {
-    if (!convertTarget || !employeesReady) return;
-    const token = convertSession.current();
-    await write.run(async () => {
-      const operatorIds = values.operator_user_ids as number[] | undefined;
-      const extras = values.form_extra as Record<string, unknown> | undefined;
-      const orderNo = String(values.order_id ?? "").trim().toUpperCase();
-      if (confirmationOrder === orderNo && values.confirm_cross === true) {
-        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
-      } else if (operatorIds?.length) {
-        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
-      } else {
-        await leadsApi.convert(convertTarget.id, orderNo, extras);
-      }
-      if (!convertSession.isCurrent(token)) return;
-      appMessage.success("需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
-    });
-  };
+  const {
+    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen,
+    config, configReady, configError, retryConfig, activeExtraCount,
+    closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
+    closeLabels, convertLabels, countExtra, write, confirmationOrder,
+    createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
+  } = useCustomerLeadActions({ employeesReady, load, clearListError: () => setError(null) });
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const columns: ColumnsType<Lead> = [

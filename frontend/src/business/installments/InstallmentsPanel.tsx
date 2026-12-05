@@ -47,6 +47,7 @@ function ContractTable({
   const {
     can,
     columns,
+    contractActions,
     error,
     listError,
     exportCsv,
@@ -214,7 +215,7 @@ function ContractTable({
           />
         }
       >
-        {mobile ? <MobileContracts rows={rows} columns={columns} loading={loading} error={Boolean(listError)}
+        {mobile ? <MobileContracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
           page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
           className="installment-contract-table"

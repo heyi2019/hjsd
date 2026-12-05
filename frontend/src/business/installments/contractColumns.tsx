@@ -1,5 +1,5 @@
 /** 分期合约表及期次表的列定义。 */
-import type { Dispatch, SetStateAction } from "react";
+import { Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
@@ -36,9 +36,12 @@ export type ContractColumnsDeps = {
   paymentPermission: Permission;
 };
 
+export type ContractAction = { key: string; group: "contract" | "risk"; permission: Permission; button: ReactNode };
+
 export function buildContractColumns(deps: ContractColumnsDeps): {
   columns: ColumnsType<Installment>;
   scheduleColumns: ColumnsType<Schedule>;
+  contractActions: (row: Installment) => ContractAction[];
 } {
   const {
     gameLabel,
@@ -46,6 +49,72 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
     setWaiveTarget, setExtendTarget, openDeliver, paymentPermission,
   } = deps;
+
+  const contractActions = (row: Installment): ContractAction[] => [
+    { key: "pay", group: "contract", permission: paymentPermission, button: (
+<PermissionButton
+            permission={paymentPermission}
+            size="small"
+            disabled={!can(row, "pay")}
+            onClick={() => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); }}
+          >
+            登记收款
+          </PermissionButton>
+    ) },
+    { key: "deliver", group: "contract", permission: "order.event.post", button: (
+<PermissionButton
+            permission="order.event.post"
+            size="small"
+            type="primary"
+            disabled={!can(row, "deliver")}
+            onClick={() => openDeliver(row)}
+          >
+            换绑交付
+          </PermissionButton>
+    ) },
+    { key: "recover", group: "contract", permission: "order.update", button: (
+<PermissionButton
+            permission="order.update"
+            size="small"
+            disabled={!can(row, "recover")}
+            onClick={() => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); }}
+          >
+            登记回收
+          </PermissionButton>
+    ) },
+    { key: "cancel", group: "risk", permission: "order.event.post", button: (
+<PermissionButton
+            permission="order.event.post"
+            size="small"
+            danger
+            disabled={!can(row, "cancel")}
+            onClick={() => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); }}
+          >
+            终止分期并退款
+          </PermissionButton>
+    ) },
+    { key: "settle_early", group: "contract", permission: paymentPermission, button: (
+<PermissionButton
+            permission={paymentPermission}
+            size="small"
+            disabled={!can(row, "settle_early")}
+            onClick={() => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); }}
+          >
+            提前结清
+          </PermissionButton>
+    ) },
+    { key: "default", group: "risk", permission: "order.update", button: (
+<PermissionButton
+            permission="order.update"
+            size="small"
+            danger
+            disabled={!can(row, "default")}
+            onClick={() => { defaultForm.resetFields(); setDefaultTarget(row); }}
+          >
+            登记违约
+          </PermissionButton>
+    ) },
+  ];
 
   const columns: ColumnsType<Installment> = [
     { title: "合约号", dataIndex: "inst_no" },
@@ -123,61 +192,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     {
       title: "操作",
       key: "actions",
-      render: (_v, row) => (
-        <Space size={2}>
-          <PermissionButton
-            permission={paymentPermission}
-            size="small"
-            disabled={!can(row, "pay")}
-            onClick={() => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); }}
-          >
-            登记收款
-          </PermissionButton>
-          <PermissionButton
-            permission="order.event.post"
-            size="small"
-            type="primary"
-            disabled={!can(row, "deliver")}
-            onClick={() => openDeliver(row)}
-          >
-            换绑交付
-          </PermissionButton>
-          <PermissionButton
-            permission="order.update"
-            size="small"
-            disabled={!can(row, "recover")}
-            onClick={() => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); }}
-          >
-            登记回收
-          </PermissionButton>
-          <PermissionButton
-            permission="order.event.post"
-            size="small"
-            danger
-            disabled={!can(row, "cancel")}
-            onClick={() => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); }}
-          >
-            终止分期并退款
-          </PermissionButton>
-          <PermissionButton
-            permission={paymentPermission}
-            size="small"
-            disabled={!can(row, "settle_early")}
-            onClick={() => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); }}
-          >
-            提前结清
-          </PermissionButton>
-          <PermissionButton
-            permission="order.update"
-            size="small"
-            danger
-            disabled={!can(row, "default")}
-            onClick={() => { defaultForm.resetFields(); setDefaultTarget(row); }}
-          >
-            登记违约
-          </PermissionButton>
-        </Space>
-      ),
+      render: (_v, row) => <Space size={2}>{contractActions(row).map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</Space>,
     },
   ];
 
@@ -243,5 +258,5 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     },
   ];
 
-  return { columns, scheduleColumns };
+  return { columns, scheduleColumns, contractActions };
 }

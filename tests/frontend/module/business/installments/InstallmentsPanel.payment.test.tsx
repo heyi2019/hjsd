@@ -1,3 +1,5 @@
+import { Children, cloneElement, isValidElement, type ReactNode } from "react";
+import * as contractColumns from "@/business/installments/contractColumns";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -225,6 +227,35 @@ describe("InstallmentsPanel：动作与减免", () => {
       view.unmount();
     }
     matchMedia.mockRestore();
+  });
+
+  it("PC 操作顺序变化后手机仍按操作类型分组", async () => {
+    const original = contractColumns.buildContractColumns;
+    vi.spyOn(contractColumns, "buildContractColumns").mockImplementation((deps) => {
+      const result = original(deps);
+      result.columns = result.columns.map((column) => {
+        if (!("key" in column) || column.key !== "actions" || !("render" in column) || !column.render) return column;
+        const render = column.render;
+        return { ...column, render: (value, row, index) => {
+          const result = render(value, row, index);
+          if (!isValidElement<{ children?: ReactNode }>(result)) return result;
+          return cloneElement(result, {}, Children.toArray(result.props.children).reverse());
+        }};
+      });
+      return result;
+    });
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    const normal = within(drawer).getByText("合约操作").parentElement as HTMLElement;
+    const risk = within(drawer).getByText("违约与退款").parentElement as HTMLElement;
+    for (const name of ["登记收款", "换绑交付", "登记回收", "提前结清"]) expect(within(normal).getByRole("button", { name })).toBeInTheDocument();
+    for (const name of ["终止分期并退款", "登记违约"]) expect(within(risk).getByRole("button", { name })).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("手机只读角色查看合约时不显示空操作分区", async () => {

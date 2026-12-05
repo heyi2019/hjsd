@@ -1,7 +1,8 @@
 import { RightOutlined } from "@ant-design/icons";
 import { Drawer, Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { ContractAction } from "@/business/installments/contractColumns";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
@@ -9,8 +10,8 @@ import { money } from "@/shared/lib/format";
 import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/MobileTableRecord";
 
-export function MobileContracts({ rows, columns, loading, error, page, pageSize, total, onPageChange, renderDetails }: {
-  rows: Installment[]; columns: ColumnsType<Installment>; loading: boolean; error: boolean;
+export function MobileContracts({ rows, columns, contractActions: getContractActions, loading, error, page, pageSize, total, onPageChange, renderDetails }: {
+  rows: Installment[]; columns: ColumnsType<Installment>; contractActions: (row: Installment) => ContractAction[]; loading: boolean; error: boolean;
   page: number; pageSize: number; total: number;
   onPageChange: (page: number, size: number) => void;
   renderDetails: (row: Installment) => ReactNode;
@@ -28,12 +29,9 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
   const summary = ["inst_no", "status", "party", "remaining"].flatMap(key => fields.filter(field => columnKey(field) === key));
   const details = rows.find(row => row.id === selectedId);
   const actionColumn = fields.find(field => columnKey(field) === "actions");
-  const actions = details && actionColumn?.render?.(undefined, details, rows.indexOf(details));
-  const buttons = isValidElement<{ children?: ReactNode }>(actions) ? Children.toArray(actions.props.children) : [];
-  const permitted = (button: ReactNode) => !isValidElement<{ permission?: string }>(button)
-    || !button.props.permission || can(button.props.permission);
-  const contractActions = buttons.filter((button, index) => [0, 1, 2, 4].includes(index) && permitted(button));
-  const riskActions = buttons.filter((button, index) => [3, 5].includes(index) && permitted(button));
+  const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
+  const contractActions = actions.filter(action => action.group === "contract");
+  const riskActions = actions.filter(action => action.group === "risk");
   return <>
     <section aria-label="分期合约列表" aria-busy={loading}>
       {!error && rows.map((row, index) => <button className="contract-mobile-row" type="button" key={row.id}
@@ -59,8 +57,8 @@ export function MobileContracts({ rows, columns, loading, error, page, pageSize,
           </div>}
           <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
         </div>
-        {contractActions.length > 0 && <div className="mobile-contract-card"><h3>合约操作</h3><div className="mobile-contract-buttons">{contractActions}</div></div>}
-        {riskActions.length > 0 && <div className="mobile-contract-card"><h3>违约与退款</h3><div className="mobile-contract-buttons">{riskActions}</div></div>}
+        {contractActions.length > 0 && <div className="mobile-contract-card"><h3>合约操作</h3><div className="mobile-contract-buttons">{contractActions.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</div></div>}
+        {riskActions.length > 0 && <div className="mobile-contract-card"><h3>违约与退款</h3><div className="mobile-contract-buttons">{riskActions.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</div></div>}
         {renderDetails(details)}
       </>}
     </Drawer>

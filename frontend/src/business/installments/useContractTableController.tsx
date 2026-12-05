@@ -144,7 +144,7 @@ export function useContractTableController(params: { contractType: string; reloa
   // 所有依赖均为稳定引用：gameLabel(useCallback) / forms(FormInstance) / setXxxTarget(useState setter)
   // / paymentPermission(字符串值) / openDeliver(已 useCallback)。故列数组只在依赖真正变化时重建，
   // 搜索键入、翻页、loading 变化不再重复构造两个大列数组。
-  const { columns: rawColumns, scheduleColumns } = useMemo(() => buildContractColumns({
+  const { columns: rawColumns, scheduleColumns, contractActions } = useMemo(() => buildContractColumns({
     gameLabel,
     payForm, recoverForm, cancelForm, settleForm, defaultForm, waiveForm, extendForm,
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
@@ -226,6 +226,7 @@ export function useContractTableController(params: { contractType: string; reloa
     reloadEmployees,
     columns,
     scheduleColumns,
+    contractActions,
   };
 }
 

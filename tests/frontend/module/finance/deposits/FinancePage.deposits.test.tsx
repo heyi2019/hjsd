@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { depositRows, deposits, pickSelect, ui } from "@fixtures/financePageSetup";
@@ -9,6 +9,10 @@ import { counterpartiesApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { optionSet } from "@fixtures/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -30,6 +34,20 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：押金占用", () => {
+  it("押金中新建合作方带出配置的默认类型", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [optionSet({ code: "COUNTERPARTY_TYPE", editable: false,
+      options: [{ value: "PLATFORM", label: "平台", is_default: true }] })] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
+    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await ui.click(within(modal).getByRole("radio", { name: "新建合作方" }));
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "合作方类型" }).closest(".ant-select")).toHaveTextContent("平台"));
+    cleanup();
+    clearOptionSetsCache();
+  });
   it("重新打开押金登记时恢复默认操作人", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });

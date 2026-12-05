@@ -164,14 +164,14 @@ export function PoolsPanel() {
   };
 
   const columns: ColumnsType<Pool> = [
-    { title: "名称", dataIndex: "name" },
+    { title: "名称", dataIndex: "name", width: 160 },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
-    { title: "类型", dataIndex: "pool_type", render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
+    { title: "类型", dataIndex: "pool_type", width: 120, render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
     { title: "默认", dataIndex: "is_default", width: 70, render: (value: boolean | undefined, row) => (
       <Checkbox checked={Boolean(value)} aria-label={`${row.name}设为默认`} disabled={!can("pool.manage") || loading || creating || reordering || settingDefault || row.status !== "ACTIVE"}
         onChange={(event) => void setPoolDefault(row, event.target.checked)} />
     ) },
-    { title: "状态", dataIndex: "status", render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
+    { title: "状态", dataIndex: "status", width: 90, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
     { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || reordering || settingDefault || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || reordering || settingDefault || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"

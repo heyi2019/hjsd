@@ -1,6 +1,6 @@
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Form, Input } from "antd";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -35,6 +35,15 @@ export function CounterpartyFormModals({
   const write = useAsyncAction();
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
+  const createInitialized = useRef(false);
+  useEffect(() => {
+    if (!open) { createInitialized.current = false; return; }
+    if (createInitialized.current || !counterpartyTypeOptions) return;
+    createInitialized.current = true;
+    const selected = counterpartyTypeOptions.find((item) => item.is_default && !item.disabled)
+      ?? counterpartyTypeOptions.find((item) => item.value === "PEER" && !item.disabled);
+    form.setFieldValue("type", selected?.value);
+  }, [open, counterpartyTypeOptions, form]);
   useEffect(() => {
     if (open || editTarget) write.clearError();
   }, [open, editTarget, write.clearError]);
@@ -112,7 +121,7 @@ export function CounterpartyFormModals({
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit} initialValues={{ type: counterpartyTypeOptions?.some((item) => item.value === "PEER" && !item.disabled) ? "PEER" : undefined }}>
+          wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit}>
           <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
             <Input />
           </CfgItem>

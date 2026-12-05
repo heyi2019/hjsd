@@ -69,7 +69,9 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     expect(screen.queryByRole("columnheader", { name: "代码" })).toBeNull();
     expect(screen.getByText("回收")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "零本金" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "启用" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "状态" })).toBeInTheDocument();
+    expect(within(await rowOf("回收")).getByText("启用")).toBeInTheDocument();
+    expect(within(await rowOf("代挂")).getByText("停用")).toBeInTheDocument();
   });
 
   it("空列表显示暂无业务类型", async () => {

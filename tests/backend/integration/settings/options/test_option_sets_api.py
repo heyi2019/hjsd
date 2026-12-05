@@ -492,6 +492,19 @@ def test_counterparty_type_can_be_disabled_without_changing_codes(seeded_client,
     assert result.json()["options"] == options
 
 
+def test_counterparty_type_default_must_be_unique_and_enabled(seeded_client, seeded_db, headers):
+    seed_catalog(seeded_db, actor="pytest")
+    url = "/api/option-sets/COUNTERPARTY_TYPE"
+    before = seeded_client.get(url, headers=headers).json()["options"]
+    options = [{**item, "is_default": index == 1} for index, item in enumerate(before)]
+    result = seeded_client.put(url, json={"options": options, "expected_options": before}, headers=headers)
+    assert result.status_code == 200, result.text
+    invalid = [{**item, "is_default": True} for item in options]
+    assert seeded_client.put(url, json={"options": invalid, "expected_options": options}, headers=headers).status_code == 422
+    invalid = [{**item, "disabled": True} if item.get("is_default") else item for item in options]
+    assert seeded_client.put(url, json={"options": invalid, "expected_options": options}, headers=headers).status_code == 422
+
+
 def test_pool_status_uses_enabled_disabled_labels(seeded_client, seeded_db, headers):
     seed_catalog(seeded_db, actor="pytest")
     response = seeded_client.get("/api/option-sets/POOL_STATUS", headers=headers)

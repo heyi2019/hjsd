@@ -3,7 +3,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import "./SettingsEditModal.css";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Form, Input, Space, Switch, Typography } from "antd";
+import { Card, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
 import { orderTypesApi } from "../../shared/api/orders-api/order-types";
@@ -64,20 +64,22 @@ export function OrderTypesPanel() {
   };
 
   const columns: ColumnsType<OrderType> = [
+    { title: "名称", dataIndex: "name", width: 160 },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
-    { title: "名称", dataIndex: "name" },
     {
       title: "零本金",
       dataIndex: "is_zero_principal",
+      width: 100,
       render: (value: boolean) => (
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "是" : "否"} />
       ),
     },
     {
-      title: "启用",
+      title: "状态",
       dataIndex: "is_active",
+      width: 90,
       render: (value: boolean) => (
-        <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "是" : "否"} />
+        <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} />
       ),
     },
     { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || editAction.pending || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton><PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || editAction.pending || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton><PermissionButton permission="order-type.manage" size="small" onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
@@ -96,6 +98,7 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
+      <Card className="glass" title="已配置业务类型">
       <ErrorBanner error={editTarget ? error : (editAction.error ?? error)} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
         className="master-data-records"
@@ -118,6 +121,7 @@ export function OrderTypesPanel() {
           业务类型固定为回收、提号和代挂。「零本金」表示该业务不垫付本金（如代挂），登记本金支出会被拒绝。
         </Typography.Paragraph>
       </PermissionGate>
+      </Card>
       <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
         <ErrorBanner error={editAction.error} />
         <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm

@@ -75,8 +75,20 @@ describe("OptionDictionarySection", () => {
     await waitFor(() => expect(add).toBeEnabled());
     fireEvent.click(add);
     expect(await screen.findByPlaceholderText("请输入名称")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(await screen.findByPlaceholderText("请输入名称")).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "新增" })).toBeInTheDocument();
+  });
+
+  it("列表统一名称列和操作顺序", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "A", label: "甲" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" allowDisable />, { user: "admin" });
+    const row = (await screen.findByText("甲")).closest("tr")!;
+    expect(screen.getByRole("columnheader", { name: "名称" })).toBeInTheDocument();
+    expect(within(row).getAllByRole("button").map((button) => button.textContent)).toEqual(["上移", "下移", "编辑", "停用", "删除"]);
   });
 
   it("新增客户来源时可以设置默认", async () => {
@@ -145,7 +157,7 @@ describe("OptionDictionarySection", () => {
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("修改名称");
-    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
   });
 
   it("其他页面修改字典后退出旧编辑并保留输入", async () => {
@@ -164,7 +176,7 @@ describe("OptionDictionarySection", () => {
     });
     expect(await screen.findByText("新项")).toBeInTheDocument();
     expect(input).toHaveValue("尚未保存");
-    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
   });
 
   it("字典写入和刷新期间禁止再次提交及其他修改", async () => {
@@ -184,7 +196,7 @@ describe("OptionDictionarySection", () => {
     const form = input.closest("form")!;
     await act(async () => { fireEvent.submit(form); fireEvent.submit(form); });
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "新增" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上移" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "删除" })).toBeDisabled();
     await act(async () => { fireEvent.submit(form); });

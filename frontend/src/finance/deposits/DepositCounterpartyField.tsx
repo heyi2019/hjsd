@@ -1,5 +1,5 @@
 import { Form, Input, Radio } from "antd";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Deposit } from "../../shared/api/types/finance";
 import { FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
@@ -18,6 +18,16 @@ export function DepositCounterpartyField({ required, deposit }: { required: bool
   const fields = useOrderFormConfig(creating ? "COUNTERPARTY" : undefined);
   const options = useDepositOptionSearch(findCounterparties, !creating);
   const picker = useRef({ open: false, typedName: "" });
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (!creating) { initialized.current = false; return; }
+    if (initialized.current || !types.options) return;
+    initialized.current = true;
+    const defaultType = types.options.find((item) => item.is_default && !item.disabled);
+    if (defaultType && !form.isFieldTouched(["counterparty_input", "type"]) && !form.getFieldValue(["counterparty_input", "type"])) {
+      form.setFieldValue(["counterparty_input", "type"], defaultType.value);
+    }
+  }, [creating, types.options, form]);
 
   return <>
     <Form.Item className="deposit-counterparty-mode" name="counterparty_mode" label="合作方登记" initialValue="existing">

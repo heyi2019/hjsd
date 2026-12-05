@@ -171,9 +171,9 @@ def update_option_set(
         incoming = _validate_options(payload.options)
         if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "COUNTERPARTY_TYPE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "POOL_TYPE"} and any("disabled" in item for item in incoming):
             raise Validation("该字典不支持停用选项")
-        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"} and any("is_default" in item for item in incoming):
+        if code not in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE", "COUNTERPARTY_TYPE"} and any("is_default" in item for item in incoming):
             raise Validation("该字典不支持默认选项")
-        if code in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE"}:
+        if code in {"LEAD_TYPE", "CUSTOMER_SOURCE", "POOL_TYPE", "COUNTERPARTY_TYPE"}:
             defaults = [item for item in incoming if item.get("is_default")]
             if len(defaults) > 1 or any(item.get("disabled") for item in defaults):
                 raise Validation("默认选项只能有一个，且须为启用状态")

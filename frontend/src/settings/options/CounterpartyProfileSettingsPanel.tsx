@@ -10,7 +10,7 @@ export function CounterpartyProfileSettingsPanel() {
       },
       {
         key: "counterparty-type", label: "合作方类型",
-        children: <OptionDictionarySection code="COUNTERPARTY_TYPE" title="合作方类型" renameOnly allowReorder allowDisable />,
+        children: <OptionDictionarySection code="COUNTERPARTY_TYPE" title="合作方类型" renameOnly allowReorder allowDisable allowDefault />,
       },
     ]} />
   );

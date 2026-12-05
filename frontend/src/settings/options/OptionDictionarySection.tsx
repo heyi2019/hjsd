@@ -98,7 +98,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     await updateOptions(next);
   };
   const columns: ColumnsType<OptionItem> = [
-    { title: columnTitle ?? title, dataIndex: "label" },
+    { title: columnTitle ?? "名称", dataIndex: "label", width: 160 },
     { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
     ...(allowDefault ? [{ title: "默认", key: "default", width: 80, render: (_value: unknown, row: OptionItem) =>
       <Checkbox checked={Boolean(row.is_default)} disabled={!canEdit || row.disabled} aria-label={`${row.label}设为默认`}
@@ -107,12 +107,12 @@ export function OptionDictionarySection({ code, title, description, linkedField,
         })))} /> }] : []),
     ...(allowDisable ? [{ title: "状态", key: "status", width: 100, render: (_value: unknown, row: OptionItem) =>
       <StatusTag status={row.disabled ? "DISABLED" : "ACTIVE"} label={row.disabled ? "停用" : "启用"} /> }] : []),
-    { title: "操作", key: "actions", width: renameOnly && !allowReorder ? 96 : allowDisable ? 300 : 220, render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
-      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => { setEditorOpen(true); setEditingValue(row.value); form.setFieldsValue({ option: row.label }); }}>编辑</PermissionButton>
+    { title: "操作", key: "actions", render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
       {(!renameOnly || allowReorder) && <>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[0]?.value === row.value} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[rows.length - 1]?.value === row.value} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
       </>}
+      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => { setEditorOpen(true); setEditingValue(row.value); form.setFieldsValue({ option: row.label }); }}>编辑</PermissionButton>
       {allowDisable && <PermissionButton permission={permission} size="small" disabled={!canEdit}
           onClick={() => void updateOptions(rows.map((item) => item.value === row.value
             ? { ...item, disabled: !item.disabled, ...(item.is_default ? { is_default: false } : {}) } : item))}>{row.disabled ? "启用" : "停用"}</PermissionButton>}
@@ -135,21 +135,18 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  return <Card className="dictionary-section" size="small">
-    <div className="settings-list-header">
-      <Typography.Text strong>已配置{title}</Typography.Text>
-      {(!renameOnly || allowAdd) && <PermissionGate permission={permission}>
+  return <Card className="dictionary-section glass" title={`已配置${title}`} extra={
+      !editorOpen && (!renameOnly || allowAdd) && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" disabled={!canEdit}
           onClick={() => { setEditingValue(null); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
-      </PermissionGate>}
-    </div>
+      </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />{description && <Typography.Paragraph type="secondary">{description}</Typography.Paragraph>}
     <DataTable<OptionItem> className="master-data-records" mobileSummary={["label", "sort_order"]} columns={columns} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
     <PermissionGate permission={permission}><div hidden={!editorOpen}><FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}
-      <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} aria-label={submitLabel} aria-busy={saving}>{editingValue ? submitLabel : "保存"}</PermissionButton></Form.Item>
-      <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorOpen(false); form.resetFields(); }}>{editingValue ? "取消编辑" : "取消"}</PermissionButton></Form.Item>
+      <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>
+      <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
     </BusinessRegistrationForm></FieldConfigScope></div></PermissionGate>
   </Card>;
 }

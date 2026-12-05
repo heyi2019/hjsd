@@ -71,16 +71,6 @@
   margin-inline-start: 0;
 }
 
-/* 页签已经标明字典名称，表格直接沿用外层卡片。 */
-.config-center .dictionary-tabs .dictionary-section,
-.config-center .dictionary-tabs .dictionary-section > .ant-card-body {
-  display: contents;
-}
-
-.config-center .dictionary-tabs .dictionary-section > .ant-card-head {
-  display: none;
-}
-
 .config-center .dictionary-tabs .dictionary-section .ant-typography {
   margin-bottom: var(--space-2);
 }

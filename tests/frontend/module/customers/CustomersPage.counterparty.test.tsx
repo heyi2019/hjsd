@@ -237,6 +237,23 @@ describe("CustomersPage：客户档案", () => {
     expect(within(drawer).queryByText("李经理")).not.toBeInTheDocument();
   });
 
+  it("合作方建档使用配置的默认类型", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
+      code: "COUNTERPARTY_TYPE", editable: false, options: [{ value: "PEER", label: "同行" }, { value: "PLATFORM", label: "平台", is_default: true }],
+    })] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    vi.mocked(counterpartiesApi.create).mockResolvedValue({ id: 12 } as never);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("button", { name: "新建合作方" }));
+    const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
+    await user.type(within(dialog).getByLabelText("名称"), "测试平台");
+    await user.click(within(dialog).getByRole("button", { name: "建档" }));
+    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ type: "PLATFORM" })));
+  });
+
   it("打开合作方建档不重复加载字段配置", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));

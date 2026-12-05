@@ -99,6 +99,9 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # 审计动作（前端 labels.ts AUDIT_ACTION_LABEL，随枚举增补同步）
     "action": {
+        "DEV_NOTE_NORMALIZE": "开发数据备注规范",
+        "DEV_LABEL_NORMALIZE": "开发数据名称规范",
+        "ROUTE_UPDATE": "更新资金路由",
         "POOL_CREATE": "新建资金账户",
         "POOL_UPDATE": "编辑资金账户",
         "POOL_DISABLE": "停用资金账户",
@@ -161,6 +164,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "RECONCILIATION_CREATE": "登记对账",
         "RECONCILIATION_RESOLVE": "处置对账差异",
         "CASHFLOW_CREATE": "登记资金流水",
+        "CASHFLOW_UPDATE": "编辑资金流水",
         "CASHFLOW_DELETE": "删除资金流水",
         "CASHFLOW_REVERSE": "冲销流水",
         "TRANSFER_CREATE": "发起资金划转",

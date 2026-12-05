@@ -126,12 +126,12 @@ test.describe("UI visual baseline", () => {
         await page.getByRole("button", { name: new RegExp(entry) }).tap();
         await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
         const account = modal.locator("#game_account");
+        const draft = `未提交的${entry}草稿`;
+        await account.fill(draft);
         await modal.locator(".ant-modal-close").tap();
         await expect(confirm.getByRole("button", { name: "继续编辑" })).toBeVisible();
         await confirm.getByRole("button", { name: "继续编辑" }).tap();
-        await expect(account).toHaveValue("");
-        const draft = `未提交的${entry}草稿`;
-        await account.fill(draft);
+        await expect(account).toHaveValue(draft);
         for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
           await waitStableGeometry(modal);
@@ -431,6 +431,9 @@ test.describe("UI visual baseline", () => {
       for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/config-center/master/game-types");
+        const gameRow = page.getByRole("row").filter({ hasText: "测试游戏2" });
+        await expect(gameRow).toBeVisible();
+        if (await gameRow.getByRole("button", { name: "更多字段" }).isVisible()) await gameRow.getByRole("button", { name: "更多字段" }).tap();
         await page.getByRole("button", { name: "编辑测试游戏2", exact: true }).tap();
         const heading = page.getByRole("heading", { name: "编辑游戏类型", exact: true });
         const name = page.locator('input[name="game_type_name"]');
@@ -448,6 +451,9 @@ test.describe("UI visual baseline", () => {
       for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/config-center/field/form-fields");
+        const fieldRow = page.getByRole("row").filter({ hasText: "游戏类型" }).first();
+        await expect(fieldRow).toBeVisible();
+        if (await fieldRow.getByRole("button", { name: "更多字段" }).isVisible()) await fieldRow.getByRole("button", { name: "更多字段" }).tap();
         await page.getByRole("button", { name: "编辑游戏类型", exact: true }).tap();
         const editor = page.getByRole("group", { name: "编辑区游戏类型", exact: true });
         await expect(editor).toBeFocused();
@@ -469,6 +475,7 @@ test.describe("UI visual baseline", () => {
         expect(selection!.width).toBeLessThanOrEqual(44);
         await checkbox.check();
         await expect(page.getByRole("button", { name: "隐藏所选列" })).toBeEnabled();
+        if (await row.getByRole("button", { name: "更多字段" }).isVisible()) await row.getByRole("button", { name: "更多字段" }).tap();
         await expect(row.getByRole("button", { name: /^下移_/ })).toBeVisible();
         await checkbox.uncheck();
         await expect(page.getByRole("button", { name: "隐藏所选列" })).toBeDisabled();
@@ -484,7 +491,7 @@ test.describe("UI visual baseline", () => {
       for (const [entry, tab, belowStats, action, exportLabel] of [
         ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建订单", "导出"],
         [null, "订单台账", ".orders-mobile-list", "新建订单", "导出"],
-        [null, "分期与回款", "table", "标记逾期", "导出分期与回款数据"],
+        [null, "分期与回款", '[aria-label="分期合约列表"]', "标记逾期", "导出分期与回款数据"],
         ["/#/customers", "客户档案", "table", "新建客户", "导出客户数据"],
         [null, "合作方", null, "新建合作方", null],
         [null, "客户需求池", "table", "新增需求", null],
@@ -915,9 +922,9 @@ test.describe("UI visual baseline", () => {
     await expect
       .poll(() => modal.evaluate((node) => (node as HTMLElement).offsetWidth), { timeout: 8000 })
       .toBeGreaterThan(1000);
-    // 列数由「弹窗容器宽度」的 container query 决定（非视口）：>1040→4、≤1040→3、≤760→2、≤520→1。
-    // 目标宽度取各档位安全带中央（与相邻断点各留 ≥120px 余量），避免负载下 pointermove 合并/末帧过头而踩断点。
-    for (const [targetWidth, expectCols] of [[1120, 4], [900, 3], [640, 2]] as const) {
+    // 建单表单为保证长字段可读，在容器宽度 ≤960 时提前降为两栏。
+    // 三栏档位须计入弹窗内边距，避免把外框宽度误作表单容器宽度。
+    for (const [targetWidth, expectCols] of [[1120, 4], [1030, 3], [640, 2]] as const) {
       const handle = page.locator(".resizable-modal__resize-handle--se");
       // 全量负载下 headless 偶发把 pointerdown 落在 18px 角手柄「外侧」，退化成移动弹窗
       // （width 保持初始 1200），导致缩放断言失败。故最多重试 2 次：每次先等手柄几何稳定、

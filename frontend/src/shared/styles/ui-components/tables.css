@@ -46,6 +46,6 @@
     padding-inline: var(--space-1);
   }
   .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab {
-    margin-inline-start: var(--space-1);
+    margin-inline-start: 0;
   }
 }

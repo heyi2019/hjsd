@@ -10,9 +10,9 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   const before = await total.textContent();
   await page.getByRole("button", { name: "划转" }).click();
   const dialog = page.getByRole("dialog", { name: "资金账户划转" });
-  await dialog.getByRole("combobox", { name: /转出资金池/ }).click();
+  await dialog.getByRole("combobox", { name: /转出资金账户/ }).click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();
-  await dialog.getByRole("combobox", { name: /转入资金池/ }).click();
+  await dialog.getByRole("combobox", { name: /转入资金账户/ }).click();
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   await dialog.getByLabel("划转金额").fill("1.00");
   const response = page.waitForResponse(r => r.url().endsWith("/transfers") && r.request().method() === "POST");

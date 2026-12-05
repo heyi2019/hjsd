@@ -8,8 +8,9 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 
-export function useCustomerLeadActions({ employeesReady, load, clearListError }: {
+export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError }: {
   employeesReady: boolean;
+  leadTypesReady: boolean;
   load: () => Promise<void>;
   clearListError: () => void;
 }) {
@@ -44,7 +45,7 @@ export function useCustomerLeadActions({ employeesReady, load, clearListError }:
   };
 
   const createLead = async (values: Record<string, unknown>) => {
-    if (!configReady || customerSearch.loading || !employeesReady) return;
+    if (!configReady || customerSearch.loading || !employeesReady || !leadTypesReady) return;
     await write.run(async () => {
       await leadsApi.create({ customer_id: Number(values.customer_id), request_type: values.request_type as string, budget: values.budget as string, target: values.target as string, note: values.note as string, extra_values: values.form_extra, operator_user_ids: values.operator_user_ids as number[] | undefined });
       appMessage.success("客户需求已创建"); customerSearch.close(); setCreateOpen(false); createForm.resetFields(); await load();

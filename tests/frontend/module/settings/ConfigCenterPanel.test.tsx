@@ -164,32 +164,32 @@ describe("ConfigCenterPanel", () => {
     }));
   });
 
-  it("合作方类型只允许修改显示名称，保留原编码和顺序", async () => {
+  it.each([
+    { code: "COUNTERPARTY_TYPE", group: "合作方建档", title: "合作方类型", renamed: "同行商户",
+      options: [{ value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }, { value: "PLATFORM", label: "平台" }] },
+    { code: "LEAD_TYPE", group: "客户建档", title: "需求类型", renamed: "定向找号",
+      options: [{ value: "FIND_ACCOUNT", label: "找号" }, { value: "SELL_ACCOUNT", label: "卖号" }, { value: "SPECIFIC_SEARCH", label: "指定搜索" }] },
+  ])("$title只允许修改显示名称，保留原编码和顺序", async ({ code, group, title, renamed, options }) => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    const options = [
-      { value: "PEER", label: "同行" },
-      { value: "SUPPLIER", label: "供货方" },
-      { value: "PLATFORM", label: "平台" },
-    ];
-    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "COUNTERPARTY_TYPE", options }));
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, editable: false, options }));
     const ui = userEvent.setup();
     renderLight(<ConfigCenterPanel />, { user: "admin" });
-    expect(screen.queryByRole("button", { name: "合作方类型" })).toBeNull();
-    await ui.click(screen.getByRole("button", { name: "合作方建档" }));
-    await ui.click(screen.getByRole("tab", { name: "合作方类型" }));
+    expect(screen.queryByRole("button", { name: title })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: group }));
+    await ui.click(screen.getByRole("tab", { name: title }));
     const panel = within(screen.getByTestId("center-content"));
-    const peerRow = (await panel.findByText("同行")).closest("tr")!;
-    expect(panel.queryByRole("button", { name: "新增合作方类型" })).toBeNull();
-    await ui.click(within(peerRow).getByText("编辑"));
+    const firstRow = (await panel.findByText(options[0].label)).closest("tr")!;
+    expect(panel.queryByRole("button", { name: `新增${title}` })).toBeNull();
+    await ui.click(within(firstRow).getByText("编辑"));
     expect(panel.queryByRole("button", { name: /新增|上移|下移|删除/ })).toBeNull();
-    const input = panel.getByDisplayValue("同行");
+    const input = panel.getByDisplayValue(options[0].label);
     await ui.clear(input);
-    await ui.type(input, "同行商户");
-    await ui.click(panel.getByRole("button", { name: "保存合作方类型" }));
-    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("COUNTERPARTY_TYPE", {
+    await ui.type(input, renamed);
+    await ui.click(panel.getByRole("button", { name: `保存${title}` }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
       expected_options: options,
-      options: [{ value: "PEER", label: "同行商户" }, ...options.slice(1)],
+      options: [{ ...options[0], label: renamed }, ...options.slice(1)],
     }));
   });
 

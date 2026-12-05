@@ -102,10 +102,10 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "customer-profile",
     label: "客户建档",
-    summary: "维护客户来源与客户建档字段的选项",
+    summary: "维护客户来源、需求类型和客户建档字段的选项",
     group: "MASTER",
     entityTypes: [],
-    optionSetCodes: ["CUSTOMER_SOURCE"],
+    optionSetCodes: ["CUSTOMER_SOURCE", "LEAD_TYPE"],
   },
   {
     key: "counterparty-profile",

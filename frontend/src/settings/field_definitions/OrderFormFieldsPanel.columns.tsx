@@ -9,7 +9,7 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { ConfirmButton, PermissionButton, PermissionGate, StatusTag } from "../../shared/ui";
 import {
   FLOW_DIRECTION_OPTIONS,
-  MANAGED_OPTION_FIELD_KEYS,
+  isManagedOptionField,
   describeCondition,
 } from "./OrderFormFieldsPanel.fragments";
 
@@ -57,7 +57,7 @@ export function buildOrderFormFieldColumns(params: {
       render: (value: OrderFormField["section"]) => orderedSectionOptions.find((item) => item.value === value)?.label ?? "其他补充信息",
     },
     { title: "排序", dataIndex: "sort_order", width: 72 },
-    { title: "类型", dataIndex: "field_type", render: (v: string, row) => MANAGED_OPTION_FIELD_KEYS.includes(row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
+    { title: "类型", dataIndex: "field_type", render: (v: string, row) => isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
     { title: "资金流向性质", dataIndex: "flow_direction", render: (value: OrderFormField["flow_direction"]) => FLOW_DIRECTION_OPTIONS.find((item) => item.value === value)?.label ?? "-" },
     {
       title: "必填",
@@ -92,6 +92,7 @@ export function buildOrderFormFieldColumns(params: {
       title: "选项",
       dataIndex: "options",
       render: (value: Array<{ value: string; label: string }> | null | undefined, row) =>
+        activeType === "LEAD" && row.field_key === "request_type" ? "客户建档 · 需求类型" :
         row.field_key === "game_type" ? referenceNames("游戏类型主数据", gameTypeNames) :
         row.field_key === "channel_region" ? "游戏类型渠道／区服主数据 · 随游戏类型联动" :
         row.field_key === "intermediary_platform" ? referenceNames("经手平台主数据", intermediaryPlatformNames) :

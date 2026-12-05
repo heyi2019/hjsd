@@ -9,7 +9,7 @@ import { distinguishFieldLabels } from "../fieldOptionLabels";
 import { useMobileEditorFocus } from "@h5/settings/useMobileEditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
-  MANAGED_OPTION_FIELD_KEYS,
+  isManagedOptionField,
   OPTION_FIELD_TYPES,
   normalizeOptionItems,
   type OrderFormFieldsPanelProps,
@@ -61,10 +61,11 @@ export function useOrderFormFieldsPanelController({
   const fieldType = Form.useWatch("field_type", form);
   const editorSection = Form.useWatch("section", form);
   const needsOptions = OPTION_FIELD_TYPES.includes(fieldType as string);
-  const managedOptionField = MANAGED_OPTION_FIELD_KEYS.includes(editingField?.field_key ?? "");
+  const leadTypeOptions = useOptionSet("LEAD_TYPE");
+  const managedOptionField = isManagedOptionField(activeType, editingField?.field_key ?? "");
   // 系统统一术语字段（如资金账户）：名称必须全站一致，配置中心只读展示、不可改名。
   const fixedLabelField = FIXED_LABEL_FIELD_KEYS.includes(editingField?.field_key ?? "");
-  const editorFieldTypeOptions = editingField && MANAGED_OPTION_FIELD_KEYS.includes(editingField.field_key)
+  const editorFieldTypeOptions = editingField && managedOptionField
     ? [{ value: editingField.field_type, label: "联动选择（库内主数据）" }]
     : fieldTypeOptions;
   const condFieldKey = Form.useWatch("cond_field", form) as string | undefined;
@@ -84,6 +85,7 @@ export function useOrderFormFieldsPanelController({
       }
       return options;
     }
+    if (activeType === "LEAD" && field === "request_type") return leadTypeOptions ?? [];
     const managedOptions: Record<string, Array<{ value: string; label: string }>> = {
       intermediary_platform: intermediaryPlatformNames.options,
       intermediary_type: intermediaryTypeNames.options,
@@ -176,7 +178,7 @@ export function useOrderFormFieldsPanelController({
     form.setFieldsValue({
       label: row.label,
       field_type: row.field_type,
-      options: normalizeOptionItems(row.options),
+      options: activeType === "LEAD" && row.field_key === "request_type" ? [] : normalizeOptionItems(row.options),
       required: Boolean(row.required),
       cond_field: row.required_when?.field,
       cond_op: row.required_when?.op ?? "eq",

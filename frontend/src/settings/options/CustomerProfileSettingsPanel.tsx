@@ -22,6 +22,11 @@ export function CustomerProfileSettingsPanel() {
         children: <OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源主数据"
           description="维护回收、代挂使用的客户来源。" />,
       },
+      {
+        key: "lead-type",
+        label: "需求类型",
+        children: <OptionDictionarySection code="LEAD_TYPE" title="需求类型" renameOnly />,
+      },
       ...(data ?? []).map((field) => ({
         key: String(field.id),
         label: field.is_active ? field.label : `${field.label}（已停用）`,

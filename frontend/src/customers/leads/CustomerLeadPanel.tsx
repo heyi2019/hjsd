@@ -15,7 +15,7 @@ import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../shared/forms/configurable-field/context";
-import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSet, useOptionSetResource } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -29,6 +29,8 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   const mobile = useMobileViewport();
   const { can } = useSession();
   const canActOnLead = can("customer.create") || can("customer.update");
+  const leadTypes = useOptionSetResource("LEAD_TYPE", active);
+  const leadTypesReady = Boolean(leadTypes.options?.length);
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
@@ -42,7 +44,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
-  } = useCustomerLeadActions({ employeesReady, load, clearListError: () => setError(null) });
+  } = useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError: () => setError(null) });
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const columns: ColumnsType<Lead> = [
@@ -62,7 +64,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
   ];
 
   const createAction = (
-    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady}>创建需求</PermissionButton>
+    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesReady}>创建需求</PermissionButton>
   );
 
   const closeActions = (
@@ -135,12 +137,13 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     >
       <InlineError error={write.error} />
       {employeeBanner}
+      <ErrorBanner error={leadTypes.error} onRetry={leadTypes.retry} retrying={leadTypes.loading} />
       <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
           <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
-          <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select /></CfgItem>
+          <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
           <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
           <CfgItem name="target" label="需求目标" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>

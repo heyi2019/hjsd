@@ -1,7 +1,7 @@
 /** OrderFormFieldsPanel 的共享常量 / 类型 / 纯函数（拆分自面板主组件）。 */
 export const OPTION_FIELD_TYPES = ["SELECT", "MULTI_SELECT"];
 // 这些字段的选项来自业务主数据或运行时上下文，不允许在字段配置里手工维护。
-export const MANAGED_OPTION_FIELD_KEYS = [
+const MANAGED_OPTION_FIELD_KEYS = [
   "game_type",
   "channel_region",
   "intermediary_platform",
@@ -12,6 +12,9 @@ export const MANAGED_OPTION_FIELD_KEYS = [
   "dg_customer_source",
   "business_responsible_ids",
 ];
+export function isManagedOptionField(scope: string, key: string) {
+  return MANAGED_OPTION_FIELD_KEYS.includes(key) || (scope === "LEAD" && key === "request_type");
+}
 // 系统统一术语字段：显示名由业务口径固定，配置中心不允许改名（后端有同名校验兜底）。
 export const FIXED_LABEL_FIELD_KEYS = ["payment_pool_id"];
 export const CONDITION_OP_OPTIONS = [

@@ -13,7 +13,10 @@ import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Customer, Lead } from "@/shared/api/types/customers";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { pageResponse } from "@fixtures/api-responses";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { optionSet, pageResponse } from "@fixtures/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -45,6 +48,8 @@ let ui: ReturnType<typeof userEvent.setup>;
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
+  clearOptionSetsCache();
+  seedOptionSets();
   seedOrderFormFields();
   vi.mocked(leadsApi.orderOptions).mockResolvedValue(["HS0001"]);
   vi.mocked(leadsApi.page).mockResolvedValue(pageResponse(leads));
@@ -347,6 +352,18 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("不可用");
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("1"));
+  });
+
+  it("登记下拉和列表使用同一需求类型名称", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
+      code: "LEAD_TYPE", editable: false, options: [{ value: "FIND_ACCOUNT", label: "定向找号" }],
+    })] });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    expect(await screen.findByText("定向找号")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "新增需求" }));
+    const modal = await screen.findByRole("dialog", { name: "新增客户需求" });
+    await ui.click(within(modal).getByLabelText("需求类型"));
+    expect(await screen.findByText("定向找号", { selector: ".ant-select-item-option-content" })).toBeVisible();
   });
 
   it("需求建档请求进行时快速重复提交只创建一次", async () => {

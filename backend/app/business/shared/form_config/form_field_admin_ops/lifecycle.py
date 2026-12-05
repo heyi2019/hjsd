@@ -1,11 +1,9 @@
 """表单字段的启停与删除及其依赖保护。"""
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
 from app.domain.enums import AuditAction
 from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIELDS
-from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet, custom_dictionary_bindings
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 from app.shared.form_field_rules import reject_retired_form_config_access
@@ -70,13 +68,6 @@ def delete_order_form_field(session: Session, definition_id: int, *, actor: str)
             f"核心字段 {definition.label} 已锁定，不可删除（仅可改必填/停用）",
             details={"field_key": definition.field_key},
         )
-    registry = session.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY).with_for_update())
-    try:
-        bindings = custom_dictionary_bindings(registry.options if registry is not None else None)
-    except ValueError as exc:
-        raise Validation(str(exc)) from exc
-    if any(field_id == definition_id for field_id, _label in bindings):
-        raise Validation("该扩展字段已关联自定义字典，请先删除字典配置")
     _reject_if_dependent(session, definition, action="删除")
     record_audit(
         session,

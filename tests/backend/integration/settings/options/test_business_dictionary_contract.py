@@ -146,112 +146,11 @@ def test_business_dictionary_rejects_stale_cached_row(v1_engine):
             connection.execute(delete(AuditLog).where(AuditLog.entity_id == code))
             connection.execute(delete(OptionSet).where(OptionSet.code == code))
 
-@pytest.mark.parametrize("action", ["add", "delete"])
-def test_custom_dictionary_write_preserves_concurrent_bindings(v1_engine, action):
-    from uuid import uuid4
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
-    from app.domain.foundation import AuditLog
-    from app.domain.options import CUSTOM_DICTIONARY_REGISTRY
-    from app.settings.options.custom_dictionaries import create_custom_dictionary, delete_custom_dictionary
+def test_retired_dictionary_shortcuts_are_absent_from_api(client):
+    paths = client.app.openapi()["paths"]
+    assert "/api/custom-dictionaries" not in paths
+    assert "/api/custom-dictionaries/{field_id}" not in paths
 
-    name = f"custom_registry_test_{uuid4().hex}"
-    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
-    engine = None
-    try:
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
-        engine = create_engine(v1_engine.url.set(database=name))
-        OptionSet.__table__.create(engine)
-        AuditLog.__table__.create(engine)
-        OrderFormField.__table__.create(engine)
-        with Session(engine) as session:
-            session.add(OptionSet(code=CUSTOM_DICTIONARY_REGISTRY, label="关联", group="SYSTEM", editable=False,
-                                  options=[{"value": "1", "label": "一"}, {"value": "2", "label": "二"}]))
-            session.add(OrderFormField(id=4, order_type_code="CUSTOMER", field_key="test_field",
-                                       label="测试字段", field_type="SELECT", is_custom=True))
-            session.commit()
-        with Session(engine, autoflush=False) as stale:
-            cached = stale.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY))
-            with Session(engine) as other:
-                row = other.scalar(select(OptionSet).where(OptionSet.code == CUSTOM_DICTIONARY_REGISTRY))
-                row.options = [*row.options, {"value": "3", "label": "三"}]
-                other.commit()
-            assert len(cached.options) == 2
-            if action == "add":
-                create_custom_dictionary(stale, field_id=4, label="四", actor="pytest")
-            else:
-                delete_custom_dictionary(stale, field_id=1, actor="pytest")
-            stale.commit()
-            assert {item["value"] for item in cached.options} == ({"1", "2", "3", "4"} if action == "add" else {"2", "3"})
-    finally:
-        if engine is not None:
-            engine.dispose()
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}"')
-        admin.dispose()
-
-def test_custom_dictionary_uses_existing_field_options_and_preserves_them(client, headers, db):
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-
-    field = create_order_form_field(
-        db, order_type_code="CUSTOMER", field_key="preference", label="客户偏好", field_type="SELECT",
-        options=[{"value": "", "label": "原选项"}], note="保留备注", actor="pytest",
-    )
-    db.commit()
-    catalog = client.get("/api/custom-dictionaries", headers=headers).json()
-    assert any(item["field_id"] == field.id for item in catalog["available_fields"])
-
-    response = client.post("/api/custom-dictionaries", json={"label": "偏好字典", "field_id": field.id}, headers=headers)
-    assert response.status_code == 201, response.text
-    assert response.json()["field_id"] == field.id
-    catalog = client.get("/api/custom-dictionaries", headers=headers).json()
-    assert any(item["field_id"] == field.id and item["label"] == "偏好字典" for item in catalog["items"])
-    assert all(item["field_id"] != field.id for item in catalog["available_fields"])
-    registry = "/api/option-sets/CUSTOM_FIELD_DICTIONARIES"
-    assert client.put(registry, json={"options": []}, headers=headers).status_code == 422
-    assert client.post(f"{registry}/items", json={"label": "绕过关联"}, headers=headers).status_code == 422
-    assert client.delete(registry, headers=headers).status_code == 422
-    duplicate = client.post("/api/custom-dictionaries", json={"label": "另一字典", "field_id": field.id}, headers=headers)
-    assert duplicate.status_code == 422
-
-    original = [{"value": "preference_01", "label": "原选项"}]
-    assert field.options == original
-    changed = client.patch(f"/api/order-form-fields/{field.id}", json={"options": [*original, {"label": "新选项"}], "expected_options": original}, headers=headers)
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["options"] == [*original, {"value": "preference_02", "label": "新选项"}]
-    assert changed.json()["note"] == "保留备注"
-    stale = client.patch(f"/api/order-form-fields/{field.id}", json={"options": [*original, {"label": "后写入"}], "expected_options": original}, headers=headers)
-    assert stale.status_code == 409
-    assert client.delete(f"/api/order-form-fields/{field.id}", headers=headers).status_code == 422
-    assert client.delete(f"/api/custom-dictionaries/{field.id}", headers=headers).status_code == 204
-    fields = client.get("/api/order-form-fields?order_type_code=CUSTOMER", headers=headers).json()
-    assert next(item for item in fields if item["id"] == field.id)["options"] == changed.json()["options"]
-
-def test_custom_dictionary_rejects_nul_label(client, headers, db):
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-
-    field = create_order_form_field(db, order_type_code="CUSTOMER", field_key="nul_test", label="测试字段",
-                                    field_type="SELECT", options=[{"value": "", "label": "选项"}], actor="pytest")
-    db.commit()
-    response = client.post("/api/custom-dictionaries", json={"label": "名称\x00异常", "field_id": field.id}, headers=headers)
-    assert response.status_code == 422, response.text
-    assert all(item["field_id"] != field.id for item in client.get("/api/custom-dictionaries", headers=headers).json()["items"])
-
-def test_custom_dictionary_requires_eligible_field_and_permissions(client, headers, viewer_headers, db):
-    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-
-    catalog = client.get("/api/custom-dictionaries", headers=headers).json()
-    assert catalog["available_fields"] == []
-    missing = client.post("/api/custom-dictionaries", json={"label": "客户偏好"}, headers=headers)
-    assert missing.status_code == 422
-    denied = client.post("/api/custom-dictionaries", json={"label": "客户偏好", "field_id": 1}, headers=viewer_headers)
-    assert denied.status_code == 403
-    text_field = create_order_form_field(db, order_type_code="CUSTOMER", field_key="note_extra", label="备注",
-                                         field_type="TEXT", actor="pytest")
-    db.commit()
-    invalid = client.post("/api/custom-dictionaries", json={"label": "客户偏好", "field_id": text_field.id}, headers=headers)
-    assert invalid.status_code == 422
 
 def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client, headers):
     created = client.post(OPTION_SETS, json={"code": "TEST_SOURCE", "label": "来源"}, headers=headers)

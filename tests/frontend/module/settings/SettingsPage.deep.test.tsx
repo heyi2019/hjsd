@@ -80,7 +80,6 @@ function renderEmployeeSettings(path: string) {
   vi.mocked(window.matchMedia).mockImplementation((query) => ({
     ...media, media: query, matches: query.includes("(max-width: 640px)") || query === "(max-width: 960px)",
   }));
-  vi.mocked(optionSetsApi.listCustom).mockResolvedValue({ items: [], available_fields: [] });
   return renderApp(<MemoryRouter initialEntries={[path]}><SettingsPage /></MemoryRouter>, { user: "employee" });
 }
 

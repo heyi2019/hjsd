@@ -130,7 +130,7 @@ def update_option_set(
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     if code == CUSTOM_DICTIONARY_REGISTRY:
-        raise Validation("自定义字典配置请通过对应入口维护")
+        raise Validation("旧字典快捷入口已下线")
     if code in {OPTION_ITEM_ARCHIVE, GAME_REFERENCE_ARCHIVE}:
         raise Validation("历史名称归档由系统维护，不能直接修改")
     if code == COMPANY_PROFIT_CODE:

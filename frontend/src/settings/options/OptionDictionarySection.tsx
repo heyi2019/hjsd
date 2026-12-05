@@ -6,14 +6,14 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { optionSetsApi } from "../../shared/api/options.api";
 import { orderFormFieldsApi } from "../../shared/api/orders-api/order-form-fields";
-import type { CustomDictionaryField, OptionItem } from "../../shared/api/types/common";
+import type { OptionItem } from "../../shared/api/types/common";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate } from "../../shared/ui";
 
 export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false }: {
-  code: string; title: string; description?: string; linkedField?: Pick<CustomDictionaryField, "field_id" | "order_type_code">; renameOnly?: boolean;
+  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean;
 }) {
   const [editingValue, setEditingValue] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);

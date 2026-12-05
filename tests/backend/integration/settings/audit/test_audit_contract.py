@@ -43,6 +43,13 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_account_entity_type_filter_covers_both_capitalizations(self, seeded_client, seeded_db, headers):
+        for entity_type, entity_id in [("Pool", "current"), ("pool", "historical"), ("option_set", "POOL_TYPE")]:
+            _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="account-type-auditor", entity_id=entity_id, entity_type=entity_type)
+        response = seeded_client.get("/api/audit-logs", headers=headers, params={"entity_types": "Pool,pool", "actor": "account-type-auditor"})
+        assert response.status_code == 200, response.text
+        assert {row["entity_id"] for row in response.json()["items"]} == {"current", "historical"}
+
     def test_customer_configuration_includes_customer_custom_choice_fields(self, seeded_client, seeded_db, headers):
         for scope, key, is_custom, field_type in [
             ("CUSTOMER", "favorite", True, "MULTI_SELECT"),

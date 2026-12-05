@@ -769,6 +769,13 @@ test.describe("UI visual baseline", () => {
           && new URL(request.url()).searchParams.get("option_set_codes") === "SUPPLIER_SOURCE,COUNTERPARTY_TYPE");
         await page.getByText("合作方建档", { exact: true }).tap();
         await counterpartyRequest;
+        await page.locator(".audit-entity-type-select .ant-select-selector").tap();
+        const accountResponse = page.waitForResponse((response) => response.url().includes("/api/audit-logs?")
+          && new URL(response.url()).searchParams.get("entity_types") === "Pool,pool");
+        const entityListId = await page.getByRole("combobox", { name: "审计对象类型" }).getAttribute("aria-controls");
+        await page.locator(`[id^="${entityListId}_"]`).getByText("资金账户", { exact: true }).tap();
+        expect((await accountResponse).status()).toBe(200);
+        await expect(page.getByText("新建资金账户", { exact: true }).first()).toBeVisible();
       }
     });
 

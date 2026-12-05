@@ -55,6 +55,8 @@ export const CONFIG_CENTER_GROUP_ORDER: ConfigGroupCode[] = [
   "SEQUENCE",
 ];
 
+export const POOL_AUDIT_ENTITY_TYPES = ["Pool", "pool"];
+
 export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "order-types",
@@ -84,7 +86,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "资金账户",
     summary: "资金账户定义与默认落账账户：钱归谁、未指定账户时统一落账到哪里",
     group: "MASTER",
-    entityTypes: ["Pool"],
+    entityTypes: POOL_AUDIT_ENTITY_TYPES,
     optionSetCodes: ["POOL_TYPE"],
   },
   {
@@ -210,6 +212,7 @@ export const CONFIG_ENTITY_TYPE_LABEL: Record<string, string> = {
   list_column_config: "列表字段",
   Pool: "资金账户",
   GameTypeOption: "游戏与渠道",
+  company_profit_settings: "公司分润设置",
   option_set: "选项词典",
   user: "用户",
 };

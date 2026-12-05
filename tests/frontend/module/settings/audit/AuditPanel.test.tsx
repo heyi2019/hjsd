@@ -208,7 +208,7 @@ describe("AuditPanel：审计记录", () => {
     const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
     await ui.click(configSelect);
     await ui.click(await screen.findByText("资金账户", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "Pool", option_set_codes: "POOL_TYPE" })));
+    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "Pool,pool", option_set_codes: "POOL_TYPE" })));
 
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
     await ui.click(entitySelect);
@@ -328,6 +328,26 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByText("审计经办人")).toBeInTheDocument();
     expect(screen.queryByText("财务经办人")).toBeNull();
   });
+
+  it("对象类型的资金账户同时查询当前和历史编码", async () => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    await ui.click(await screen.findByText("资金账户", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: undefined, entity_types: "Pool,pool", option_set_codes: undefined,
+    })));
+  });
+
+  it.each([["业务类型", "OrderTypeDef"], ["游戏与渠道", "GameTypeOption"], ["用户", "user"]])(
+    "对象类型可按%s的实际编码查询", async (label, entityType) => {
+      renderLight(<AuditPanel />, { user: "admin" });
+      const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+      await ui.click(entitySelect);
+      await ui.click(await screen.findByText(label, { selector: ".ant-select-item-option-content" }));
+      await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: entityType })));
+    },
+  );
 
   it("FE-151：选择审计动作后只查询对应动作记录", async () => {
     vi.mocked(auditApi.actions).mockResolvedValueOnce(["ORDER_CREATE", "POOL_DISABLE"]);

@@ -11,7 +11,7 @@ import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, SETTINGS_ITEMS } from "../configCatalog";
+import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, POOL_AUDIT_ENTITY_TYPES, SETTINGS_ITEMS } from "../configCatalog";
 
 const CONFIG_ITEM_OPTIONS = [
   ...[...CONFIG_CENTER_GROUP_ORDER, "ORG", "OPS", "GOV"].map((group) => ({
@@ -22,8 +22,9 @@ const CONFIG_ITEM_OPTIONS = [
   { label: "其他", options: [{ value: "__all_option_sets__", label: CONFIG_ENTITY_TYPE_LABEL.option_set }] },
 ];
 
-/** 词典未加载时的回落值，与改造前硬编码一致。 */
-const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).filter(([value]) => value !== "Seed").map(([value, label]) => ({ value, label }));
+const ENTITY_TYPE_OPTIONS = Object.entries({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL })
+  .filter(([value]) => value !== "Seed" && value !== "Pool")
+  .map(([value, label]) => ({ value, label }));
 function actionFilterLabel(value: string): string {
   const label = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
   if (label === "删除" && value === "ACCOUNT_DELETE") return "删除账号";
@@ -36,9 +37,6 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
 export function AuditPanel() {
-  // 对象类型筛选直接用代码事实源（ENTITY_TYPE_LABEL 与审计实际写入的小写表名对齐）：
-  // ENTITY_TYPE 词典已被历史数据污染（混入 OrderTypePool/Seed 等类名 28 值），不可作选项源。
-  const entityTypeOptions = ENTITY_TYPE_FALLBACK;
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -66,8 +64,8 @@ export function AuditPanel() {
     try {
       const selectedConfig = SETTINGS_ITEMS.find((item) => item.key === configItem);
       const result = await auditApi.list({
-        entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType || undefined,
-        entity_types: selectedConfig?.entityTypes.join(",") || undefined,
+        entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType === "pool" ? undefined : entityType || undefined,
+        entity_types: selectedConfig?.entityTypes.join(",") || (entityType === "pool" ? POOL_AUDIT_ENTITY_TYPES.join(",") : undefined),
         option_set_codes: selectedConfig?.optionSetCodes?.join(",") || undefined,
         option_field_scopes: selectedConfig?.optionFieldScopes?.join(",") || undefined,
         entity_id: entityId || undefined,
@@ -140,7 +138,7 @@ export function AuditPanel() {
               setEntityType(value ?? "");
               if (value) setConfigItem("");
             }}
-            options={entityTypeOptions}
+            options={ENTITY_TYPE_OPTIONS}
           />
           <label className="audit-filter-field">对象编号<Input className="audit-filter-input" placeholder="对象编号" value={entityId} onChange={(event) => setEntityId(event.target.value)} onPressEnter={() => void load()} /></label>
           <Select

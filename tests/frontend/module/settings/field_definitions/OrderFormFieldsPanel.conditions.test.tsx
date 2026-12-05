@@ -27,7 +27,7 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 import { renderLight } from "@fixtures/render";
-import { OrderFormFieldsPanel } from "@/settings/field_definitions/OrderFormFieldsPanel";
+import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),

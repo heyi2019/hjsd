@@ -1,0 +1,163 @@
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { appMessage } from "../../../shared/ui/appFeedback";
+import { Alert, Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useRef, useState } from "react";
+import { optionSetsApi } from "../../../shared/api/options.api";
+import { orderFormFieldsApi } from "../../../shared/api/orders-api/order-form-fields";
+import type { OptionItem } from "../../../shared/api/types/common";
+import { normalizeError, type NormalizedError } from "../../../shared/api/client";
+import { useSettingsResource } from "../../../shared/state/useSettingsResource";
+import { useReferenceRefresh } from "../../../shared/hooks/useReferenceRefresh";
+import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
+
+export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowAdd = false, allowDisable = false, allowReorder = false, allowDefault = false, columnTitle }: {
+  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowAdd?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; columnTitle?: string;
+}) {
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingValue, setEditingValue] = useState<string | null>(null);
+  const [editorStale, setEditorStale] = useState(false);
+  const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [form] = Form.useForm<{ option: string; is_default?: boolean }>();
+  const linkedFieldId = linkedField?.field_id;
+  const linkedScope = linkedField?.order_type_code;
+  const permission = linkedField ? "field-definition.manage" : "option-set.manage";
+  const load = useCallback(async () => {
+    if (linkedFieldId !== undefined) {
+      if (!linkedScope) throw new Error("关联的自定义字段不可用");
+      const fields = await orderFormFieldsApi.list(linkedScope, true);
+      const field = fields.find((item) => item.id === linkedFieldId);
+      if (!field) throw new Error("关联的自定义字段不存在");
+      return field.options ?? [];
+    }
+    const set = await optionSetsApi.get(code);
+    return set.options ?? [];
+  }, [code, linkedFieldId, linkedScope]);
+  const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
+  const refreshFromOtherPage = useCallback(async () => {
+    if (editingValue !== null) setEditorStale(true);
+    await reload();
+  }, [editingValue, reload]);
+  useReferenceRefresh("optionSets", refreshFromOtherPage, true);
+  useReferenceRefresh("formFields", refreshFromOtherPage, true);
+  const rows: OptionItem[] = loadedRows ?? [];
+  const error = mutationError ?? loadError;
+  const canEdit = !loading && !saving && !error && loadedRows !== null;
+  const reloadSection = useCallback(async () => {
+    setMutationError(null);
+    if (editingValue !== null) setEditorStale(true);
+    await reload();
+  }, [editingValue, reload]);
+  const runMutation = async (mutate: () => Promise<unknown>, onSuccess?: () => void) => {
+    if (!canEdit || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await mutate();
+      onSuccess?.();
+      setMutationError(null);
+      await reload();
+    } catch (err) {
+      setMutationError(normalizeError(err));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+  const updateOptions = (options: OptionItem[], onSuccess?: () => void) =>
+    runMutation(() => linkedFieldId !== undefined
+      ? orderFormFieldsApi.update(linkedFieldId, { options, expected_options: rows })
+      : optionSetsApi.update(code, { options, expected_options: rows }), onSuccess);
+  const save = async ({ option, is_default }: { option: string; is_default?: boolean }) => {
+    if (!canEdit || editorStale || (renameOnly && !allowAdd && editingValue === null)) return;
+    const label = option.trim(); if (!label) return;
+    if (rows.some((item) => item.value !== editingValue && item.label === label)) { form.setFields([{ name: "option", errors: [`${title}不能重复`] }]); return; }
+    const onSuccess = () => {
+      appMessage.success(editingValue ? `${title}已更新` : `${title}已新增`);
+      setEditingValue(null);
+      setEditorStale(false);
+      setEditorOpen(false);
+      form.resetFields();
+    };
+    if (editingValue !== null) {
+      await updateOptions(rows.map((item) => item.value === editingValue ? { ...item, label } : item), onSuccess);
+    } else if (linkedFieldId !== undefined) {
+      await updateOptions([
+        ...rows.map((item) => is_default ? { ...item, is_default: false } : item),
+        { value: "", label, ...(is_default ? { is_default: true } : {}) },
+      ], onSuccess);
+    } else {
+      await runMutation(() => is_default ? optionSetsApi.addItem(code, label, true) : optionSetsApi.addItem(code, label), onSuccess);
+    }
+  };
+  const move = async (value: string, offset: -1 | 1) => {
+    if (!canEdit) return;
+    const index = rows.findIndex((item) => item.value === value);
+    const nextIndex = index + offset;
+    if (index < 0 || nextIndex < 0 || nextIndex >= rows.length) return;
+    const next = [...rows];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    await updateOptions(next);
+  };
+  const columns: ColumnsType<OptionItem> = [
+    { title: columnTitle ?? "名称", dataIndex: "label", width: 160 },
+    { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
+    ...(allowDefault ? [{ title: "默认", key: "default", width: 80, render: (_value: unknown, row: OptionItem) =>
+      <Checkbox checked={Boolean(row.is_default)} disabled={!canEdit || row.disabled} aria-label={`${row.label}设为默认`}
+        onChange={(event) => void updateOptions(rows.map((item) => ({
+          ...item, is_default: item.value === row.value && event.target.checked,
+        })))} /> }] : []),
+    ...(allowDisable ? [{ title: "状态", key: "status", width: 100, render: (_value: unknown, row: OptionItem) =>
+      <StatusTag status={row.disabled ? "DISABLED" : "ACTIVE"} label={row.disabled ? "停用" : "启用"} /> }] : []),
+    { title: "操作", key: "actions", render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
+      {(!renameOnly || allowReorder) && <>
+        <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[0]?.value === row.value} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
+        <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[rows.length - 1]?.value === row.value} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
+      </>}
+      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => {
+        const keepDraft = editorStale && editingValue === row.value;
+        setEditorOpen(true);
+        setEditorStale(false);
+        setEditingValue(row.value);
+        if (!keepDraft) form.setFieldsValue({ option: row.label });
+      }}>编辑</PermissionButton>
+      {allowDisable && <PermissionButton permission={permission} size="small" disabled={!canEdit}
+          onClick={() => void updateOptions(rows.map((item) => item.value === row.value
+            ? { ...item, disabled: !item.disabled, ...(item.is_default ? { is_default: false } : {}) } : item))}>{row.disabled ? "启用" : "停用"}</PermissionButton>}
+      {!renameOnly && <>
+        <ConfirmButton
+          permission={permission}
+          size="small"
+          danger
+          disabled={!canEdit}
+          title={`删除${title}「${row.label}」？`}
+          description="删除后不可恢复。"
+          okText="删除"
+          onConfirm={async () => {
+            await updateOptions(rows.filter((item) => item.value !== row.value), () => appMessage.success(`${title}已删除`));
+          }}
+        >
+          删除
+        </ConfirmButton>
+      </>}
+    </Space></PermissionGate> },
+  ];
+  const submitLabel = `保存${title}`;
+  return <Card className="dictionary-section glass" title={`已配置${title}`} extra={
+      !editorOpen && (!renameOnly || allowAdd) && <PermissionGate permission={permission}>
+        <PermissionButton permission={permission} type="primary" htmlType="button" disabled={!canEdit}
+          onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
+      </PermissionGate>}>
+    <ErrorBanner error={error} onRetry={() => void reloadSection()} />{description && <Typography.Paragraph type="secondary">{description}</Typography.Paragraph>}
+    <DataTable<OptionItem> className="master-data-records" mobileSummary={["label", "sort_order"]} columns={columns} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
+    <PermissionGate permission={permission}><div hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
+      <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
+      {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}
+      <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} disabled={editorStale} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>
+      <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorStale(false); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
+    </BusinessRegistrationForm></FieldConfigScope></div></PermissionGate>
+  </Card>;
+}

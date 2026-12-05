@@ -89,7 +89,7 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/business/inventory/InventoryPanel/InventoryLedger.tsx", [
     '<Button type="link" onClick={clearQuery}>清空查询条件</Button>',
   ]],
-  ["src/settings/field_definitions/OrderFormFieldsPanel.columns.tsx", [
+  ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.columns.tsx", [
     '<Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button>',
   ]],
   ["src/operations/reports/CommissionReport.tsx", [
@@ -378,13 +378,13 @@ const CONFIG_MODULE_RE = /from\s+"[^"]*configurable-field\/context"/;
 const WIRED_RE = /FieldConfigScope|useOrderFormConfig/;
 const FORM_SCOPE_WHITELIST = new Map([
   ["src/customers/leads/CustomerLeadPanel.tsx", "需求表单配置由 useCustomerLeadActions 获取，并通过 FieldConfigContext 提供给各表单"],
-  ["src/settings/panels/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],
+  ["src/settings/config_center/business_rules/profit_rules/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],
   ["src/shared/ui/BusinessRegistrationForm.tsx", "共享表单容器，字段配置由使用它的业务表单提供"],
   ["src/settings/auth/LoginPage.tsx", "登录表单，非业务数据录入"],
   ["src/settings/auth/ChangePasswordPage.tsx", "改密表单，非业务数据录入"],
   ["src/settings/auth/UserCenterPage.tsx", "用户中心，非业务数据录入"],
-  ["src/settings/field_definitions/OrderFormFieldsPanel.tsx", "表单字段配置界面本身（即守卫所保护的设置页）"],
-  ["src/settings/field_definitions/useOrderFormFieldsPanelController.tsx", "同上：字段配置界面的编辑表单 JSX 拆分到 controller 后仍是同一界面，非业务录入"],
+  ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.tsx", "表单字段配置界面本身（即守卫所保护的设置页）"],
+  ["src/settings/config_center/field_configuration/form_fields/useOrderFormFieldsPanelController.tsx", "同上：字段配置界面的编辑表单 JSX 拆分到 controller 后仍是同一界面，非业务录入"],
   ["src/field-definitions/panels/OrderTypeRoutesPanel.tsx", "配置管理界面本身"],
   ["src/policy/PolicyResolveModal.tsx", "政策试算弹窗，非业务数据录入"],
   ["src/policy/PolicyVersionEditorModal.tsx", "政策版本编辑，配置管理"],

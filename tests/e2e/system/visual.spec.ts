@@ -435,15 +435,14 @@ test.describe("UI visual baseline", () => {
         await expect(gameRow).toBeVisible();
         if (await gameRow.getByRole("button", { name: "更多字段" }).isVisible()) await gameRow.getByRole("button", { name: "更多字段" }).tap();
         await page.getByRole("button", { name: "编辑测试游戏2", exact: true }).tap();
-        const heading = page.getByRole("heading", { name: "编辑游戏类型", exact: true });
+        const editor = page.getByRole("region", { name: "编辑游戏类型", exact: true });
         const name = page.locator('input[name="game_type_name"]');
-        await expect(heading).toBeInViewport({ ratio: 1 });
-        await expect(heading).toBeFocused();
+        await expect(editor).toBeFocused();
         await expect(name).toBeInViewport({ ratio: 1 });
         await expect(name).toHaveValue("测试游戏2");
         await expect(name).not.toBeFocused();
-        await page.getByRole("button", { name: "取消编辑", exact: true }).tap();
-        await expect(heading).toBeHidden();
+        await page.getByRole("button", { name: "取消", exact: true }).tap();
+        await expect(editor).toBeHidden();
       }
     });
 

@@ -34,7 +34,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
   checkBackendHealth: vi.fn(),
 }));
 import { renderLight } from "@fixtures/render";
-import { ConfigCenterPanel } from "@/settings/panels/ConfigCenterPanel";
+import { ConfigCenterPanel } from "@/settings/config_center/ConfigCenterPanel";
 
 const orderTypes = [
   { id: 1, code: "HS", name: "回收", is_active: true },

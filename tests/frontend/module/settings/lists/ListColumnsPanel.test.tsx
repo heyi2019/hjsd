@@ -25,7 +25,7 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 import { renderLight } from "@fixtures/render";
-import { ListColumnsPanel } from "@/settings/lists/ListColumnsPanel";
+import { ListColumnsPanel } from "@/settings/config_center/field_configuration/list_columns/ListColumnsPanel";
 
 const ledger: ListScopeConfig = {
   code: "LEDGER",

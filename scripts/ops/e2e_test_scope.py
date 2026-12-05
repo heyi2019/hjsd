@@ -64,6 +64,7 @@ SOURCE_PREFIXES = (
     ("frontend/src/finance/", FINANCE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/src/settings/auth/", AUTH_SPECS),
+    ("frontend/src/settings/config_center/", (VISUAL_SPEC,)),
     ("frontend/H5/settings/", (VISUAL_SPEC,)),
     ("backend/app/settings/auth/", AUTH_SPECS),
     ("backend/app/settings/users/", AUTH_SPECS),
@@ -90,13 +91,10 @@ SOURCE_FILES = {
     "frontend/src/operations/reports/OperatingPnlReport.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/ReportExportButton.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/configCatalog.ts": (VISUAL_SPEC,),
+    "frontend/src/settings/panels/panelRegistry.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/auth/LogoutButton.tsx": (*AUTH_SPECS, VISUAL_SPEC),
     "frontend/src/settings/auth/useLogoutToWorkbench.ts": (*AUTH_SPECS, VISUAL_SPEC),
-    "frontend/src/settings/field_definitions/GameTypeSettingsPanel.tsx": (VISUAL_SPEC,),
-    "frontend/src/settings/field_definitions/OrderFormFieldsPanel.tsx": (VISUAL_SPEC,),
-    "frontend/src/settings/field_definitions/useOrderFormFieldsPanelController.tsx": (VISUAL_SPEC,),
-    "frontend/src/settings/lists/ListColumnsPanel.tsx": (VISUAL_SPEC,),
-    "frontend/src/settings/panels/useConfigGroups.ts": (VISUAL_SPEC,),
 }
 
 

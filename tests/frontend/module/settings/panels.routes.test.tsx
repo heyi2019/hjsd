@@ -5,12 +5,15 @@
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { poolsApi } from "@/shared/api/pools.api";
-import { PoolsAndRoutesPanel } from "@/settings/field_definitions/PoolsAndRoutesPanel";
+import { PoolsAndRoutesPanel } from "@/settings/config_center/business_categories/fund_accounts/PoolsAndRoutesPanel";
 import { CONFIG_CENTER_GROUP_ORDER, SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
 
 vi.mock("@/shared/api/pools.api");
+vi.mock("@/shared/api/options.api");
 
 describe("设置导航注册表", () => {
   it("设置页与配置中心共用单一导航顺序", () => {
@@ -38,6 +41,8 @@ describe("设置导航注册表", () => {
 describe("PoolsAndRoutesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearOptionSetsCache();
+    seedOptionSets();
     vi.mocked(poolsApi.list).mockResolvedValue([
       { id: 1, code: "HJ_CUSTODY", name: "托管账户", pool_type: "OTHER", status: "ACTIVE", is_default: true },
     ] as never);
@@ -46,7 +51,8 @@ describe("PoolsAndRoutesPanel", () => {
   it("渲染资金账户定义视图并加载账户列表", async () => {
     renderLight(<PoolsAndRoutesPanel />, { user: "admin" });
 
-    expect(await screen.findByText("HJ_CUSTODY")).toBeInTheDocument();
-    expect(await screen.findByText("资金账户主数据")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "托管账户" })).toBeInTheDocument();
+    expect(screen.queryByText("HJ_CUSTODY")).not.toBeInTheDocument();
+    expect(screen.getByText("已配置资金账户")).toBeInTheDocument();
   });
 });

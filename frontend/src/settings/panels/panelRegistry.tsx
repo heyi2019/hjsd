@@ -11,21 +11,21 @@
  * 注：账期锁定（period-locks）已由 dev 彻底移除，本注册表不含该项。 */
 import type { ReactElement } from "react";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
-import { GameTypeSettingsPanel } from "../field_definitions/GameTypeSettingsPanel";
-import { IntermediaryPlatformSettingsPanel } from "../options/IntermediaryPlatformSettingsPanel";
-import { OrderTypesPanel } from "../field_definitions/OrderTypesPanel";
-import { OrderFormFieldsPanel } from "../field_definitions/OrderFormFieldsPanel";
-import { ListColumnsPanel } from "../lists/ListColumnsPanel";
-import { CounterpartyProfileSettingsPanel } from "../options/CounterpartyProfileSettingsPanel";
-import { OptionDictionarySection } from "../options/OptionDictionarySection";
-import { CustomerProfileSettingsPanel } from "../options/CustomerProfileSettingsPanel";
-import { PoolsAndRoutesPanel } from "../field_definitions/PoolsAndRoutesPanel";
-import { SequencesPanel } from "../field_definitions/SequencesPanel";
+import { GameTypeSettingsPanel } from "../config_center/business_categories/games/GameTypeSettingsPanel";
+import { IntermediaryPlatformSettingsPanel } from "../config_center/business_categories/intermediary/IntermediaryPlatformSettingsPanel";
+import { OrderTypesPanel } from "../config_center/business_categories/order_types/OrderTypesPanel";
+import { OrderFormFieldsPanel } from "../config_center/field_configuration/form_fields/OrderFormFieldsPanel";
+import { ListColumnsPanel } from "../config_center/field_configuration/list_columns/ListColumnsPanel";
+import { CounterpartyProfileSettingsPanel } from "../config_center/business_categories/counterparties/CounterpartyProfileSettingsPanel";
+import { OptionDictionarySection } from "../config_center/shared/OptionDictionarySection";
+import { CustomerProfileSettingsPanel } from "../config_center/business_categories/customers/CustomerProfileSettingsPanel";
+import { PoolsAndRoutesPanel } from "../config_center/business_categories/fund_accounts/PoolsAndRoutesPanel";
+import { SequencesPanel } from "../config_center/numbering/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
 import { AppearancePanel } from "../../app/AppearancePanel";
-import { BusinessReminderSettingsPanel } from "../business_reminders/BusinessReminderSettingsPanel";
-import { BusinessPeriodSettingsPanel } from "../options/BusinessPeriodSettingsPanel";
-import { CompanyProfitSettingsPanel } from "./CompanyProfitSettingsPanel";
+import { BusinessReminderSettingsPanel } from "../config_center/business_rules/reminders/BusinessReminderSettingsPanel";
+import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
+import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
 import { OrderImportPanel } from "../order-import/OrderImportPanel";
 

@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
 import { UsersPanel } from "@/settings/users/UsersPanel";
-import { MobileConfigCenterPanel } from "./MobileConfigCenterPanel";
+import { MobileConfigCenterPanel } from "./config_center/MobileConfigCenterPanel";
 import "./MobileSettings.css";
 
 interface TabItem {

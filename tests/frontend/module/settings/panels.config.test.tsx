@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { BusinessReminderSettingsPanel } from "@/settings/business_reminders/BusinessReminderSettingsPanel";
-import { CompanyProfitSettingsPanel } from "@/settings/panels/CompanyProfitSettingsPanel";
+import { BusinessReminderSettingsPanel } from "@/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel";
+import { CompanyProfitSettingsPanel } from "@/settings/config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 
 vi.mock("@/shared/api/cashflows.api");

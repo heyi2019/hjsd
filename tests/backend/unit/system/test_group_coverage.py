@@ -294,7 +294,17 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     ("frontend/H5/settings/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
     ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
-    ("frontend/src/settings/panels/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/src/settings/configCatalog.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/src/settings/panels/panelRegistry.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    ("frontend/src/settings/config_center/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts"),
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
+        "frontend/src/settings/config_center/ConfigCenterPanel.css",
+        "frontend/src/settings/config_center/shared/OptionDictionarySection.tsx",
+        "frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
+        "frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
+        "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
+        "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
+    )),
     *((path, "false", "selected", "tests/e2e/system/visual.spec.ts") for path in (
         "frontend/src/customers/profiles/CustomerCreateModal.tsx",
         "frontend/src/business/installments/InstallmentsPanel.tsx",

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OrderTypesPanel } from "@/settings/field_definitions/OrderTypesPanel";
+import { OrderTypesPanel } from "@/settings/config_center/business_categories/order_types/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import type { OrderType } from "@/shared/api/types/orders";
 

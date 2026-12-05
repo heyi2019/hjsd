@@ -73,7 +73,7 @@ describe.concurrent("前端变更选测", () => {
 
   it.each([
     ["frontend/src/operations/reports/DataCenterPanel.tsx", "tests/frontend/module/operations"],
-    ["frontend/src/settings/field_definitions/OrderFormFieldsPanel.tsx", "tests/frontend/module/settings"],
+    ["frontend/src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.tsx", "tests/frontend/module/settings"],
   ])("%s 选择对应业务区域", async (changed, expected) => {
     expect(await selected(changed)).toContain(expected);
   });

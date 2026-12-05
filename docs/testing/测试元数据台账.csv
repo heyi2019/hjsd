@@ -26,7 +26,7 @@ FEATURE,E04,E,自动化工作区,待建设,自动化工作区暂未建设,低,�
 FEATURE,F01,F,设置中心与业务配置,frontend/src/settings; backend/app/settings,设置导航、业务配置、订单导入和人员权限,中,BIZ-SET-RULE-001,,,,,,,,,
 FEATURE,F02,F,表单字段配置,backend/app/business/shared/form_config; backend/app/shared/form_field_rules.py,字段显示、必填与业务校验,中,,,,,,,,,,
 FEATURE,F03,F,列表列配置,backend/app/settings/lists,列表列注册表、配置与导出,低,,,,,,,,,,
-FEATURE,F04,F,选项字典与游戏类型,frontend/src/settings/options; backend/app/settings/options; backend/app/settings/field_definitions/game_types.py,选项字典与游戏类型,低,,,,,,,,,,
+FEATURE,F04,F,选项字典与游戏类型,frontend/src/settings/config_center/shared/OptionDictionarySection.tsx; frontend/src/settings/config_center/business_categories; frontend/src/settings/config_center/business_rules/business_period; backend/app/settings/options; backend/app/settings/field_definitions/game_types.py,选项字典与游戏类型,低,,,,,,,,,,
 FEATURE,F05,F,订单类型与基础配置,backend/app/settings/field_definitions,业务类型及基础配置,低,,,,,,,,,,
 FEATURE,SYS01,SYS,登录/认证/越权/限流,backend/app/settings/auth; backend/app/settings/users; backend/app/core/security.py,登录认证、权限与限流,高,,,,,,,,,,
 FEATURE,SYS02,SYS,金额精度(Amount),backend/app/core/money.py,"金额使用 Decimal(18,2) 和统一精度转换",高,,,,,,,,,,

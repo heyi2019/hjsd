@@ -15,7 +15,7 @@ import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { PANEL_REGISTRY } from "./panels/panelRegistry";
 import { MobileSettings } from "@h5/settings/MobileSettings";
-import { ConfigCenterPanel } from "./panels/ConfigCenterPanel";
+import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
 
 /** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {

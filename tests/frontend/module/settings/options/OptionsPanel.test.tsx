@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { BusinessPeriodSettingsPanel } from "@/settings/options/BusinessPeriodSettingsPanel";
-import { OptionDictionarySection } from "@/settings/options/OptionDictionarySection";
+import { BusinessPeriodSettingsPanel } from "@/settings/config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
+import { OptionDictionarySection } from "@/settings/config_center/shared/OptionDictionarySection";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

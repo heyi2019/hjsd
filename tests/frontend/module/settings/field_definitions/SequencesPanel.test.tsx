@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { sequencesApi } from "@/shared/api/misc.api";
-import { SequencesPanel } from "@/settings/field_definitions/SequencesPanel";
+import { SequencesPanel } from "@/settings/config_center/numbering/SequencesPanel";
 
 vi.mock("@/shared/api/misc.api");
 

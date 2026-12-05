@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OrderTypesPanel } from "@/settings/field_definitions/OrderTypesPanel";
+import { OrderTypesPanel } from "@/settings/config_center/business_categories/order_types/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { api } from "@/shared/api/client";
 
@@ -42,7 +42,8 @@ describe("OrderTypesPanel.deep", () => {
 
   it("管理员可查看已有业务类型，但不能新建类型", async () => {
     renderLight(<OrderTypesPanel />, { user: "admin" });
-    expect(await screen.findByText("HS")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "回收" })).toBeInTheDocument();
+    expect(screen.queryByText("HS")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /新建类型/ })).not.toBeInTheDocument();
   });
 });

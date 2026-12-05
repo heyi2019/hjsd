@@ -187,7 +187,8 @@ describe("SettingsPage.deep", () => {
 
     await openConfigCenter();
     await ui.click(screen.getByTestId("center-nav-order-types"));
-    expect(await screen.findByText("HS")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "回收" })).toBeInTheDocument();
+    expect(screen.queryByText("HS")).not.toBeInTheDocument();
 
     await ui.click(screen.getByTestId("center-nav-game-types"));
     await waitFor(() => expect(vi.mocked(gameTypesApi.list)).toHaveBeenCalled());

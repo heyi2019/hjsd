@@ -27,7 +27,7 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 import { renderLight } from "@fixtures/render";
-import { OrderFormFieldsPanel } from "@/settings/field_definitions/OrderFormFieldsPanel";
+import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
@@ -79,7 +79,7 @@ describe("OrderFormFieldsPanel", () => {
   it("显示板块管理容器并列出运营信息板块", async () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
 
-    expect(await screen.findByText("板块管理")).toBeInTheDocument();
+    expect(await screen.findByText("已配置板块")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "板块键" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "板块名称" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader", { name: "排序" }).length).toBeGreaterThanOrEqual(2);
@@ -89,17 +89,17 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByText("交付信息")).toBeInTheDocument();
     expect(screen.queryByText(/选择上方「表单」可配置任意业务表单的字段/)).toBeNull();
     expect(screen.queryByText(/可调整板块在本页的展示顺序/)).toBeNull();
-    const createContainer = screen.getByText("新增自定义字段").closest(".order-form-fields__create-container");
-    const managementCard = screen.getByText("板块管理").closest(".ant-card");
-    expect(createContainer && managementCard && (createContainer.compareDocumentPosition(managementCard) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    const fieldsContainer = screen.getByText("已配置字段").closest(".order-form-fields__container");
+    const managementCard = screen.getByText("已配置板块").closest(".ant-card");
+    expect(fieldsContainer && managementCard && (fieldsContainer.compareDocumentPosition(managementCard) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
     const managementTable = screen.getByTestId("form-section-management");
-    const addSectionButton = within(managementCard as HTMLElement).getByText("新增板块") as HTMLElement;
-    expect(managementTable.compareDocumentPosition(addSectionButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const addSectionButton = within(managementCard as HTMLElement).getByRole("button", { name: "新增板块" });
+    expect(addSectionButton.compareDocumentPosition(managementTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("板块管理不再提供上下移动（顺序由字段所属板块驱动）", async () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("板块管理");
+    await screen.findByText("已配置板块");
 
     // 板块顺序现在由字段所属板块（section）驱动，设置面板不再提供误导性的上下移动按钮
     expect(screen.queryByRole("button", { name: "运营信息上移" })).not.toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("OrderFormFieldsPanel", () => {
 
   it("板块管理显示编码并可编辑板块名称", async () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
-    await screen.findByText("板块管理");
+    await screen.findByText("已配置板块");
 
     expect(screen.getByText("OPERATION")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "编辑运营信息" }));

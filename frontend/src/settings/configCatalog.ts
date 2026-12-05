@@ -35,6 +35,8 @@ interface SettingsItemMeta {
   entityTypes: string[];
   /** 共用 option_set 对象类型时，用词典编号区分具体配置。 */
   optionSetCodes?: string[];
+  /** 选项来自自定义字段时，对应的表单作用域。 */
+  optionFieldScopes?: string[];
 }
 
 /** 设置页独立页签顺序，配置中心内部顺序也从本文件维护。 */
@@ -107,6 +109,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     group: "MASTER",
     entityTypes: [],
     optionSetCodes: ["CUSTOMER_SOURCE", "LEAD_TYPE"],
+    optionFieldScopes: ["CUSTOMER"],
   },
   {
     key: "counterparty-profile",
@@ -169,10 +172,10 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "business-dictionary",
     label: "业务字典",
-    summary: "术语口径说明，纯静态文案",
+    summary: "查看和维护业务术语口径说明",
     group: "OPS",
-    readOnly: true,
     entityTypes: [],
+    optionSetCodes: ["BUSINESS_DICTIONARY_TEXT"],
   },
   {
     key: "audit",
@@ -220,7 +223,17 @@ const OPTION_SET_TO_ITEM: Record<string, string> = Object.fromEntries(
   SETTINGS_ITEMS.flatMap((item) => (item.optionSetCodes ?? []).map((code) => [code, item.label])),
 );
 
-export function configItemLabel(entityType?: string | null, entityId?: string | null): string {
+export function configItemLabel(entityType?: string | null, entityId?: string | null, before?: unknown, after?: unknown): string {
   if (entityType === "option_set") return OPTION_SET_TO_ITEM[entityId ?? ""] ?? CONFIG_ENTITY_TYPE_LABEL.option_set;
+  if (entityType === "order_form_field" && entityId?.includes(".")) {
+    const scope = entityId.slice(0, entityId.indexOf("."));
+    const isChoiceField = [before, after].some((snapshot) => {
+      if (!snapshot || typeof snapshot !== "object") return false;
+      const field = snapshot as { is_custom?: unknown; field_type?: unknown };
+      return field.is_custom === true && (field.field_type === "SELECT" || field.field_type === "MULTI_SELECT");
+    });
+    const item = isChoiceField && SETTINGS_ITEMS.find((entry) => entry.optionFieldScopes?.includes(scope));
+    if (item) return `${item.label} / 表单字段`;
+  }
   return ENTITY_TYPE_TO_ITEM[entityType ?? ""] ?? "—";
 }

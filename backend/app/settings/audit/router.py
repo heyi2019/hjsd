@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -31,6 +31,9 @@ def list_audit_logs(
     user: CurrentUser = read_access,
     entity_type: str | None = Query(default=None),
     include_option_sets: str | None = Query(default=None, description="与对象类型合并查询的选项词典编码，以逗号分隔"),
+    entity_types: str | None = Query(default=None, description="配置项关联的对象类型，以逗号分隔"),
+    option_set_codes: str | None = Query(default=None, description="配置项关联的选项词典编码，以逗号分隔"),
+    option_field_scopes: str | None = Query(default=None, description="配置项关联的自定义选择字段作用域，以逗号分隔"),
     entity_id: str | None = Query(default=None),
     action: str | None = Query(default=None),
     actor: str | None = Query(default=None),
@@ -48,6 +51,24 @@ def list_audit_logs(
         if option_sets:
             entity_filter = or_(entity_filter, and_(AuditLog.entity_type == "option_set", AuditLog.entity_id.in_(option_sets)))
         stmt = stmt.where(entity_filter)
+    if entity_types is not None or option_set_codes is not None or option_field_scopes is not None:
+        types = [value.strip() for value in (entity_types or "").split(",") if value.strip()]
+        codes = [value.strip() for value in (option_set_codes or "").split(",") if value.strip()]
+        scopes = [value.strip() for value in (option_field_scopes or "").split(",") if value.strip()]
+        filters = []
+        if types:
+            filters.append(AuditLog.entity_type.in_(types))
+        if codes:
+            filters.append(and_(AuditLog.entity_type == "option_set", AuditLog.entity_id.in_(codes)))
+        if scopes:
+            snapshots = (AuditLog.before_json, AuditLog.after_json)
+            choice_field = or_(*(and_(snapshot["is_custom"].as_string() == "true",
+                                      snapshot["field_type"].as_string().in_(["SELECT", "MULTI_SELECT"]))
+                                 for snapshot in snapshots))
+            filters.append(and_(AuditLog.entity_type == "order_form_field",
+                                or_(*(AuditLog.entity_id.startswith(f"{scope}.", autoescape=True) for scope in scopes)),
+                                choice_field))
+        stmt = stmt.where(or_(*filters) if filters else false())
     if entity_id is not None:
         stmt = stmt.where(AuditLog.entity_id == entity_id)
     if action:

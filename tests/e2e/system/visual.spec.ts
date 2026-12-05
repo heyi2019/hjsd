@@ -750,6 +750,28 @@ test.describe("UI visual baseline", () => {
       await expect(mine).toBeInViewport();
     });
 
+    test("手机审计可按配置中心分组筛选客户和合作方", async ({ page }) => {
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/settings/audit");
+        await page.reload();
+        await page.getByRole("button", { name: "筛选", exact: true }).tap();
+        const select = page.locator(".audit-config-item-select .ant-select-selector");
+        await select.tap();
+        await expect(page.getByText("业务分类", { exact: true })).toBeVisible();
+        const customerRequest = page.waitForRequest((request) => request.url().includes("/api/audit-logs?")
+          && new URL(request.url()).searchParams.get("option_set_codes") === "CUSTOMER_SOURCE,LEAD_TYPE"
+          && new URL(request.url()).searchParams.get("option_field_scopes") === "CUSTOMER");
+        await page.getByText("客户建档", { exact: true }).tap();
+        await customerRequest;
+        await select.tap();
+        const counterpartyRequest = page.waitForRequest((request) => request.url().includes("/api/audit-logs?")
+          && new URL(request.url()).searchParams.get("option_set_codes") === "SUPPLIER_SOURCE,COUNTERPARTY_TYPE");
+        await page.getByText("合作方建档", { exact: true }).tap();
+        await counterpartyRequest;
+      }
+    });
+
     test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", async ({ page }) => {
       await page.goto("/#/me");
       const main = page.getByRole("main");
@@ -791,6 +813,17 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("button", { name: "返回我的", exact: true }).tap();
       await expect(nav.getByRole("button", { name: "我的", exact: true })).toHaveAttribute("aria-current", "page");
     });
+  });
+
+  test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {
+    await page.goto("/#/settings");
+    await page.getByRole("tab", { name: /审\s*计\s*记\s*录/ }).click();
+    await page.locator(".audit-config-item-select .ant-select-selector").click();
+    await expect(page.getByText("业务分类", { exact: true })).toBeVisible();
+    const response = page.waitForResponse((item) => item.url().includes("/api/audit-logs?")
+      && new URL(item.url()).searchParams.get("option_field_scopes") === "CUSTOMER");
+    await page.getByText("客户建档", { exact: true }).click();
+    expect((await response).status()).toBe(200);
   });
 
   test("紧凑宽度下业务页内容不被导航行的剩余高度推下去", async ({ page }) => {

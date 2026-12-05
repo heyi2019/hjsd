@@ -53,7 +53,7 @@ describe("AuditPanel：审计记录", () => {
   });
 
   it.each([
-    [".audit-config-item-select", "资金账户", "资金账户 · 资金账户"],
+    [".audit-config-item-select", "资金账户", "资金账户"],
     [".audit-entity-type-select", "押金", "押金"],
     [".audit-action-select", "新建订单", "新建订单"],
   ])("%s 支持按中文名称搜索", async (selector, keyword, label) => {
@@ -132,7 +132,7 @@ describe("AuditPanel：审计记录", () => {
   it("加载并展示审计行", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
       rows[0],
-      ...["BUSINESS_PERIOD", "BUSINESS_OVERVIEW_REMINDERS", "CUSTOMER_SOURCE", "POOL_TYPE", "UNKNOWN_DICTIONARY"].map((entity_id, index) => ({
+      ...["BUSINESS_PERIOD", "BUSINESS_OVERVIEW_REMINDERS", "CUSTOMER_SOURCE", "POOL_TYPE", "BUSINESS_DICTIONARY_TEXT", "UNKNOWN_DICTIONARY"].map((entity_id, index) => ({
         ...rows[0], id: index + 2, entity_type: "option_set", entity_id,
       })),
     ]));
@@ -146,6 +146,7 @@ describe("AuditPanel：审计记录", () => {
       ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
       ["CUSTOMER_SOURCE", "客户建档"],
       ["POOL_TYPE", "资金账户"],
+      ["BUSINESS_DICTIONARY_TEXT", "业务字典"],
       ["UNKNOWN_DICTIONARY", "选项词典"],
     ]) {
       const row = screen.getByText(code).closest("tr");
@@ -206,13 +207,13 @@ describe("AuditPanel：审计记录", () => {
 
     const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
     await ui.click(configSelect);
-    await ui.click(await screen.findByText("资金账户 · 资金账户", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "Pool", include_option_sets: "POOL_TYPE" })));
+    await ui.click(await screen.findByText("资金账户", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "Pool", option_set_codes: "POOL_TYPE" })));
 
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
     await ui.click(entitySelect);
     await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order", include_option_sets: undefined })));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order", entity_types: undefined, option_set_codes: undefined })));
   });
 
   it("表单板块变更归入表单字段，并可按板块记录筛选", async () => {
@@ -227,8 +228,38 @@ describe("AuditPanel：审计记录", () => {
 
     const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
     await ui.click(configSelect);
-    await ui.click(await screen.findByText("表单字段 · 表单板块", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order_form_section_label" })));
+    await ui.click(await screen.findByText("表单字段", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "order_form_field,order_form_section_label" })));
+  });
+
+  it("客户自定义选择字段显示与客户建档和表单字段共用的归属", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], id: 11, entity_type: "order_form_field", entity_id: "CUSTOMER.credit", after: { is_custom: true, field_type: "SELECT" } },
+      { ...rows[0], id: 12, entity_type: "order_form_field", entity_id: "CUSTOMER.name", after: { is_custom: false, field_type: "SELECT" } },
+    ]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const customerOption = (await screen.findByText("CUSTOMER.credit")).closest("tr") as HTMLElement;
+    expect(within(customerOption).getByText("客户建档 / 表单字段")).toBeInTheDocument();
+    const ordinaryField = screen.getByText("CUSTOMER.name").closest("tr") as HTMLElement;
+    expect(within(ordinaryField).getAllByText("表单字段")).toHaveLength(2);
+  });
+
+  it("按配置中心板块显示配置项，并单独筛选客户建档词典", async () => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
+    await ui.click(configSelect);
+    expect(screen.getByText("业务分类", { selector: ".ant-select-item-group" })).toBeInTheDocument();
+    expect(screen.getByText("字段配置", { selector: ".ant-select-item-group" })).toBeInTheDocument();
+    expect(screen.getByText("业务规则", { selector: ".ant-select-item-group" })).toBeInTheDocument();
+    await ui.click(screen.getByText("客户建档", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: undefined, option_set_codes: "CUSTOMER_SOURCE,LEAD_TYPE", option_field_scopes: "CUSTOMER",
+    })));
+    await ui.click(configSelect);
+    await ui.click(screen.getByText("合作方建档", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: undefined, option_set_codes: "SUPPLIER_SOURCE,COUNTERPARTY_TYPE",
+    })));
   });
 
   it("配置项筛选不再展示已删除的资金路由对象", async () => {

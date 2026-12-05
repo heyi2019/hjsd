@@ -34,6 +34,9 @@ export const auditApi = {
   list: (params?: {
     entity_type?: string;
     include_option_sets?: string;
+    entity_types?: string;
+    option_set_codes?: string;
+    option_field_scopes?: string;
     entity_id?: string;
     action?: string;
     actor?: string;

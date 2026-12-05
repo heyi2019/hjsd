@@ -11,19 +11,16 @@ import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { CONFIG_ENTITY_TYPE_LABEL, configItemLabel, SETTINGS_ITEMS } from "../configCatalog";
-
-function entityTypeLabel(value: string): string {
-  return CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value.toLowerCase()] ?? value;
-}
+import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, SETTINGS_ITEMS } from "../configCatalog";
 
 const CONFIG_ITEM_OPTIONS = [
-  ...SETTINGS_ITEMS.flatMap((item) => item.entityTypes.map((type) => ({
-    value: type,
-    label: `${item.label} · ${entityTypeLabel(type)}`,
-  }))),
-  { value: "option_set", label: CONFIG_ENTITY_TYPE_LABEL.option_set },
-].sort((a, b) => a.label.localeCompare(b.label, "zh-Hans-CN"));
+  ...[...CONFIG_CENTER_GROUP_ORDER, "ORG", "OPS", "GOV"].map((group) => ({
+    label: CONFIG_GROUP_LABEL[group as keyof typeof CONFIG_GROUP_LABEL],
+    options: SETTINGS_ITEMS.filter((item) => item.group === group && (item.entityTypes.length || item.optionSetCodes?.length || item.optionFieldScopes?.length))
+      .map((item) => ({ value: item.key, label: item.label })),
+  })).filter((group) => group.options.length),
+  { label: "其他", options: [{ value: "__all_option_sets__", label: CONFIG_ENTITY_TYPE_LABEL.option_set }] },
+];
 
 /** 词典未加载时的回落值，与改造前硬编码一致。 */
 const ENTITY_TYPE_FALLBACK = Object.entries(ENTITY_TYPE_LABEL).filter(([value]) => value !== "Seed").map(([value, label]) => ({ value, label }));
@@ -67,11 +64,12 @@ export function AuditPanel() {
     }
     setLoading(true);
     try {
+      const selectedConfig = SETTINGS_ITEMS.find((item) => item.key === configItem);
       const result = await auditApi.list({
-        entity_type: configItem || entityType || undefined,
-        include_option_sets: configItem
-          ? SETTINGS_ITEMS.find((item) => item.entityTypes.includes(configItem))?.optionSetCodes?.join(",")
-          : undefined,
+        entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType || undefined,
+        entity_types: selectedConfig?.entityTypes.join(",") || undefined,
+        option_set_codes: selectedConfig?.optionSetCodes?.join(",") || undefined,
+        option_field_scopes: selectedConfig?.optionFieldScopes?.join(",") || undefined,
         entity_id: entityId || undefined,
         action: action || undefined,
         actor: actor || undefined,
@@ -99,7 +97,7 @@ export function AuditPanel() {
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
-    { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id) },
+    { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
     { title: "动作", dataIndex: "action", render: (v: string) => configurableLabel("AUDIT_ACTION", v, AUDIT_ACTION_LABEL) },
     { title: "对象类型", dataIndex: "entity_type", render: (v: string) => {
       // 词典优先 → 配置类型翻译（Pool/GameTypeOption 等类名写点）→ 原值兜底

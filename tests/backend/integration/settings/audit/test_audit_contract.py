@@ -43,6 +43,52 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_customer_configuration_includes_customer_custom_choice_fields(self, seeded_client, seeded_db, headers):
+        for scope, key, is_custom, field_type in [
+            ("CUSTOMER", "favorite", True, "MULTI_SELECT"),
+            ("CUSTOMER", "credit", True, "SELECT"),
+            ("CUSTOMER", "name", False, "SELECT"),
+            ("CUSTOMER", "note", True, "TEXT"),
+            ("SALE", "favorite", True, "SELECT"),
+        ]:
+            record_audit(seeded_db, action=AuditAction.ORDER_FORM_FIELD_CHANGE, actor="customer-config-auditor",
+                         entity_type="order_form_field", entity_id=f"{scope}.{key}",
+                         after={"is_custom": is_custom, "field_type": field_type, "options": []})
+        record_audit(seeded_db, action=AuditAction.ORDER_FORM_FIELD_CHANGE, actor="customer-config-auditor",
+                     entity_type="order_form_field", entity_id="CUSTOMER.deleted",
+                     before={"is_custom": True, "field_type": "SELECT", "options": []})
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="customer-config-auditor", entity_id="CUSTOMER_SOURCE", entity_type="option_set")
+        result = seeded_client.get("/api/audit-logs", headers=headers, params={
+            "option_set_codes": "CUSTOMER_SOURCE,LEAD_TYPE", "option_field_scopes": "CUSTOMER", "actor": "customer-config-auditor",
+        })
+        assert result.status_code == 200, result.text
+        assert {row["entity_id"] for row in result.json()["items"]} == {"CUSTOMER.favorite", "CUSTOMER.credit", "CUSTOMER.deleted", "CUSTOMER_SOURCE"}
+
+    def test_configuration_filter_combines_entity_types_and_dictionary_codes(self, seeded_client, seeded_db, headers):
+        for entity_type, entity_id in [
+            ("order_form_field", "CUSTOMER.level"),
+            ("order_form_section_label", "CUSTOMER"),
+            ("option_set", "CUSTOMER_SOURCE"),
+            ("option_set", "LEAD_TYPE"),
+            ("option_set", "POOL_TYPE"),
+        ]:
+            _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="config-auditor", entity_id=entity_id, entity_type=entity_type)
+
+        params = {"entity_types": "order_form_field,order_form_section_label", "option_set_codes": "CUSTOMER_SOURCE,LEAD_TYPE", "actor": "config-auditor", "limit": 2}
+        first = seeded_client.get("/api/audit-logs", params=params, headers=headers)
+        second = seeded_client.get("/api/audit-logs", params={**params, "offset": 2}, headers=headers)
+        assert first.status_code == second.status_code == 200
+        assert first.json()["total"] == second.json()["total"] == 4
+        assert {row["entity_id"] for row in first.json()["items"] + second.json()["items"]} == {
+            "CUSTOMER.level", "CUSTOMER", "CUSTOMER_SOURCE", "LEAD_TYPE",
+        }
+        only_options = seeded_client.get("/api/audit-logs", params={"option_set_codes": "CUSTOMER_SOURCE,LEAD_TYPE", "actor": "config-auditor"}, headers=headers)
+        assert {row["entity_id"] for row in only_options.json()["items"]} == {"CUSTOMER_SOURCE", "LEAD_TYPE"}
+        by_id = seeded_client.get("/api/audit-logs", params={**params, "entity_id": "CUSTOMER_SOURCE"}, headers=headers)
+        assert [row["entity_id"] for row in by_id.json()["items"]] == ["CUSTOMER_SOURCE"]
+        empty = seeded_client.get("/api/audit-logs", params={"entity_types": "", "actor": "config-auditor"}, headers=headers)
+        assert empty.status_code == 200 and empty.json()["total"] == 0
+
     def test_pool_filter_includes_only_its_option_set_with_pagination(self, seeded_client, seeded_db, headers):
         for entity_type, entity_id, actor in [
             ("Pool", "pool-1", "pool-auditor"),

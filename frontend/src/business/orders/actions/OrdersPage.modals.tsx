@@ -33,13 +33,13 @@ type OrderModalsController =
     | "refreshCachedLedgerDetail"
   >;
 
-export function OrderModals({ controller, onNavigate }: { controller: OrderModalsController; onNavigate?: (key: string) => void }) {
+export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAllocationExit?: () => void; controller: OrderModalsController; onNavigate?: (key: string) => void }) {
   return (
     <>
       <MobileActionFooterContext.Provider value>
         <SharedCancellationDialog controller={controller} />
         <CancelTransactionModal controller={controller} />
-        <AllocationModal controller={controller} onNavigate={onNavigate} />
+        <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
         <CashflowModal
           target={controller.cashflowTarget}
           pools={controller.cashflowPools}

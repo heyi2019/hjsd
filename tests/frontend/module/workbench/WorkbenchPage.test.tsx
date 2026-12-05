@@ -98,20 +98,31 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
       ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
     }));
     vi.mocked(notificationsApi.pendingOrder).mockResolvedValue({ order_no: "HS0002", order_id: 22, notification_id: 17 });
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [
+      { id: 18, title: "库存提醒", message: "库存账号已超期", notification_type: "INVENTORY_AGING", entity_type: "account", entity_id: "1" },
+      { id: 17, title: "待配置分润", message: "HS0002 待配置分润", notification_type: "PROFIT_PENDING", entity_type: "order", entity_id: "22" },
+      { id: 16, title: "合约提醒", message: "分期即将到期", entity_type: "contract", entity_id: "3" },
+      { id: 15, title: "历史提醒", message: "更早的消息", entity_type: "order", entity_id: "4" },
+    ], next_cursor: null });
     const navigate = vi.fn();
     renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user });
-    const reminder = await screen.findByRole("button", { name: /HS0002.*查看分润提醒/ });
+    const reminder = await screen.findByRole("button", { name: /HS0002 待配置分润/ });
     expect(screen.getByText("我的当期订单")).toBeVisible();
     expect(screen.getByText(second)).toBeVisible();
     expect(screen.getByText("在库账号")).not.toBeVisible();
     expect(screen.queryByRole("tab", { name: "售出消息" })).toBeNull();
-    expect(notificationsApi.list).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("查看业务总览"));
-    expect(screen.getByText("在库账号")).toBeVisible();
-    fireEvent.click(screen.getByText("我的消息"));
-    expect(await screen.findByRole("tab", { name: "售出消息" })).toBeVisible();
+    const preview = screen.getByRole("region", { name: "最新消息" });
+    expect(within(preview).getAllByRole("button").map((row) => row.textContent)).toEqual([
+      expect.stringContaining("库存账号已超期"), expect.stringContaining("HS0002 待配置分润"), expect.stringContaining("分期即将到期"),
+    ]);
+    expect(screen.queryByText("更早的消息")).toBeNull();
     fireEvent.click(reminder);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/business/ledger?allocation_order_id=22&notification_id=17&keyword=HS0002"));
+    fireEvent.click(screen.getByText("查看业务总览"));
+    expect(screen.getByText("在库账号")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "查看全部消息" }));
+    expect(await screen.findByRole("tab", { name: "售出消息" })).toBeVisible();
+    expect(await screen.findByText("更早的消息")).toBeVisible();
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });
 it("周期配置和默认汇总并行加载，配置确认后复用同一个请求", async () => {

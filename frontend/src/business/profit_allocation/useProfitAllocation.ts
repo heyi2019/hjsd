@@ -1,5 +1,5 @@
 import { Form } from "antd";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { ordersApi } from "../../shared/api/orders-api/orders";
 import { employeesApi } from "../../shared/api/org.api";
@@ -70,11 +70,11 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
     }
   };
 
-  const closeAllocations = () => {
+  const closeAllocations = useCallback(() => {
     actionRequest.invalidate();
     setAllocationOpen(false);
     setActionOrder(null);
-  };
+  }, [actionRequest]);
   const getAllocationSession = actionRequest.current;
 
   return {

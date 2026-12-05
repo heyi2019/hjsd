@@ -355,6 +355,20 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(notificationsApi.markReadBatch).toHaveBeenCalledWith([12], "latest"));
   });
 
+  it.each(["关闭", "保存"])("从工作台消息%s分润弹窗时返回来源页", async (action) => {
+    const onExit = vi.fn();
+    renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order1.id}
+      onAllocationExit={onExit} />, { user: "admin" });
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    if (action === "保存") {
+      await clickModalOk(modal);
+      await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
+    } else {
+      fireEvent.click(modal.querySelector(".ant-modal-close")!);
+    }
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+  });
+
   it("分润消息目标加载失败时保持未读", async () => {
     vi.mocked(ordersApi.get).mockRejectedValueOnce(new Error("订单不可见"));
     renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order2.id} initialAllocationNotificationId={12} />, { user: "admin", syncDevUser: true });

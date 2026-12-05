@@ -14,7 +14,6 @@ import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
 import "@h5/workbench/MobileWorkbench.css";
-import { MobileProfitReminder } from "@h5/workbench/notifications/MobileProfitReminder";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
@@ -85,14 +84,21 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
       if (pendingSession.isCurrent(token)) appMessage.error(normalizeError(error).message);
     }
   };
+  const messages = (
+    <Notifications
+      mobile={mobile}
+      onPartyNavigate={onWorkbenchNavigate}
+      onPendingProfitNotificationsClick={openPendingProfitAllocation}
+      active={active}
+    />
+  );
   return (
     <section className={mobile ? "ui-stack workbench-page mobile-workbench" : "ui-stack workbench-page"}>
       <PageHeader title={`${greeting}，${displayName?.trim() || username}`} description={mobile && teamNames.length ? teamNames.join("、") : undefined} />
       <QuickAccess onNavigate={onNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
-        {mobile && active && onWorkbenchNavigate && can("order.create") &&
-          <MobileProfitReminder key={dataOwnerKey} onOpen={openPendingProfitAllocation} />}
+        {mobile && messages}
         <Card className="glass" title="我的业务总览">
         <div className="ui-filter-bar ui-filter-bar--spaced"><BusinessPeriodPicker state={periodState} showAll /></div>
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
@@ -123,12 +129,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           onInventoryOverdueClick={() => openWorkbenchPath("/business/inventory?age_gt_days=30")}
         />
         </Card>
-        <Notifications
-          mobile={mobile}
-          onPartyNavigate={onWorkbenchNavigate}
-          onPendingProfitNotificationsClick={openPendingProfitAllocation}
-          active={active}
-        />
+        {!mobile && messages}
       </div>
     </section>
   );

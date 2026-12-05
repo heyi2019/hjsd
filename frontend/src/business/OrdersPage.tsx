@@ -22,12 +22,13 @@ const InstallmentsPanel = lazy(() => import("./installments/InstallmentsPanel")
   .then(({ InstallmentsPanel }) => ({ default: InstallmentsPanel })));
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
 
-export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, initialInstallmentStatus, initialInventoryAgeGtDays, active = true, onNavigate }: {
+export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, active = true, onNavigate }: {
   initialTab?: BusinessCenterEntryTab;
   initialMine?: boolean;
   initialLedgerFilters?: InitialLedgerFilters;
   initialAllocationOrderId?: number;
   initialAllocationNotificationId?: number;
+  onAllocationExit?: () => void;
   initialInstallmentStatus?: string;
   initialInventoryAgeGtDays?: number;
   active?: boolean;
@@ -125,7 +126,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
           },
         ]}
       />
-      <OrderModals controller={modals} onNavigate={onNavigate} />
+      <OrderModals onAllocationExit={modals.actionOrder?.id === initialAllocationOrderId ? onAllocationExit : undefined} controller={modals} onNavigate={onNavigate} />
     </section>
   );
 }

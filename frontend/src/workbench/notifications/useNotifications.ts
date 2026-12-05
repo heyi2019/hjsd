@@ -7,12 +7,13 @@ import { useSession } from "../../shared/state/session";
 import { appMessage } from "../../shared/ui/appFeedback";
 
 const PAGE_SIZE = 10;
+export const LATEST_PREVIEW_SIZE = 3;
 
 export function isProfitNotification(item: NotificationItem) {
   return item.entity_type === "order" && (item.notification_type === "PROFIT_PENDING" || item.notification_type === "PROFIT_ALLOCATED");
 }
 
-export function useNotifications({ onPendingProfitNotificationsClick, active = true, inboxOpen = true }: { onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>; active?: boolean; inboxOpen?: boolean }) {
+export function useNotifications({ onPendingProfitNotificationsClick, active = true, preview = false }: { onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>; active?: boolean; preview?: boolean }) {
   const { dataOwnerKey } = useSession();
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
@@ -30,12 +31,12 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
   const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => setReload((n) => n + 1) });
   const loadMore = async () => {
     const state = cursor.current;
-    if (!active || !inboxOpen || state.loading || state.done) return;
+    if (!active || state.loading || state.done) return;
     state.loading = true;
     const generation = state.generation;
     setNotificationLoading(true);
     try {
-      const page = await notificationsApi.list({ limit: PAGE_SIZE, category, ...(state.next ? { cursor: state.next } : {}) });
+      const page = await notificationsApi.list({ limit: preview ? LATEST_PREVIEW_SIZE : PAGE_SIZE, category, ...(state.next ? { cursor: state.next } : {}) });
       if (cursor.current.generation !== generation) return;
       const ids = page.items.filter(isProfitNotification).map((item) => item.id);
       if (page.next_cursor && page.next_cursor === state.next) throw new Error("消息分页游标异常");
@@ -62,30 +63,36 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
     setRetryItem(null);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setHasMore(true);
-    setNotificationLoading(inboxOpen);
+    setNotificationLoading(true);
     reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
     return () => { cursor.current.generation += 1; };
     // 加载由 active 和用户重试触发；滚动时使用当前游标。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, inboxOpen, reload, category, dataOwnerKey]);
+  }, [active, preview, reload, category, dataOwnerKey]);
   useEffect(() => {
     const el = scrollRef.current;
-    if (active && el && !notificationLoading && hasMore && !notificationError && el.scrollHeight <= el.clientHeight + 1) void loadMore();
+    const needsMore = preview ? notifications.length < LATEST_PREVIEW_SIZE : el && el.scrollHeight <= el.clientHeight + 1;
+    if (active && !notificationLoading && hasMore && !notificationError && needsMore) void loadMore();
     // 只有列表不足以滚动时自动补页。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, notifications.length, notificationLoading, hasMore, notificationError]);
+  }, [active, preview, notifications.length, notificationLoading, hasMore, notificationError]);
 
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState === "hidden" || notificationLoading || selected || busy.current.size || (scrollRef.current?.scrollTop ?? 0) > 0) return;
       if (category !== "sale") reminderSync.invalidate();
       setReload((n) => n + 1);
-    }, 5 * 60_000);
-    return () => window.clearInterval(timer);
-  }, [active, category, notifications.length, notificationLoading, selected]);
+    };
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    if (preview) document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [active, preview, category, notifications.length, notificationLoading, selected]);
 
   const openNotification = async (item: NotificationItem) => {
     if (busy.current.has(item.id)) return;

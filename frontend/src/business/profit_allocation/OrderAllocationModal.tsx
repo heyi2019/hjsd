@@ -34,7 +34,7 @@ type AllocationFormValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function AllocationModal({ controller, onNavigate }: { controller: AllocationController; onNavigate?: (key: string) => void }) {
+export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: () => void; controller: AllocationController; onNavigate?: (key: string) => void }) {
   const {
     actionOrder,
     allocationCandidates,
@@ -55,6 +55,10 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
     closeAllocations,
     getAllocationSession,
   } = controller;
+  const finishAllocation = () => {
+    closeAllocations();
+    onExit?.();
+  };
   const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", allocationForm) ?? [];
   const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
@@ -126,7 +130,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
         }
         appMessage.success("分润已保存");
         const savedOrder = actionOrder;
-        if (getAllocationSession() === session) closeAllocations();
+        if (getAllocationSession() === session) finishAllocation();
         // 保存成功后先关闭弹窗，台账和详情在后台刷新；刷新失败不应误报保存失败。
         void (async () => {
           await load();
@@ -149,7 +153,7 @@ export function AllocationModal({ controller, onNavigate }: { controller: Alloca
       confirmLoading={write.pending}
       okButtonProps={{ disabled: !ruleConfigured || Boolean(allocationBlockReason) }}
       wrapClassName="allocation-modal"
-      onCancel={closeAllocations}
+      onCancel={finishAllocation}
       onOk={() => void allocationForm.submit()}
     >
       <ErrorBanner error={writeError} />

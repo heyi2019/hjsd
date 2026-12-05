@@ -5,6 +5,7 @@ import { formatDateTimeMinute, money } from "../../shared/lib/format";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { ProfitNotificationModal } from "./ProfitNotificationModal";
 import { isProfitNotification, useNotifications } from "./useNotifications";
+import { MobileLatestMessages } from "@h5/workbench/notifications/MobileLatestMessages";
 import "./notifications.css";
 
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
@@ -15,7 +16,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       ? item.message.replace(/^(订单 .+? · )([^·]+)( · 成本 )/, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
   const expanded = !props.mobile || mobileOpen;
-  const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, inboxOpen: expanded });
+  const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const inbox = expanded && (
       <Card className="glass" title={props.mobile ? undefined : "我的消息"}>
         <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }]} />
@@ -55,10 +56,13 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   );
   return (
     <section aria-label="我的消息" className="notifications--expanded">
-      {props.mobile ? <details className="workbench-disclosure" open={mobileOpen} onToggle={(event) => setMobileOpen(event.currentTarget.open)}>
-        <summary>我的消息</summary>
+      {props.mobile ? <MobileLatestMessages expanded={mobileOpen} onToggle={() => {
+        if (mobileOpen) setCategory("latest");
+        setMobileOpen(!mobileOpen);
+      }} items={ordered} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}
+        error={notificationError} onRetry={() => retryItem ? void openNotification(retryItem) : setReload((n) => n + 1)}>
         {inbox}
-      </details> : inbox}
+      </MobileLatestMessages> : inbox}
       {props.active !== false && ownerIsCurrent && selected?.notification_type === "PROFIT_ALLOCATED" && <ProfitNotificationModal
         selected={selected}
         summary={notificationDetails[selected.id]}

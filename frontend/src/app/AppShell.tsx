@@ -52,7 +52,7 @@ function SignedInShell() {
   const hideMobileNav = mobile && (active === "operations" || active === "settings"
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
-  const reportFromWorkbench = location.state?.mobileParent === "/workbench";
+  const fromWorkbench = location.state?.mobileParent === "/workbench";
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -81,6 +81,7 @@ function SignedInShell() {
     }
     navigate(`/${key}${tab ? `/${tab}` : ""}`);
   }, [navigate]);
+  const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
   const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { mobileParent: "/workbench" } }), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
@@ -148,7 +149,7 @@ function SignedInShell() {
       <div className="main">
         <header className="topbar view-head">
           {mobile && active === "operations" && <div className="topbar__page">
-            <MobileBackButton parent={reportFromWorkbench ? "/workbench" : "/me"} parentLabel={reportFromWorkbench ? "工作台" : "我的"} />
+            <MobileBackButton parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />
             <h2 className="ui-page-header__title">经营中心</h2>
           </div>}
           <div className="topbar__title">
@@ -232,6 +233,7 @@ function SignedInShell() {
                   initialTab={key === "business" ? businessTab : undefined}
                   initialMine={key === "business" && active === "business" ? businessMine : undefined}
                   initialLedgerFilters={key === "business" && active === "business" ? initialLedgerFilters : undefined}
+                  onAllocationExit={key === "business" && isActive && mobile && fromWorkbench && initialAllocationOrderId ? returnToWorkbench : undefined}
                   initialAllocationOrderId={key === "business" && active === "business" ? initialAllocationOrderId : undefined}
                   initialAllocationNotificationId={key === "business" && active === "business" ? initialAllocationNotificationId : undefined}
                   initialInventoryAgeGtDays={key === "business" && active === "business" ? initialInventoryAgeGtDays : undefined}

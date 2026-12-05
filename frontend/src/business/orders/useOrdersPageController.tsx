@@ -75,6 +75,11 @@ export function useOrdersPageController(params: {
     void openAllocations(initialAllocationOrderId);
   }, [active, activeTab, initialAllocationOrderId, openAllocations]);
 
+  const { closeAllocations } = actionModals;
+  useEffect(() => {
+    if (active && initialAllocationOrderId) return closeAllocations;
+  }, [active, initialAllocationOrderId, closeAllocations]);
+
   const allocationNotificationRead = useRef<number | null>(null);
   useEffect(() => {
     if (!initialAllocationNotificationId) { allocationNotificationRead.current = null; return; }

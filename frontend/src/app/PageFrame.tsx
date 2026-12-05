@@ -21,6 +21,7 @@ export type PageProps = {
   initialMine?: boolean;
   initialLedgerFilters?: InitialLedgerFilters;
   initialAllocationOrderId?: number;
+  onAllocationExit?: () => void;
   initialAllocationNotificationId?: number;
   initialInventoryAgeGtDays?: number;
   initialInstallmentStatus?: string;
@@ -64,6 +65,7 @@ export type PageSlotProps = {
   initialMine?: boolean;
   initialLedgerFilters?: InitialLedgerFilters;
   initialAllocationOrderId?: number;
+  onAllocationExit?: () => void;
   initialAllocationNotificationId?: number;
   initialInventoryAgeGtDays?: number;
   initialInstallmentStatus?: string;
@@ -88,6 +90,7 @@ export const PageSlot = memo(function PageSlot({
   initialMine,
   initialLedgerFilters,
   initialAllocationOrderId,
+  onAllocationExit,
   initialAllocationNotificationId,
   initialInventoryAgeGtDays,
   initialInstallmentStatus,
@@ -119,6 +122,7 @@ export const PageSlot = memo(function PageSlot({
               initialTab={initialTab}
               initialMine={initialMine}
               initialLedgerFilters={initialLedgerFilters}
+              onAllocationExit={onAllocationExit}
               initialAllocationOrderId={initialAllocationOrderId}
               initialAllocationNotificationId={initialAllocationNotificationId}
               initialInventoryAgeGtDays={initialInventoryAgeGtDays}

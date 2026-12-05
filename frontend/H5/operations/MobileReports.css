@@ -78,20 +78,6 @@
   font-size: 0;
 }
 
-.mobile-reports .order-profit-records .mobile-record__toggle::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-
-.mobile-reports .order-profit-records .mobile-record__toggle[aria-expanded="true"]::after {
-  transform: rotate(225deg);
-}
-
 @media (max-width: 360px) {
   .mobile-reports .order-profit-records [data-field-key="trade_date"] dt {
     position: absolute;

@@ -50,8 +50,6 @@
 .mobile-customers .mobile-record > dl:first-child > div:is([data-field-key="created_at"],[data-field-key="type"]) dt { display: none; }
 .mobile-customers .mobile-record .ant-tag { margin-inline-end: 0; }
 .mobile-customers .mobile-record > dl:first-child { position: relative; min-height: 46px; }
-.mobile-customers .mobile-record__toggle::after { content: ""; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.mobile-customers .mobile-record__toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
 .mobile-customers .customer-record-actions > summary { display: inline-flex; white-space: nowrap; align-items: center; width: fit-content; cursor: pointer; color: var(--color-primary-text); min-height: 28px; align-content: center; }
 .mobile-customers .mobile-record__toggle { position: absolute; inset: 28px 0 auto auto; width: 30px; min-height: 24px; font-size: 0; }
 

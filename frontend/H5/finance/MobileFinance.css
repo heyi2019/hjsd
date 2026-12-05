@@ -88,20 +88,6 @@
   font-size: 0;
 }
 
-.mobile-finance .mobile-record__toggle::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-
-.mobile-finance .mobile-record__toggle[aria-expanded="true"]::after {
-  transform: rotate(225deg);
-}
-
 .mobile-finance .ui-stat__hint {
   display: none;
 }

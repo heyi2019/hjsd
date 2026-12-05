@@ -53,6 +53,25 @@
   cursor: pointer;
 }
 
+/* 资金、订单利润和客户列表共用折叠箭头；点击范围由各页面控制。 */
+.mobile-finance .mobile-record__toggle::after,
+.mobile-reports .order-profit-records .mobile-record__toggle::after,
+.mobile-customers .mobile-record__toggle::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.mobile-finance .mobile-record__toggle[aria-expanded="true"]::after,
+.mobile-reports .order-profit-records .mobile-record__toggle[aria-expanded="true"]::after,
+.mobile-customers .mobile-record__toggle[aria-expanded="true"]::after {
+  transform: rotate(225deg);
+}
+
 .ui-editable-records .mobile-record__fields > div:has(.ant-form-item) {
   grid-column: 1 / -1;
 }

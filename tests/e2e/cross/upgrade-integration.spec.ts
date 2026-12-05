@@ -185,6 +185,7 @@ test.describe("手机订单台账", () => {
     expect(buy.status(), await buy.text()).toBe(201);
     for (const entry of ["订单台账", "库存中心"]) {
       await test.step(entry, async () => {
+        await page.setViewportSize({ width: 390, height: 844 });
         if (entry === "订单台账") {
           await page.goto(`/#/business/ledger/${order.id}`);
         } else {
@@ -215,7 +216,9 @@ test.describe("手机订单台账", () => {
         for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
           await expect(record.getByText("4,650.00")).toBeVisible();
-          await expect(record.getByText("操作", { exact: true })).toBeVisible();
+          await expect(record.getByText(note, { exact: true })).toBeVisible();
+          await expect(record.getByText("操作人", { exact: true })).toBeVisible();
+          await expect(record.getByRole("button", { name: "编辑" })).toHaveCount(0);
           const overflow = await record.evaluate(node => {
             const content = node.closest(".ant-table-content")!;
             return content.scrollWidth - content.clientWidth;

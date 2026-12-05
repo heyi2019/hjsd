@@ -394,12 +394,13 @@ test.describe("UI visual baseline", () => {
         }],
       } }));
       await page.goto("/#/business/collections");
-      const contract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
+      const contract = page.getByRole("button", { name: "HS0001-INS01", exact: true });
       await expect(contract.getByText("逾期", { exact: true })).toBeVisible();
-      const payment = contract.getByRole("button", { name: "登记收款", exact: true });
+      await contract.tap();
+      const drawer = page.getByRole("dialog", { name: "合约详情" });
+      const payment = drawer.getByRole("button", { name: "登记收款", exact: true });
       await expect(payment).toBeEnabled();
-      await contract.getByRole("button", { name: /展开|Expand/i }).tap();
-      const detail = page.locator(".installment-detail-stack");
+      const detail = drawer.locator(".installment-detail-stack");
       await expect(detail.getByText("逾期", { exact: true })).toBeVisible();
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {

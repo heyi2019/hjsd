@@ -81,5 +81,5 @@ export interface OrderFormFieldsPanelProps {
   onConfigureGameTypes?: () => void;
   onConfigureIntermediaryPlatforms?: () => void;
   onConfigurePools?: () => void;
-  onConfigurePartySources?: () => void;
+  onConfigureCustomerSource?: () => void;
 }

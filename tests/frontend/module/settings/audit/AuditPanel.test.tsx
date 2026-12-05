@@ -144,7 +144,7 @@ describe("AuditPanel：审计记录", () => {
     for (const [code, label] of [
       ["BUSINESS_PERIOD", "当期设置"],
       ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
-      ["CUSTOMER_SOURCE", "参与方来源"],
+      ["CUSTOMER_SOURCE", "客户建档"],
       ["UNKNOWN_DICTIONARY", "选项词典"],
     ]) {
       const row = screen.getByText(code).closest("tr");

@@ -5,7 +5,7 @@ import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { BusinessPeriodSettingsPanel } from "@/settings/options/BusinessPeriodSettingsPanel";
-import { OptionDictionarySection } from "@/settings/options/IntermediaryPlatformSettingsPanel";
+import { OptionDictionarySection } from "@/settings/options/OptionDictionarySection";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

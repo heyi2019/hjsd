@@ -18,7 +18,7 @@ export function OrderFormFieldsPanel({
   onConfigureGameTypes,
   onConfigureIntermediaryPlatforms,
   onConfigurePools,
-  onConfigurePartySources,
+  onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useOrderFormFieldsPanelController({
@@ -26,7 +26,7 @@ export function OrderFormFieldsPanel({
     onConfigureGameTypes,
     onConfigureIntermediaryPlatforms,
     onConfigurePools,
-    onConfigurePartySources,
+    onConfigureCustomerSource,
   });
   const {
     activeFilter,

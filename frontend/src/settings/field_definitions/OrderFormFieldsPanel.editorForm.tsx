@@ -26,7 +26,7 @@ export function renderOrderFormFieldEditorForm(params: {
   onConfigureGameTypes?: () => void;
   onConfigureIntermediaryPlatforms?: () => void;
   onConfigurePools?: () => void;
-  onConfigurePartySources?: () => void;
+  onConfigureCustomerSource?: () => void;
   editingField: OrderFormField | null;
   condFieldKey: string | undefined;
   dependencyOptions: LabelOption[];
@@ -38,7 +38,7 @@ export function renderOrderFormFieldEditorForm(params: {
     form, editorFormId, submit, editingId, fixedLabelField, sectionReady, saving,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
-    onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigurePartySources,
+    onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   } = params;
   const editorDisabled = !sectionReady || saving;
@@ -131,9 +131,9 @@ export function renderOrderFormFieldEditorForm(params: {
             <PermissionButton permission="field-definition.manage" onClick={onConfigurePools}>配置资金账户</PermissionButton>
           </Form.Item>
         ) : null}
-        {editingField && ["customer_source", "dg_customer_source"].includes(editingField.field_key) && onConfigurePartySources ? (
+        {editingField && ["customer_source", "dg_customer_source"].includes(editingField.field_key) && onConfigureCustomerSource ? (
           <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigurePartySources}>
+            <PermissionButton permission="field-definition.manage" onClick={onConfigureCustomerSource}>
               配置客户来源
             </PermissionButton>
           </Form.Item>

@@ -12,11 +12,13 @@
 import type { ReactElement } from "react";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
 import { GameTypeSettingsPanel } from "../field_definitions/GameTypeSettingsPanel";
-import { IntermediaryPlatformSettingsPanel, OptionDictionarySection } from "../options/IntermediaryPlatformSettingsPanel";
+import { IntermediaryPlatformSettingsPanel } from "../options/IntermediaryPlatformSettingsPanel";
 import { OrderTypesPanel } from "../field_definitions/OrderTypesPanel";
 import { OrderFormFieldsPanel } from "../field_definitions/OrderFormFieldsPanel";
 import { ListColumnsPanel } from "../lists/ListColumnsPanel";
-import { PartySourceSettingsPanel } from "../options/PartySourceSettingsPanel";
+import { CounterpartyProfileSettingsPanel } from "../options/CounterpartyProfileSettingsPanel";
+import { OptionDictionarySection } from "../options/OptionDictionarySection";
+import { CustomerProfileSettingsPanel } from "../options/CustomerProfileSettingsPanel";
 import { PoolsAndRoutesPanel } from "../field_definitions/PoolsAndRoutesPanel";
 import { SequencesPanel } from "../field_definitions/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
@@ -41,7 +43,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
       onConfigureGameTypes={() => nav("game-types")}
       onConfigureIntermediaryPlatforms={() => nav("intermediary-platforms")}
       onConfigurePools={() => nav("pools")}
-      onConfigurePartySources={() => nav("party-sources")}
+      onConfigureCustomerSource={() => nav("customer-profile")}
     />
   ),
   "list-columns": () => <ListColumnsPanel />,
@@ -49,11 +51,8 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "pools": () => <PoolsAndRoutesPanel />,
   "game-types": () => <GameTypeSettingsPanel />,
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
-  "counterparty-types": () => (
-    <OptionDictionarySection key="counterparty-types" code="COUNTERPARTY_TYPE" title="合作方类型"
-      description="修改显示名称后，合作方建档时会显示新名称。" renameOnly />
-  ),
-  "party-sources": () => <PartySourceSettingsPanel />,
+  "customer-profile": () => <CustomerProfileSettingsPanel />,
+  "counterparty-profile": () => <CounterpartyProfileSettingsPanel />,
   "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" description="维护工作室支出使用的费用科目。" />,
   "organization": () => <OrganizationSettingsPanel />,
   "audit": () => <AuditPanel />,

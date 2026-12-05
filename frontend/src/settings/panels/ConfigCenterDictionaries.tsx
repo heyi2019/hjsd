@@ -8,7 +8,7 @@ import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../shared/state/session";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, InlineError, Select } from "../../shared/ui";
-import { OptionDictionarySection } from "../options/IntermediaryPlatformSettingsPanel";
+import { OptionDictionarySection } from "../options/OptionDictionarySection";
 import "./ConfigCenterDictionaries.css";
 
 export function useConfigDictionaries() {

@@ -27,7 +27,7 @@ export function useOrderFormFieldsPanelController({
   onConfigureGameTypes,
   onConfigureIntermediaryPlatforms,
   onConfigurePools,
-  onConfigurePartySources,
+  onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
   const editorFormId = "order-form-field-editor";
   const { editorRef, focusEditor } = useMobileEditorFocus<HTMLDivElement>();
@@ -206,7 +206,7 @@ export function useOrderFormFieldsPanelController({
     sectionReady,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
-    onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigurePartySources,
+    onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   });
 

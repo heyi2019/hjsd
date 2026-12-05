@@ -136,6 +136,34 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByTestId("center-nav-order-types")).toHaveClass("config-center__item--active");
   });
 
+  it("客户建档按现有字段展示五项配置并保存到所选字段", async () => {
+    const names = ["常玩品类", "信用评级", "找回记录", "付款一致性", "结算偏好"];
+    const options = [{ value: "old", label: "原选项" }];
+    const fields = names.map((label, index) => ({
+      id: index + 1, label, order_type_code: "CUSTOMER", field_type: index ? "SELECT" : "MULTI_SELECT",
+      field_key: `field_${index}`, is_custom: true, is_active: true, options,
+      sort_order: index, required: false, locked: false,
+    }));
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "CUSTOMER" ? fields : []);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    const ui = userEvent.setup();
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "客户建档" }));
+    const sourcePanel = within(await screen.findByRole("tabpanel", { name: "客户来源" }));
+    await ui.type(await sourcePanel.findByPlaceholderText("请输入名称"), "朋友推荐");
+    await ui.click(sourcePanel.getByRole("button", { name: "新增客户来源主数据" }));
+    await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("CUSTOMER_SOURCE", "朋友推荐"));
+    for (const name of names) expect(await screen.findByRole("tab", { name })).toBeVisible();
+    await ui.click(screen.getByRole("tab", { name: "结算偏好" }));
+    const panel = within(screen.getByRole("tabpanel", { name: "结算偏好" }));
+    await panel.findByText("原选项");
+    await ui.type(panel.getByPlaceholderText("请输入名称"), "月结");
+    await ui.click(panel.getByRole("button", { name: "新增结算偏好" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(5, {
+      options: [...options, { value: "", label: "月结" }], expected_options: options,
+    }));
+  });
+
   it("合作方类型只允许修改显示名称，保留原编码和顺序", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
@@ -147,7 +175,9 @@ describe("ConfigCenterPanel", () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "COUNTERPARTY_TYPE", options }));
     const ui = userEvent.setup();
     renderLight(<ConfigCenterPanel />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "合作方类型" }));
+    expect(screen.queryByRole("button", { name: "合作方类型" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "合作方建档" }));
+    await ui.click(screen.getByRole("tab", { name: "合作方类型" }));
     const panel = within(screen.getByTestId("center-content"));
     const peerRow = (await panel.findByText("同行")).closest("tr")!;
     expect(panel.queryByRole("button", { name: "新增合作方类型" })).toBeNull();
@@ -171,7 +201,8 @@ describe("ConfigCenterPanel", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
 
-    await ui.click(screen.getByTestId("center-nav-party-sources"));
+    await ui.click(screen.getByRole("button", { name: "合作方建档" }));
+    expect(screen.queryByRole("button", { name: "新增客户来源主数据" })).toBeNull();
     const supplierForm = (await screen.findByRole("button", { name: "新增供货方来源主数据" })).closest("form")!;
     const supplierInput = within(supplierForm).getByPlaceholderText("请输入名称");
     await ui.type(supplierInput, "供货渠道甲");
@@ -258,7 +289,7 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByTestId("center-nav-order-types")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-business-reminders")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-intermediary-platforms")).toBeInTheDocument();
-    expect(screen.getByTestId("center-nav-party-sources")).toBeInTheDocument();
+    expect(screen.getByTestId("center-nav-counterparty-profile")).toBeInTheDocument();
     expect(screen.getByTestId("center-nav-sequences")).toBeInTheDocument();
   });
 
@@ -307,7 +338,7 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByTestId("center-nav-list-columns").className).toContain("config-center__item--active");
     expect(screen.getByTestId("center-nav-order-types").className).not.toContain("config-center__item--active");
 
-    for (const [key, title] of [["intermediary-platforms", "中介业务配置"], ["party-sources", "参与方来源"]]) {
+    for (const [key, title] of [["intermediary-platforms", "中介业务配置"], ["counterparty-profile", "合作方建档"]]) {
       await ui.click(screen.getByTestId(`center-nav-${key}`));
       expect(screen.getByTestId(`center-nav-${key}`)).toHaveClass("config-center__item--active");
       expect(within(screen.getByTestId("center-content")).getAllByText(title).length).toBeGreaterThan(0);

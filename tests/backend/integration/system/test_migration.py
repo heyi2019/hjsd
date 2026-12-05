@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0009"
+EXPECTED_HEAD = "0010"
 
 EXPECTED_TABLES = {
     "pools",
@@ -251,7 +251,32 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py"]
+
+
+@pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])
+def test_lead_status_migration_updates_only_legacy_open_label(migration_db, old_label, expected_label):
+    engine, _target, env = migration_db
+    legacy = [
+        {"value": "OPEN", "label": old_label, "extra": "keep"},
+        {"value": "CONVERTED", "label": "自定义已转化"},
+        {"value": "CUSTOM", "label": "保留"},
+    ]
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='LEAD_STATUS'"), {"options": json.dumps(legacy, ensure_ascii=False)})
+        connection.execute(text("UPDATE alembic_version SET version_num='0009'"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        result = connection.scalar(text("SELECT options FROM option_sets WHERE code='LEAD_STATUS'"))
+    assert result == [{**legacy[0], "label": expected_label}, *legacy[1:]]
+
+
+def test_fresh_database_seeds_current_lead_status(migration_db):
+    engine, _target, _env = migration_db
+    with engine.connect() as connection:
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='LEAD_STATUS'"))
+    assert next(item["label"] for item in options if item["value"] == "OPEN") == "待跟进"
 
 
 def test_delete_pool_fails_closed_when_cashflow_table_is_missing(migration_db):

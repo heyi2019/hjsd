@@ -273,6 +273,11 @@ def accounting_attribute_options() -> list[dict[str, str]]:
 
 def _normalized_option_set(values: dict) -> dict:
     """Return the current option dictionary without retired business concepts."""
+    if values.get("code") == "LEAD_STATUS":
+        return {**values, "options": [
+            {**item, "label": "待跟进"} if item.get("value") == "OPEN" and item.get("label") == "未结算" else item
+            for item in (values.get("options") or [])
+        ]}
     if values.get("code") == "SEQUENCE_KEY":
         from app.settings.field_definitions.sequences import RETIRED_SEQUENCE_KEYS
         return {**values, "options": [item for item in (values.get("options") or []) if item.get("value") not in RETIRED_SEQUENCE_KEYS]}

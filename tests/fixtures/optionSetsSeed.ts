@@ -49,7 +49,7 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
     { value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }, { value: "PLATFORM", label: "平台" },
   ] },
   { code: "LEAD_STATUS", label: "需求状态", group: "CUSTOMER", editable: false, options: [
-    { value: "OPEN", label: "未结算" }, { value: "CONVERTED", label: "已转化" }, { value: "CLOSED", label: "已关闭" },
+    { value: "OPEN", label: "待跟进" }, { value: "CONVERTED", label: "已转化" }, { value: "CLOSED", label: "已关闭" },
   ] },
   { code: "LEAD_TYPE", label: "需求类型", group: "CUSTOMER", editable: false, options: [
     { value: "FIND_ACCOUNT", label: "找号" }, { value: "SELL_ACCOUNT", label: "卖号" }, { value: "SPECIFIC_SEARCH", label: "指定搜索" },

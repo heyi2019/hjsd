@@ -53,7 +53,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     { title: "目标", dataIndex: "target" },
     { title: "状态", dataIndex: "status", render: (v: string, row) => (
       <>
-        <StatusTag status={v} optionSet="LEAD_STATUS" label={v === "OPEN" && (!openStatusLabel || openStatusLabel === "未结算") ? "待跟进" : undefined} />
+        <StatusTag status={v} optionSet="LEAD_STATUS" label={v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
         {!mobile && <div><Typography.Text type="secondary"><small><span>订单利润</span> {row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />}</small></Typography.Text></div>}
       </>
     ) },

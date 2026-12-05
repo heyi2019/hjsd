@@ -223,7 +223,7 @@ describe("ConfigCenterPanel", () => {
     for (const [key, title] of [["intermediary-platforms", "中介业务配置"], ["counterparty-profile", "合作方建档"]]) {
       await ui.click(screen.getByTestId(`center-nav-${key}`));
       expect(screen.getByTestId(`center-nav-${key}`)).toHaveClass("config-center__item--active");
-      expect(within(screen.getByTestId("center-content")).getAllByText(title).length).toBeGreaterThan(0);
+      expect(within(screen.getByTestId("center-content")).getAllByText(title)).toHaveLength(1);
     }
   });
 

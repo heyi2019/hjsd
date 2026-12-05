@@ -416,6 +416,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("本次实收").fill("400.00");
     await dialog.getByLabel("收款日期").fill("2026-10-21");
+    await dialog.getByLabel("收款日期").press("Tab");
     const paid = page.waitForResponse((response) => /\/installments\/\d+\/payments$/.test(response.url()) && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "确认收款" }).click();
     const response = await paid;

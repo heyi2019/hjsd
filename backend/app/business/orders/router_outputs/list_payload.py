@@ -66,6 +66,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
                    Customer.source, Customer.created_by, Customer.created_at, Customer.id)
             .join(Customer, Customer.id == OrderCustomerRole.customer_id)
             .where(OrderCustomerRole.order_id.in_(order_ids))
+            .order_by(OrderCustomerRole.id)
         ).all():
             parties.setdefault(order_id, (name, role, source, created_by, created_at, "customer", participant_id))
             customers_by_order.setdefault(order_id, []).append({"name": name, "role": role})

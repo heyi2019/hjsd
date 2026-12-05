@@ -7,6 +7,7 @@ from contextlib import contextmanager, nullcontext
 from openpyxl import load_workbook
 import csv
 import io
+import json
 import pytest
 from types import SimpleNamespace
 from sqlalchemy import event as sqlalchemy_event, text
@@ -20,6 +21,42 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.audit import record_audit
+
+
+def test_visible_order_and_inventory_exports_show_customer_roles(seeded_client, headers, seeded_db):
+    from app.customers.profiles.customer_ops.writes import create_customer
+    from app.domain.parties import OrderCustomerRole
+
+    account = create_account(seeded_db, game_account="customer-export-test", game_type="原神", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    seller = create_customer(seeded_db, display_name="卖家甲", actor="pytest")
+    buyer = create_customer(seeded_db, display_name="买家乙", actor="pytest")
+    seeded_db.add_all([OrderCustomerRole(order_id=order.id, customer_id=seller.id, role="SELLER"), OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER")])
+    seeded_db.commit()
+    for endpoint in ("/api/orders/export.csv", "/api/stocks/inventory/ledger/export.csv"):
+        response = seeded_client.get(endpoint, headers=headers, params={"mode": "visible", "keyword": "customer-export-test"})
+        assert response.status_code == 200, response.text
+        row = next(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+        assert row["客户"] == "卖家 卖家甲 · 买家 买家乙"
+    for mode in ("readable", "full"):
+        response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": mode, "keyword": "customer-export-test"})
+        assert response.status_code == 200, response.text
+        rows = list(load_workbook(io.BytesIO(response.content), read_only=True)["主订单信息"].values)
+        customers = rows[1][rows[0].index("客户")]
+        if mode == "readable":
+            assert customers == "卖家 卖家甲 · 买家 买家乙"
+        else:
+            assert json.loads(customers) == [{"name": "卖家甲", "role": "SELLER"}, {"name": "买家乙", "role": "BUYER"}]
+            workbook = load_workbook(io.BytesIO(response.content))
+            sheet = workbook["主订单信息"]
+            sheet.cell(2, rows[0].index("客户") + 1).value = '[{"name":"其他人","role":"SELLER"}]'
+            changed = io.BytesIO()
+            workbook.save(changed)
+            preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+                data={"existing": "update", "sections": "cashflows"},
+                files={"file": ("订单.xlsx", changed.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+            assert preview.status_code == 200, preview.text
+            assert "客户与系统当前值不一致" in "；".join(preview.json()["rows"][0]["errors"])
 
 
 def test_inventory_export_uses_latest_sale_after_resale_and_cancellation(seeded_client, headers, seeded_db):

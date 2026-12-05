@@ -5,6 +5,7 @@ import json
 
 from .columns import ORDER_DETAIL_EXPORT_COLUMNS
 from app.settings.lists.export_values import readable_details, readable_value
+from app.business.shared.customer_display import format_order_customers
 
 
 READABLE_STRUCTURED_KEYS = {
@@ -18,7 +19,7 @@ def prepare_readable_rows(main_rows: list[dict], detail_rows: list[dict], event_
     """将结构化详情展开为补充明细，原地移除已展开的列。"""
     supplement_rows: list[dict] = []
     event_rows = [row for row in event_rows if row.get("event_type") != "REBATE"]
-    main_rows = [{key: readable_value(value) for key, value in row.items()} for row in main_rows]
+    main_rows = [{key: (format_order_customers(value) or "-") if key == "customers" else readable_value(value) for key, value in row.items()} for row in main_rows]
     for row in detail_rows:
         for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS:
             if key not in READABLE_STRUCTURED_KEYS:

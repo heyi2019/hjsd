@@ -24,6 +24,7 @@ from app.business.orders.querying.queries import list_orders as orders_list_orde
 from app.business.orders.querying.query_params import order_list_filters
 from .ledger_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.list_payload import order_list_payload
+from app.business.shared.customer_display import format_order_customers
 from .columns import ORDER_DETAIL_EXPORT_COLUMNS
 from .fields import _order_detail_export_fields
 from .identity import import_identity_columns
@@ -54,6 +55,8 @@ def export_orders_csv(
         for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user), strict=True):
             row.update(_order_detail_export_fields(detail, value_labels, names, profile))
     prepare_ledger_export_rows(rows)
+    if mode == "visible":
+        rows = [{**row, "customers": format_order_customers(row.get("customers")) or "-"} for row in rows]
     config = configs.get_config(db, "LEDGER")
     csv_text, meta = build_list_csv(
         db,

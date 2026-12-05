@@ -13,6 +13,7 @@ from app.shared.game_references import game_reference_labels
 from app.business.shared.order_detail.view.execution import load_order_execution_detail as load_order_execution
 from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
 from app.business.inventory.schemas import AccountOut
+from app.business.shared.customer_display import format_order_customers, order_customers_by_order
 from app.business.inventory.exporting.export_rows import (
     BUSINESS_MODE_LABEL, INVENTORY_EXPORT_HEADERS, INVENTORY_STATUS_LABEL, INVENTORY_TYPE_LABEL,
     _detail_text, _historical_label, _minute, _row,
@@ -79,6 +80,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     columns = [column for column in config["columns"] if column["is_visible"] and column["key"] not in UI_ONLY_KEYS]
     labels = list_labels.get_value_labels(db, "INVENTORY")
     game_labels, _channel_labels = game_reference_labels(db)
+    customers_by_order = order_customers_by_order(db, [order.id for _, order in pairs]) if any(column["key"] == "customers" for column in columns) else {}
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\r\n")
     writer.writerow([spreadsheet_csv_cell(column["label"]) for column in columns])
@@ -90,6 +92,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
         values = {
             "stock_no": account.stock_no or "-",
             "order_no": order.order_no or "-",
+            "customers": format_order_customers(customers_by_order.get(order.id)) or "-",
             "inventory_entry_at": _minute(account.inventory_entry_at),
             "inventory_operator": account.inventory_operator or "-",
             "cost_amount": account.cost_amount,

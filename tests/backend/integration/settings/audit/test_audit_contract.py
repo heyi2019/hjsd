@@ -43,6 +43,29 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_pool_filter_includes_only_its_option_set_with_pagination(self, seeded_client, seeded_db, headers):
+        for entity_type, entity_id, actor in [
+            ("Pool", "pool-1", "pool-auditor"),
+            ("option_set", "POOL_TYPE", "pool-auditor"),
+            ("option_set", "CUSTOMER_SOURCE", "pool-auditor"),
+            ("Pool", "pool-2", "another-auditor"),
+        ]:
+            _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor=actor, entity_id=entity_id, entity_type=entity_type)
+        _audit(seeded_db, action=AuditAction.EVENT_POST, actor="pool-auditor", entity_id="pool-other-action", entity_type="Pool")
+
+        params = {"entity_type": "Pool", "include_option_sets": "POOL_TYPE", "actor": "pool-auditor", "action": "ORDER_CREATE", "from": TODAY.isoformat(), "to": TODAY.isoformat(), "limit": 1}
+        first = seeded_client.get("/api/audit-logs", params=params, headers=headers)
+        second = seeded_client.get("/api/audit-logs", params={**params, "offset": 1}, headers=headers)
+        assert first.status_code == second.status_code == 200
+        assert first.json()["total"] == second.json()["total"] == 2
+        assert [(row["entity_type"], row["entity_id"]) for row in first.json()["items"] + second.json()["items"]] == [
+            ("option_set", "POOL_TYPE"), ("Pool", "pool-1"),
+        ]
+        by_id = seeded_client.get("/api/audit-logs", params={**params, "entity_id": "POOL_TYPE"}, headers=headers)
+        assert [(row["entity_type"], row["entity_id"]) for row in by_id.json()["items"]] == [("option_set", "POOL_TYPE")]
+        pool_only = seeded_client.get("/api/audit-logs", params={"entity_type": "Pool", "actor": "pool-auditor", "action": "ORDER_CREATE"}, headers=headers)
+        assert [row["entity_id"] for row in pool_only.json()["items"]] == ["pool-1"]
+
     def test_actor_display_name_preserves_account_filter(self, seeded_client, seeded_db, headers):
         from app.domain.users import User
         creator = seeded_db.get(User, 1)

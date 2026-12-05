@@ -67,7 +67,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "业务表单的字段：选填/必填、停用/启用、增删自定义字段",
     group: "FIELD",
     permission: "field-definition.manage",
-    entityTypes: ["order_form_field"],
+    entityTypes: ["order_form_field", "order_form_section_label"],
   },
   {
     key: "list-columns",
@@ -83,6 +83,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "资金账户定义与默认落账账户：钱归谁、未指定账户时统一落账到哪里",
     group: "MASTER",
     entityTypes: ["Pool"],
+    optionSetCodes: ["POOL_TYPE"],
   },
   {
     key: "game-types",

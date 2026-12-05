@@ -12,8 +12,8 @@ import { useSettingsResource } from "../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
 
-export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowAdd = false, allowDisable = false, allowReorder = false, allowDefault = false, columnTitle }: {
-  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowAdd?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; columnTitle?: string;
+export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false }: {
+  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean;
 }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingValue, setEditingValue] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
       ? orderFormFieldsApi.update(linkedFieldId, { options, expected_options: rows })
       : optionSetsApi.update(code, { options, expected_options: rows }), onSuccess);
   const save = async ({ option, is_default }: { option: string; is_default?: boolean }) => {
-    if (!canEdit || editorStale || (renameOnly && !allowAdd && editingValue === null)) return;
+    if (!canEdit || editorStale || (renameOnly && editingValue === null)) return;
     const label = option.trim(); if (!label) return;
     if (rows.some((item) => item.value !== editingValue && item.label === label)) { form.setFields([{ name: "option", errors: [`${title}不能重复`] }]); return; }
     const onSuccess = () => {
@@ -103,7 +103,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     await updateOptions(next);
   };
   const columns: ColumnsType<OptionItem> = [
-    { title: columnTitle ?? "名称", dataIndex: "label", width: 160 },
+    { title: "名称", dataIndex: "label", width: 160 },
     { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
     ...(allowDefault ? [{ title: "默认", key: "default", width: 80, render: (_value: unknown, row: OptionItem) =>
       <Checkbox checked={Boolean(row.is_default)} disabled={!canEdit || row.disabled} aria-label={`${row.label}设为默认`}
@@ -147,7 +147,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   ];
   const submitLabel = `保存${title}`;
   return <Card className="dictionary-section glass" title={`已配置${title}`} extra={
-      !editorOpen && (!renameOnly || allowAdd) && <PermissionGate permission={permission}>
+      !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>

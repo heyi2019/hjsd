@@ -69,6 +69,9 @@ export function AuditPanel() {
     try {
       const result = await auditApi.list({
         entity_type: configItem || entityType || undefined,
+        include_option_sets: configItem
+          ? SETTINGS_ITEMS.find((item) => item.entityTypes.includes(configItem))?.optionSetCodes?.join(",")
+          : undefined,
         entity_id: entityId || undefined,
         action: action || undefined,
         actor: actor || undefined,

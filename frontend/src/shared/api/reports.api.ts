@@ -33,6 +33,7 @@ export const reportsApi = {
 export const auditApi = {
   list: (params?: {
     entity_type?: string;
+    include_option_sets?: string;
     entity_id?: string;
     action?: string;
     actor?: string;

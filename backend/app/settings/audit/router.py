@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -30,6 +30,7 @@ def list_audit_logs(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
     entity_type: str | None = Query(default=None),
+    include_option_sets: str | None = Query(default=None, description="与对象类型合并查询的选项词典编码，以逗号分隔"),
     entity_id: str | None = Query(default=None),
     action: str | None = Query(default=None),
     actor: str | None = Query(default=None),
@@ -42,7 +43,11 @@ def list_audit_logs(
     del user
     stmt = select(AuditLog).order_by(AuditLog.id.desc())
     if entity_type:
-        stmt = stmt.where(AuditLog.entity_type == entity_type)
+        option_sets = [code.strip() for code in (include_option_sets or "").split(",") if code.strip()]
+        entity_filter = AuditLog.entity_type == entity_type
+        if option_sets:
+            entity_filter = or_(entity_filter, and_(AuditLog.entity_type == "option_set", AuditLog.entity_id.in_(option_sets)))
+        stmt = stmt.where(entity_filter)
     if entity_id is not None:
         stmt = stmt.where(AuditLog.entity_id == entity_id)
     if action:

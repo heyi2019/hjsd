@@ -132,7 +132,7 @@ describe("AuditPanel：审计记录", () => {
   it("加载并展示审计行", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
       rows[0],
-      ...["BUSINESS_PERIOD", "BUSINESS_OVERVIEW_REMINDERS", "CUSTOMER_SOURCE", "UNKNOWN_DICTIONARY"].map((entity_id, index) => ({
+      ...["BUSINESS_PERIOD", "BUSINESS_OVERVIEW_REMINDERS", "CUSTOMER_SOURCE", "POOL_TYPE", "UNKNOWN_DICTIONARY"].map((entity_id, index) => ({
         ...rows[0], id: index + 2, entity_type: "option_set", entity_id,
       })),
     ]));
@@ -145,6 +145,7 @@ describe("AuditPanel：审计记录", () => {
       ["BUSINESS_PERIOD", "当期设置"],
       ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
       ["CUSTOMER_SOURCE", "客户建档"],
+      ["POOL_TYPE", "资金账户"],
       ["UNKNOWN_DICTIONARY", "选项词典"],
     ]) {
       const row = screen.getByText(code).closest("tr");
@@ -206,7 +207,28 @@ describe("AuditPanel：审计记录", () => {
     const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
     await ui.click(configSelect);
     await ui.click(await screen.findByText("资金账户 · 资金账户", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "Pool" })));
+    await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "Pool", include_option_sets: "POOL_TYPE" })));
+
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order", include_option_sets: undefined })));
+  });
+
+  it("表单板块变更归入表单字段，并可按板块记录筛选", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{
+      ...rows[0], entity_type: "order_form_section_label", entity_id: "CUSTOMER", action: "ORDER_FORM_FIELD_CHANGE",
+    }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+
+    const row = (await screen.findByText("CUSTOMER")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("表单字段")).toBeInTheDocument();
+    expect(within(row).getByText("表单板块")).toBeInTheDocument();
+
+    const configSelect = document.querySelector(".audit-config-item-select .ant-select-selector") as HTMLElement;
+    await ui.click(configSelect);
+    await ui.click(await screen.findByText("表单字段 · 表单板块", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order_form_section_label" })));
   });
 
   it("配置项筛选不再展示已删除的资金路由对象", async () => {

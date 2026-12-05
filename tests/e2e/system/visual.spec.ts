@@ -813,7 +813,10 @@ test.describe("UI visual baseline", () => {
         const entityListId = await page.getByRole("combobox", { name: "审计对象类型" }).getAttribute("aria-controls");
         await page.locator(`[id^="${entityListId}_"]`).getByText("资金账户", { exact: true }).tap();
         expect((await accountResponse).status()).toBe(200);
-        await expect(page.getByText("新建资金账户", { exact: true }).first()).toBeVisible();
+        const accountRow = page.getByRole("row").filter({ hasText: "新建资金账户" }).first();
+        await expect(accountRow).toBeVisible();
+        await accountRow.getByRole("button", { name: "更多字段" }).tap();
+        await expect(accountRow.locator('[data-field-key="entity_type"] dd')).toHaveText("资金账户");
       }
     });
 

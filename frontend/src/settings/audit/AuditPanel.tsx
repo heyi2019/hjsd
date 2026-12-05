@@ -9,7 +9,7 @@ import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { configurableLabel } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, POOL_AUDIT_ENTITY_TYPES, SETTINGS_ITEMS } from "../configCatalog";
 
@@ -22,9 +22,8 @@ const CONFIG_ITEM_OPTIONS = [
   { label: "其他", options: [{ value: "__all_option_sets__", label: CONFIG_ENTITY_TYPE_LABEL.option_set }] },
 ];
 
-const ENTITY_TYPE_OPTIONS = Object.entries({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL })
-  .filter(([value]) => value !== "Seed" && value !== "Pool")
-  .map(([value, label]) => ({ value, label }));
+const ENTITY_TYPE_VALUES = Object.keys({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL })
+  .filter((value) => value !== "Seed" && value !== "Pool");
 const STATUS_ACTION_FILTER_LABEL: Record<string, string> = {
   POOL_DISABLE: "启用或停用资金账户",
   GAME_TYPE_DISABLE: "启用或停用游戏类型",
@@ -126,25 +125,22 @@ export function AuditPanel() {
     auditApi.entityTypes().then((types) => { if (active) setObservedEntityTypes(types); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
-  const knownEntityTypes = new Set(ENTITY_TYPE_OPTIONS.map((option) => option.value));
+  const entityTypeLabels = useOptionSetWithHistory("ENTITY_TYPE");
+  const entityTypeLabel = (value: string) => CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value]
+    ?? entityTypeLabels?.find((item) => item.value === value)?.label ?? value;
+  const knownEntityTypes = new Set(ENTITY_TYPE_VALUES);
   const entityTypeOptions = [
-    ...ENTITY_TYPE_OPTIONS,
+    ...ENTITY_TYPE_VALUES,
     ...Array.from(new Set(observedEntityTypes))
       .filter((value) => value && value !== "Seed" && value !== "Pool" && !knownEntityTypes.has(value))
-      .map((value) => ({ value, label: CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value] ?? value })),
-  ];
+  ].map((value) => ({ value, label: entityTypeLabel(value) }));
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
     { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
     { title: "动作", dataIndex: "action", render: (_value, row) => auditActionLabel(row) },
-    { title: "对象类型", dataIndex: "entity_type", render: (v: string) => {
-      // 词典优先 → 配置类型翻译（Pool/GameTypeOption 等类名写点）→ 原值兜底
-      const dictLabel = configurableLabel("ENTITY_TYPE", v, ENTITY_TYPE_LABEL);
-      if (dictLabel !== v) return dictLabel;
-      return CONFIG_ENTITY_TYPE_LABEL[v] ?? v;
-    }},
+    { title: "对象类型", dataIndex: "entity_type", render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
     { title: "对象编号", dataIndex: "entity_id"},
     { title: "原因", dataIndex: "reason", render: (v: string | null) => v || "-" },
   ];

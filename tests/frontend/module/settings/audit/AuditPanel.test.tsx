@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { AuditPanel } from "@/settings/audit/AuditPanel";
 import { auditApi } from "@/shared/api/reports.api";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import type { AuditLogRow } from "@/shared/api/types/ops";
 import { listResponse } from "@fixtures/api-responses";
 
@@ -407,6 +409,51 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "legacy_stock" })));
     await ui.click(entitySelect);
     expect(screen.getAllByText("资金账户", { selector: ".ant-select-item-option-content" })).toHaveLength(1);
+  });
+
+  it("对象类型在列表和筛选中使用一致的名称并保留历史词典名称", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [{ code: "ENTITY_TYPE", options: [
+      { value: "Pool", label: "资金池" },
+      { value: "reconciliation", label: "日对账" },
+      { value: "legacy_stock", label: "历史库存" },
+    ] }] } as never);
+    await loadOptionSets();
+    vi.mocked(auditApi.entityTypes).mockResolvedValue(["Pool", "reconciliation", "legacy_stock", "future_entity"]);
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(["Pool", "reconciliation", "legacy_stock", "future_entity"].map((entity_type, index) => ({
+      ...rows[0], id: index + 1, entity_type, entity_id: `类型记录${index}`,
+    }))));
+    const view = renderLight(<AuditPanel />, { user: "admin" });
+    for (const [index, label] of ["资金账户", "对账", "历史库存", "future_entity"].entries()) {
+      const row = (await screen.findByText(`类型记录${index}`)).closest("tr") as HTMLElement;
+      expect(within(row).getAllByRole("cell")[4]).toHaveTextContent(label);
+    }
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    for (const label of ["资金账户", "对账", "历史库存", "future_entity"]) {
+      expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    }
+    view.unmount();
+    clearOptionSetsCache();
+  });
+
+  it("历史词典异步加载后同步更新列表和筛选名称", async () => {
+    clearOptionSetsCache();
+    let resolveOptions!: (value: never) => void;
+    vi.mocked(optionSetsApi.list).mockReturnValueOnce(new Promise((resolve) => { resolveOptions = resolve; }));
+    vi.mocked(auditApi.entityTypes).mockResolvedValue(["legacy_stock"]);
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "legacy_stock", entity_id: "异步记录" }]));
+    const view = renderLight(<AuditPanel />, { user: "admin" });
+    const row = (await screen.findByText("异步记录")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("legacy_stock")).toBeInTheDocument();
+    const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
+    await ui.click(entitySelect);
+    expect(await screen.findByText("legacy_stock", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    await act(async () => resolveOptions({ items: [{ code: "ENTITY_TYPE", options: [{ value: "legacy_stock", label: "历史库存" }] }] } as never));
+    expect(within(row).getByText("历史库存")).toBeInTheDocument();
+    expect(screen.getByText("历史库存", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    view.unmount();
+    clearOptionSetsCache();
   });
 
   it("历史对象类型加载失败时仍可使用固定类型筛选", async () => {

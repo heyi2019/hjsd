@@ -1,4 +1,5 @@
 import { Form, Input, Typography } from "antd";
+import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
@@ -21,6 +22,16 @@ function actionDateRules(paidOn?: string) {
 
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
+  const defaultApplied = useRef(false);
+  useEffect(() => {
+    if (!depositOpen) { defaultApplied.current = false; return; }
+    if (defaultApplied.current || !ctrl.fundsReady) return;
+    defaultApplied.current = true;
+    const defaultPool = pools.find((pool) => pool.status === "ACTIVE" && pool.is_default);
+    if (!depositEditTarget && defaultPool && depositForm.getFieldValue("pool_id") == null && !depositForm.isFieldTouched("pool_id")) {
+      depositForm.setFieldValue("pool_id", defaultPool.id);
+    }
+  }, [depositOpen, depositEditTarget, depositForm, ctrl.fundsReady, pools]);
   const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
   const mode = Form.useWatch("counterparty_mode", depositForm);
   const draft = Form.useWatch("counterparty_input", depositForm);

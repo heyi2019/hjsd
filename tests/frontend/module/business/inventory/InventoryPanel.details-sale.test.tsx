@@ -161,6 +161,12 @@ beforeEach(() => {
   seedOrderFormFields();
 });
 
+it("售出时带出默认资金账户", async () => {
+  vi.mocked(poolsApi.list).mockResolvedValue([{ id: 8, code: "DEFAULT", name: "默认账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true }]);
+  renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await waitFor(() => expect(screen.getByLabelText("资金账户").closest(".ant-select")).toHaveTextContent("默认账户"));
+});
+
 it.each(["资金账户", "人员"])("售出%s加载失败可重试且保留已填金额", async (resource) => {
   if (resource === "资金账户") vi.mocked(poolsApi.list).mockRejectedValueOnce(new Error("资金账户加载失败"));
   else vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("人员加载失败"));

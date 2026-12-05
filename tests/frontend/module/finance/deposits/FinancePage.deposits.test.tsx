@@ -10,6 +10,8 @@ import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { optionSetsApi } from "@/shared/api/options.api";
+import { poolsApi } from "@/shared/api/pools.api";
+import { pools } from "@fixtures/financePageSetup";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { optionSet } from "@fixtures/api-responses";
@@ -34,6 +36,15 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：押金占用", () => {
+  it("新增押金显示配置的默认资金账户", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValue(pools.map((pool) => ({ ...pool, is_default: pool.id === 2 })));
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
+    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await waitFor(() => expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
+  });
   it("押金中新建合作方带出配置的默认类型", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [optionSet({ code: "COUNTERPARTY_TYPE", editable: false,
       options: [{ value: "PLATFORM", label: "平台", is_default: true }] })] });

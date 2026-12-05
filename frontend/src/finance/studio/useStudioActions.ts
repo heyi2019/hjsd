@@ -100,7 +100,7 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
     write.clearError();
     setEditTarget(null);
     registerForm.resetFields();
-    registerForm.setFieldsValue({ occurred_on: dayjs(today()), direction: "OUT" });
+    registerForm.setFieldsValue({ occurred_on: dayjs(today()), direction: "OUT", pool_id: pools.find((pool) => pool.status === "ACTIVE" && pool.is_default)?.id });
     setRegisterDirection("OUT");
     setRegisterOpen(true);
   };

@@ -1,5 +1,5 @@
 import { Alert, Button, Form, Input } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { money, today } from "../../shared/lib/format";
@@ -13,6 +13,16 @@ import "./reconciliation.css";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
+  const defaultApplied = useRef(false);
+  useEffect(() => {
+    if (!reconciliationOpen) { defaultApplied.current = false; return; }
+    if (defaultApplied.current || !ctrl.fundsReady) return;
+    defaultApplied.current = true;
+    const pool = pools.find((item) => item.status === "ACTIVE" && item.is_default);
+    if (pool && reconciliationForm.getFieldValue("pool_id") == null && !reconciliationForm.isFieldTouched("pool_id")) {
+      reconciliationForm.setFieldValue("pool_id", pool.id);
+    }
+  }, [reconciliationOpen, reconciliationForm, ctrl.fundsReady, pools]);
   const poolId = Form.useWatch("pool_id", reconciliationForm) as number | undefined;
   const poolName = pools.find((pool) => pool.id === poolId)?.name;
   // 既有自定义字段可依赖账户名称。名称随选中的资金池变化。

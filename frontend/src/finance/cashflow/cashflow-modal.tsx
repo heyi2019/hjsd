@@ -50,8 +50,10 @@ export function CashflowModal({
   }, [form, target?.orderId]);
 
   useEffect(() => {
-    if (target && form.getFieldValue("pool_id") == null && pools[0]) {
-      form.setFieldValue("pool_id", pools[0].id);
+    const active = pools.filter((pool) => pool.status === "ACTIVE");
+    const choice = active.find((pool) => pool.is_default) ?? (active.length === 1 ? active[0] : undefined);
+    if (target && form.getFieldValue("pool_id") == null && !form.isFieldTouched("pool_id") && choice) {
+      form.setFieldValue("pool_id", choice.id);
     }
   }, [form, pools, target]);
 

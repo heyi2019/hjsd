@@ -33,6 +33,15 @@ import type { Order } from "@/shared/api/types/orders";
 import type { ProfitAllocation } from "@/shared/api/types/profitAllocation";
 import type { Pool } from "@/shared/api/types/finance";
 
+it("订单资金收支优先显示默认账户", async () => {
+  const choices = [
+    { id: 1, code: "A", name: "账户甲", pool_type: "OPERATING", status: "ACTIVE", is_default: false },
+    { id: 2, code: "B", name: "默认账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true },
+  ];
+  renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={choices} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("默认账户"));
+});
+
 let ui: ReturnType<typeof userEvent.setup>;
 
 

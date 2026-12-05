@@ -215,6 +215,14 @@ async function openTypedModal(orderType: string, user = "admin") {
 }
 
 describe("CreateBusinessModal：新建业务写路径", () => {
+it.each(["HS", "TH"])("%s 建单带出默认资金账户", async (orderType) => {
+  resolveMock(vi.mocked(poolsApi.list), [
+    { id: 1, name: "主账户", code: "MAIN", status: "ACTIVE", is_default: false },
+    { id: 2, name: "默认账户", code: "DEFAULT", status: "ACTIVE", is_default: true },
+  ]);
+  const { container } = await openTypedModal(orderType);
+  await waitFor(() => expect(within(container).getByLabelText("资金账户").closest(".ant-select")).toHaveTextContent("默认账户"));
+});
 it.each(["HS", "TH", "DG"])("%s 建单展示未固定布局的自定义板块且不重复固定板块", async (orderType) => {
   vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
     ...allFormFields().filter((field) => field.order_type_code === scope),

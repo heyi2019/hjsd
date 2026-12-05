@@ -88,6 +88,8 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
       if (!session.isCurrent(token) || !lookupRequest.isCurrent(request)) return;
       setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
+      const defaultPool = poolList.find((pool) => pool.status === "ACTIVE" && pool.is_default);
+      if (defaultPool && form.getFieldValue("pool_id") == null && !form.isFieldTouched("pool_id")) form.setFieldValue("pool_id", defaultPool.id);
       setEmployees(employeeList);
       setLookupError(null);
     } catch (cause) {
@@ -95,7 +97,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     } finally {
       if (session.isCurrent(token) && lookupRequest.isCurrent(request)) setLookupLoading(false);
     }
-  }, [lookupRequest, session]);
+  }, [form, lookupRequest, session]);
 
   useEffect(() => {
     if (!open) return;

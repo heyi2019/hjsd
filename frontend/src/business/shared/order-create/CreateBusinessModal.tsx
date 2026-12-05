@@ -65,6 +65,7 @@ export function CreateBusinessModal(props: {
   const [abandonConfirmOpen, setAbandonConfirmOpen] = useState(false);
   const initialValuesRef = useRef<Record<string, unknown>>({});
   const initializedFormRef = useRef(false);
+  const initializedPoolRef = useRef(false);
   const userChangedFormRef = useRef(false);
   const formId = "business-order-form";
   // 弹窗打开时按业务类型读取字段配置。
@@ -80,6 +81,7 @@ export function CreateBusinessModal(props: {
       setAbandonConfirmOpen(false);
       submitErrorVisible.current = false;
       initializedFormRef.current = false;
+      initializedPoolRef.current = false;
       userChangedFormRef.current = false;
     }
   }, [props.open, form, setLoadError]);
@@ -97,15 +99,20 @@ export function CreateBusinessModal(props: {
     if (defaultGameType && form.getFieldValue(gameTypeField) == null) {
       defaults[gameTypeField] = defaultGameType;
     }
+    if (!initializedPoolRef.current && pools.length) {
+      initializedPoolRef.current = true;
+      const defaultPool = pools.find((pool) => pool.status === "ACTIVE" && pool.is_default);
+      if ((isRecovery || isTh) && defaultPool && !form.isFieldTouched("payment_pool_id") && form.getFieldValue("payment_pool_id") == null) defaults.payment_pool_id = defaultPool.id;
+    }
     form.setFieldsValue(defaults);
     if (firstInitialization) {
       // 只在打开时建立基线；异步选项返回不能把用户的输入视作初始值。
       initialValuesRef.current = form.getFieldsValue(true);
       initializedFormRef.current = true;
-    } else if (defaults[gameTypeField] !== undefined) {
-      initialValuesRef.current = { ...initialValuesRef.current, [gameTypeField]: defaults[gameTypeField] };
+    } else if (defaults[gameTypeField] !== undefined || defaults.payment_pool_id !== undefined) {
+      initialValuesRef.current = { ...initialValuesRef.current, ...defaults };
     }
-  }, [form, gameTypes, isRecovery, isTh, orderType, props.open]);
+  }, [form, gameTypes, pools, isRecovery, isTh, orderType, props.open]);
 
   const submit = async (values: Record<string, unknown>, confirmedPayload?: Parameters<typeof ordersApi.create>[0]) => {
     if (!configReady || choice.needsChoice) return;

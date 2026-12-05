@@ -46,7 +46,7 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" description="字典" />, { user: "admin" });
-    const input = await screen.findByPlaceholderText("请输入客户来源");
+    const input = await screen.findByLabelText("客户来源");
     await waitFor(() => expect(screen.getByRole("button", { name: "新增客户来源" })).toBeEnabled());
     fireEvent.change(input, { target: { value: "微博" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
@@ -63,7 +63,7 @@ describe("OptionDictionarySection", () => {
     renderLight(<OptionDictionarySection code="COMPENSATION_TYPE" title="包赔类型" description="字典" />, { user: "admin" });
     await screen.findByText("首保");
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
-    const input = screen.getByPlaceholderText("请输入包赔类型");
+    const input = screen.getByLabelText("包赔类型");
     fireEvent.change(input, { target: { value: "首年保障" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("COMPENSATION_TYPE", {
@@ -82,7 +82,7 @@ describe("OptionDictionarySection", () => {
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
     await screen.findByText("旧项");
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
-    const input = screen.getByPlaceholderText("请输入测试字典");
+    const input = screen.getByLabelText("测试字典");
     fireEvent.change(input, { target: { value: "修改名称" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     expect(await screen.findByText("选项已被修改，请刷新后重试")).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe("OptionDictionarySection", () => {
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
     await screen.findByText("旧项");
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
-    const input = screen.getByPlaceholderText("请输入测试字典");
+    const input = screen.getByLabelText("测试字典");
     fireEvent.change(input, { target: { value: "尚未保存" } });
     await act(async () => {
       window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "optionSets", id: "other-tab" }) }));
@@ -121,7 +121,7 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
-    const input = await screen.findByPlaceholderText("请输入测试字典");
+    const input = await screen.findByLabelText("测试字典");
     await screen.findByText("旧选项");
     fireEvent.change(input, { target: { value: "新选项" } });
     const form = input.closest("form")!;
@@ -146,7 +146,7 @@ describe("OptionDictionarySection", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" description="字典" />, { user: "admin" });
-    const input = await screen.findByPlaceholderText("请输入测试字典");
+    const input = await screen.findByLabelText("测试字典");
     expect(screen.getByRole("button", { name: "新增测试字典" })).toBeDisabled();
     await act(async () => rejectLoad(new Error("字典读取失败")));
     expect(await screen.findByText(/字典读取失败/)).toBeInTheDocument();

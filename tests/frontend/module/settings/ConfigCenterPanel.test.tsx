@@ -145,13 +145,15 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
 
     await ui.click(screen.getByTestId("center-nav-party-sources"));
-    const supplierInput = await screen.findByPlaceholderText("请输入供货方来源主数据");
+    const supplierForm = (await screen.findByRole("button", { name: "新增供货方来源主数据" })).closest("form")!;
+    const supplierInput = within(supplierForm).getByPlaceholderText("请输入名称");
     await ui.type(supplierInput, "供货渠道甲");
     await ui.click(screen.getByRole("button", { name: "新增供货方来源主数据" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("SUPPLIER_SOURCE", "供货渠道甲"));
 
     await ui.click(screen.getByTestId("center-nav-studio-expense-items"));
-    const expenseInput = await screen.findByPlaceholderText("请输入工作室支出费用科目");
+    const expenseForm = (await screen.findByRole("button", { name: "新增工作室支出费用科目" })).closest("form")!;
+    const expenseInput = within(expenseForm).getByPlaceholderText("请输入名称");
     await ui.type(expenseInput, "办公室用品");
     await ui.click(screen.getByRole("button", { name: "新增工作室支出费用科目" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("STUDIO_EXPENSE_ITEM", "办公室用品"));
@@ -179,7 +181,8 @@ describe("ConfigCenterPanel", () => {
     await ui.click(within(dialog).getByRole("button", { name: "创建" }));
     await waitFor(() => expect(createCustom).toHaveBeenCalledWith("偏好字典", 88));
     expect(await screen.findByTestId("center-nav-custom-88")).toBeInTheDocument();
-    const input = await screen.findByPlaceholderText("请输入偏好字典");
+    const form = (await screen.findByRole("button", { name: "新增偏好字典" })).closest("form")!;
+    const input = within(form).getByPlaceholderText("请输入名称");
     await ui.type(input, "偏好甲");
     await ui.click(screen.getByRole("button", { name: "新增偏好字典" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(88, {

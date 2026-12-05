@@ -17,3 +17,7 @@ def historical_sale_timestamp(event: Any) -> datetime | None:
     except ValueError:
         return None
     return result if result.tzinfo is None and result.date() == event.occurred_on else None
+
+
+def sale_timestamp(event: Any) -> datetime:
+    return historical_sale_timestamp(event) or business_timestamp(event.occurred_on, event.posted_at or event.created_at)

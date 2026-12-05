@@ -1,3 +1,4 @@
+import { selectDifferentDay } from "@fixtures/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
@@ -225,9 +226,10 @@ describe("InventoryRebateModal", () => {
     await ui.click(operator);
     await ui.click(await screen.findByText("小红"));
     fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "1200" } });
+    const collectedAt = await selectDifferentDay("编辑返点时间");
     await ui.click(within(table).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledTimes(1));
-    expect(rebatesApi.update).toHaveBeenCalledWith(41, expect.objectContaining({ amount: "1200", operator_user_ids: [1, 2] }));
+    expect(rebatesApi.update).toHaveBeenCalledWith(41, expect.objectContaining({ amount: "1200", collected_at: collectedAt + ":00", operator_user_ids: [1, 2] }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(onClose).not.toHaveBeenCalled();
     expect(amount).toHaveValue("88");

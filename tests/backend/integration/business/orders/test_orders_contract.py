@@ -266,7 +266,24 @@ def test_order_success_time_is_inventory_entry_time(seeded_db):
     assert account.inventory_entry_at == order.created_at.replace(microsecond=0)
 
 
-def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamps(seeded_db):
+def test_backdated_consignment_sale_uses_same_event_in_ledger_and_detail(seeded_client, seeded_db, headers):
+    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
+                         account_snapshot={"game_account": "historical-backdated-sales"})
+    for index, day in enumerate([6, 5]):
+        ts = datetime(2026, 12, day, 16, 31)
+        seeded_db.add(OrderEvent(order_id=order.id, event_no=f"{order.order_no}-S{index}", event_type="SELL",
+                                 amount="10", occurred_on=ts.date(), posted_at=ts, is_posted=True,
+                                 created_by="pytest", updated_by="pytest"))
+        seeded_db.flush()
+    seeded_db.commit()
+    listed = seeded_client.get(f"/api/orders/{order.id}/ledger-row", headers=headers).json()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    current_id = detail["orders"][0]["latest_sale_event_id"]
+    current_row = next(row for row in detail["detail_view"]["execution_rows"] if row["event_id"] == current_id)
+    assert listed["sale_at"] == current_row["occurred_at"] == detail["detail_view"]["lifecycle"]["sold_at"] == "2026-12-06T16:31:00"
+
+
+def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamps(seeded_db, seeded_client, headers):
     order = _order(seeded_db)
     account = seeded_db.get(Account, order.account_id)
     assert account is not None
@@ -292,6 +309,7 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
         actor="sale-user",
         pool_id=2,
     )
+    sale.posted_at = datetime(2026, 10, 4, 16, 31)
     sale.created_at = datetime(2026, 10, 17, 16, 45, 0)
     seeded_db.flush()
 
@@ -300,7 +318,18 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     assert row["inventory_entry_at"] == datetime(2026, 10, 1, 9, 30, 0)
     assert row["inventory_operator"] is None
     # 售卖时间取卖出事件的业务发生日 D，与 created_at 无关（created_at 是写入时刻）。
-    assert row["sale_at"] == datetime(2026, 10, 4, 0, 0, 0)
+    assert row["sale_at"] == datetime(2026, 10, 4, 16, 31)
+    seeded_db.commit()
+    changed_time = "2026-12-06T17:42:00"
+    saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": sale.id, "amount": "150.00", "expected_amount": "150.00", "occurred_at": changed_time,
+        "expected": {"occurred_at": "2026-10-04T16:31:00"},
+    }]})
+    assert saved.status_code == 200, saved.text
+    listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()["detail_view"]
+    assert listed["sale_at"] == detail["lifecycle"]["sold_at"] == changed_time
+    assert next(entry["occurred_at"] for entry in detail["execution_rows"] if entry["event_id"] == sale.id) == changed_time
     assert row["sale_operator"] is None
 
     from app.domain.users import User

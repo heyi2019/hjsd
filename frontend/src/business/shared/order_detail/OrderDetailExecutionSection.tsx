@@ -1,5 +1,5 @@
 import { Input } from "antd";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
@@ -80,6 +80,11 @@ export function OrderDetailExecutionSection({
         const draftValue = event
           ? eventDrafts?.[event.id]?.occurred_at ?? event.occurred_at ?? ""
           : orderDrafts?.[item.orderId]?.occurred_at || value;
+        const updateTime = (next: Dayjs | null) => {
+          const changes = { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" };
+          if (event) onEventEdit?.(event, changes);
+          else onOrderEdit?.(item.orderId, changes);
+        };
         return (
           <DateField
             showTime={{ format: "HH:mm" }}
@@ -87,9 +92,7 @@ export function OrderDetailExecutionSection({
             minuteStep={1}
             aria-label={`编辑执行时间 ${item.action}`}
             value={draftValue ? dayjs(draftValue) : null}
-            onChange={(next) => event
-              ? onEventEdit?.(event, { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" })
-              : onOrderEdit?.(item.orderId, { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" })}
+            onChange={updateTime}
           />
         );
       },

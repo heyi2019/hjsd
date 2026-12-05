@@ -1,6 +1,6 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
-import { DatePicker, Form, InputNumber } from "antd";
+import { Form, InputNumber } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -9,7 +9,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, ErrorBanner, MoneyText, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyText, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -239,7 +239,7 @@ export function OrderConsignmentModal(props: {
             />
           </CfgItem>
           <CfgItem name="listed_at" label="上架时间" rules={[{ required: true, message: "请选择上架时间" }]}>
-            <DatePicker aria-label="上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
+            <DateField aria-label="上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
           <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
           <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>

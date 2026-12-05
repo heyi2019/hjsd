@@ -1,12 +1,20 @@
 """订单售出日期：与订单台账的售出事件选择口径一致。"""
 from collections.abc import Iterable
 from datetime import date
+from typing import Any
 
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType, IN_STOCK_ORDER_TYPES, OrderStatus
 from app.domain.trade_models.order import Order, OrderEvent
+
+
+def latest_sale_event(order_type: str, events: Iterable[Any]):
+    sales = (event for event in events if event.event_type == EventType.SELL.value)
+    if order_type in IN_STOCK_ORDER_TYPES:
+        return max(sales, key=lambda event: event.id, default=None)
+    return max(sales, key=lambda event: (event.occurred_on, event.id), default=None)
 
 
 def order_sale_date_expression():

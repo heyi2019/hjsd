@@ -34,6 +34,38 @@ def test_detail_normalizes_mixed_operation_timestamps_before_sorting(seeded_clie
     assert event["form_extra"]["listed_at"] == "2026-10-01T10:00:00"
 
 
+@pytest.mark.parametrize(("kind", "key"), [
+    ("CONSIGNMENT", "consignment"), ("UNLIST", "unlist"), ("DESCRIPTION", "description"), ("IMAGE", "images"),
+])
+def test_edited_operation_time_matches_execution_rows(seeded_client, seeded_db, headers, kind, key):
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 12, 1), actor="pytest",
+                         account_snapshot={"game_account": "operation-time"})
+    extra = {}
+    if kind in {"CONSIGNMENT", "UNLIST"}:
+        extra = {"consignment_platforms": ["平台甲"]}
+    if kind == "UNLIST":
+        listing, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                                occurred_on=order.trade_date, actor="pytest", form_extra=extra)
+        extra = {**extra, "consignment_event_id": listing.id, "platform_unlist_scope": "PLATFORM"}
+    event, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type=kind,
+                          occurred_on=order.trade_date, actor="pytest", form_extra=extra)
+    seeded_db.commit()
+    selected = "2026-12-06T16:31:00"
+    saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": event.id, "amount": "0", "expected_amount": "0", "occurred_at": selected,
+        "expected": event_original(seeded_db, event.id, "occurred_at"),
+    }]})
+    assert saved.status_code == 200, saved.text
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    view = detail["detail_view"]
+    assert next(row["occurred_at"] for row in view["operation_rows"] if row["key"] == key) == selected
+    assert next(row["occurred_at"] for row in view["execution_rows"] if row["event_id"] == event.id) == selected
+    if kind == "CONSIGNMENT":
+        assert detail["orders"][0]["active_consignments"][0]["listed_at"] == selected
+    if kind == "UNLIST":
+        assert view["lifecycle"]["removed_at"] == selected
+
+
 def test_new_unlisting_requires_valid_active_listing_and_stores_event_id(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="select-active-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)

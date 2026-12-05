@@ -16,6 +16,7 @@ export function mergeLedgerOrderWithDetail(order: Order, detail: Pick<AccountExe
     account_game_type: account.game_type ?? order.account_game_type,
     account_game_account: account.game_account ?? order.account_game_account,
     account_status: account.status ?? order.account_status,
+    inventory_entry_at: account.inventory_entry_at ?? order.inventory_entry_at,
     cost_amount: account.cost_amount ?? order.cost_amount,
     stock_no: account.stock_no ?? order.stock_no,
   };
@@ -25,7 +26,7 @@ export function mergeLedgerOrderWithDetail(order: Order, detail: Pick<AccountExe
  * 台账表格的展开详情缓存与账号内联编辑枢纽。
  * 订单与库存必须已有明确绑定，编辑器不负责补建库存档案。
  */
-export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountExecutionDetail) => void; actionRequest?: LatestRequest } = {}) {
+export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountExecutionDetail) => void; onRefreshFailed?: () => void; actionRequest?: LatestRequest } = {}) {
   const [expandedOrderIds, setExpandedOrderIds] = useState<string[]>([]);
   const [ledgerOrderDetails, setLedgerOrderDetails] = useState<Record<number, AccountExecutionDetail>>({});
   const [ledgerOrderDetailLoading, setLedgerOrderDetailLoading] = useState<Record<number, boolean>>({});
@@ -121,6 +122,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
         Object.entries(current).filter(([, cached]) => cached.account.id !== accountId),
       ));
       setExpandedOrderIds([]);
+      params.onRefreshFailed?.();
     },
   });
 

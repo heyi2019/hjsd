@@ -1,3 +1,4 @@
+import { selectDifferentDay } from "@fixtures/selectDifferentDay";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
@@ -261,13 +262,14 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(await screen.findByText(/本系统（上架于 2026-10-01 09:30）/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    const unlistedAt = await selectDifferentDay("下架时间");
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       88,
       expect.objectContaining({
         reason: "代挂结束",
-        unlisted_at: expect.any(String),
+        unlisted_at: unlistedAt,
       }),
      expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
@@ -280,8 +282,9 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(modal.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByLabelText("下架原因"), "平台停售");
+    const unlistedAt = await selectDifferentDay("下架时间");
     await ui.click(screen.getByRole("button", { name: "确认下架" }));
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(88, expect.objectContaining({ reason: "平台停售", form_extra: expect.objectContaining({ consignment_event_id: 801 }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(88, expect.objectContaining({ reason: "平台停售", form_extra: expect.objectContaining({ consignment_event_id: 801, platform_unlisted_at: unlistedAt }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("平台下架后已展开的库存订单详情显示新的下架记录", async () => {

@@ -10,6 +10,14 @@ export const dateValueProps = (value: unknown) => ({
 export const dateValueFromEvent = (value: Dayjs | null) => value?.format("YYYY-MM-DD") ?? undefined;
 
 export function DateField(props: DatePickerProps) {
-  const { format = "YYYY-MM-DD", className, ...rest } = props;
-  return <DatePicker {...rest} format={format} className={["ui-control-full", className].filter(Boolean).join(" ")} />;
+  const { format = "YYYY-MM-DD", className, onCalendarChange, onChange, needConfirm, ...rest } = props;
+  const immediateTime = Boolean(rest.showTime && !rest.multiple && needConfirm !== true);
+  return <DatePicker {...rest} format={format} className={["ui-control-full", className].filter(Boolean).join(" ")}
+    needConfirm={immediateTime ? false : needConfirm}
+    onChange={onChange}
+    onCalendarChange={(value, text, info) => {
+      onCalendarChange?.(value, text, info);
+      if (immediateTime && dayjs.isDayjs(value)) onChange?.(value, text);
+    }}
+  />;
 }

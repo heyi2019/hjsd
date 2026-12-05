@@ -1,9 +1,11 @@
+import { selectDifferentDay } from "@fixtures/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 import { groupOperationEvents, OrderDetail } from "@/business/shared/order_detail/OrderDetail";
+import { OrderDetailOperationSection } from "@/business/shared/order_detail/OrderDetailOperationSection";
 import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
 import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
 import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
@@ -138,6 +140,37 @@ describe("OrderDetail", () => {
     rerender(<OrderDetailMoneyInput label="金额" value="00000000000000001.00" onChange={vi.fn()} />);
     expect(screen.getByLabelText("金额")).toHaveAttribute("aria-invalid", "false");
   });
+  it.each([
+    ["INBOUND", "提号入库", "BUY"], ["OUTBOUND", "账号售出", "SELL"],
+    ["OPERATING", "买号交付", "DELIVER"], ["OPERATING", "取消", "CANCEL"],
+  ] as const)("%s %s 选日期后直接保存保留新日期和原时分", async (category, action, eventType) => {
+    const onEventEdit = vi.fn();
+    const event = { id: 73, event_type: eventType, occurred_at: "2026-12-01T16:31:00", amount: "11520.00", cashflows: [] } as never;
+    renderLight(<>
+      <OrderDetailExecutionSection editing employees={[]} onEventEdit={onEventEdit} rows={[{
+        key: "buy", orderId: 73, category, action, occurredAt: "2026-12-01 16:31",
+        operator: "三三", amount: "11520.00", note: "提号", platform: "-", event,
+      }]} />
+      <button>保存修改</button>
+    </>);
+    await userEvent.click(screen.getByLabelText(`编辑执行时间 ${action}`));
+    await userEvent.click(await screen.findByTitle("2026-12-06"));
+    await userEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(onEventEdit).toHaveBeenCalledWith(event, { occurred_at: "2026-12-06T16:31:00" });
+  });
+
+  it.each([
+    ["consignment", "上架平台"], ["unlist", "下架平台"], ["description", "描述"], ["images", "作图"],
+  ])("运营信息的%s日期直接保存", async (key, action) => {
+    const edit = vi.fn();
+    const event = { id: 12, occurred_at: "2026-12-01T16:31:00" } as never;
+    renderLight(<><OrderDetailOperationSection meta={emptyMeta} editing onEventEdit={edit}
+      operationEvents={{ [key]: [event] }} /><button>保存修改</button></>);
+    const selected = await selectDifferentDay(`编辑${action}时间`);
+    await userEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(edit).toHaveBeenCalledWith(event, { occurred_at: selected + ":00" });
+  });
+
   it("清空执行金额时在字段旁提示", () => {
     const event = { id: 7, event_type: "BUY", amount: "100.00", cashflows: [{}] } as never;
     renderLight(<OrderDetailExecutionSection editing employees={[]} rows={[{ key: "event-7", orderId: 1, category: "INBOUND", action: "入库", occurredAt: "-", operator: "-", amount: "100.00", note: "-", platform: "-", event }]} eventDrafts={{ 7: { id: 7, amount: "", expected_amount: "100.00" } as never }} />);
@@ -739,8 +772,9 @@ describe("OrderDetail", () => {
     const amount = within(financeRow).getByLabelText("编辑金额");
     await userEvent.clear(amount);
     await userEvent.type(amount, "88.50");
+    const createdAt = await selectDifferentDay("编辑创建时间");
     await userEvent.click(within(financeRow).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(36, 36, expect.objectContaining({ amount: "88.50" })));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(36, 36, expect.objectContaining({ amount: "88.50", created_at: createdAt + ":00" })));
     expect(changed).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "保存修改" })).toBeInTheDocument();
   });

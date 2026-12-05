@@ -1,4 +1,4 @@
-import { DatePicker, Form, Input } from "antd";
+import { Form, Input } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -7,7 +7,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -198,7 +198,7 @@ export function OrderPlatformOffsaleModal(props: {
             />
           </CfgItem>
           <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
-            <DatePicker aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
+            <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
           <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
             <Input aria-label="下架原因" placeholder="请输入平台下架原因" />

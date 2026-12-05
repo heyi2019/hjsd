@@ -221,6 +221,11 @@ def test_inventory_offsale_without_platform_listing_keeps_unlisted_time(seeded_d
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200, detail.text
     assert detail.json()["detail_view"]["lifecycle"]["removed_at"] == "2026-11-02T12:00:00"
+    from app.business.orders.mutations import update_order
+    update_order(seeded_db, order.id, actor="pytest", trade_date=date(2026, 12, 1))
+    seeded_db.commit()
+    shifted = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    assert shifted["detail_view"]["lifecycle"]["removed_at"] == "2026-12-02T12:00:00"
 
 
 def test_historical_system_unlisting_has_consistent_execution_and_export_platform(seeded_db, seeded_client, headers):

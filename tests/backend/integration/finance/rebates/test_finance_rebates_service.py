@@ -276,6 +276,10 @@ def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):
     assert updated.json()["operator_user_ids"] == [1]
     listed = seeded_client.get("/api/rebates", headers=headers, params={"source_order_id": record.source_order_id})
     assert listed.json()[0]["collected_at"] == "2026-10-18T14:32:00"
+    detail = seeded_client.get(f"/api/orders/{record.source_order_id}/execution-detail", headers=headers).json()
+    assert detail["orders"][0]["rebates"][0]["collected_at"] == listed.json()[0]["collected_at"]
+    assert next(row["occurred_at"] for row in detail["detail_view"]["finance_rows"]
+                if row["type"] == "返点收入") == listed.json()[0]["collected_at"]
     removed = seeded_client.delete(f"/api/rebates/{record.id}", headers=headers)
     assert removed.status_code == 204, removed.text
     assert seeded_client.get("/api/rebates", headers=headers, params={"source_order_id": record.source_order_id}).json() == []

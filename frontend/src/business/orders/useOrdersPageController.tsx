@@ -46,7 +46,9 @@ export function useOrdersPageController(params: {
       setOrders((current) => current.map((order) => order.account_id === detail.account.id
         ? mergeLedgerOrderWithDetail(order, detail)
         : order));
+      void load();
     },
+    onRefreshFailed: load,
   });
   const { loadLedgerDetail, openLedgerEditor, ensureEmployees } = inlineEdit;
   useEffect(() => {

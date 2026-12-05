@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from app.core.input_validation import required_text
 from app.core.money import to_money
@@ -189,6 +190,7 @@ def _apply_account_effect(
     amount: Decimal,
     *,
     offset_event: OrderEvent | None = None,
+    reopened_at: datetime | None = None,
     cancel_fully_consumed: bool = True,
     actor: str | None = None,
 ) -> None:
@@ -201,6 +203,8 @@ def _apply_account_effect(
     if event_type == EventType.BUY.value:
         account.cost_amount = to_money(account.cost_amount) + amount
         account.buy_date = order.trade_date
+        if reopened_at is not None:
+            account.inventory_entry_at = reopened_at
         # 买号统一使用 BUY_STOCK；全款/分期由 SELL 的 SALE_MODE 属性区分，
         # 不再把“信用买入”伪装成账号状态动作。
         target = ACCOUNT_TRANSITIONS.get(account.status, {}).get("BUY_STOCK")

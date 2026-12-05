@@ -1,3 +1,4 @@
+import { selectDifferentDay } from "@fixtures/selectDifferentDay";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,8 +108,9 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(platform);
     await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
     await ui.type(screen.getByRole("spinbutton", { name: "寄售价格" }), "9999999999999999.99");
+    const listedAt = await selectDifferentDay("上架时间");
     await ui.click(screen.getByRole("button", { name: "确认上架" }));
-    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(21, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_price: "9999999999999999.99" }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(21, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_price: "9999999999999999.99", listed_at: listedAt }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
   it("寄售平台词典加载失败时提示并允许重试", async () => {

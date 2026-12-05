@@ -161,6 +161,8 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
         occurred_on=D1, actor="pytest", pool_id=1,
     )
     post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("1200"), occurred_on=D1, actor="pytest", pool_id=1)
+    buy_event.posted_at = datetime.combine(D1, datetime.min.time()).replace(hour=16, minute=31)
+    account.inventory_entry_at = buy_event.posted_at
     assert account.buy_date == D1
 
     # 旧模型返点：collected_on = D1（无 REBATE 事件）
@@ -194,6 +196,7 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
     seeded_db.expire_all()
 
     assert seeded_db.get(OrderEvent, buy_event.id).occurred_on == D2
+    assert seeded_db.get(Account, account.id).inventory_entry_at == datetime(2026, 10, 10, 16, 31)
     assert seeded_db.get(Account, account.id).buy_date == D2
     rebate = seeded_db.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order.id))
     assert rebate.collected_on == D2
@@ -284,6 +287,8 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
     assert detail_order["occurred_at"].startswith(D2.isoformat())
     event_view = next(item for item in detail_order["events"] if item["id"] == event_id)
     assert event_view["occurred_at"].startswith(expected_event_date.isoformat())
+    listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
+    assert listed["inventory_entry_at"] == event_view["occurred_at"]
     date_by_flow = {flow.flow_no: flow.occurred_on.isoformat() for flow in flows}
     for row in detail["detail_view"]["finance_rows"]:
         if row["flow_no"] in date_by_flow:
@@ -376,3 +381,27 @@ def test_order_date_shift_with_linked_cashflow_time_edit(seeded_client, seeded_d
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event_id).occurred_on == D2 + timedelta(days=5)
     assert seeded_db.scalar(select(Cashflow).where(Cashflow.flow_no == flow_no)).occurred_on == D2 + timedelta(days=5)
+
+
+@pytest.mark.parametrize("days", [31, -10])
+def test_installment_actual_dates_shift_with_receipt_and_delivery(seeded_db, days):
+    from _installment_service_data import _contract
+    from app.business.installments.delivery import deliver
+    from app.business.installments.repayments.pay import pay
+
+    order, _ = _recovery_order(seeded_db)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D1, actor="pytest")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", periods=1, first_due_on=D1)
+    pay(seeded_db, contract.id, amount=100, paid_on=D1, period_no=0, actor="pytest")
+    _, schedule = pay(seeded_db, contract.id, amount=300, paid_on=D1 + timedelta(days=3), period_no=1, actor="pytest")
+    deliver(seeded_db, contract.id, delivered_on=D1 + timedelta(days=4), note="换绑", actor="pytest")
+    due = schedule.due_on
+    target = D1 + timedelta(days=days)
+    update_order(seeded_db, order.id, actor="pytest", trade_date=target)
+    seeded_db.expire_all()
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id,
+                            Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.amount == 300))
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "DELIVER"))
+    assert (schedule.received_on, contract.delivered_on) == (flow.occurred_on, event.occurred_on) == (
+        target + timedelta(days=3), target + timedelta(days=4))
+    assert (schedule.due_on, contract.first_due_on) == (due, D1)

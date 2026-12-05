@@ -213,6 +213,10 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     updated = response.json()
     assert updated["amount"] == "35.50" and updated["created_at"] == "2026-10-05T12:34:00"
     assert updated["note"] == ("新备注" if kind == "MANUAL" else "买号返点")
+    listed = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json()
+    detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()["detail_view"]
+    assert next(item["created_at"] for item in listed if item["id"] == flow_id) == changed["created_at"]
+    assert next(item["occurred_at"] for item in detail["finance_rows"] if item["flow_no"] == flow_no) == changed["created_at"]
     assert updated["operator_user_ids"] == [2]
     seeded_db.expire_all()
     flow = seeded_db.get(Cashflow, flow_id)

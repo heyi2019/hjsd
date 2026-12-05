@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.shared.order_sale import latest_sale_event
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,7 @@ from app.business.orders.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
-from app.business.shared.order_detail.timestamps import historical_sale_timestamp
+from app.business.shared.order_detail.timestamps import sale_timestamp
 from app.settings.field_definitions.classification import classification_for_order_type
 
 
@@ -111,16 +111,10 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         amounts = amount_summaries[order.id]
         block_reason = allocation_block_reason(order.status, installment.status if installment else None)
         latest = events[0] if events else None
-        sale_events = [event for event in events if event.event_type == "SELL"]
-        sale_event = (
-            max(sale_events, key=lambda event: event.id)
-            if sale_events and order.order_type in IN_STOCK_ORDER_TYPES
-            else next(iter(sale_events), None)
-        )
+        sale_event = latest_sale_event(order.order_type, events)
         party = parties.get(order.id)
-        # 导入时保留精确售卖时刻；普通仅有业务日期的事件仍按当天零点显示。
         sale_at = (
-            historical_sale_timestamp(sale_event) or datetime.combine(sale_event.occurred_on, datetime.min.time())
+            sale_timestamp(sale_event)
             if sale_event
             else installment.created_at if installment else None
         )

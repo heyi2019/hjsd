@@ -335,3 +335,67 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
     await expect.poll(() => note.evaluate((el: HTMLTextAreaElement) => el.scrollHeight <= el.clientHeight + 1), { message: `${width}px 备注应完整显示` }).toBe(true);
   }
 });
+
+test("提号入库直接保存新日期后，库存列表和操作明细都保留新时间", async ({ page, request }) => {
+  const base = apiBase();
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
+    order_type: "TH", trade_date: "2026-12-01",
+    account_snapshot: { game_account: `e2e-entry-time-${Date.now()}`, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = await created.json();
+  const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
+    event_type: "BUY", amount: "11520.00", occurred_on: "2026-12-01", operator_user_ids: [1],
+  } });
+  expect(posted.status(), await posted.text()).toBe(201);
+
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
+  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  const picker = page.getByLabel("编辑执行时间 提号入库");
+  const expected = "2026-12-06 " + (await picker.inputValue()).slice(11);
+  await picker.click();
+  await page.getByTitle("2026-12-06", { exact: true }).click();
+  await page.getByRole("button", { name: "保存修改" }).click();
+  await expect(row.getByText(expected, { exact: true })).toBeVisible();
+
+  await page.goto("/#/business/inventory");
+  const stock = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
+  await expect(stock.getByText(expected, { exact: true })).toBeVisible();
+  await stock.getByRole("cell", { name: order.order_no, exact: true }).click();
+  const inbound = page.getByRole("cell", { name: "提号入库", exact: true }).locator("..");
+  await expect(inbound.getByText(expected, { exact: true })).toBeVisible();
+});
+
+test("售出动作改时分后订单台账直接显示新时间", async ({ page, request }) => {
+  const base = apiBase();
+  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
+    order_type: "HS", trade_date: TRADE_DATE, account_snapshot: { game_account: `sale-clock-${Date.now()}` },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = await created.json();
+  for (const [type, amount] of [["BUY", "100"], ["SELL", "150"]]) {
+    const posted = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
+      event_type: type, amount, occurred_on: TRADE_DATE, operator_user_ids: [1],
+    } });
+    expect(posted.status(), await posted.text()).toBe(201);
+  }
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
+  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByLabel("编辑执行时间 账号售出").click();
+  await page.getByTitle("2026-10-18", { exact: true }).click();
+  await page.locator('[data-type="hour"] [data-value="16"]').click();
+  await page.locator('[data-type="minute"] [data-value="31"]').click();
+  await page.getByRole("button", { name: "保存修改" }).click();
+  const expected = "2026-10-18 16:31";
+  await expect(row.getByText(expected, { exact: true })).toBeVisible();
+  const action = page.getByRole("cell", { name: "账号售出", exact: true }).locator("..");
+  await expect(action.getByText(expected, { exact: true })).toBeVisible();
+});

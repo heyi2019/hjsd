@@ -132,6 +132,9 @@ class TestInstallmentsApi:
         detail = seeded_client.get(f"/api/orders/{new_order_id}/execution-detail", headers=headers)
         assert detail.status_code == 200, detail.text
         assert Decimal(detail.json()["finance_summary"]["total_expense"]) == Decimal("200.00")
+        inbound, = [row for row in detail.json()["detail_view"]["execution_rows"] if row["category"] == "INBOUND"]
+        assert inbound["occurred_at"][:10] == TODAY.isoformat()
+        assert rows[0]["account"]["inventory_entry_at"] == inbound["occurred_at"]
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         sale = seeded_client.post(f"/api/orders/{new_order_id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "amount": "500", "occurred_on": TODAY.isoformat(), "pool_id": pool.id,

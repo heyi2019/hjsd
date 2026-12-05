@@ -40,6 +40,7 @@ from app.settings.field_definitions.order_types import require_order_type_by_cod
 from app.settings.field_definitions.sequences import next_order_no
 from app.shared.business_numbering import event_no as next_event_no
 from app.core.time import now_second
+from app.business.shared.order_detail.timestamps import business_timestamp
 
 
 def recover_account(
@@ -101,6 +102,8 @@ def recover_account(
         extra_values=account.form_extra,
     )
     new_account.cost_amount = cost
+    posted_at = now_second()
+    new_account.inventory_entry_at = business_timestamp(occurred_on, posted_at)
     new_account.buy_date = occurred_on
     order_type = require_order_type_by_code(session, order.order_type)
     account_snapshot = {
@@ -132,7 +135,7 @@ def recover_account(
         event_no=next_event_no(session, order_no=new_order.order_no,
                                order_id=new_order.id, event_type=EventType.BUY.value),
         order_id=new_order.id, event_type=EventType.BUY.value, amount=cost,
-        portion="GROSS", occurred_on=occurred_on, is_posted=True, posted_at=now_second(),
+        portion="GROSS", occurred_on=occurred_on, is_posted=True, posted_at=posted_at,
         source_type="INSTALLMENT_RECOVERY", source_id=installment.inst_no,
         note="逾期回收成本（非现金）", created_by=actor, updated_by=actor,
     ))

@@ -2,7 +2,10 @@
 from decimal import Decimal
 
 from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.domain.trade_models.order import OrderEvent
 
 from app.shared.audit import record_audit
 from app.shared.option_snapshots import option_label_maps
@@ -33,9 +36,17 @@ def _with_consignment_labels(db: Session, old_extra: dict, new_extra: dict) -> d
 
 
 def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
+    # 同一请求只编辑一张订单；历史 BUY 可改自己的流水，只有最后登记的 BUY 代表当前库存。
+    buy_order_id = next((change.event.order_id for change in changes
+                         if change.event.event_type == "BUY" and change.item.occurred_at is not None), None)
+    current_buy_id = None
+    if buy_order_id is not None:
+        current_buy_id = db.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == buy_order_id, OrderEvent.event_type == "BUY", OrderEvent.is_posted.is_(True),
+        ).order_by(OrderEvent.id.desc()).limit(1))
     for change in changes:
         event, flow, item, rebate = change.event, change.flow, change.item, change.rebate
-        sync_inventory_entry_time = event.event_type == "BUY" and item.occurred_at is not None
+        sync_inventory_entry_time = event.id == current_buy_id and item.occurred_at is not None
         rebate_before = ({"amount": str(rebate.amount), "collected_on": rebate.collected_on.isoformat(), "note": rebate.note,
                           "operator_user_ids": rebate.operator_user_ids, "form_extra": rebate.form_extra} if rebate is not None else None)
         occurred_at = event.posted_at or event.created_at
@@ -65,13 +76,6 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             if sync_inventory_entry_time:
                 change.account.inventory_entry_at = occurred_at
                 change.account.updated_by = actor
-            operation_type = (event.form_extra or {}).get("operation_type")
-            if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
-                event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
-            elif event.event_type == "OPERATE" and operation_type == "UNLIST":
-                event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
-            elif event.event_type == "SELL" and "historical_sale_at" in (event.form_extra or {}):
-                event.form_extra = {**event.form_extra, "historical_sale_at": occurred_at.isoformat()}
             if flow is not None:
                 flow.occurred_on = occurred_at.date()
                 flow.created_at = occurred_at
@@ -99,13 +103,15 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
                                 if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
                                 else item.form_extra)
-            # 同时修改平台与时间时，时间字段仍以时间控件为准，避免完整草稿里的旧值覆盖新时间。
-            if item.occurred_at is not None:
-                operation_type = (event.form_extra or {}).get("operation_type")
-                if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
-                    event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
-                elif event.event_type == "OPERATE" and operation_type == "UNLIST":
-                    event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
+        # 完整草稿可能仍带旧时间，最后以本次选定的业务时刻为准。
+        if item.occurred_at is not None:
+            operation_type = (event.form_extra or {}).get("operation_type")
+            if event.event_type == "OPERATE" and operation_type == "CONSIGNMENT":
+                event.form_extra = {**(event.form_extra or {}), "listed_at": occurred_at.isoformat()}
+            elif event.event_type == "OPERATE" and operation_type == "UNLIST":
+                event.form_extra = {**(event.form_extra or {}), "platform_unlisted_at": occurred_at.isoformat()}
+            elif event.event_type == "SELL" and "historical_sale_at" in (event.form_extra or {}):
+                event.form_extra = {**event.form_extra, "historical_sale_at": occurred_at.isoformat()}
         if item.operator_user_ids is not None:
             event.operator_user_ids = item.operator_user_ids
             if flow is not None:

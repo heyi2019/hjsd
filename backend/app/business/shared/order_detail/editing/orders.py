@@ -9,7 +9,7 @@ from app.shared.option_snapshots import update_option_label_snapshot
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.date_shift import shift_accounting_dates
 from app.shared.form_field_rules import validate_business_responsible
 from ..timestamps import business_timestamp
@@ -60,11 +60,19 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
             before["inventory_entry_at"] = (
                 account.inventory_entry_at.isoformat() if account.inventory_entry_at else None
             )
+            order.created_at = occurred_at
             if occurred_at.date() != order.trade_date:
                 shift_info = shift_accounting_dates(db, order, actor=user.username, new_trade_date=occurred_at.date())
-            order.created_at = occurred_at
+            else:
+                buy = db.scalar(
+                    select(OrderEvent)
+                    .where(OrderEvent.order_id == order.id, OrderEvent.event_type == "BUY", OrderEvent.is_posted.is_(True))
+                    .order_by(OrderEvent.id.desc()).limit(1)
+                )
+                account.inventory_entry_at = (
+                    business_timestamp(buy.occurred_on, buy.posted_at or buy.created_at) if buy else occurred_at
+                )
             order.trade_date = occurred_at.date()
-            account.inventory_entry_at = occurred_at
             account.updated_by = user.username
         order.updated_by = user.username
         after = {"note": order.note, "trade_date": order.trade_date.isoformat(), "occurred_at": order.created_at.isoformat() if order.created_at else None, "operator": order.created_by, "form_extra": order.form_extra, **shift_info}

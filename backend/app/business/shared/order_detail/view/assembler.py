@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.shared.order_sale import latest_sale_event
 from app.business.shared.listing_state import active_listings_from_events
 
 from ..timestamps import business_timestamp
@@ -27,6 +28,7 @@ def build_order_outputs(
     outputs: list[AccountExecutionOrderOut] = []
     for order in orders:
         events = events_by_order.get(order.id, [])
+        sale = latest_sale_event(order.order_type, events)
         events_by_id = {event.id: event for event in events}
         active = active_listings_from_events(events) if order.status != "CANCELLED" else set()
         extra_values = order_extra_values.get(order.id, {})
@@ -51,7 +53,7 @@ def build_order_outputs(
                 counterparties=counterparties_by_order.get(order.id, []),
                 rebates=rebates_by_order.get(order.id, []),
                 events=events,
-                latest_sale_event_id=max((event.id for event in events if event.event_type == "SELL"), default=None),
+                latest_sale_event_id=sale.id if sale else None,
                 active_consignments=[{
                     "event_id": event_id,
                     "platform": platform,

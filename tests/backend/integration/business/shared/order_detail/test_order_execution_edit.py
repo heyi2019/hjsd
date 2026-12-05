@@ -838,6 +838,72 @@ def test_order_detail_cannot_move_deposit_flow_to_another_pool(seeded_client, se
 
 
 
+@pytest.mark.parametrize("action", ["DELIVER", "CANCEL"])
+def test_edited_delivery_or_cancellation_time_in_ledger_and_detail(seeded_client, seeded_db, headers, action):
+    day = date(2026, 12, 1)
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": "delivery-cancel-time"})
+    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
+    fields = ({"delivery_direction": "BUY", "note": "买号换绑凭证", "bound_phone": "13700000001",
+               "bound_phone_owner": "买号绑定人"} if action == "DELIVER" else
+              {"amount": "20", "offset_event_id": buy.id, "pool_id": buy.pool_id, "reason": "退款"})
+    event, _ = post_event(seeded_db, order.id, event_type=action, occurred_on=day, actor="pytest", **fields)
+    seeded_db.commit()
+    new_time = "2026-12-06T16:31:00"
+    saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": event.id, "amount": str(event.amount), "expected_amount": str(event.amount),
+        "expected": event_original(seeded_db, event.id, "occurred_at"), "occurred_at": new_time,
+    }]})
+    if action == "CANCEL":
+        assert saved.status_code == 422 and "已冲销" in saved.json()["message"]
+        new_time = "2026-12-01T16:31:00"
+        saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": event.id, "amount": str(event.amount), "expected_amount": str(event.amount),
+            "expected": event_original(seeded_db, event.id, "occurred_at"), "occurred_at": new_time,
+        }]})
+    assert saved.status_code == 200, saved.text
+    listed = seeded_client.get(f"/api/orders/{order.id}/ledger-row", headers=headers).json()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()["detail_view"]
+    assert (listed["last_event_type"], listed["last_event_on"]) == (action, new_time[:10])
+    assert next(row["occurred_at"] for row in detail["execution_rows"] if row["event_id"] == event.id) == new_time
+    if action == "CANCEL":
+        assert next(row["occurred_at"] for row in detail["finance_rows"] if row["event_id"] == event.id) == new_time
+
+
+def test_pickup_time_shown_in_inventory_and_execution_after_edit(seeded_client, seeded_db, headers):
+    account = create_account(seeded_db, game_account="pickup-time-check", business_mode="DISTRIBUTION",
+                             inventory_type="PICKUP", actor="pytest")
+    order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 11, 6),
+                         actor="pytest", account_id=account.id)
+    event, _ = post_event(seeded_db, order.id, event_type="BUY", amount="11520.00",
+                          occurred_on=date(2026, 11, 6), actor="pytest")
+    event.posted_at = datetime(2026, 11, 6, 16, 31)
+    account.inventory_entry_at = datetime(2026, 12, 1, 0, 31)
+    order_id, order_no, event_id = order.id, order.order_no, event.id
+    seeded_db.commit()
+
+    def shown_times():
+        ledger = seeded_client.get("/api/stocks/inventory/ledger", params={"keyword": order_no}, headers=headers)
+        assert ledger.status_code == 200, ledger.text
+        stock, = ledger.json()["items"]
+        assert stock["order"]["id"] == order_id
+        detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers)
+        assert detail.status_code == 200, detail.text
+        inbound, = [row for row in detail.json()["detail_view"]["execution_rows"] if row["category"] == "INBOUND"]
+        assert inbound["event_id"] == event_id and inbound["action"] == "提号入库"
+        return stock["account"]["inventory_entry_at"], inbound["occurred_at"]
+
+    stock_time, action_time = shown_times()
+    assert (stock_time, action_time) == ("2026-12-01T00:31:00", "2026-11-06T16:31:00")
+    new_time = "2026-12-06T16:31:00"
+    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [{
+        "id": event_id, "amount": "11520.00", "expected_amount": "11520.00",
+        "expected": {"occurred_at": action_time}, "occurred_at": new_time,
+    }]})
+    assert saved.status_code == 200, saved.text
+    assert shown_times() == (new_time, new_time)
+
+
 @pytest.mark.parametrize("original_day,new_day", [(1, 4), (4, 1)])
 @pytest.mark.parametrize("order_type,business_mode,inventory_type", [("HS", "SELF", "RECOVERY"), ("TH", "DISTRIBUTION", "PICKUP")])
 def test_event_date_can_move_across_reconciliation_without_rewriting_snapshot(seeded_client, seeded_db, headers, original_day, new_day, order_type, business_mode, inventory_type):

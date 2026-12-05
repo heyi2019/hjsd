@@ -318,7 +318,11 @@ def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded
     assert shifted.json()["items"][0]["sale_at"] == "2026-10-02T14:35:45"
 
 
-def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize(("selected", "duration", "edit_extra"), [
+    ("2026-10-02T15:10:00", "1天6小时40分", False),
+    ("2026-10-01T15:10:00", "6小时40分", True),
+])
+def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, seeded_db, headers, selected, duration, edit_extra):
     from sqlalchemy import select
     from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
@@ -334,13 +338,18 @@ def test_editing_imported_sale_time_updates_order_elapsed_time(seeded_client, se
     assert imported.status_code == 200, imported.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0984"))
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
-    edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
-        "id": event.id, "expected_amount": "150", "amount": "150", "occurred_at": "2026-10-02T15:10:00",
-     "expected": event_original(seeded_db, event.id, 'occurred_at')}]})
+    edit = {"id": event.id, "expected_amount": "150", "amount": "150", "occurred_at": selected,
+            "expected": event_original(seeded_db, event.id, "occurred_at")}
+    if edit_extra:
+        edit["expected"].update(event_original(seeded_db, event.id, "form_extra"))
+        edit["form_extra"] = {**event.form_extra, "bound_phone_owner": "新绑定人"}
+    edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [edit]})
     assert edited.status_code == 200, edited.text
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": "HS0984"})
     item = listed.json()["items"][0]
-    assert (item["sale_at"], item["in_hand_time"]) == ("2026-10-02T15:10:00", "1天6小时40分")
+    assert (item["sale_at"], item["in_hand_time"]) == (selected, duration)
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    assert detail["detail_view"]["lifecycle"]["sold_at"] == selected
 
 
 def test_import_preserves_required_business_operator_instead_of_guessing(seeded_client, seeded_db, headers):

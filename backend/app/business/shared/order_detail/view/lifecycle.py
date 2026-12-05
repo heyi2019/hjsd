@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 def build_lifecycle(orders: list[AccountExecutionOrderOut]) -> DetailLifecycleOut:
     sell = max(
-        (event for order in orders for event in order.events if event.event_type == "SELL"),
+        (event for order in orders for event in order.events if event.id == order.latest_sale_event_id),
         key=lambda event: event.id,
         default=None,
     )

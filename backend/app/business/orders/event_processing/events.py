@@ -26,6 +26,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
+from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.installments.creation.create_details.link import link_recovered_sale
 from ..actions.delivery import post_delivery
 from .events_form import _build_event_form_context, _build_event_form_extra
@@ -277,6 +278,7 @@ def post_event(
             order,
             event_type,
             money,
+            reopened_at=business_timestamp(occurred_on, event.posted_at) if can_reopen_for_buy else None,
             offset_event=offset,
             cancel_fully_consumed=(offset is None or cancel_fully_consumed),
             actor=actor,

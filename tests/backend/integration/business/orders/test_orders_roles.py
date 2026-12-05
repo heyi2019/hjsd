@@ -329,6 +329,30 @@ def test_reopen_buy_allows_second_sell_closed_loop(seeded_db):
     ).all()
     assert len(sells) == 2
 
+@pytest.mark.parametrize("edit_old", [False, True])
+def test_reopen_buy_inventory_clock_tracks_current_intake(seeded_db, seeded_client, headers, edit_old):
+    from _execution_snapshot import event_original
+
+    acc = _account(seeded_db, game_account="current-buy-clock")
+    order = _hs_order(seeded_db, account=acc)
+    old, _ = _buy(seeded_db, order)
+    _sell(seeded_db, order, occurred=TODAY2)
+    current, _ = _buy(seeded_db, order, occurred=date(2026, 11, 1))
+    seeded_db.commit()
+    if edit_old:
+        saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": old.id, "expected_amount": "500", "amount": "500", "occurred_at": "2026-10-02T15:00:00",
+            "expected": event_original(seeded_db, old.id, "occurred_at"),
+        }]})
+        assert saved.status_code == 200, saved.text
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    rows = {row["event_id"]: row["occurred_at"] for row in detail["detail_view"]["execution_rows"]}
+    if edit_old:
+        assert rows[old.id] == "2026-10-02T15:00:00"
+    assert rows[current.id].startswith("2026-11-01")
+    assert detail["account"]["inventory_entry_at"] == rows[current.id]
+
+
 def test_second_sell_without_reopen_buy_still_rejected(seeded_db):
     """订单异常回到 ACTIVE、但没有新增 BUY 时，重复 SELL 仍须被拦截。"""
     acc = _account(seeded_db, game_account="b4-dupsell")

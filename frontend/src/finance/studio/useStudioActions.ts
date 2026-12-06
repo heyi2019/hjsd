@@ -72,7 +72,11 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
       setEditTarget(null);
       registerForm.resetFields();
       refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
-      onSaved?.();
+      try {
+        onSaved?.();
+      } catch {
+        appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新");
+      }
     });
   };
 

@@ -65,6 +65,24 @@ describe("QuickAccess 快捷入口", () => {
     await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, direction: "OUT", ledger_type: "STUDIO", amount: "100" }), expect.any(String)));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+  it("工作室登记成功后完成回调异常仍关闭快捷入口", async () => {
+    clearOptionSetsCache();
+    seedOptionSets();
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess onCreated={() => { throw new Error("刷新失败"); }} />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: /工作室收支/ }));
+    const amount = await screen.findByLabelText("金额", {}, { timeout: 10_000 });
+    const dialog = screen.getByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(within(dialog).getByRole("combobox", { name: "科目" }));
+    await ui.click(await screen.findByTitle("房租"));
+    await ui.type(amount, "100");
+    await ui.click(within(dialog).getByRole("button", { name: "登记入账" }));
+    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
   it("viewer 无 order.create → 看不到新建业务卡", async () => {
     await act(async () => {
       renderLight(<QuickAccess />, { user: "viewer" });

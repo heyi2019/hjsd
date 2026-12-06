@@ -172,6 +172,17 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(result.current.write.error).toBeNull();
     warning.mockRestore();
   });
+  it("工作室收支已保存时完成回调失败不误报写入失败", async () => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    const { result } = renderHook(() => useStudioActions({ pools: pools as never, onSaved: () => { throw new Error("回调失败"); } }));
+    renderLight(<Form form={result.current.registerForm} />);
+    await act(async () => result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" }));
+    expect(cashflowsApi.create).toHaveBeenCalledTimes(1);
+    expect(result.current.write.error).toBeNull();
+    expect(warning).toHaveBeenCalledWith("工作室收支已保存，但后续处理失败，请手动刷新");
+    warning.mockRestore();
+  });
   it.each([undefined, "INVALID"])("无效收支方向 %s 不得登记工作室流水", async (direction) => {
     const { result } = renderHook(() => useStudioActions({ pools: pools as never }));
     await act(async () => result.current.submitRegister({ pool_id: 1, direction, amount: "100", category: "房租" }));

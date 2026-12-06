@@ -1,14 +1,14 @@
 import { CalendarOutlined } from "@ant-design/icons";
 import { Form, InputNumber } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { currentReportPeriod } from "../../../../shared/lib/reportPeriod";
 import { parseBusinessPeriodOptions } from "../../../../shared/lib/businessPeriodConfig";
 import { optionSetsApi } from "../../../../shared/api/options.api";
-import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { announceBusinessPeriodChange, BUSINESS_PERIOD_CODE } from "../../../../shared/state/businessPeriod";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
+import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { BusinessRegistrationForm, ErrorBanner, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import "./BusinessPeriodSettingsPanel.css";
@@ -16,33 +16,28 @@ import "./BusinessPeriodSettingsPanel.css";
 export function BusinessPeriodSettingsPanel() {
   const [form] = Form.useForm<{ start_day: number }>();
   const startDay = Form.useWatch("start_day", form);
-  const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
-  const [saving, setSaving] = useState(false);
-  const saveInFlight = useRef(false);
+  const write = useAsyncAction();
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_PERIOD_CODE);
     const start = parseBusinessPeriodOptions(config?.options);
     return { start, options: config.options ?? [] };
   }, []);
   const { data, loading, error: loadError, reload } = useSettingsResource(load);
-  const error = mutationError ?? loadError;
+  const error = write.error ?? loadError;
+  const needsReload = write.error?.code === "VERSION_CONFLICT";
   const preview = Number.isInteger(startDay) && startDay >= 1 && startDay <= 31 ? currentReportPeriod(undefined, startDay) : null;
   useEffect(() => { if (data != null) form.setFieldsValue({ start_day: data.start }); }, [data, form]);
   const save = async ({ start_day }: { start_day: number }) => {
-    if (saveInFlight.current || !data) return;
-    saveInFlight.current = true;
-    setSaving(true);
-    try {
+    if (!data || loading || loadError || needsReload) return;
+    await write.run(async () => {
       await optionSetsApi.update(BUSINESS_PERIOD_CODE, { options: [{ value: "start_day", label: String(start_day) }], expected_options: data.options });
       announceBusinessPeriodChange(start_day);
-      setMutationError(null);
       appMessage.success("当期设置已保存");
       await reload();
-    } catch (err) { setMutationError(normalizeError(err)); }
-    finally { saveInFlight.current = false; setSaving(false); }
+    });
   };
   return <section className="business-period-settings">
-    <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
+    <ErrorBanner error={error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>
       <div>
@@ -52,7 +47,7 @@ export function BusinessPeriodSettingsPanel() {
     </div>
     <PermissionGate permission="option-set.manage">
       <FieldConfigScope scope="SYSPERIOD" active>
-        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || saving || Boolean(error)}>
+        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || write.pending || Boolean(loadError) || needsReload}>
           <div className="business-period-settings__content">
             <div className="business-period-settings__field">
               <CfgItem alwaysActive name="start_day" label="每月起始日" rules={[
@@ -69,7 +64,7 @@ export function BusinessPeriodSettingsPanel() {
             </div>
           </div>
           <div className="business-period-settings__actions">
-            <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={saving}>保存当期设置</PermissionButton>
+            <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存当期设置</PermissionButton>
           </div>
         </BusinessRegistrationForm>
       </FieldConfigScope>

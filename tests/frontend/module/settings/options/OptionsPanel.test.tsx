@@ -284,6 +284,41 @@ describe("OptionDictionarySection", () => {
 });
 
 describe("BusinessPeriodSettingsPanel", () => {
+  it("普通保存失败后保留输入并允许再次保存", async () => {
+    vi.clearAllMocks();
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    vi.mocked(optionSetsApi.update).mockRejectedValueOnce(new Error("保存失败，请重试")).mockResolvedValueOnce(undefined as never);
+    renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
+    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
+    await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.change(input, { target: { value: "10" } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
+    expect(await screen.findByText("保存失败，请重试")).toBeInTheDocument();
+    expect(input).toHaveValue("10");
+    expect(input).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledTimes(2));
+    expect(optionSetsApi.update).toHaveBeenLastCalledWith("BUSINESS_PERIOD", { options: [{ value: "start_day", label: "10" }], expected_options: [{ value: "start_day", label: "16" }] });
+  });
+
+  it("其他人修改周期后要求先重新加载", async () => {
+    vi.clearAllMocks();
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    vi.mocked(optionSetsApi.update).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "配置已被修改，请刷新" } } });
+    renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
+    const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
+    await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
+    expect(await screen.findByText("配置已被修改，请刷新")).toBeInTheDocument();
+    expect(input).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(input).toBeEnabled());
+  });
   it("周期配置格式异常时禁止保存并可重新加载", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValueOnce({ options: [{ value: "start_day", label: "1e1" }] } as never)
       .mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);

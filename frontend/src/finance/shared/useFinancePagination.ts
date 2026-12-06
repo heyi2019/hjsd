@@ -1,15 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 
 type PageRequest = { limit: number; offset: number };
 type PageResult<T> = { items: T[]; total: number };
 
 async function readPage<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, params: PageRequest): Promise<PageResult<T>> {
   const result = await fetchPage(params);
-  if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
-    throw new Error("资金分页数据不完整，请重新加载");
-  }
+  assertPageResponse(result, "资金分页数据不完整，请重新加载");
   return result;
 }
 
@@ -23,21 +23,24 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
   const request = useLatestRequest();
+  const mounted = useMountedRef();
 
   const load = useCallback(async () => {
+    if (!mounted.current) return;
     const id = request.start();
+    const isCurrent = () => mounted.current && request.isCurrent(id);
     setReady(false);
     setLoading(true);
     setError(null);
     try {
       let selected = pagingRef.current;
       let result = await readPage(fetchPage, { limit: selected.pageSize, offset: (selected.page - 1) * selected.pageSize });
-      if (!request.isCurrent(id)) return;
+      if (!isCurrent()) return;
       while (selected.page > Math.max(1, Math.ceil(result.total / selected.pageSize))) {
         const lastPage = Math.max(1, Math.ceil(result.total / selected.pageSize));
         selected = { ...selected, page: lastPage };
         result = await readPage(fetchPage, { limit: selected.pageSize, offset: (lastPage - 1) * selected.pageSize });
-        if (!request.isCurrent(id)) return;
+        if (!isCurrent()) return;
       }
       const next = { ...selected, total: result.total };
       pagingRef.current = next;
@@ -45,13 +48,14 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
       setItems(result.items);
       setReady(true);
     } catch (err) {
-      if (request.isCurrent(id)) setError(normalizeError(err));
+      if (isCurrent()) setError(normalizeError(err));
     } finally {
-      if (request.isCurrent(id)) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [fetchPage, request]);
+  }, [fetchPage, mounted, request]);
 
   const setPage = (page: number, pageSize: number) => {
+    if (!mounted.current) return;
     const next = { ...pagingRef.current, page: pageSize === pagingRef.current.pageSize ? page : 1, pageSize };
     pagingRef.current = next;
     setPaging(next);

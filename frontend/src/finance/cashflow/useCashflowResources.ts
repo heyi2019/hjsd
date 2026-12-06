@@ -6,6 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import type { PeriodState } from "../../shared/state/businessPeriod";
@@ -63,8 +64,10 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
   const cashflowListRequestRef = useRef(0);
+  const mounted = useMountedRef();
 
   const fetchCashflows = useCallback(async () => {
+    if (!mounted.current) return;
     setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
@@ -76,7 +79,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
         limit: requestedPage.pageSize,
         offset: (requestedPage.page - 1) * requestedPage.pageSize,
       });
-      if (listRequestId !== cashflowListRequestRef.current) return;
+      if (!mounted.current || listRequestId !== cashflowListRequestRef.current) return;
       if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
         throw new Error("资金流水数据不完整，请重新加载");
       }
@@ -96,11 +99,11 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
       });
       setCashflowsReady(true);
     } catch (err) {
-      if (listRequestId === cashflowListRequestRef.current) setCashflowError(normalizeError(err));
+      if (mounted.current && listRequestId === cashflowListRequestRef.current) setCashflowError(normalizeError(err));
     } finally {
-      if (listRequestId === cashflowListRequestRef.current) setCashflowLoading(false);
+      if (mounted.current && listRequestId === cashflowListRequestRef.current) setCashflowLoading(false);
     }
-  }, []);
+  }, [mounted]);
 
   const lastFilterRef = useRef<{ base: string; keyword: string; revision: number } | null>(null);
   useEffect(() => {

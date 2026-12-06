@@ -3,6 +3,8 @@ import { normalizeError } from "../../shared/api/client";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 
 export function useCounterpartyList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -18,8 +20,10 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const request = useLatestRequest();
+  const mounted = useMountedRef();
 
   const loadList = useCallback(async () => {
+    if (!mounted.current) return;
     const token = request.start();
     setLoading(true);
     try {
@@ -31,7 +35,8 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
         ...(sortDesc ? {} : { sort_desc: false }),
         limit: pageSize, offset: (page - 1) * pageSize,
       });
-      if (!request.isCurrent(token)) return;
+      if (!mounted.current || !request.isCurrent(token)) return;
+      assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
         setPage(Math.max(1, Math.ceil(result.total / pageSize)));
         return;
@@ -41,11 +46,11 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
       setCounts({ month: result.month_count, today: result.today_count });
       setError(null);
     } catch (err) {
-      if (request.isCurrent(token)) setError(normalizeError(err));
+      if (mounted.current && request.isCurrent(token)) setError(normalizeError(err));
     } finally {
-      if (request.isCurrent(token)) setLoading(false);
+      if (mounted.current && request.isCurrent(token)) setLoading(false);
     }
-  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request]);
+  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted]);
 
   const latestLoad = useRef<() => Promise<void>>(async () => {});
   latestLoad.current = async () => { if (active) await loadList(); };

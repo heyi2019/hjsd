@@ -48,6 +48,25 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it("资金分页卸载后旧回调不再发起请求", async () => {
+    const fetchPage = vi.fn().mockResolvedValue({ items: [], total: 0 });
+    const { result, unmount } = renderHook(() => useFinancePagination<{ id: number }>(fetchPage));
+    await act(async () => { await result.current.load(); });
+    const { load, setPage } = result.current;
+    unmount();
+    await act(async () => { await load(); setPage(2, 10); });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+  it("资金总览卸载后旧刷新回调不再发起请求", async () => {
+    vi.mocked(poolsApi.overview).mockResolvedValue({ items: [], available: "0", deposit_held: "0", in_transit_cost: "0", total_funds: "0" });
+    const { result, unmount } = renderHook(() => usePoolResources());
+    await act(async () => { await result.current.loadPools(); });
+    const reload = result.current.loadPools;
+    const count = vi.mocked(poolsApi.overview).mock.calls.length;
+    unmount();
+    await act(async () => { await reload(); });
+    expect(poolsApi.overview).toHaveBeenCalledTimes(count);
+  });
   it.each([
     { items: null, total: 1 },
     { items: [], total: -1 },

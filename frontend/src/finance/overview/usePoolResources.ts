@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { FinanceOverview, Pool, PoolBalance } from "../../shared/api/types/finance";
 import { isDecimalString } from "../../shared/lib/money";
@@ -14,9 +15,12 @@ export function usePoolResources() {
   const [fundsLoading, setFundsLoading] = useState(false);
   const [fundsError, setFundsError] = useState<NormalizedError | null>(null);
   const request = useLatestRequest();
+  const mounted = useMountedRef();
 
   const loadPools = useCallback(async () => {
+    if (!mounted.current) return;
     const id = request.start();
+    const isCurrent = () => mounted.current && request.isCurrent(id);
     setFundsReady(false);
     setFundsLoading(true);
     setFundsError(null);
@@ -33,18 +37,18 @@ export function usePoolResources() {
           && [item.income, item.expense, item.transfer_in, item.transfer_out, item.cash_balance, item.available, item.deposit_held].every(isDecimalString))) {
         throw new Error("资金总览汇总数据不完整");
       }
-      if (!request.isCurrent(id)) return;
+      if (!isCurrent()) return;
       setPools(result.items.map((item) => ({ id: item.pool_id, code: item.pool_code, name: item.pool_name,
         pool_type: item.pool_type, status: item.status, is_default: item.is_default, note: item.note })));
       setBalances(Object.fromEntries(result.items.map((item) => [item.pool_id, item])));
       setOverview(result);
       setFundsReady(true);
     } catch (err) {
-      if (request.isCurrent(id)) setFundsError(normalizeError(err));
+      if (isCurrent()) setFundsError(normalizeError(err));
     } finally {
-      if (request.isCurrent(id)) setFundsLoading(false);
+      if (isCurrent()) setFundsLoading(false);
     }
-  }, [request]);
+  }, [mounted, request]);
 
   return { pools, balances, overview, fundsReady, fundsLoading, fundsError, loadPools };
 }

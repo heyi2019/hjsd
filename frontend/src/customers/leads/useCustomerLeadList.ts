@@ -3,6 +3,8 @@ import { normalizeError } from "../../shared/api/client";
 import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead, LeadSummary } from "../../shared/api/types/customers";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 
 export function useCustomerLeadList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [rows, setRows] = useState<Lead[]>([]);
@@ -19,14 +21,17 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [pageSize, setPageSize] = useState(10);
   const listRequest = useLatestRequest();
   const summaryRequest = useLatestRequest();
+  const mounted = useMountedRef();
 
   const loadList = useCallback(async () => {
+    if (!mounted.current) return;
     const request = listRequest.start();
     setLoading(true);
     const dates = createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     try {
       const result = await leadsApi.page({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}), ...(sortDesc ? {} : { sort_desc: false }), limit: pageSize, offset: (page - 1) * pageSize });
-      if (!listRequest.isCurrent(request)) return;
+      if (!mounted.current || !listRequest.isCurrent(request)) return;
+      assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
         setPage(Math.max(1, Math.ceil(result.total / pageSize)));
         return;
@@ -35,13 +40,14 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
       setTotal(result.total);
       setError(null);
     } catch (err) {
-      if (listRequest.isCurrent(request)) setError(normalizeError(err));
+      if (mounted.current && listRequest.isCurrent(request)) setError(normalizeError(err));
     } finally {
-      if (listRequest.isCurrent(request)) setLoading(false);
+      if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     }
-  }, [keyword, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest]);
+  }, [keyword, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
 
   const loadSummary = useCallback(async () => {
+    if (!mounted.current) return;
     const request = summaryRequest.start();
     setSummaryLoading(true);
     setSummaryError(null);
@@ -53,13 +59,13 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
           || result.open_count > result.total_count) {
         throw new Error("客户需求统计数据不完整，请重新加载");
       }
-      if (summaryRequest.isCurrent(request)) setSummary(result);
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummary(result);
     } catch (err) {
-      if (summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
     } finally {
-      if (summaryRequest.isCurrent(request)) setSummaryLoading(false);
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     }
-  }, [keyword, createdPeriod?.from, createdPeriod?.to, summaryRequest]);
+  }, [keyword, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
 
   const latestLoad = useRef<() => Promise<void>>(async () => {});
   latestLoad.current = async () => { if (active) await Promise.all([loadList(), loadSummary()]); };

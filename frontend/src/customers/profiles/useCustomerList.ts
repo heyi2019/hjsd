@@ -4,6 +4,8 @@ import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer } from "../../shared/api/types/customers";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { today } from "../../shared/lib/format";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -30,6 +32,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const exportAction = useAsyncAction();
   const listRequest = useLatestRequest();
   const summaryRequest = useLatestRequest();
+  const mounted = useMountedRef();
 
   const filters = useMemo(() => ({
     ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
@@ -54,6 +57,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   };
 
   const loadList = useCallback(async () => {
+    if (!mounted.current) return;
     const request = listRequest.start();
     setLoading(true);
     const params = {
@@ -63,30 +67,32 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
       ...(sortDesc ? {} : { sort_desc: false }),
     };
     await customersApi.page(params).then((customerPage) => {
-      if (!listRequest.isCurrent(request)) return;
+      if (!mounted.current || !listRequest.isCurrent(request)) return;
+      assertPageResponse(customerPage);
       setRows(customerPage.items);
       setTotal(customerPage.total);
       setError(null);
     }).catch((err) => {
-      if (listRequest.isCurrent(request)) setError(normalizeError(err));
+      if (mounted.current && listRequest.isCurrent(request)) setError(normalizeError(err));
     }).finally(() => {
-      if (listRequest.isCurrent(request)) setLoading(false);
+      if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
-  }, [filters, page, pageSize, sortDesc, listRequest]);
+  }, [filters, page, pageSize, sortDesc, listRequest, mounted]);
 
   const loadSummary = useCallback(async () => {
+    if (!mounted.current) return;
     const request = summaryRequest.start();
     setSummaryLoading(true);
     setSummaryError(null);
     const params = { today_date: today(), ...filters };
     await customersApi.summary(params).then((customerSummary) => {
-      if (summaryRequest.isCurrent(request)) setSummary(customerSummary);
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummary(customerSummary);
     }).catch((err) => {
-      if (summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
     }).finally(() => {
-      if (summaryRequest.isCurrent(request)) setSummaryLoading(false);
+      if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     });
-  }, [filters, summaryRequest]);
+  }, [filters, summaryRequest, mounted]);
 
   const latestLoad = useRef<() => Promise<void>>(async () => {});
   latestLoad.current = async () => {

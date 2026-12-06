@@ -212,6 +212,35 @@ describe("客户中心工具栏搜索", () => {
     expect(leadsApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }));
   });
 
+  it("客户、合作方与需求列表卸载后旧刷新回调不再请求", async () => {
+    vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
+    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
+    const customer = renderHook(() => useCustomerList({ active: true }));
+    const counterparty = renderHook(() => useCounterpartyList(true));
+    const lead = renderHook(() => useCustomerLeadList(true));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenCalled());
+    const calls = [customer.result.current.load, counterparty.result.current.load, lead.result.current.load, lead.result.current.loadList, lead.result.current.loadSummary];
+    const before = [customersApi.page, customersApi.summary, counterpartiesApi.page, leadsApi.page, leadsApi.summary].map((api) => vi.mocked(api).mock.calls.length);
+    customer.unmount(); counterparty.unmount(); lead.unmount();
+    await act(async () => { await Promise.all(calls.map((call) => call())); });
+    expect([customersApi.page, customersApi.summary, counterpartiesApi.page, leadsApi.page, leadsApi.summary].map((api) => vi.mocked(api).mock.calls.length)).toEqual(before);
+  });
+
+  it("客户、合作方和需求分页数据异常时提示并可重新加载", async () => {
+    const invalid = { items: null, total: 0 } as never;
+    vi.mocked(customersApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
+    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
+    vi.mocked(leadsApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
+    const customer = renderHook(() => useCustomerList({ active: true }));
+    const counterparty = renderHook(() => useCounterpartyList(true));
+    const lead = renderHook(() => useCustomerLeadList(true));
+    await waitFor(() => expect([customer.result.current.error?.message, counterparty.result.current.error?.message, lead.result.current.error?.message]).toEqual(Array(3).fill("列表数据不完整，请重新加载")));
+    await act(async () => { await Promise.all([customer.result.current.load(), counterparty.result.current.load(), lead.result.current.load()]); });
+    expect([customer.result.current.error, counterparty.result.current.error, lead.result.current.error]).toEqual([null, null, null]);
+  });
+
   it("合作方按关键词查询，并将日历放在搜索之后", async () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
     renderLight(<CounterpartyPanel createdPicker={<span data-testid="toolbar-date">日期</span>} />, { user: "admin" });

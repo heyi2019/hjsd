@@ -29,6 +29,14 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金流水", () => {
+  it("资金流水卸载后旧刷新回调不再发起请求", async () => {
+    vi.mocked(cashflowsApi.list).mockClear();
+    const { result, unmount } = renderHook(() => useCashflowResources(false, { period: null } as never));
+    const reload = result.current.fetchCashflows;
+    unmount();
+    await act(async () => { await reload(); });
+    expect(cashflowsApi.list).not.toHaveBeenCalled();
+  });
   it("分期取消退款显示退款类别及来源", async () => {
     vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
       { ...cashflows[0], flow_no: "ZC-REFUND", category: "REFUND", accounting_attribute: "REFUND", source: "INSTALLMENT", source_type: "INSTALLMENT", direction: "OUT" },

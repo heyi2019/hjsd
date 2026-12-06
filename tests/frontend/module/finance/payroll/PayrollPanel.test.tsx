@@ -42,7 +42,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
@@ -57,7 +57,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "本期" }));
@@ -76,7 +76,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
     await vi.waitFor(() => expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument());
@@ -90,7 +90,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
     expect(screen.queryByText("异常员工")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
@@ -104,7 +104,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("期次员工");
     await userEvent.click(screen.getByRole("button", { name: "登记发放" }));
     expect(screen.getByRole("button", { name: "上一期" })).toBeDisabled();
@@ -124,7 +124,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.settle).mockReturnValueOnce(new Promise(() => {}));
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("待结算员工");
     await userEvent.click(screen.getByRole("button", { name: "确认结算" }));
     expect(payrollApi.settle).toHaveBeenCalledTimes(1);
@@ -142,7 +142,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.settle).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("待结算员工");
     const initialLoads = vi.mocked(payrollApi.month).mock.calls.length;
     await userEvent.click(screen.getByRole("button", { name: "确认结算" }));
@@ -165,7 +165,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("上期员工");
     await userEvent.click(screen.getByRole("button", { name: "下一期" }));
     expect(screen.getByRole("button", { name: "奖金/扣款" })).toBeDisabled();
@@ -184,7 +184,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("旧期员工");
     await userEvent.click(screen.getByRole("button", { name: "下一期" }));
     await screen.findByRole("button", { name: "重试" });
@@ -206,7 +206,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    const view = renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
     expect(await screen.findByText(/ZC001/)).toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("工资发放", () => {
       { id: 8, username: "staff", display_name: "在职员工", is_active: true },
       { id: 9, username: "left", display_name: "已离职员工", is_active: false },
     ]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("在职员工")).toBeInTheDocument();
     expect(screen.queryByText("已离职员工")).not.toBeInTheDocument();
     expect(screen.getByText("未登记")).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工", is_active: true }]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByRole("button", { name: "登记历史工资" })).toBeEnabled();
     expect(screen.getByText(/发放后才生成资金流水/)).toBeInTheDocument();
   });
@@ -250,7 +250,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    const view = renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("工资员工");
     const expand = view.container.querySelector(".ant-table-row-expand-icon");
     expect(expand).not.toBeNull();
@@ -270,7 +270,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("上一期员工")).toBeInTheDocument();
     expect(screen.queryByText("往期工资调整")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "往期调整" })).not.toBeInTheDocument();
@@ -284,7 +284,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("2026-10-16 至 2026-11-15")).toBeInTheDocument();
     expect(payrollApi.month).toHaveBeenCalledWith("2026-10-16");
     await userEvent.click(await screen.findByText("查看 1 笔待处理订单"));
@@ -301,7 +301,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: 10 });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("小王")).toBeInTheDocument();
     expect(screen.getByText("分润待处理")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
@@ -318,7 +318,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: 10 });
     vi.mocked(payrollApi.pay).mockResolvedValue({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]}
+    renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]}
       balances={{ 1: { pool_id: 1, pool_code: "P1", income: "0.00", expense: "0.00", transfer_in: "0.00", transfer_out: "0.00", cash_balance: "0.00", available: "0.00", deposit_held: "0.00" } }} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
@@ -328,6 +328,30 @@ describe("工资发放", () => {
     await user.click(screen.getByRole("button", { name: "确认" }));
     await vi.waitFor(() => expect(payrollApi.pay).toHaveBeenCalledWith(expect.any(String), 1,
       expect.objectContaining({ pool_id: 1, amount: "100.00" }), expect.any(String)));
+  });
+
+  it("资金资料失效时禁止发放并在弹窗内提示，恢复后可继续", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
+      gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
+      status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
+    const reloadFunds = async () => {};
+    const view = renderPanel(<PayrollPanel pools={pools} fundsReady={false} reloadFunds={reloadFunds} />, { user: "admin" });
+    await screen.findByText("小王");
+    expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
+    view.rerender(<PayrollPanel pools={pools} fundsReady reloadFunds={reloadFunds} />);
+    await user.click(screen.getByRole("button", { name: "登记发放" }));
+    view.rerender(<PayrollPanel pools={pools} fundsReady={false} reloadFunds={reloadFunds} />);
+    expect(await screen.findByText("资金账户或余额未就绪，请重新加载后再登记发放。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "确认" })).toBeDisabled();
+    expect(payrollApi.pay).not.toHaveBeenCalled();
+    view.rerender(<PayrollPanel pools={pools} fundsReady reloadFunds={reloadFunds} />);
+    expect(screen.getByRole("button", { name: "确认" })).toBeEnabled();
   });
 
   it("切换页面后工资发放成功仍刷新资金余额", async () => {
@@ -343,7 +367,7 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const reloadFunds = vi.fn().mockRejectedValue(new Error("余额不可用"));
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
-    const view = renderPanel(<PayrollPanel pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]} reloadFunds={reloadFunds} />, { user: "admin" });
+    const view = renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]} reloadFunds={reloadFunds} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
     await user.click(screen.getByRole("combobox", { name: "付款账户" }));
@@ -367,7 +391,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.addItem).mockRejectedValueOnce(new Error("网络失败")).mockResolvedValueOnce({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "奖金/扣款" }));
     await user.click(screen.getByRole("combobox", { name: "工资项目" }));

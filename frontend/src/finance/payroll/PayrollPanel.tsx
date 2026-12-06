@@ -34,7 +34,7 @@ function total(rows: PayrollRow[], key: "payable" | "paid" | "remaining"): strin
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
-export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; reloadFunds: () => Promise<unknown> }) {
+export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
   const [month, setMonth] = useState("");
   const monthRef = useRef("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -136,7 +136,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   useEffect(() => { void selectPeriod(dayjs().format("YYYY-MM-DD"), true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
 
   function open(next: Action, row: PayrollRow | null = null) {
-    if (periodChangingRef.current || loading || error || write.isPending()) return false;
+    if (periodChangingRef.current || loading || error || write.isPending() || (next === "payment" && !fundsReady)) return false;
     draft.reset();
     write.clearError();
     form.resetFields();
@@ -167,7 +167,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   }
   async function submit(values: Values) {
     if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));
-    if (action === "payment" && target) return execute(() => payrollApi.pay(month, target.user_id, { pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+    if (action === "payment" && target && fundsReady) return execute(() => payrollApi.pay(month, target.user_id, { pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
     if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
   }
@@ -183,7 +183,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value] },
     { title: "操作", key: "actions", fixed: "right", width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
-      {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
       {!row.placeholder && !row.locked_at && Number(row.payable) === 0 && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
@@ -224,8 +224,9 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
     <Typography.Title level={5}>工资项目</Typography.Title>
     <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
     <Modal title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
-      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
+      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
       <InlineError error={write.error} />
+      {action === "payment" && !fundsReady && <Alert type="warning" showIcon message="资金账户或余额未就绪，请重新加载后再登记发放。" />}
       <Form form={form} layout="vertical" onFinish={values => void submit(values)} disabled={write.pending}>
         {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
         {action === "item" && <>

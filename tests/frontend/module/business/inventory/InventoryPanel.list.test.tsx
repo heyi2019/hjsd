@@ -35,6 +35,45 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("库存游戏选项异常时显示错误并能重新加载", async () => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce({ ...inventoryLedgerResponse([]), game_types: null } as never);
+    function Probe() {
+      const list = useInventoryList({});
+      return <><span>{list.error?.message}</span><button onClick={() => void list.load()}>重试库存</button></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    expect(await screen.findByText("库存列表数据不完整，请重新加载")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重试库存" }));
+    await waitFor(() => expect(screen.queryByText("库存列表数据不完整，请重新加载")).toBeNull());
+  });
+  it("库存分页总数异常时提示并能重新加载", async () => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(inventoryLedgerResponse([], { total: -1 }) as never);
+    function Probe() {
+      const list = useInventoryList({});
+      return <><span>{list.error?.message}</span><button onClick={() => void list.load()}>重试库存</button><span>{`总数:${list.totalCount}`}</span></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    expect(await screen.findByText("库存列表数据不完整，请重新加载")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重试库存" }));
+    await waitFor(() => expect(screen.queryByText("库存列表数据不完整，请重新加载")).toBeNull());
+  });
+  it("库存页面停用或卸载后旧刷新回调不再发起请求", async () => {
+    let reload!: () => Promise<void>;
+    function Probe({ active }: { active: boolean }) {
+      reload = useInventoryList({ active }).load;
+      return null;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalled());
+    const oldReload = reload;
+    view.rerender(<Probe active={false} />);
+    const before = vi.mocked(stocksApi.inventoryLedger).mock.calls.length;
+    await act(async () => { await oldReload(); });
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(before);
+    view.unmount();
+    await act(async () => { await oldReload(); });
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(before);
+  });
   it("账号改游戏后不沿用旧游戏名称", () => {
     const row = mergeInventoryAccount({ id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", account_game_type: "OLD", account_game_type_label: "旧游戏" } as never, { ...accounts[0], game_type: "NEW" });
     expect(row.account_game_type).toBe("NEW");

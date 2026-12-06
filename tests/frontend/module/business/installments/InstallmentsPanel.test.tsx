@@ -144,6 +144,29 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("分期页面卸载后旧刷新回调不再发出请求", async () => {
+    let reload!: () => Promise<void>;
+    function Probe() {
+      const controller = useContractTableController({ contractType: "STOCK_SALE", reloadKey: 0 });
+      reload = controller.load;
+      return null;
+    }
+    const view = renderLight(<Probe />, { user: "admin" });
+    await waitFor(() => expect(installmentsApi.totals).toHaveBeenCalled());
+    const pageCalls = vi.mocked(installmentsApi.page).mock.calls.length;
+    const totalCalls = vi.mocked(installmentsApi.totals).mock.calls.length;
+    view.unmount();
+    await act(async () => { await reload(); });
+    expect(installmentsApi.page).toHaveBeenCalledTimes(pageCalls);
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(totalCalls);
+  });
+  it("分期分页总数异常时显示错误并能重试", async () => {
+    vi.mocked(installmentsApi.page).mockResolvedValueOnce({ items: [], total: -1 } as never);
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    expect(await screen.findByText("分期列表数据不完整，请重新加载")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("HS0001-INS01")).toBeVisible();
+  });
   it.each([false, true])("手机模式 %s 点击逾期合约原地筛选并可清除", async (mobile) => {
     if (mobile) {
       const media = window.matchMedia("(max-width: 640px)");

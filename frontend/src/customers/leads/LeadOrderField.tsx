@@ -18,7 +18,10 @@ export function LeadOrderField({ lead }: { lead: Lead }) {
     const timer = window.setTimeout(async () => {
       try {
         const numbers = await leadsApi.orderOptions(lead.id, keyword);
-        if (session.isCurrent(token)) setOptions(numbers);
+        if (session.isCurrent(token)) {
+          if (!Array.isArray(numbers) || numbers.some((number) => typeof number !== "string")) throw new Error("订单选项数据异常");
+          setOptions(numbers);
+        }
       } catch {
         if (session.isCurrent(token)) setFailed(true);
       }

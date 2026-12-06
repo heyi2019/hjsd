@@ -1,13 +1,15 @@
 import { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stocksApi } from "../../../shared/api/stocks.api";
 import type { InventoryStats } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useInventoryExport } from "./useInventoryExport";
+import { assertPageResponse } from "../../../shared/lib/pageResponse";
 
 export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number }) {
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
@@ -35,6 +37,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());
   const loadSequence = useLatestRequest();
+  const mounted = useMountedRef();
   const businessOptions = useOptionSet("INVENTORY_BUSINESS");
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
@@ -83,6 +86,10 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     try {
       const data = await stocksApi.inventoryLedger({ ...filters, limit: pageSize, offset: (page - 1) * pageSize });
       if (!loadSequence.isCurrent(requestId)) return;
+      assertPageResponse(data, "库存列表数据不完整，请重新加载");
+      if (!Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
+        throw new Error("库存列表数据不完整，请重新加载");
+      }
       const list = data.items
         .filter(({ account }) => !locallyRemovedIdsRef.current.has(account.id))
         .map(({ account, order }) => mergeInventoryAccount(order, account));
@@ -121,7 +128,9 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   }, [filters, page, pageSize, loadSequence, queryKey]);
   const currentLoadRef = useRef(load);
   currentLoadRef.current = load;
-  const reloadCurrent = useCallback(() => currentLoadRef.current(), []);
+  const activeRef = useRef(active);
+  useLayoutEffect(() => { activeRef.current = active; }, [active]);
+  const reloadCurrent = useCallback(() => mounted.current && activeRef.current ? currentLoadRef.current() : Promise.resolve(), [mounted]);
 
   const wasActiveRef = useRef(false);
   const previousInitialAgeRef = useRef(initialAgeGtDays);

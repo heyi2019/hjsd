@@ -3,8 +3,10 @@ import { installmentsApi } from "../../shared/api/installments.api";
 import type { Installment, InstallmentTotals } from "../../shared/api/types/installments";
 import { normalizeError } from "../../shared/api/client";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { isMoneyString } from "../../shared/lib/money";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { useSession } from "../../shared/state/session";
 import type { Permission } from "../../shared/state/session";
 import { useContractActions } from "./useContractActions";
@@ -45,7 +47,9 @@ export function useContractTableController(params: { contractType: string; reloa
   // 后到覆盖新筛选的列表与合计（与 useLedgerList 同一范式）。
   const listSeqRef = useRef(0);
   const totalsSeqRef = useRef(0);
+  const mounted = useMountedRef();
   const loadList = useCallback(async () => {
+    if (!mounted.current) return;
     const seq = ++listSeqRef.current;
     setLoading(true);
     const rangeParams = {
@@ -57,6 +61,7 @@ export function useContractTableController(params: { contractType: string; reloa
     await installmentsApi.page({ ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc })
         .then((result) => {
           if (seq !== listSeqRef.current) return;
+          assertPageResponse(result, "分期列表数据不完整，请重新加载");
           const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
           if (page > lastPage) {
             setPage(lastPage);
@@ -69,9 +74,10 @@ export function useContractTableController(params: { contractType: string; reloa
         })
         .catch((err) => { if (seq === listSeqRef.current) { setRows([]); setPageTotal(0); setListError(true); setError(normalizeError(err)); } })
         .finally(() => { if (seq === listSeqRef.current) setLoading(false); });
-  }, [contractType, dateFrom, dateTo, status, page, pageSize, sortDesc]);
+  }, [contractType, dateFrom, dateTo, status, page, pageSize, sortDesc, mounted]);
 
   const loadTotals = useCallback(async () => {
+    if (!mounted.current) return;
     const seq = ++totalsSeqRef.current;
     setTotalsLoading(true);
     setTotalsError(null);
@@ -93,7 +99,7 @@ export function useContractTableController(params: { contractType: string; reloa
       })
       .catch((err) => { if (seq === totalsSeqRef.current) setTotalsError(normalizeError(err)); })
       .finally(() => { if (seq === totalsSeqRef.current) setTotalsLoading(false); });
-  }, [contractType, dateFrom, dateTo, status]);
+  }, [contractType, dateFrom, dateTo, status, mounted]);
 
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadTotals()]);

@@ -807,6 +807,17 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(leadsApi[method]).not.toHaveBeenCalled();
   });
 
+  it("需求转单订单选项异常时提示并可重试", async () => {
+    vi.mocked(leadsApi.orderOptions).mockResolvedValueOnce(null as never).mockResolvedValue(["HS0001"]);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: /转单/ }));
+    const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
+    await ui.click(await within(modal).findByText("关联订单加载失败，重新加载"));
+    await waitFor(() => expect(leadsApi.orderOptions).toHaveBeenCalledTimes(2));
+    expect(within(modal).queryByText("关联订单加载失败，重新加载")).toBeNull();
+  });
+
   it("转单弹窗「订单编号」标签取配置值", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       { id: 2, order_type_code: "LEADCONVERT", field_key: "order_id", label: "关联订单号", field_type: "TEXT", options: null, required: true, is_active: true, sort_order: 10, locked: false, is_custom: false, note: null },

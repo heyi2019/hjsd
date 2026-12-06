@@ -20,6 +20,7 @@ import "./CreateBusinessModal.css";
 import "@h5/business/shared/order-create/MobileCreateBusinessModal.css";
 import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
+import { useCreateDraftBaseline } from "./create/useCreateDraftBaseline";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
@@ -63,10 +64,7 @@ export function CreateBusinessModal(props: {
   const submitErrorVisible = useRef(false);
   const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; payload: Parameters<typeof ordersApi.create>[0]; config: FieldConfigMap; gameAccount: string } | null>(null);
   const [abandonConfirmOpen, setAbandonConfirmOpen] = useState(false);
-  const initialValuesRef = useRef<Record<string, unknown>>({});
-  const initializedFormRef = useRef(false);
-  const initializedPoolRef = useRef(false);
-  const userChangedFormRef = useRef(false);
+  const baseline = useCreateDraftBaseline();
   const formId = "business-order-form";
   // 弹窗打开时按业务类型读取字段配置。
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(orderType);
@@ -80,15 +78,13 @@ export function CreateBusinessModal(props: {
       setRepurchasePrompt(null);
       setAbandonConfirmOpen(false);
       submitErrorVisible.current = false;
-      initializedFormRef.current = false;
-      initializedPoolRef.current = false;
-      userChangedFormRef.current = false;
+      baseline.reset();
     }
   }, [props.open, form, setLoadError]);
 
   useEffect(() => {
     if (!props.open || !orderType) return;
-    const firstInitialization = !initializedFormRef.current;
+    const firstInitialization = !baseline.formInitialized.current;
     const defaults: Record<string, unknown> = firstInitialization ? { order_type: orderType } : {};
     if (firstInitialization && isRecovery) {
       defaults.customer_role = "SELLER";
@@ -99,18 +95,17 @@ export function CreateBusinessModal(props: {
     if (defaultGameType && form.getFieldValue(gameTypeField) == null) {
       defaults[gameTypeField] = defaultGameType;
     }
-    if (!initializedPoolRef.current && pools.length) {
-      initializedPoolRef.current = true;
+    if (!baseline.poolInitialized.current && pools.length) {
+      baseline.poolInitialized.current = true;
       const defaultPool = pools.find((pool) => pool.status === "ACTIVE" && pool.is_default);
       if ((isRecovery || isTh) && defaultPool && !form.isFieldTouched("payment_pool_id") && form.getFieldValue("payment_pool_id") == null) defaults.payment_pool_id = defaultPool.id;
     }
     form.setFieldsValue(defaults);
     if (firstInitialization) {
       // 只在打开时建立基线；异步选项返回不能把用户的输入视作初始值。
-      initialValuesRef.current = form.getFieldsValue(true);
-      initializedFormRef.current = true;
+      baseline.initialize(form.getFieldsValue(true));
     } else if (defaults[gameTypeField] !== undefined || defaults.payment_pool_id !== undefined) {
-      initialValuesRef.current = { ...initialValuesRef.current, ...defaults };
+      baseline.addDefaults(defaults);
     }
   }, [form, gameTypes, pools, isRecovery, isTh, orderType, props.open]);
 
@@ -208,7 +203,7 @@ export function CreateBusinessModal(props: {
       open={props.open}
       onCancel={() => {
         const currentValues = form.getFieldsValue(true);
-        const isDirty = userChangedFormRef.current && JSON.stringify(currentValues) !== JSON.stringify(initialValuesRef.current);
+        const isDirty = baseline.isDirty(currentValues);
         if (isDirty) {
           setAbandonConfirmOpen(true);
         } else {
@@ -242,7 +237,7 @@ export function CreateBusinessModal(props: {
         onValuesChange={(changed) => {
           if (Object.keys(changed).some((key) => /^(dg_customer_|customer_|supplier_)/.test(key))) choice.clear();
           if ("game_account" in changed || "game_type" in changed) repurchaseSession.current = null;
-          userChangedFormRef.current = true;
+          baseline.markChanged();
           if (submitErrorVisible.current) {
             submitErrorVisible.current = false;
             setLoadError(null);
@@ -264,10 +259,10 @@ export function CreateBusinessModal(props: {
         <FieldConfigContext.Provider value={config}>
           <CustomFieldSectionsProvider>
             <SectionLabelsContext.Provider value={labels}>
-              {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
+              {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
                 <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
-              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} active={props.open} onDeliveryDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onSourceDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} />}
-              {isRecovery ? <RecoveryCustomerSection onSourceDefault={(name, value) => { initialValuesRef.current = { ...initialValuesRef.current, [name]: value }; }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onSourceDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} />}
+              {isRecovery ? <RecoveryCustomerSection onSourceDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
               <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
               <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
                 ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]

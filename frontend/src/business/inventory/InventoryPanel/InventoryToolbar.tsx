@@ -10,8 +10,17 @@ import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
 import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
 import type { InventoryController } from "./useInventoryController";
 
+type InventoryToolbarList = Pick<InventoryController["list"],
+  | "businessMode" | "businessOptions" | "countInventoryRows" | "dateRange"
+  | "gameTypeFilter" | "gameTypeOptions" | "inventoryType" | "inventoryTypeOptions"
+  | "inventoryOperatorIds" | "ageGtDays" | "keyword" | "setDateRange"
+  | "setBusinessMode" | "setGameTypeFilter" | "setInventoryType" | "setInventoryOperatorIds"
+  | "setAgeGtDays" | "setPage" | "setSortDesc" | "sortDesc" | "submitSearch"
+  | "setKeyword" | "listLoading" | "listError" | "activeFilterCount"
+>;
+
 export function InventoryToolbar({ list, employees, mobile, exportAction, expanded, onToggle }: {
-  list: InventoryController["list"];
+  list: InventoryToolbarList;
   employees: InventoryController["detail"]["employees"];
   mobile: boolean;
   exportAction: ReactNode;

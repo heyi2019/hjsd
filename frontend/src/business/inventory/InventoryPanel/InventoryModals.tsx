@@ -13,7 +13,19 @@ import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
 
-export function InventoryModals({ list, detail, actions }: InventoryController) {
+type InventoryModalProps = {
+  list: Pick<InventoryController["list"], "load" | "setRows">;
+  detail: Pick<InventoryController["detail"],
+    | "cancelInlineEdit" | "editingAccount" | "employees" | "operatorUsername"
+    | "eventDrafts" | "executionDetails" | "executionLoading" | "inlineEditId"
+    | "invEditExtraForm" | "refreshExecution" | "saveInline" | "savingAccount"
+    | "setExecutionDetails" | "updateEventDraft" | "updateEditingAccount"
+    | "orderDrafts" | "updateOrderDraft" | "partyDrafts" | "updatePartyDraft"
+  >;
+  actions: Omit<InventoryController["actions"], "handleExpand" | "openEditor">;
+};
+
+export function InventoryModals({ list, detail, actions }: InventoryModalProps) {
   const {
     load,
   } = list;

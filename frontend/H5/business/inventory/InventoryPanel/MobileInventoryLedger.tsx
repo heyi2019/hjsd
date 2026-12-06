@@ -8,14 +8,14 @@ import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { columnKey } from "@/shared/lib/listColumns";
 import { ErrorBanner, MoneyText } from "@/shared/ui";
 import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
-import { MobileInventoryDetail } from "./MobileInventoryDetail";
+import { MobileInventoryDetail, type MobileInventoryDetailList, type MobileInventoryDetailState } from "./MobileInventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 import "./MobileInventoryLedger.css";
 
 export function MobileInventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, renderDetail, onLeaveDetail }: {
-  list: InventoryController["list"];
-  detail: InventoryController["detail"];
+  list: MobileInventoryDetailList & Pick<InventoryController["list"], "page" | "pageSize" | "totalCount" | "setPage" | "setPageSize">;
+  detail: MobileInventoryDetailState;
   toolbar: ReactNode;
   stats: ReactNode;
   emptyText: ReactNode;

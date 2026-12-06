@@ -22,11 +22,18 @@ function resolveInventoryRow(orderId: number, accountId: number, listedRow?: Inv
   }, account);
 }
 
+export type MobileInventoryDetailList = Pick<InventoryController["list"],
+  "rows" | "listError" | "listLoading" | "displayColumns" | "setError" | "load" | "error"
+>;
+export type MobileInventoryDetailState = Pick<InventoryController["detail"],
+  "orderExecutionDetails" | "orderExecutionLoading" | "loadOrderExecution"
+>;
+
 export function MobileInventoryDetail({ orderId, accountId, list, detail, renderDetail, onLeave }: {
   orderId: number;
   accountId: number;
-  list: InventoryController["list"];
-  detail: InventoryController["detail"];
+  list: MobileInventoryDetailList;
+  detail: MobileInventoryDetailState;
   renderDetail: (row: InventoryOrderRow) => ReactNode;
   onLeave: (row: InventoryOrderRow) => void;
 }) {

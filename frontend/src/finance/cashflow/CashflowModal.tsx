@@ -5,7 +5,7 @@ import { CustomFieldSection } from "../../shared/forms/configurable-field/custom
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
@@ -108,7 +108,7 @@ export function CashflowModal({
             />
           </CfgItem>
           {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
-          <CfgItem name="amount" label="金额" rules={requiredMoneyRules("金额")}>
+          <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
             <MoneyInput placeholder="请输入资金金额" />
           </CfgItem>
           <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>

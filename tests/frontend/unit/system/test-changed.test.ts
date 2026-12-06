@@ -55,7 +55,7 @@ describe.concurrent("前端变更选测", () => {
   });
 
   it("资金收支变更同时覆盖使用它的业务和资金测试", async () => {
-    const output = await selected("frontend/src/finance/cashflow/cashflow-modal.tsx");
+    const output = await selected("frontend/src/finance/cashflow/CashflowModal.tsx");
     expect(output).toContain("tests/frontend/module/business");
     expect(output).toContain("tests/frontend/module/finance");
   });

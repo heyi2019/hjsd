@@ -7,7 +7,7 @@ import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal
 import { postSystemOffsale } from "../../shared/operations/system-offsale";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
-import { CashflowModal } from "../../../finance/cashflow/cashflow-modal";
+import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";

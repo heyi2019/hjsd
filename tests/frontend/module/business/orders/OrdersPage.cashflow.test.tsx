@@ -7,7 +7,7 @@ import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { MobileOrdersList } from "@h5/business/orders/ledger/MobileOrdersList";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
-import { CashflowModal } from "@/finance/cashflow/cashflow-modal";
+import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
@@ -312,6 +312,17 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("订单资金收支金额为零时提示并阻止提交", async () => {
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "资金收支");
+    const modal = await modalOf(/资金收支 · HS-2026-0001/);
+    fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "0.00" } });
+    fireEvent.change(within(modal).getByLabelText("收支备注"), { target: { value: "补充收支" } });
+    await clickModalOk(modal);
+    expect(await within(modal).findByText("金额必须大于 0")).toBeVisible();
+    expect(orderCashflowsApi.create).not.toHaveBeenCalled();
+  });
+
   it("登记资金收支后刷新已缓存的订单详情和统计", async () => {
     vi.mocked(orderCashflowsApi.create).mockResolvedValue({} as never);
     await openLedger();

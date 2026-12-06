@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { MobileActionFooterContext } from "../../../shared/ui/BusinessActionModal";
-import { CashflowModal } from "../../../finance/cashflow/cashflow-modal";
+import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";

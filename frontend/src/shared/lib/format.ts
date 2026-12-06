@@ -33,30 +33,6 @@ export function formatDateTimeMinute(value: string | null | undefined): string {
   return normalized.length >= 16 ? normalized.slice(0, 16) : `${normalized.slice(0, 10)} 00:00`;
 }
 
-// ---- 状态文案：与后端枚举一一对应，键集合由 format.test.ts 锁定 ----
-export const ORDER_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "进行中",
-  INSTALLMENT: "分期中",
-  COMPLETED: "已完成",
-  CANCELLED: "已取消",
-};
-
-export const INSTALLMENT_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "还款中",
-  OVERDUE: "逾期",
-  SETTLED: "已结清",
-  DELIVERED: "已交付",
-  DEFAULTED: "违约",
-  CLOSED: "已关闭",
-  CANCELLED: "已取消",
-};
-
-export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
-  WAITING: "在库",
-  SOLD: "已售",
-  VOID: "失效",
-};
-
 // ---- 执行动作文案 ----
 const INVENTORY_ENTRY_ACTION_LABEL: Record<string, string> = {
   HS: "回收入库",

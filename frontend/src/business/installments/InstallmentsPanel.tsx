@@ -11,10 +11,10 @@ import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
-import { formatDateTimeMinute, INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
+import { formatDateTimeMinute } from "../../shared/lib/format";
+import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
-import { INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
 import { useContractTableController } from "./useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 

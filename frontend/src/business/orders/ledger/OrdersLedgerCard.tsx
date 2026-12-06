@@ -6,7 +6,7 @@ import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
 import { ExportButton, StatRow } from "../../../shared/ui";
-import { ORDER_STATUS_LABEL } from "../../../shared/lib/format";
+import { ORDER_STATUS_LABEL } from "../../../shared/lib/labels";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";

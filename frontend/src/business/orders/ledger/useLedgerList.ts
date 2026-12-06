@@ -3,7 +3,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AllocationStatus, Order } from "../../../shared/api/types/orders";
 import { normalizeError } from "../../../shared/api/client";
-import { ACCOUNT_STATUS_LABEL } from "../../../shared/lib/format";
+import { ACCOUNT_STATUS_LABEL } from "../../../shared/lib/labels";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { useSession } from "../../../shared/state/session";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";

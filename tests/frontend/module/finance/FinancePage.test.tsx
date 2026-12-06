@@ -77,6 +77,21 @@ describe("FinancePage：资金总览", () => {
     expect(result.current.error?.message).toBe("资金分页数据不完整，请重新加载");
   });
 
+  it("资金记录在末页回退期间继续减少时回到有效页", async () => {
+    const fetchPage = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: 21 }], total: 30 })
+      .mockResolvedValueOnce({ items: [], total: 20 })
+      .mockResolvedValueOnce({ items: [], total: 10 })
+      .mockResolvedValueOnce({ items: [{ id: 1 }], total: 10 });
+    const { result } = renderHook(() => useFinancePagination<{ id: number }>(fetchPage));
+    act(() => result.current.setPage(3, 10));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await act(async () => { await result.current.load(); });
+    expect(result.current.paging).toMatchObject({ page: 1, total: 10 });
+    expect(result.current.items).toEqual([{ id: 1 }]);
+    expect(result.current.ready).toBe(true);
+  });
+
   it.each(["划转", "对账", "核销"] as const)("%s已保存后刷新失败不误报写入失败", async (kind) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(transfersApi.create).mockResolvedValue({} as never);

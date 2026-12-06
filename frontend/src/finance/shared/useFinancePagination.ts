@@ -33,8 +33,8 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
       let selected = pagingRef.current;
       let result = await readPage(fetchPage, { limit: selected.pageSize, offset: (selected.page - 1) * selected.pageSize });
       if (!request.isCurrent(id)) return;
-      const lastPage = Math.max(1, Math.ceil(result.total / selected.pageSize));
-      if (selected.page > lastPage) {
+      while (selected.page > Math.max(1, Math.ceil(result.total / selected.pageSize))) {
+        const lastPage = Math.max(1, Math.ceil(result.total / selected.pageSize));
         selected = { ...selected, page: lastPage };
         result = await readPage(fetchPage, { limit: selected.pageSize, offset: (lastPage - 1) * selected.pageSize });
         if (!request.isCurrent(id)) return;

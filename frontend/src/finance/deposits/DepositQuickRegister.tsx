@@ -6,7 +6,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
 import { useDepositActions } from "./useDepositActions";
-import { DepositModal } from "./DepositModals";
+import { DepositModal } from "./DepositModal";
 
 export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
   const pools = useReferenceList("pools", poolsApi.list);

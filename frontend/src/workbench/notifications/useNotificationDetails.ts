@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { notificationsApi, type ProfitNotificationDetail } from "../../shared/api/notifications.api";
 
 const BATCH_SIZE = 10;
@@ -9,8 +9,9 @@ export function useNotificationDetails(isCurrent: (generation: number) => boolea
   const [failed, setFailed] = useState<number[]>([]);
   const [pending, setPending] = useState<number[]>([]);
   const [retrying, setRetrying] = useState(false);
+  const retryInFlight = useRef<symbol | null>(null);
 
-  const reset = () => { setDetails({}); setFailed([]); setPending([]); setRetrying(false); };
+  const reset = () => { retryInFlight.current = null; setDetails({}); setFailed([]); setPending([]); setRetrying(false); };
   const load = async (ids: number[], generation: number) => {
     if (!ids.length) return;
     setPending((current) => [...new Set([...current, ...ids])]);
@@ -26,7 +27,9 @@ export function useNotificationDetails(isCurrent: (generation: number) => boolea
     }
   };
   const retry = async (generation: number) => {
-    if (retrying || !failed.length) return;
+    if (retryInFlight.current || !failed.length) return;
+    const token = Symbol();
+    retryInFlight.current = token;
     setRetrying(true);
     try {
       for (let offset = 0; offset < failed.length; offset += BATCH_SIZE) {
@@ -34,7 +37,10 @@ export function useNotificationDetails(isCurrent: (generation: number) => boolea
         await load(failed.slice(offset, offset + BATCH_SIZE), generation);
       }
     } finally {
-      if (isCurrent(generation)) setRetrying(false);
+      if (retryInFlight.current === token) {
+        retryInFlight.current = null;
+        if (isCurrent(generation)) setRetrying(false);
+      }
     }
   };
   return { details, failed, pending, retrying, reset, load, retry };

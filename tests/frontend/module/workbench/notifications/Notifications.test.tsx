@@ -351,6 +351,45 @@ it("订单详情失败可重试并可打开客户和合作方", async () => {
     expect(navigate).toHaveBeenCalledWith("/customers?counterparty_id=8");
   });
 
+it("分润详情连续重试只发一次请求", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
+    let finish!: (value: Awaited<ReturnType<typeof notificationsApi.profitDetails>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof notificationsApi.profitDetails>>>((resolve) => { finish = resolve; });
+    vi.mocked(notificationsApi.profitDetails).mockRejectedValueOnce(new Error("网络不可用")).mockReturnValue(pending);
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("分润详情加载失败。")).toBeVisible();
+    const retry = screen.getByRole("button", { name: "重试分润详情" });
+    act(() => { fireEvent.click(retry); fireEvent.click(retry); });
+    expect(notificationsApi.profitDetails).toHaveBeenCalledTimes(2);
+    expect(retry).toBeDisabled();
+    await act(async () => { finish([{ notification_id: 7, order_no: "HS7", sale_amount: "200.00", cost_amount: "100.00", allocatable_profit: "60.00" }]); await pending; });
+    expect(await screen.findByText(/待分配利润 60.00/)).toBeVisible();
+    expect(screen.queryByText("分润详情加载失败。")).not.toBeInTheDocument();
+  });
+
+it("切换分类后旧重试完成不会解除新重试的防重", async () => {
+    vi.mocked(notificationsApi.list).mockImplementation(async ({ category }) => {
+      const id = category === "latest" ? 7 : 8;
+      return { items: [{ id, notification_type: "PROFIT_PENDING", title: "分润", message: `订单 HS${id}`, entity_type: "order", entity_id: `HS${id}`, created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null };
+    });
+    let finishOld!: (value: Awaited<ReturnType<typeof notificationsApi.profitDetails>>) => void;
+    let finishNew!: (value: Awaited<ReturnType<typeof notificationsApi.profitDetails>>) => void;
+    const oldRequest = new Promise<Awaited<ReturnType<typeof notificationsApi.profitDetails>>>((resolve) => { finishOld = resolve; });
+    const newRequest = new Promise<Awaited<ReturnType<typeof notificationsApi.profitDetails>>>((resolve) => { finishNew = resolve; });
+    vi.mocked(notificationsApi.profitDetails).mockRejectedValueOnce(new Error("旧分类失败")).mockReturnValueOnce(oldRequest)
+      .mockRejectedValueOnce(new Error("新分类失败")).mockReturnValueOnce(newRequest);
+    renderLight(<Notifications />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "重试分润详情" }));
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    fireEvent.click(await screen.findByRole("button", { name: "重试分润详情" }));
+    const retry = screen.getByRole("button", { name: "重试分润详情" });
+    await act(async () => { finishOld([]); await oldRequest; });
+    expect(retry).toBeDisabled();
+    await act(async () => { finishNew([{ notification_id: 8, order_no: "HS8", sale_amount: "200.00", cost_amount: "100.00", allocatable_profit: "60.00" }]); await newRequest; });
+    expect(await screen.findByText(/待分配利润 60.00/)).toBeVisible();
+    expect(screen.queryByText("分润详情加载失败。")).not.toBeInTheDocument();
+  });
+
 it("分润详情加载失败后可重试且不改变已读状态", async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
     vi.mocked(notificationsApi.profitDetails).mockRejectedValueOnce(new Error("网络不可用")).mockResolvedValueOnce([{ notification_id: 7, order_no: "HS7", sale_amount: "200.00", cost_amount: "100.00", allocatable_profit: "60.00" }]);

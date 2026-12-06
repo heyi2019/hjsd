@@ -11,6 +11,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";
 import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
+import { useFinancePagination } from "@/finance/shared/useFinancePagination";
 import { resolveMockOnce } from "@fixtures/mock-api";
 
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -47,6 +48,35 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it.each([
+    { items: null, total: 1 },
+    { items: [], total: -1 },
+    { items: [], total: 1.5 },
+  ])("资金分页数据不完整时提示错误并可重试", async (invalid) => {
+    const fetchPage = vi.fn().mockResolvedValueOnce(invalid).mockResolvedValueOnce({ items: [{ id: 1 }], total: 1 });
+    const { result } = renderHook(() => useFinancePagination<{ id: number }>(fetchPage));
+    await act(async () => { await result.current.load(); });
+    expect(result.current.ready).toBe(false);
+    expect(result.current.error?.message).toBe("资金分页数据不完整，请重新加载");
+    await act(async () => { await result.current.load(); });
+    expect(result.current.ready).toBe(true);
+    expect(result.current.items).toEqual([{ id: 1 }]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("资金分页末页回退时也校验响应", async () => {
+    const fetchPage = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: 11 }], total: 11 })
+      .mockResolvedValueOnce({ items: [], total: 10 })
+      .mockResolvedValueOnce({ items: null, total: 10 });
+    const { result } = renderHook(() => useFinancePagination<{ id: number }>(fetchPage));
+    act(() => result.current.setPage(2, 10));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await act(async () => { await result.current.load(); });
+    expect(result.current.ready).toBe(false);
+    expect(result.current.error?.message).toBe("资金分页数据不完整，请重新加载");
+  });
+
   it.each(["划转", "对账", "核销"] as const)("%s已保存后刷新失败不误报写入失败", async (kind) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(transfersApi.create).mockResolvedValue({} as never);

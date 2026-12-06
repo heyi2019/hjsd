@@ -5,6 +5,14 @@ import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 type PageRequest = { limit: number; offset: number };
 type PageResult<T> = { items: T[]; total: number };
 
+async function readPage<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, params: PageRequest): Promise<PageResult<T>> {
+  const result = await fetchPage(params);
+  if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
+    throw new Error("资金分页数据不完整，请重新加载");
+  }
+  return result;
+}
+
 /** 资金域分页：旧请求失效、页大小变更及末页回退。 */
 export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>) {
   const [items, setItems] = useState<T[]>([]);
@@ -23,12 +31,12 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
     setError(null);
     try {
       let selected = pagingRef.current;
-      let result = await fetchPage({ limit: selected.pageSize, offset: (selected.page - 1) * selected.pageSize });
+      let result = await readPage(fetchPage, { limit: selected.pageSize, offset: (selected.page - 1) * selected.pageSize });
       if (!request.isCurrent(id)) return;
       const lastPage = Math.max(1, Math.ceil(result.total / selected.pageSize));
       if (selected.page > lastPage) {
         selected = { ...selected, page: lastPage };
-        result = await fetchPage({ limit: selected.pageSize, offset: (lastPage - 1) * selected.pageSize });
+        result = await readPage(fetchPage, { limit: selected.pageSize, offset: (lastPage - 1) * selected.pageSize });
         if (!request.isCurrent(id)) return;
       }
       const next = { ...selected, total: result.total };

@@ -20,6 +20,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [gameTypeFilter, setGameTypeFilter] = useState<string | undefined>();
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [ageGtDays, setAgeGtDays] = useState<number | undefined>(initialAgeGtDays);
+  const [nonzeroTransitCost, setNonzeroTransitCost] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
@@ -38,13 +39,14 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
   const gameTypeOptions = useMemo(() => serverGameTypes.map((value) => ({ value, label: gameLabel(value) })), [serverGameTypes, gameLabel]);
-  const activeFilterCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, ageGtDays, inventoryType, businessMode].filter(Boolean).length;
+  const activeFilterCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, ageGtDays, inventoryType, businessMode, nonzeroTransitCost].filter(Boolean).length;
 
   function clearQuery() {
     setDateRange(null);
     setGameTypeFilter(undefined);
     setInventoryOperatorIds([]);
     setAgeGtDays(undefined);
+    setNonzeroTransitCost(false);
     setInventoryType(undefined);
     setBusinessMode(undefined);
     setKeyword("");
@@ -58,11 +60,12 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     game_type: gameTypeFilter,
     ...(inventoryOperatorIds.length ? { inventory_operator_ids: inventoryOperatorIds } : {}),
     ...(ageGtDays ? { age_gt_days: ageGtDays } : {}),
+    ...(nonzeroTransitCost ? { nonzero_transit_cost: true } : {}),
     keyword: keyword.trim() || undefined,
     date_from: dateRange?.[0].format("YYYY-MM-DD"),
     date_to: dateRange?.[1].format("YYYY-MM-DD"),
     sort_desc: sortDesc,
-  }), [businessMode, inventoryType, gameTypeFilter, inventoryOperatorIds, ageGtDays, keyword, dateRange, sortDesc]);
+  }), [businessMode, inventoryType, gameTypeFilter, inventoryOperatorIds, ageGtDays, nonzeroTransitCost, keyword, dateRange, sortDesc]);
 
   const { handleExport, exporting } = useInventoryExport(filters);
 
@@ -162,6 +165,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     inventoryType, setInventoryType, gameTypeFilter, setGameTypeFilter,
     inventoryOperatorIds, setInventoryOperatorIds,
     ageGtDays, setAgeGtDays,
+    nonzeroTransitCost, setNonzeroTransitCost,
     keyword, setKeyword, submitSearch, activeFilterCount, clearQuery, dateRange, setDateRange, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, error, setError, listLoading, listError,
     businessOptions, inventoryTypeOptions, gameTypeOptions, load: reloadCurrent,

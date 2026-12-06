@@ -14,11 +14,13 @@ def inventory_ledger_filters(
     date_to: date | None = Query(default=None),
     inventory_operator_ids: list[int] | None = Query(default=None),
     age_gt_days: int | None = Query(default=None, gt=0),
+    nonzero_transit_cost: bool = Query(default=False),
     sort_desc: bool = Query(default=True),
 ) -> dict[str, Any]:
     return {
         "business_mode": business_mode, "inventory_type": inventory_type,
         "game_type": game_type, "keyword": keyword, "date_from": date_from, "date_to": date_to,
         "inventory_operator_ids": inventory_operator_ids, "age_gt_days": age_gt_days,
+        "nonzero_transit_cost": nonzero_transit_cost,
         "sort_desc": sort_desc,
     }

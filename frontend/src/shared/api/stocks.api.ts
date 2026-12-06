@@ -13,6 +13,7 @@ export const stocksApi = {
     date_to?: string;
     inventory_operator_ids?: number[];
     age_gt_days?: number;
+    nonzero_transit_cost?: boolean;
     sort_desc?: boolean;
     limit: number;
     offset: number;
@@ -33,6 +34,7 @@ export const stocksApi = {
     date_to?: string;
     inventory_operator_ids?: number[];
     age_gt_days?: number;
+    nonzero_transit_cost?: boolean;
     sort_desc?: boolean;
   } & ({ mode: "full" | "visible"; format?: "csv" } | { mode: "full"; format: "xlsx" })): Promise<{ blob: Blob; failedDetailCount: number | null }> => {
     const { format = "csv", ...filters } = params;

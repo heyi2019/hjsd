@@ -39,6 +39,19 @@ def test_ledger_stats_cover_all_filtered_rows_not_only_page(seeded_db):
     assert result["stats"]["in_transit_cost"] == Decimal("-0.15")
 
 
+def test_filter_nonzero_transit_cost_preserves_keyword_and_age(seeded_db):
+    positive = _account(seeded_db, "filter-cost-positive", cost="100", entry_days_ago=10)
+    negative = _account(seeded_db, "filter-cost-negative", cost="10", entry_days_ago=10)
+    create_rebate(seeded_db, source_order_id=negative.id, amount="20", collected_on=date.today(), rebate_type="BUY", actor="pytest")
+    _account(seeded_db, "filter-cost-zero", entry_days_ago=10)
+    _account(seeded_db, "filter-cost-recent", cost="20", entry_days_ago=2)
+    _account(seeded_db, "other-cost", cost="30", entry_days_ago=10)
+    result = inventory_ledger(seeded_db, keyword="filter-cost", age_gt_days=7, nonzero_transit_cost=True)
+    assert {order.id for _, order in result["items"]} == {positive.id, negative.id}
+    assert result["total"] == 2
+    assert result["stats"]["in_transit_cost"] == Decimal("90.00")
+
+
 def test_ledger_stats_age_buckets_are_strictly_greater_than_7_and_30_days(seeded_db):
     _account(seeded_db, "stats-age-7", entry_days_ago=7)
     _account(seeded_db, "stats-age-8", entry_days_ago=8)

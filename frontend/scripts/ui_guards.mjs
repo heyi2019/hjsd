@@ -91,6 +91,7 @@ const READ_ONLY_BUTTONS = new Map([
   ]],
   ["src/business/inventory/InventoryPanel/InventoryLedger.tsx", [
     '<Button type="link" onClick={clearQuery}>清空查询条件</Button>',
+    '<Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>',
   ]],
   ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.columns.tsx", [
     '<Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button>',

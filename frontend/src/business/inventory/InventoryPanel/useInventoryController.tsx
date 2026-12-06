@@ -183,6 +183,8 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       inventoryTypeOptions,
       inventoryOperatorIds,
       ageGtDays,
+      nonzeroTransitCost: list.nonzeroTransitCost,
+      setNonzeroTransitCost: list.setNonzeroTransitCost,
       keyword,
       load,
       totalCount,

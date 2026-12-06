@@ -17,6 +17,9 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  function filterAge(days?: number) {
+    list.setAgeGtDays(days); list.setPage(1);
+  }
   function clearQuery() {
     setFiltersExpanded(false);
     list.clearQuery();
@@ -62,14 +65,18 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       <ExportButton permission="report.export" aria-label="导出" loading={exporting} />
     </Dropdown>
   );
-  const stats = (
+  const stats = (<>
+    {(list.activeFilterCount > 0 || list.keyword.trim()) && <div className="inventory-filter-summary">
+      <span role="status">当前筛选结果{list.ageGtDays ? ` · 超过 ${list.ageGtDays} 天` : ""}</span>
+      {list.nonzeroTransitCost && <Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>}
+    </div>}
     <StatRow items={[
-      { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—" },
-      { label: "在途成本", amount: list.listLoading ? "—" : list.inventoryStats?.in_transit_cost ?? "—" },
-      { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—" },
-      { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—" },
+      { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge() : undefined },
+      { label: "在途成本", amount: list.listLoading ? "—" : list.inventoryStats?.in_transit_cost ?? "—", onClick: !list.listLoading && list.inventoryStats ? () => { list.setNonzeroTransitCost(true); list.setPage(1); } : undefined },
+      { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(7) : undefined },
+      { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(30) : undefined },
     ]} />
-  );
+  </>);
   let emptyText: ReactNode = "暂无账号";
   if (list.listError) {
     emptyText = "库存数据不可用，请点击重新加载";
@@ -116,10 +123,10 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
     <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction}
       expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
   );
-  if (mobile) return (
+  if (mobile) return (<>
     <MobileInventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText} createAction={createAction}
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
-  );
+  </>);
   return (
     <Card className="glass" title="库存中心" extra={createAction}>
       {toolbar}

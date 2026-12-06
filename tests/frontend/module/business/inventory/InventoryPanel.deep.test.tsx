@@ -173,6 +173,25 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("电脑库存统计可筛选在途成本", async () => {
+    await openPanel([inStockRow]);
+    await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 })));
+    expect(screen.getByText("当前筛选结果 · 超过 7 天")).toBeVisible();
+    await ui.click(await screen.findByRole("button", { name: /超30天库存账号/ }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30 })));
+    await ui.click(await screen.findByRole("button", { name: /在库账号/ }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ age_gt_days: 30 })));
+    await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 })));
+    await ui.click(await screen.findByRole("button", { name: /在途成本/ }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, nonzero_transit_cost: true, offset: 0 })));
+    expect(screen.getByRole("button", { name: "清除在途成本筛选" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "在途成本明细" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "清除在途成本筛选" }));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true })));
+
+  });
   it("账号离开库存后重新读取订单详情时不使用售出前缓存", async () => {
     const { result } = renderHook(() => useExecutionCache({
       setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn(),

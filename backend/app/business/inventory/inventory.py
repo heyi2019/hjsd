@@ -69,6 +69,7 @@ def inventory_ledger(
     date_to: date | None = None, sort_desc: bool = True,
     inventory_operator_ids: list[int] | None = None,
     age_gt_days: int | None = None,
+    nonzero_transit_cost: bool = False,
     limit: int | None = 10, offset: int = 0, user: CurrentUser | None = None,
     include_images: bool = True,
 ) -> dict[str, Any]:
@@ -111,6 +112,12 @@ def inventory_ledger(
             )))
         if age_gt_days is not None:
             query = query.where(entry_day < date.today() - timedelta(days=age_gt_days))
+        if nonzero_transit_cost:
+            signed = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
+            cost = (select(func.coalesce(func.sum(signed), 0))
+                    .where(Cashflow.order_id == Order.id, business_cashflow_filter())
+                    .correlate(Order).scalar_subquery())
+            query = query.where(cost != 0)
         if include_search_date:
             if search_keyword:
                 pattern, escape = like_contains(search_keyword)
@@ -162,8 +169,9 @@ def inventory_ledger(
     game_type_query = game_type_query.distinct().order_by(game_type_expr)
     game_types = list(session.scalars(game_type_query).all())
     stats = _inventory_stats_for_filter(session, matching_stock)
-    return {"items": items, "total": total, "facet_total": facet_total, "type_counts": type_counts,
-            "game_types": game_types, "stats": stats}
+    result = {"items": items, "total": total, "facet_total": facet_total, "type_counts": type_counts,
+              "game_types": game_types, "stats": stats}
+    return result
 
 
 def in_stock_order_ids_query(

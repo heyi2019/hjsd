@@ -7,6 +7,12 @@
   justify-items: center;
 }
 
+.inventory-filter-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* 由表格内容层承载横向溢出，避免外层宽度随数据或空态反复漂移。 */
 @media (min-width: 768px) {
   .inventory-table .ant-table {

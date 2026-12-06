@@ -182,6 +182,29 @@ it("未读消息逐页滚动加载且不自动标已读", async () => {
     clientHeight.mockRestore();
   });
 
+it("消息分页游标循环时停止追加并允许重试", async () => {
+    const item = (id: number) => ({ id, notification_type: "OTHER", title: "提醒", message: `通知 ${id}`, entity_type: "other", entity_id: String(id), created_at: "2026-11-21T09:30:00", read_at: null });
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce({ items: [item(1)], next_cursor: "A" })
+      .mockResolvedValueOnce({ items: [item(2)], next_cursor: "B" })
+      .mockResolvedValueOnce({ items: [item(3)], next_cursor: "A" })
+      .mockResolvedValue({ items: [item(4)], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("消息加载失败，请重试。")).toBeVisible();
+    expect(screen.getByRole("button", { name: /通知 1/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /通知 2/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /通知 3/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: /通知 4/ })).toBeVisible();
+    expect(screen.queryByText("消息加载失败，请重试。")).not.toBeInTheDocument();
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce({ items: [item(5)], next_cursor: "A" })
+      .mockResolvedValueOnce({ items: [item(6)], next_cursor: null });
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    expect(await screen.findByRole("button", { name: /通知 6/ })).toBeVisible();
+    expect(screen.queryByText("消息加载失败，请重试。")).not.toBeInTheDocument();
+  });
+
 it("点击分润通知只标记当前消息并展示详情", async () => {
     const items = [1, 2].map((id) => ({ id, notification_type: "PROFIT_ALLOCATED", title: "分润", message: `订单 HS${id} 分润`, entity_type: "order", entity_id: `HS${id}`, created_at: "2026-11-20T08:30:00", read_at: null }));
     vi.mocked(notificationsApi.list).mockResolvedValue({ items, next_cursor: null });

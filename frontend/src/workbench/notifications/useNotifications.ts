@@ -24,7 +24,7 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const cursor = useRef<{ next?: string; done: boolean; generation: number; loading: boolean }>({ done: false, generation: 0, loading: false });
+  const cursor = useRef<{ next?: string; seen: Set<string>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
@@ -39,7 +39,8 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
       const page = await notificationsApi.list({ limit: preview ? LATEST_PREVIEW_SIZE : PAGE_SIZE, category, ...(state.next ? { cursor: state.next } : {}) });
       if (cursor.current.generation !== generation) return;
       const ids = page.items.filter(isProfitNotification).map((item) => item.id);
-      if (page.next_cursor && page.next_cursor === state.next) throw new Error("消息分页游标异常");
+      if (page.next_cursor && state.seen.has(page.next_cursor)) throw new Error("消息分页游标异常");
+      if (page.next_cursor) state.seen.add(page.next_cursor);
       setNotifications((current) => [...current, ...page.items]);
       void detailState.load(ids, generation);
       state.next = page.next_cursor ?? undefined;
@@ -55,7 +56,7 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
   useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey]);
   useEffect(() => {
     if (!active) return;
-    cursor.current = { done: false, generation: cursor.current.generation + 1, loading: true };
+    cursor.current = { seen: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     setDataOwner(dataOwnerKey);
     setNotifications([]);
     detailState.reset();

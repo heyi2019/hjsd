@@ -1,6 +1,6 @@
 import { Form } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useState, type MutableRefObject } from "react";
+import { useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { clearApiCache, normalizeError } from "../../shared/api/client";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
@@ -10,7 +10,6 @@ import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
-import type { FinancePageController } from "../controller/useFinancePageController";
 
 function dateText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -20,7 +19,13 @@ function dateText(value: unknown): string {
   return "";
 }
 
-export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController, "load" | "fundsReady"> | undefined, loadRef: MutableRefObject<() => Promise<void>>, onSaved?: () => void) {
+export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFunds, onSaved }: {
+  pools: Pool[];
+  fundsReady?: boolean;
+  refreshLedger?: () => Promise<void>;
+  refreshFunds?: () => Promise<void>;
+  onSaved?: () => void;
+}) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Cashflow | null>(null);
@@ -31,13 +36,13 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
   const idempotency = useIdempotencyDraft();
   const refreshAfterWrite = (message: string) => {
     void Promise.all([
-      Promise.resolve().then(() => loadRef.current()),
-      Promise.resolve().then(() => ctrl?.load()),
+      Promise.resolve().then(() => refreshLedger?.()),
+      Promise.resolve().then(() => refreshFunds?.()),
     ]).catch(() => appMessage.warning(message));
   };
 
   const submitRegister = async (values: Record<string, unknown>) => {
-    if (ctrl && !ctrl.fundsReady) return;
+    if (fundsReady === false) return;
     if (!pools.some((pool) => pool.id === Number(values.pool_id) && pool.status === "ACTIVE")) {
       registerForm.setFields([{ name: "pool_id", errors: ["资金账户已不可用，请重新选择"] }]);
       return;

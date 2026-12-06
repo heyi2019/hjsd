@@ -11,8 +11,7 @@ import { StudioRegisterModal } from "./StudioRegisterModal";
 export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
   const pools = useReferenceList("pools", poolsApi.list);
   const categories = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET);
-  const loadRef = useRef(async () => {});
-  const actions = useStudioActions(pools.items, undefined, loadRef, () => { onCreated?.(); onClose(); });
+  const actions = useStudioActions({ pools: pools.items, onSaved: () => { onCreated?.(); onClose(); } });
   const started = useRef(false);
   const ready = pools.settled && !pools.loading && !pools.error && categories.options !== null && !categories.error;
   useEffect(() => {

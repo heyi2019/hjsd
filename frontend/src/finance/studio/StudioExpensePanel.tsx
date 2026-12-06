@@ -38,7 +38,7 @@ const INCOME_ITEMS: OptionItem[] = [...STUDIO_INCOME_ITEMS];
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
-  const actions = useStudioActions(pools, ctrl, loadRef);
+  const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
   const { registerOpen, deleteTarget, registerForm, write, submitDelete, openRegister, openEdit, openDelete, closeDelete } = actions;
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。

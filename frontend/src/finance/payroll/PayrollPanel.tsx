@@ -158,6 +158,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   const paymentAmount = cents(enteredAmount ?? "");
   const available = selectedPool && balances[selectedPool] ? cents(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error);
+  const periodLocked = Boolean(action) || write.pending;
   const columns: ColumnsType<PayrollDisplayRow> = [
     { title: "员工", dataIndex: "user_name", fixed: "left" as const },
     ...[["分润", "profit"], ["奖金", "bonus"], ["扣款", "deduction"], ["上期结转", "carry"], ["扣款前工资", "gross"], ["应付实发", "payable"], ["已发", "paid"], ["待发", "remaining"]].map(([title, dataIndex]) => ({ title, dataIndex, render: (value: string) => <MoneyText value={value} /> })),
@@ -171,11 +172,11 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
 
   return <section className="payroll-panel">
     <Space wrap className="payroll-toolbar">
-      <DatePicker value={month ? dayjs(month) : null} allowClear={false} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
+      <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
-      <PermissionButton permission="payroll.read" disabled={!month} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
-      <PermissionButton permission="payroll.read" disabled={!periodEnd} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
-      <PermissionButton permission="payroll.read" onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
+      <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
+      <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
+      <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>

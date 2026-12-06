@@ -52,6 +52,24 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     await waitFor(() => expect(orderTypesApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
   });
 
+  it("排序失败后重新加载清除错误提示", async () => {
+    vi.mocked(orderTypesApi.reorder).mockRejectedValueOnce(new Error("排序失败"));
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "上移代挂" }));
+    expect(await screen.findByText("排序失败")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByText("排序失败")).not.toBeInTheDocument());
+    expect(orderTypesApi.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("排序请求期间禁止打开编辑", async () => {
+    vi.mocked(orderTypesApi.reorder).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "上移代挂" }));
+    await waitFor(() => expect(orderTypesApi.reorder).toHaveBeenCalledTimes(1));
+    expect(within(await rowOf("回收")).getByRole("button", { name: "编辑" })).toBeDisabled();
+  });
+
   it("编辑类型提交期间锁定输入", async () => {
     vi.mocked(orderTypesApi.update).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<OrderTypesPanel />, { user: "admin" });

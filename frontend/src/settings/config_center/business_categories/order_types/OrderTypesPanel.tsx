@@ -17,6 +17,7 @@ export function OrderTypesPanel() {
   const { can } = useSession();
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const editAction = useAsyncAction();
+  const reorderAction = useAsyncAction();
   const [editTarget, setEditTarget] = useState<OrderType | null>(null);
   const [editForm] = Form.useForm();
   const load = useCallback(() => orderTypesApi.list(), []);
@@ -25,8 +26,9 @@ export function OrderTypesPanel() {
   const error = mutationError ?? loadError;
   const reloadPanel = useCallback(async () => {
     setMutationError(null);
+    reorderAction.clearError();
     await reload();
-  }, [reload]);
+  }, [reload, reorderAction.clearError]);
 
   const toggleActive = async (row: OrderType) => {
     try { await orderTypesApi.setActive(row.id, !row.is_active); setMutationError(null); await reload(); }
@@ -56,7 +58,7 @@ export function OrderTypesPanel() {
     if (index < 0 || target < 0 || target >= ids.length) return;
     const reordered = [...ids];
     [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-    void editAction.run(async () => {
+    void reorderAction.run(async () => {
       await orderTypesApi.reorder(reordered, ids);
       setMutationError(null);
       await reload();
@@ -82,7 +84,7 @@ export function OrderTypesPanel() {
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} />
       ),
     },
-    { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || editAction.pending || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton><PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || editAction.pending || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton><PermissionButton permission="order-type.manage" size="small" onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
+    { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}><PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || editAction.pending || reorderAction.pending || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton><PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || editAction.pending || reorderAction.pending || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton><PermissionButton permission="order-type.manage" size="small" disabled={reorderAction.pending} onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton><ConfirmButton
               permission="order-type.manage"
               size="small"
               title={row.is_active ? `停用业务类型「${row.name}」` : `启用业务类型「${row.name}」`}
@@ -99,7 +101,7 @@ export function OrderTypesPanel() {
   return (
     <section className="order-types-panel">
       <Card className="glass" title="已配置业务类型">
-      <ErrorBanner error={editTarget ? error : (editAction.error ?? error)} onRetry={() => void reloadPanel()} retrying={loading} />
+      <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
         className="master-data-records"
         mobileSummary={["name", "is_active"]}

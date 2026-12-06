@@ -242,6 +242,20 @@ describe("客户中心工具栏搜索", () => {
     expect([customer.result.current.error, counterparty.result.current.error, lead.result.current.error]).toEqual([null, null, null]);
   });
 
+  it("客户列表末页数据减少后返回有效页", async () => {
+    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(customersApi.page).mockImplementation(async (params) => pageResponse(
+      params?.offset === 10 ? [] : [{ id: 1, customer_no: "CUS-1", display_name: "张三" }] as never,
+      { total: 1, limit: params?.limit ?? 10, offset: params?.offset ?? 0 },
+    ));
+    const customer = renderHook(() => useCustomerList({ active: true }));
+    await waitFor(() => expect(customer.result.current.rows?.length).toBe(1));
+    act(() => { customer.result.current.setPage(2); });
+    await waitFor(() => expect(customer.result.current.page).toBe(1));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    expect(customer.result.current.rows?.[0]?.customer_no).toBe("CUS-1");
+  });
+
   it("客户统计数据缺失时提示并可重新加载", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(customersApi.summary).mockResolvedValueOnce({ month_count: 2 } as never).mockResolvedValue({ month_count: 2, today_count: 1 });

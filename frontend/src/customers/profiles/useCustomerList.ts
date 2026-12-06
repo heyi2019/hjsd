@@ -69,6 +69,10 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     await customersApi.page(params).then((customerPage) => {
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(customerPage);
+      if (!customerPage.items.length && page > 1 && (page - 1) * pageSize >= customerPage.total) {
+        setPage(Math.max(1, Math.ceil(customerPage.total / pageSize)));
+        return;
+      }
       setRows(customerPage.items);
       setTotal(customerPage.total);
       setError(null);

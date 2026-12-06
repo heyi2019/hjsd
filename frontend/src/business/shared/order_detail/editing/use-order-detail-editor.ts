@@ -4,20 +4,16 @@ import { ordersApi } from "../../../../shared/api/orders-api/orders";
 import { useSession } from "../../../../shared/state/session";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../../shared/api/types/account-execution";
 import type { Account } from "../../../../shared/api/types/accounts";
-import type { EmployeeOption } from "../../../../shared/api/types/org";
-import type { Pool } from "../../../../shared/api/types/finance";
-import { poolsApi } from "../../../../shared/api/pools.api";
 import { normalizeError } from "../../../../shared/api/client";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
-import { useEmployeeOptions } from "../../../../shared/hooks/useEmployeeOptions";
-import { useReferenceList } from "../../../../shared/hooks/useReferenceList";
 import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProfileEdits } from "./execution-edit-payload";
 import type { EventDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
 import { editedMoneyError } from "./amount-validation";
 import { useOperationDrafts } from "./use-operation-drafts";
+import { useOrderEditorReferences } from "./use-order-editor-references";
 import { assertExecutionAccount } from "../execution-account";
 
 /**
@@ -39,8 +35,7 @@ export function useOrderDetailEditor(params: {
   const [eventDrafts, setEventDrafts] = useState<Record<number, EventDraft>>({});
   const [orderDrafts, setOrderDrafts] = useState<Record<number, OrderDraft>>({});
   const [partyDrafts, setPartyDrafts] = useState<Record<number, PartyAddition[]>>({});
-  const { employees, error: employeeError, reload: reloadEmployees, reloadFresh: reloadFreshEmployees } = useEmployeeOptions(false);
-  const { items: pools, error: poolError, reload: reloadPools } = useReferenceList("pools", poolsApi.list, false);
+  const { employees, pools, employeeError, poolError, ensureEmployees, ensurePools, retryEmployees, retryPools } = useOrderEditorReferences();
   const [invEditExtraForm] = Form.useForm();
   const originalAccount = useRef<Account | null>(null);
   const originalDetail = useRef<AccountExecutionDetail | null>(null);
@@ -58,28 +53,6 @@ export function useOrderDetailEditor(params: {
       if (detail) originalDetail.current = JSON.parse(JSON.stringify(detail)) as AccountExecutionDetail;
     }
     return originalDetail.current ?? undefined;
-  }
-
-  async function ensureEmployees(fresh = false): Promise<EmployeeOption[]> {
-    if (employees.length) {
-      if (fresh) void reloadFreshEmployees().catch(() => undefined);
-      return employees;
-    }
-    try {
-      return await (fresh ? reloadFreshEmployees() : reloadEmployees());
-    } catch {
-      // 员工列表加载失败不阻断编辑：事件操作人下拉可在保存前重试或留空由后端校验。
-      return [];
-    }
-  }
-
-  async function ensurePools(): Promise<Pool[]> {
-    if (pools.length) return pools;
-    try {
-      return await reloadPools();
-    } catch {
-      return [];
-    }
   }
 
   function clearEditor() {
@@ -260,8 +233,8 @@ export function useOrderDetailEditor(params: {
     pools,
     employeeError,
     poolError,
-    retryEmployees: reloadFreshEmployees,
-    retryPools: () => reloadPools(() => poolsApi.list({ fresh: true })),
+    retryEmployees,
+    retryPools,
     ensureEmployees,
     invEditExtraForm,
     savingAccount,

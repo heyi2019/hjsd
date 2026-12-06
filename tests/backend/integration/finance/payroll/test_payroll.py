@@ -371,6 +371,31 @@ def test_unconfigured_order_blocks_payment(seeded_client, seeded_db, headers):
     assert payment.status_code == 422
 
 
+def test_profit_start_date_keeps_old_unconfigured_order_from_blocking_payroll(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.options import OptionSet
+
+    day = date(2026, 11, 17)
+    account = create_account(seeded_db, game_account="payroll-start-date", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day, actor="pytest", account_id=account.id)
+    for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
+        post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day, actor="pytest", pool_id=1)
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+    if not setting:
+        setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")
+        seeded_db.add(setting)
+    setting.options = [*(setting.options or []), {"value": "profit_start_date", "label": "2026-11-18"}]
+    seeded_db.flush()
+    view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
+    issues = view["unidentified_pending_orders"] + [issue for row in view["items"] for issue in row["pending_orders"]]
+    assert all(issue["order_id"] != order.id for issue in issues)
+    setting.options = [item for item in setting.options if item["value"] != "profit_start_date"]
+    seeded_db.flush()
+    view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
+    issues = view["unidentified_pending_orders"] + [issue for row in view["items"] for issue in row["pending_orders"]]
+    assert any(issue["order_id"] == order.id for issue in issues)
+
+
 def test_salary_can_post_when_account_balance_is_insufficient(seeded_client, headers):
     project = seeded_client.post("/api/payroll/projects", headers=headers,
                                  json={"name": "奖金", "kind": "BONUS"}).json()

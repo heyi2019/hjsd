@@ -39,7 +39,9 @@ def notify_seller_to_allocate(
     收件人优先取事件上的多操作人 `operator_user_ids`（前端售出表单的「操作人」），
     为空时回退到事件登记人 actor 对应的用户 id。
     """
-    if order.status != OrderStatus.COMPLETED.value or not read_reminder_config(session)["profit_pending_enabled"]:
+    config = read_reminder_config(session)
+    # 记录提醒并在查询时按起算日期过滤，日期调整后才能恢复对应待办。
+    if order.status != OrderStatus.COMPLETED.value or not config["profit_pending_enabled"]:
         return 0
     candidates = {
         int(uid)

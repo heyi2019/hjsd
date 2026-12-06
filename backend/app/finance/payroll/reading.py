@@ -17,6 +17,7 @@ from app.domain.users import User
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.order_sale import order_sale_dates, recognized_sale_date_expression
 from app.shared.profit_allocation import order_allocation_block_reason
+from app.shared.reminder_config import read_reminder_config
 
 from .calculation import calculate_payroll
 from .periods import payroll_period, period_bounds
@@ -40,7 +41,9 @@ def period_commissions(session: Session, period: str) -> dict:
             OrderProfitAllocation.order_id.in_(ids)).order_by(OrderProfitAllocation.id)):
             rows[row.order_id].append(row)
     profits = order_cashflow_profit_by_order(session, order_ids=ids) if ids else {}
-    rules = rules_for_orders(session, orders, sale_dates=order_sale_dates(session, ids))
+    sale_dates = order_sale_dates(session, ids)
+    profit_start = read_reminder_config(session)["profit_start_date"]
+    rules = rules_for_orders(session, orders, sale_dates=sale_dates)
     locked = {row.order_id: row for row in session.scalars(select(PayrollOrderLock).where(
         PayrollOrderLock.order_id.in_(ids)))} if ids else {}
     amounts = defaultdict(lambda: Decimal("0.00"))
@@ -63,6 +66,8 @@ def period_commissions(session: Session, period: str) -> dict:
         rate = company_rate_for_order(profit, rule=rules.get(order.id), allocations=configured)
         _, distribution, _, needs_adjustment = calculate_distribution(configured, profit, rate)
         if not configured or rate is None or needs_adjustment:
+            if profit_start and order.id in sale_dates and sale_dates[order.id] < profit_start:
+                continue
             reason = "待调整" if needs_adjustment else "未配置"
             people = {row.user_id for row in configured if row.user_id is not None}
             if not people:

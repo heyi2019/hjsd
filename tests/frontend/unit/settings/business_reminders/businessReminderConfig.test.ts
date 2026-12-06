@@ -12,12 +12,19 @@ describe("业务提醒配置", () => {
       { value: "profit_notifications_enabled", label: "0" },
       { value: "overdue_installments_enabled", label: "1" },
     ])).toEqual({
+      profitStartDate: "",
       latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
       inventoryAgingDays: 14,
       profitNotificationsEnabled: [],
       overdueInstallmentsEnabled: true,
     });
     expect(() => parseBusinessReminderConfig([{ value: "profit_notifications_enabled", label: "invalid" }])).toThrow("业务提醒开关配置无效");
+  });
+
+  it("保存和清空分润起算日期", () => {
+    const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, profitStartDate: "2026-10-16" };
+    expect(parseBusinessReminderConfig(buildBusinessReminderOptions(config)).profitStartDate).toBe("2026-10-16");
+    expect(buildBusinessReminderOptions({ ...config, profitStartDate: "" }).some(item => item.value === "profit_start_date")).toBe(false);
   });
 
   it("只接受 1 至 365 的 ASCII 整数天数，非法值回退默认天数", () => {

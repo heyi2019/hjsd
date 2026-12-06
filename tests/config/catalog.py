@@ -260,6 +260,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 # 未登记的文件落 SYS12，并在生成期可见（不会静默串号）。
 # ---------------------------------------------------------------------------
 E2E_FILE_TO_FUNC: dict[str, str] = {
+    "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
     "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
     "business-write.spec.ts": "B01",          # 五类业务写入主路径（跨模块，见下）

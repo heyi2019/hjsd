@@ -17,6 +17,7 @@ export type ReminderGroup = "profit_pending" | "profit_allocated" | "profit_modi
 type LatestOption = typeof latestOptions[number]["value"];
 
 export interface BusinessReminderConfig {
+  profitStartDate: string;
   latest: Record<ReminderGroup, LatestOption[]>;
   inventoryAgingDays: number;
   profitNotificationsEnabled: ProfitReminderKey[];
@@ -24,6 +25,7 @@ export interface BusinessReminderConfig {
 }
 
 export const DEFAULT_BUSINESS_REMINDER_CONFIG: BusinessReminderConfig = {
+  profitStartDate: "",
   latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
   inventoryAgingDays: 7,
   profitNotificationsEnabled: profitReminderOptions.map((item) => item.value),
@@ -48,6 +50,7 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
   const latest = (group: ReminderGroup) => latestOptions.map(({ value }) => value).filter((flag) =>
     enabled(values.get(`${group}_latest_${flag}`) ?? (group.startsWith("profit_") ? values.get(`profit_latest_${flag}`) : undefined), DEFAULT_BUSINESS_REMINDER_CONFIG.latest[group].includes(flag)));
   return {
+    profitStartDate: values.get("profit_start_date") ?? "",
     latest: { profit_pending: latest("profit_pending"), profit_allocated: latest("profit_allocated"), profit_modified: latest("profit_modified"), inventory: latest("inventory"), overdue: latest("overdue") },
     inventoryAgingDays: positiveInteger(values.get("inventory_aging_days"), DEFAULT_BUSINESS_REMINDER_CONFIG.inventoryAgingDays),
     profitNotificationsEnabled: profitReminderOptions.map((item) => item.value).filter((key) => enabled(values.get(key), legacyEnabled)),
@@ -57,6 +60,7 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
 
 export function buildBusinessReminderOptions(config: BusinessReminderConfig): OptionItem[] {
   return [
+    ...(config.profitStartDate ? [{ value: "profit_start_date", label: config.profitStartDate }] : []),
     { value: "inventory_aging_days", label: String(config.inventoryAgingDays) },
     ...Object.entries(config.latest).flatMap(([group, flags]) => latestOptions.map(({ value }) => ({
       value: `${group}_latest_${value}`, label: flags.includes(value) ? "1" : "0",

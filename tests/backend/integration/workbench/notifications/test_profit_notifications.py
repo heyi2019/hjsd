@@ -588,3 +588,50 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     assert latest()["items"][0]["id"] == pending.id
     _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
     assert [item["id"] for item in latest(limit=10)["items"]] == [other.id]
+
+
+def test_profit_start_date_filters_existing_reminders_and_restores_them_when_cleared(seeded_db, seeded_client, headers):
+    from app.domain.options import OptionSet
+
+    order = _order(seeded_db, "start-date")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, operator_ids=[1])
+    pending, = _notifs(seeded_db, 1, notification_service.PROFIT_PENDING)
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+    if not setting:
+        setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")
+        seeded_db.add(setting)
+    setting.options = [*(setting.options or []), {"value": "profit_start_date", "label": "2026-10-19"}]
+    seeded_db.flush()
+    response = seeded_client.get("/api/notifications/inbox", params={"category": "latest"}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert pending.id not in [item["id"] for item in response.json()["items"]]
+    assert seeded_db.get(Notification, pending.id) is not None
+    setting.options = [item for item in setting.options if item["value"] != "profit_start_date"]
+    seeded_db.flush()
+    response = seeded_client.get("/api/notifications/inbox", params={"category": "latest"}, headers=headers)
+    assert pending.id in [item["id"] for item in response.json()["items"]]
+
+
+def test_backdated_sale_reminder_appears_after_profit_start_date_is_cleared(seeded_db, seeded_client, headers):
+    from app.domain.options import OptionSet
+
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+    if not setting:
+        setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")
+        seeded_db.add(setting)
+    setting.options = [*(setting.options or []), {"value": "profit_start_date", "label": "2026-10-19"}]
+    seeded_db.flush()
+    order = _order(seeded_db, "backdated-start-date")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, operator_ids=[1])
+
+    response = seeded_client.get("/api/notifications/inbox", params={"category": "latest"}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert all(item["entity_id"] != order.order_no for item in response.json()["items"])
+
+    setting.options = [item for item in setting.options if item["value"] != "profit_start_date"]
+    seeded_db.flush()
+    response = seeded_client.get("/api/notifications/inbox", params={"category": "latest"}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert any(item["entity_id"] == order.order_no and item["notification_type"] == "PROFIT_PENDING" for item in response.json()["items"])

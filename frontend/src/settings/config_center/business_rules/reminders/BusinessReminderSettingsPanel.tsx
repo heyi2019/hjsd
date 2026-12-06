@@ -1,6 +1,6 @@
 import { isFieldActive } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
-import { Checkbox, Form, InputNumber, Switch } from "antd";
+import { Checkbox, Form, Input, InputNumber, Switch } from "antd";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { optionSetsApi } from "../../../../shared/api/options.api";
 import {
@@ -87,6 +87,9 @@ export function BusinessReminderSettingsPanel() {
         labelCol={{ flex: "90px" }}
         wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={loading || write.pending || Boolean(error)}>
         <PermissionGate permission="option-set.manage">
+          <Form.Item name="profitStartDate" label="分润起算日期" extra="按订单售出日期判断；此前订单无需配置分润，留空表示不限。">
+            <Input type="date" />
+          </Form.Item>
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
               <Form.Item name="profitNotificationsEnabled" noStyle>

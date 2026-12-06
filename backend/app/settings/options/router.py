@@ -29,7 +29,7 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.options.output import option_set_output
-from app.shared.reminder_config import validate_reminder_options
+from app.shared.reminder_config import REMINDER_SWITCH_KEYS, validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
 
@@ -57,7 +57,7 @@ OPTION_CAPABILITIES = {
 }
 
 
-def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
+def _validate_options(options: list[schemas.OptionItem], *, allow_duplicate_labels: bool = False) -> list[dict]:
     incoming = [item.model_dump() for item in options]
     values = [item["value"].strip() for item in incoming]
     labels = [item["label"].strip() for item in incoming]
@@ -69,7 +69,7 @@ def _validate_options(options: list[schemas.OptionItem]) -> list[dict]:
         raise Validation("字典项编码首尾不能有空白")
     if any(not label for label in labels):
         raise Validation("展示文案不能为空")
-    if len(set(values)) != len(values) or len(set(labels)) != len(labels):
+    if len(set(values)) != len(values) or (not allow_duplicate_labels and len(set(labels)) != len(labels)):
         raise Validation("字典项编码和名称不能重复")
     return incoming
 
@@ -182,7 +182,11 @@ def update_option_set(
     elif payload.editable is not None:
         row.editable = payload.editable
     if payload.options is not None:
-        incoming = _validate_options(payload.options)
+        incoming = _validate_options(payload.options, allow_duplicate_labels=code == REMINDER_CODE)
+        if code == REMINDER_CODE:
+            allowed = REMINDER_SWITCH_KEYS | {"inventory_aging_days", "profit_start_date"}
+            if any(item["value"] not in allowed for item in incoming):
+                raise Validation("业务提醒配置项无效")
         capabilities = OPTION_CAPABILITIES.get(code, frozenset())
         if "disable" not in capabilities and any("disabled" in item for item in incoming):
             raise Validation("该字典不支持停用选项")
@@ -197,12 +201,14 @@ def update_option_set(
         # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
         previous_options = row.options or []
         previous = {item["value"]: item for item in previous_options}
-        if (row.editable or code in MANAGED_OPTION_CODES) and any(item["value"] not in previous for item in incoming):
+        if code != REMINDER_CODE and (row.editable or code in MANAGED_OPTION_CODES) and any(item["value"] not in previous for item in incoming):
             raise Validation("字典项编码不可修改，新增选项请使用新增接口")
         if code in MANAGED_OPTION_CODES:
             if any(item.get("behavior") != previous[item["value"]].get("behavior") for item in incoming):
                 raise Validation("字典项业务含义不可修改")
-        if row.editable:
+        if code == REMINDER_CODE:
+            pass  # 业务提醒由专用配置页整体维护，字段可按版本增减。
+        elif row.editable:
             # 可编辑字典：允许增删选项，移除项归档留痕。
             kept = {item["value"] for item in incoming}
             removed = [item for item in previous_options if item.get("value") not in kept]
@@ -217,6 +223,9 @@ def update_option_set(
             ]
             incoming_values = [opt["value"] for opt in incoming]
             current_values = [opt["value"] for opt in current]
+            if code == REMINDER_CODE:
+                incoming_values = [value for value in incoming_values if value != "profit_start_date"]
+                current_values = [value for value in current_values if value != "profit_start_date"]
             if (set(incoming_values) != set(current_values) if code == "COUNTERPARTY_TYPE" else incoming_values != current_values):
                 raise AppError(
                     "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",

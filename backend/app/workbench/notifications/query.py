@@ -30,9 +30,16 @@ def visibility_filter(session: Session, user: CurrentUser):
     visible_orders = select(Order.order_no)
     if order_scope is not None:
         visible_orders = visible_orders.where(order_scope)
+    from app.shared.order_sale import order_sale_date_expression
+    cutoff = read_reminder_config(session)["profit_start_date"]
+    pending_orders = visible_orders
+    if cutoff is not None:
+        sale_date = order_sale_date_expression()
+        pending_orders = pending_orders.where(or_(sale_date.is_(None), sale_date >= cutoff))
     profit_visible = and_(
         Notification.notification_type.in_(profit_types), Notification.entity_type == "order",
         Notification.entity_id.in_(visible_orders),
+        or_(Notification.notification_type != PROFIT_PENDING, Notification.entity_id.in_(pending_orders)),
     ) if user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ, PERM_REPORT_READ)) else False
     if not user.has_any((PERM_ORDER_CREATE, PERM_FINANCE_READ)):
         return or_(other, profit_visible)

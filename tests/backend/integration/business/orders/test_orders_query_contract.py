@@ -35,7 +35,25 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
-    def test_profit_start_date_excludes_earlier_sales_from_pending(self, seeded_db):
+    def test_profit_start_date_settings_save_validation_and_clear(self, seeded_client, seeded_db, headers):
+        from app.domain.options import OptionSet
+
+        setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+        if setting is None:
+            setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")
+            seeded_db.add(setting)
+            seeded_db.flush()
+        url = "/api/option-sets/BUSINESS_OVERVIEW_REMINDERS"
+        current = seeded_client.get(url, headers=headers).json()["options"]
+        invalid = seeded_client.put(url, headers=headers, json={"options": [*current, {"value": "profit_start_date", "label": "2026-02-30"}], "expected_options": current})
+        assert invalid.status_code == 422
+        saved = seeded_client.put(url, headers=headers, json={"options": [*current, {"value": "profit_start_date", "label": "2026-10-16"}, {"value": "profit_pending_enabled", "label": "1"}, {"value": "profit_allocated_enabled", "label": "1"}], "expected_options": current})
+        assert saved.status_code == 200, saved.text
+        assert any(item["value"] == "profit_start_date" and item["label"] == "2026-10-16" for item in saved.json()["options"])
+        cleared = seeded_client.put(url, headers=headers, json={"options": current, "expected_options": saved.json()["options"]})
+        assert cleared.status_code == 200, cleared.text
+
+    def test_profit_start_date_excludes_earlier_sales_from_pending(self, seeded_client, seeded_db, headers):
         from app.business.profit_allocation.ledger_status import matching_allocation_orders
         from app.domain.options import OptionSet
         from app.domain.trade_models.order import Order
@@ -53,6 +71,21 @@ class TestGetAndListOrders:
         seeded_db.flush()
         pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
         assert [order.id for order in pending] == [later.id]
+        response = seeded_client.get("/api/orders", headers=headers, params={"allocation_status": "pending"})
+        assert response.status_code == 200, response.text
+        assert [row["id"] for row in response.json()["items"]] == [later.id]
+        response = seeded_client.get("/api/orders", headers=headers)
+        states = {row["id"]: row["allocation_status"] for row in response.json()["items"]}
+        assert states[early.id] is None
+        assert states[later.id] == "pending"
+        setting.options = [{"value": "profit_start_date", "label": "2026-10-15"}]
+        seeded_db.flush()
+        pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
+        assert {order.id for order in pending} == {early.id, later.id}
+        setting.options = []
+        seeded_db.flush()
+        pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
+        assert {order.id for order in pending} == {early.id, later.id}
 
     def test_ledger_filters_pending_and_confirmed_allocations(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.cashflow import OrderProfitAllocation

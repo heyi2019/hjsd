@@ -29,6 +29,22 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("保存分润起算日期时保留已有提醒配置", async () => {
+    const options = [{ value: "inventory_aging_days", label: "7" }, { value: "profit_notifications_enabled", label: "1" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const input = await screen.findByLabelText("分润起算日期");
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: "2026-10-16" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
+      options: expect.arrayContaining([{ value: "profit_start_date", label: "2026-10-16" }, { value: "inventory_aging_days", label: "7" }]),
+      expected_options: options,
+    })));
+  });
+
   it("业务提醒读取失败时锁定保存按钮并提供重试入口（L1659）", async () => {
     let resolveFields!: (value: Awaited<ReturnType<typeof orderFormFieldsApi.list>>) => void;
     vi.mocked(orderFormFieldsApi.list).mockReturnValueOnce(new Promise((resolve) => { resolveFields = resolve; }));

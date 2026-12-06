@@ -34,7 +34,10 @@ def to_money(value: Any, *, field: str = "amount") -> Decimal:
         raise ValueError(f"{field} 不是合法金额") from error
     if not raw.is_finite():
         raise ValueError(f"{field} 必须为有限数值")
-    quantized = raw.quantize(QUANT, rounding=ROUND_HALF_UP)
+    try:
+        quantized = raw.quantize(QUANT, rounding=ROUND_HALF_UP)
+    except InvalidOperation as error:
+        raise ValueError(f"{field} 不是合法金额") from error
     # 归一化负零：-0.00 不应出现在账面上
     if quantized == 0:
         return Decimal("0.00")

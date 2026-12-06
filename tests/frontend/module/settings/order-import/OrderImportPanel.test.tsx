@@ -1,11 +1,12 @@
 /** ORDERIMPORT-07 订单导入预检、执行与撤回。 */
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
+import { useOrderImport } from "@/settings/order-import/useOrderImport";
 import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
@@ -15,6 +16,26 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: [] });
+});
+
+it("导入页面卸载后旧历史刷新不再请求", async () => {
+  const { result, unmount } = renderHook(() => useOrderImport());
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  const reload = result.current.refreshHistory;
+  const before = vi.mocked(api.get).mock.calls.length;
+  unmount();
+  await act(async () => { await reload(); });
+  expect(api.get).toHaveBeenCalledTimes(before);
+});
+
+it("导入记录结构异常时提示并可重试", async () => {
+  vi.mocked(api.get).mockResolvedValueOnce({ data: {} }).mockResolvedValueOnce({ data: [] });
+  const { result } = renderHook(() => useOrderImport());
+  await waitFor(() => expect(result.current.historyError).toBe("导入记录数据不完整，请重新加载"));
+  expect(result.current.historyUnavailable).toBe(true);
+  await act(async () => { await result.current.refreshHistory(); });
+  expect(result.current.historyUnavailable).toBe(false);
+  expect(result.current.historyError).toBe("");
 });
 
 it("电脑导入文件选择器显示中文和已选文件名", async () => {

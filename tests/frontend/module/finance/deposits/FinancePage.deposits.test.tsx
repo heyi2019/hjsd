@@ -7,6 +7,7 @@ import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
+import { useDepositOptionSearch } from "@/finance/deposits/useDepositOptionSearch";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
@@ -49,6 +50,15 @@ beforeEach(() => {
 });
 
 describe("FinancePage：押金占用", () => {
+  it("押金关联方选项结构异常时提示并可重试", async () => {
+    const load = vi.fn().mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce([{ id: 1 }]);
+    const { result } = renderHook(() => useDepositOptionSearch(load));
+    await waitFor(() => expect(result.current.error?.message).toBe("押金搜索数据不完整，请重新加载"));
+    expect(result.current.rows).toEqual([]);
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.rows).toEqual([{ id: 1 }]));
+    expect(result.current.error).toBeNull();
+  });
   it("新增押金金额为零时显示字段提示并阻止提交", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -420,6 +430,20 @@ describe("FinancePage：押金操作", () => {
     }), expect.any(String)));
     expect(counterpartiesApi.create).not.toHaveBeenCalled();
     expect(vi.mocked(depositsApi.create).mock.calls[0][0]).not.toHaveProperty("counterparty_id", expect.anything());
+  });
+
+  it("来源订单分页缺少总数时提示错误，不继续翻页", async () => {
+    vi.mocked(ordersApi.listPage).mockImplementation(async ({ keyword, offset } = {}) => {
+      if (keyword === "HS1042" && !offset) return { items: [{ id: 1, order_no: "HS0001" }] } as never;
+      return { items: [], total: 0 } as never;
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: "新增占用" }));
+    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await ui.type(within(modal).getByRole("combobox", { name: "来源订单编号" }), "HS1042");
+    expect(await within(modal).findByText("来源订单数据不完整，请重新加载")).toBeVisible();
+    expect(vi.mocked(ordersApi.listPage).mock.calls.some(([params]) => params?.keyword === "HS1042" && params.offset)).toBe(false);
   });
 
   it("按合作方和来源订单编号登记押金时，提交选中档案的真实 ID", async () => {

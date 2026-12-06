@@ -59,6 +59,11 @@ def test_require_positive_and_non_negative():
     assert require_non_negative("0.00") == Decimal("0.00")
 
 
+def test_extreme_amount_is_rejected_as_validation_error():
+    with pytest.raises(ValueError, match="合法金额"):
+        to_money("1e1000")
+
+
 def test_amount_column_roundtrip_is_lossless_at_business_scale():
     """DECIMAL(18,2) 的有效金额写入时必须保持 Decimal 且不丢失分位。"""
     amt = Amount()

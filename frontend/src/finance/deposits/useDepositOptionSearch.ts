@@ -16,7 +16,10 @@ export function useDepositOptionSearch<Row>(load: (keyword: string, isCurrent: (
     const timer = setTimeout(async () => {
       try {
         const rows = await load(query.keyword, () => session.isCurrent(token));
-        if (session.isCurrent(token)) setResult({ query, rows });
+        if (session.isCurrent(token)) {
+          if (!Array.isArray(rows)) throw new Error("押金搜索数据不完整，请重新加载");
+          setResult({ query, rows });
+        }
       } catch (cause) {
         if (session.isCurrent(token)) setResult({ query, rows: [], error: normalizeError(cause) });
       }

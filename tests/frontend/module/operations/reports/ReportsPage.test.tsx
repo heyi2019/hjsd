@@ -23,7 +23,7 @@ import { reportsApi } from "@/shared/api/reports.api";
 import * as downloads from "@/shared/api/download";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
-import { useReport } from "@/operations/reports/shared";
+import { ReportsActiveContext, useReport } from "@/operations/reports/shared";
 import * as client from "@/shared/api/client";
 import { useSession } from "@/shared/state/session";
 
@@ -39,6 +39,29 @@ it("业务周期必须由共享上下文提供", () => {
     window.removeEventListener("error", preventExpectedError);
     errors.mockRestore();
   }
+});
+it("报表旧刷新回调使用当前筛选且停用或卸载后不请求", async () => {
+  const fetchReport = vi.fn(async (filter: string) => filter);
+  let reload!: () => void;
+  function Probe({ filter }: { filter: string }) {
+    const report = useReport(() => fetchReport(filter), [filter]);
+    reload = report.reload;
+    return <span>{report.data}</span>;
+  }
+  const view = renderLight(<ReportsActiveContext.Provider value><Probe filter="旧" /></ReportsActiveContext.Provider>);
+  await screen.findByText("旧");
+  const oldReload = reload;
+  view.rerender(<ReportsActiveContext.Provider value><Probe filter="新" /></ReportsActiveContext.Provider>);
+  await screen.findByText("新");
+  act(oldReload);
+  await waitFor(() => expect(fetchReport).toHaveBeenLastCalledWith("新"));
+  view.rerender(<ReportsActiveContext.Provider value={false}><Probe filter="新" /></ReportsActiveContext.Provider>);
+  const before = fetchReport.mock.calls.length;
+  act(oldReload);
+  expect(fetchReport).toHaveBeenCalledTimes(before);
+  view.unmount();
+  act(oldReload);
+  expect(fetchReport).toHaveBeenCalledTimes(before);
 });
 let ui: ReturnType<typeof userEvent.setup>;
 const firstReportPage = { limit: 10, offset: 0, sort_desc: true };

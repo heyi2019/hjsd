@@ -2,8 +2,9 @@
  * 从 ReportsPage.tsx 拆出：报表本身分文件，壳留在这里避免每个报表重复 try/catch。 */
 
 import { Typography } from "antd";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError } from "../../shared/api/client";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
 /** 报表视图共用的统计周期筛选：提升到父级，使各带区间筛选的报表在 Tab 切换（非挂载）后仍保留筛选条件。 */
 export type ReportRange = { params: { from?: string; to?: string }; picker: ReactNode };
@@ -30,13 +31,19 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const requestRef = useRef(0);
+  const mounted = useMountedRef();
+  const activeRef = useRef(pageActive);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useLayoutEffect(() => { activeRef.current = pageActive; }, [pageActive]);
 
   const reload = useCallback(() => {
+    if (!mounted.current || !activeRef.current) return;
     const request = ++requestRef.current;
     setLoading(true);
     setError(null);
     setData(null);
-    load()
+    loadRef.current()
       .then((value) => { if (request === requestRef.current) setData(value); })
       .catch((err) => { if (request === requestRef.current) setError(normalizeError(err)); })
       .finally(() => { if (request === requestRef.current) setLoading(false); });

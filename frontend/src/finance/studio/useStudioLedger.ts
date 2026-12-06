@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -6,6 +6,7 @@ import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [sortDesc, setSortDesc] = useState(true);
@@ -20,6 +21,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const mounted = useMountedRef();
   const retryInFlight = useRef(false);
   const retrySequence = useRef(0);
 
@@ -72,7 +74,9 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     }
   }, [category, from, to, filterKey, page, pageSize, sortDesc]);
   const loadRef = useRef(load);
-  loadRef.current = load;
+  const reloadReady = useRef(false);
+  useLayoutEffect(() => { reloadReady.current = active && periodState.ready; }, [active, periodState.ready]);
+  loadRef.current = () => mounted.current && reloadReady.current ? load() : Promise.resolve();
 
   useEffect(() => {
     retrySequence.current += 1;

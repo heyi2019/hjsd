@@ -107,6 +107,18 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("工作室页面停用或卸载后旧刷新回调不再请求", async () => {
+    const { result, rerender, unmount } = renderHook(({ active }) => useStudioLedger({ ready: true, period: null } as never, active), { initialProps: { active: true } });
+    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalled());
+    const reload = result.current.loadRef;
+    rerender({ active: false });
+    const before = vi.mocked(studioExpensesApi.summary).mock.calls.length;
+    await act(async () => { await reload.current(); });
+    expect(studioExpensesApi.summary).toHaveBeenCalledTimes(before);
+    unmount();
+    await act(async () => { await reload.current(); });
+    expect(studioExpensesApi.summary).toHaveBeenCalledTimes(before);
+  });
   it("历史冲销流水的科目显示中文", async () => {
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
       { ...expenseFlows[0], category: "REVERSAL", source: "REVERSAL" },

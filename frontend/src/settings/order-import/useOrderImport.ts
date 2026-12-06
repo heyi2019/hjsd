@@ -4,6 +4,7 @@ import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { orderImportApi, type ExistingOrderAction, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
 function importError(error: unknown): { message: string; preview?: ImportPreview } {
   const detail = axios.isAxiosError(error) ? error.response?.data?.details : undefined;
@@ -34,14 +35,17 @@ export function useOrderImport() {
   const downloadingRef = useRef(false);
   const request = useLatestRequest();
   const historyRequest = useLatestRequest();
+  const mounted = useMountedRef();
   const selected = mode === "details" ? sections : [];
 
   const refreshHistory = useCallback(async () => {
+    if (!mounted.current) return;
     const token = historyRequest.start();
     setHistoryLoading(true);
     try {
       const data = await orderImportApi.history();
       if (historyRequest.isCurrent(token)) {
+        if (!Array.isArray(data)) throw new Error("导入记录数据不完整，请重新加载");
         setHistory(data);
         setHistoryError("");
         setHistoryUnavailable(false);
@@ -55,7 +59,7 @@ export function useOrderImport() {
     } finally {
       if (historyRequest.isCurrent(token)) setHistoryLoading(false);
     }
-  }, [historyRequest]);
+  }, [historyRequest, mounted]);
   useEffect(() => { void refreshHistory(); }, [refreshHistory]);
 
   async function revert(id: number) {

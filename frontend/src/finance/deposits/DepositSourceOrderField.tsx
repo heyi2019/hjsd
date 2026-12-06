@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { ordersApi } from "../../shared/api/orders-api/orders";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { ErrorBanner, Select } from "../../shared/ui";
 import { useDepositOptionSearch } from "./useDepositOptionSearch";
 
 async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
   const limit = 20;
   const page = await ordersApi.listPage({ keyword, limit });
+  assertPageResponse(page, "来源订单数据不完整，请重新加载");
   const number = keyword.toUpperCase();
   // 台账关键词也会匹配备注等字段，完整订单号可能不在第一批结果里。
   if (/^(HS|TH|DG)\d{4,}$/.test(number)) {
@@ -20,6 +22,7 @@ async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
       offset += current.items.length;
       if (!current.items.length || offset >= current.total) return [];
       current = await ordersApi.listPage({ keyword, limit, offset });
+      assertPageResponse(current, "来源订单数据不完整，请重新加载");
     }
     return [];
   }

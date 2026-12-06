@@ -252,7 +252,7 @@ def test_get_offset_event_rejects_unposted(seeded_db):
     )
     seeded_db.add(unposted)
     seeded_db.flush()
-    with pytest.raises(Validation, match="只能冲销已登记事件"):
+    with pytest.raises(Validation, match="退款只能关联已登记的交易记录"):
         _get_offset_event(seeded_db, unposted.id, order_id=order.id)
 
 
@@ -266,7 +266,7 @@ def test_get_offset_event_rejects_non_money_event(seeded_db):
     )
     seeded_db.add(deliver_ev)
     seeded_db.flush()
-    with pytest.raises(Validation, match="只能冲销有金额的业务事件"):
+    with pytest.raises(Validation, match="退款只能关联有金额的交易记录"):
         _get_offset_event(seeded_db, deliver_ev.id, order_id=order.id)
 
 

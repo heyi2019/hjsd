@@ -71,12 +71,12 @@ def get_cancellation_offset(
     offset = session.get(OrderEvent, offset_event_id)
     if offset is None:
         raise NotFound(
-            f"被冲销事件 {offset_event_id} 不存在",
+            f"退款关联的交易记录 {offset_event_id} 不存在",
             details={"offset_event_id": offset_event_id},
         )
     if order_id is not None and offset.order_id != order_id:
         raise Validation(
-            "冲销事件必须属于同一订单",
+            "退款关联的交易记录必须属于同一订单",
             details={
                 "order_id": order_id,
                 "offset_event_id": offset_event_id,
@@ -85,14 +85,14 @@ def get_cancellation_offset(
         )
     if not offset.is_posted:
         raise Validation(
-            "只能冲销已登记事件",
+            "退款只能关联已登记的交易记录",
             details={"offset_event_id": offset_event_id},
         )
     if offset.source_type == "INSTALLMENT_RECOVERY":
-        raise Validation("分期回收成本不产生资金流水，不能按付款冲销")
+        raise Validation("分期回收成本不产生资金流水，不能作为退款来源")
     if offset.event_type not in _CANCELLABLE_EVENT_TYPES:
         raise Validation(
-            "只能冲销有金额的业务事件",
+            "退款只能关联有金额的交易记录",
             details={"offset_event_id": offset_event_id, "event_type": offset.event_type},
         )
     return offset
@@ -198,7 +198,7 @@ def cancel_order(
         ).all()
     )
     if posted_events and not _can_cancel_after_consignment(order, posted_events):
-        raise Validation("订单已有登记事件，不能直接取消，请先冲销")
+        raise Validation("订单已有登记事件，不能直接取消，请通过相应的业务操作处理")
     checked = validate_form_extra(
         session, order_type_code=form_extra_scope or "ORDERCANC", values=form_extra,
         context={**(form_extra_context or {}), "reason": reason},

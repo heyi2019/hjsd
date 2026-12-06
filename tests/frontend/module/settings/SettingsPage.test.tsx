@@ -74,6 +74,13 @@ it("业务字典按账号流转、资金动作和账务动作三层结构渲染"
   expect(document.querySelectorAll(".business-dictionary__action-line").length).toBeGreaterThan(10);
 });
 
+it("业务字典说明实际退款，不再提供冲销操作说明", async () => {
+  renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
+  expect(screen.queryByText("业务事实冲销")).not.toBeInTheDocument();
+  expect(screen.getByText(/实际退回的资金按退款登记/)).toBeInTheDocument();
+});
+
 it("业务字典编辑说明后保存并更新页面", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();
@@ -156,7 +163,7 @@ it("业务字典读取并保存稳定标识，保留未知配置", async () => {
 
 it("业务字典每个说明均有唯一稳定标识", () => {
   const entries = BUSINESS_DICTIONARY_ENTRIES;
-  expect(entries).toHaveLength(60);
+  expect(entries).toHaveLength(59);
   expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
 
 });

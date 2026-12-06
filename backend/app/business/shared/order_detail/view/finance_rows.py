@@ -16,12 +16,14 @@ def _finance_type(
     *,
     order_type: str | None = None,
 ) -> str:
+    if event_type in {"CANCEL", "REFUND"} or (not event_type and category == "REFUND"):
+        return "退款收入" if direction == "IN" else "退款支出"
     if event_type == "BUY":
         # DG 不允许 BUY（仅全款），无代挂成本概念，BUY 标签只区分回收/提号。
         return {"HS": "回收成本", "TH": "提号成本"}.get(order_type, "成本")
     labels = {
         "SELL": "售出收入", "INSTALLMENT_PAYMENT": "分期回款",
-        "REBATE": "返点收入", "REFUND": "退款支出", "CANCEL": "取消冲销",
+        "REBATE": "返点收入",
         "OPERATING_EXPENSE": "运营费用",
     }
     return labels.get(event_type) or labels.get(category or "") or ("其他收入" if direction == "IN" else "其他支出")

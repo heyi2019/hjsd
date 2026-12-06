@@ -121,7 +121,6 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             <ActionLine category="过账" action="业务事实过账" descId="accounting.posting" />
             <ActionLine category="分期结算" action="按期收款结算" descId="accounting.installment_settlement" />
             <ActionLine category="对账与核销" action="业务与资金匹配" descId="accounting.reconciliation" />
-            <ActionLine category="冲销" action="业务事实冲销" descId="accounting.reversal" />
           </EntryGroup>
           </div>
         </Descriptions.Item>

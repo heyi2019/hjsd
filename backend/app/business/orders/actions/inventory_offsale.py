@@ -85,7 +85,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 portion=payload.portion, offset_event_id=payload.offset_event_id, reason=payload.reason,
                 operator_user_ids=payload.operator_user_ids,
                 form_extra=checked_extra, form_extra_scope=form_scope, form_extra_context=field_context,
-                note="取消入库，冲销买入", user=user)
+                note="取消入库，登记退款", user=user)
         if order.status != "CANCELLED":
             before = {"order_status": order.status, "account_status": account.status}
             order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL", entity="订单")

@@ -633,7 +633,8 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     assert seeded_db.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).note == "SELF"
 
 
-def test_exported_sale_cancellation_imports_with_original_event_reference(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("legacy_header", [False, True])
+def test_exported_sale_cancellation_imports_with_original_event_reference(seeded_client, seeded_db, headers, legacy_header):
     from datetime import date
     from decimal import Decimal
     from sqlalchemy import select
@@ -653,6 +654,10 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     assert export.status_code == 200, export.text
     source = load_workbook(BytesIO(export.content))
+    event_header = [cell.value for cell in source["操作明细"][1]]
+    assert "退款关联事件号" in event_header
+    if legacy_header:
+        source["操作明细"].cell(1, event_header.index("退款关联事件号") + 1).value = "冲销来源事件号"
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "入库时间", "业务类型"])

@@ -38,7 +38,7 @@ def _resolve_event_funding_context(
     if offset is not None:
         if pool_id is not None and pool_id != offset.pool_id:
             raise Validation(
-                "冲销必须沿用被冲销事件的资金账户",
+                "退款必须使用原交易的资金账户",
                 details={
                     "offset_event_id": offset.id,
                     "offset_pool_id": offset.pool_id,
@@ -55,7 +55,7 @@ def _resolve_event_funding_context(
         remaining = to_money(offset.amount) - to_money(already_cancelled)
         if money > remaining:
             raise Validation(
-                f"超过被冲销事件剩余可冲销金额 {remaining}",
+                f"退款金额超过原交易剩余可退金额 {remaining}",
                 details={
                     "offset_event_id": offset.id,
                     "remaining": str(remaining),

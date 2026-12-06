@@ -19,6 +19,33 @@ from app.business.orders.event_processing.events import post_event
 from app.core.database import get_db
 
 
+@pytest.mark.parametrize("source,expected_type,expected_direction", [
+    ("BUY", "退款收入", "收入"),
+    ("SELL", "退款支出", "支出"),
+])
+def test_order_detail_shows_cancellation_refund_by_actual_direction(seeded_client, seeded_db, headers, source, expected_type, expected_direction):
+    day = date(2026, 10, 1)
+    account = create_account(seeded_db, game_account=f"refund-display-{source}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=day, actor="pytest")
+    original = buy
+    if source == "SELL":
+        original, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=day, actor="pytest")
+    _, refund = post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal("50"), occurred_on=day, actor="pytest", offset_event_id=original.id, pool_id=original.pool_id, reason="退款")
+    manual = Cashflow(flow_no=f"MANUAL-REFUND-{source}", pool_id=original.pool_id, order_id=order.id,
+                      occurred_on=day, category="REFUND", accounting_attribute="REFUND",
+                      direction="IN" if source == "BUY" else "OUT", amount=Decimal("10"),
+                      source_type="MANUAL", created_by="pytest", updated_by="pytest")
+    seeded_db.add(manual)
+    seeded_db.commit()
+    response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["detail_view"]["finance_rows"]
+    for flow_no in (refund.flow_no, manual.flow_no):
+        row = next(row for row in rows if row["flow_no"] == flow_no)
+        assert (row["type"], row["direction"]) == (expected_type, expected_direction)
+
+
 
 def _cashflow_original(flow, *fields):
     from datetime import datetime

@@ -146,7 +146,7 @@ class TestCancelOffsetDirection:
                 occurred_on=D, actor="pytest", offset_event_id=buy.id,
                 reason="再次退款",
             )
-        assert "剩余可冲销" in str(over_cancel.value)
+        assert "剩余可退金额" in str(over_cancel.value)
 
     def test_cancel_offset_must_belong_to_the_same_order(self, seeded_db):
         first = _order(seeded_db)

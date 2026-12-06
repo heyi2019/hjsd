@@ -126,7 +126,7 @@ class TestInstallmentsApi:
         from app.business.shared.cancellation_model import get_cancellation_offset
         from app.core.errors import Validation
         recovery_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == new_order_id, OrderEvent.source_type == "INSTALLMENT_RECOVERY"))
-        with pytest.raises(Validation, match="不能按付款冲销"):
+        with pytest.raises(Validation, match="不能作为退款来源"):
             get_cancellation_offset(seeded_db, recovery_event.id, order_id=new_order_id)
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("-200.00")
         detail = seeded_client.get(f"/api/orders/{new_order_id}/execution-detail", headers=headers)

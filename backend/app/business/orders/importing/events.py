@@ -104,10 +104,14 @@ def import_events(
                     raise Validation("分期售出须与分期合约一起导入", details=details)
                 sale_mode = "FULL"
             if event_type == "CANCEL":
-                offset_no = row.get("冲销来源事件号", "").strip().upper()
+                current_offset = row.get("退款关联事件号", "").strip().upper()
+                legacy_offset = row.get("冲销来源事件号", "").strip().upper()
+                if current_offset and legacy_offset and current_offset != legacy_offset:
+                    raise Validation("退款关联事件号与旧版来源事件号不一致", details=details)
+                offset_no = current_offset or legacy_offset
                 offset = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == offset_no))
                 if offset is None:
-                    raise Validation("冲销来源事件不存在，请先导入原事件", details=details)
+                    raise Validation("退款关联事件不存在，请先导入原事件", details=details)
         parent_no = row.get("关联上架事件号", "").strip().upper()
         if parent_no:
             parent = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == parent_no))

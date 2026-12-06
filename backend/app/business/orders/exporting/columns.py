@@ -98,7 +98,7 @@ ORDER_EVENT_EXPORT_COLUMNS = [
     ("delivery_direction", "交付方向", True),
     ("portion", "金额归属", True),
     ("import_pool_code", "资金账户编码", True),
-    ("import_offset_no", "冲销来源事件号", True),
+    ("import_offset_no", "退款关联事件号", True),
     ("import_source_type", "来源类型", True),
     ("import_source_id", "来源编号", True),
     ("import_is_posted", "已过账", True),

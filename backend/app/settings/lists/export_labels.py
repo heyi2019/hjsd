@@ -26,7 +26,7 @@ DETAIL_KEY_LABELS: dict[str, str] = {
     "import_form_extra": "运营详情(JSON)",
     "import_parent_no": "关联上架事件号",
     "import_pool_code": "资金账户编码",
-    "import_offset_no": "冲销来源事件号",
+    "import_offset_no": "退款关联事件号",
     "import_is_posted": "已过账",
     "event_type": "动作",
     "sale_mode": "结算方式",

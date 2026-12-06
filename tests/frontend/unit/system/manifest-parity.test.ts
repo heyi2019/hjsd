@@ -81,9 +81,15 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
       ["settings", "lists"], ["settings", "field_definitions"],
       ["settings", "auth"], ["settings", "audit"], ["settings", "users"], ["settings", "options"],
     ]) {
-      for (const prefix of ["frontend/src", "backend/app"]) {
-        expect(existsSync(path.join(REPO, prefix, region, module)), `${prefix}/${region}/${module} 缺失`).toBe(true);
-      }
+      const frontendLocations: Record<string, string> = {
+        "settings/lists": "settings/config_center/field_configuration/list_columns",
+        "settings/field_definitions": "settings/config_center/field_configuration/form_fields",
+        "settings/options": "settings/config_center/business_categories",
+      };
+      const location = `${region}/${module}`;
+      const frontendLocation = frontendLocations[location] ?? location;
+      expect(existsSync(path.join(REPO, "frontend/src", frontendLocation)), `frontend/src/${frontendLocation} 缺失`).toBe(true);
+      expect(existsSync(path.join(REPO, "backend/app", location)), `backend/app/${location} 缺失`).toBe(true);
       for (const platform of ["frontend", "backend"]) {
         const layers = platform === "frontend" ? ["unit", "module"] : ["unit", "integration"];
         expect(

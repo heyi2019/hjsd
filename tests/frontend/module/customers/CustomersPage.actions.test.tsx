@@ -242,7 +242,7 @@ describe("CustomersPage：行内动作", () => {
       vi.mocked(counterpartiesApi.create).mockResolvedValueOnce(counterparties[0] as never);
       renderLight(<CustomersPage />, { user: "admin" });
       await ui.click(await screen.findByRole("tab", { name: /合作方/ }));
-      const openForm = await screen.findByRole("button", { name: "新建合作方" });
+      const openForm = await within(screen.getByRole("tabpanel")).findByRole("button", { name: "新建" });
       await waitFor(() => expect(openForm).toBeEnabled());
       await ui.click(openForm);
       const modal = await screen.findByRole("dialog");

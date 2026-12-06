@@ -184,23 +184,14 @@ describe("FinancePage：资金写路径深覆盖", () => {
     ));
   });
 
-  it("取消押金提交配置的自定义字段", async () => {
-    customReceipt("FUNDCANCEL");
+  it("历史押金不再显示取消入口", async () => {
     vi.mocked(depositRows).mockResolvedValueOnce([{
       ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"],
     }] as never);
-    resolveMockOnce(vi.mocked(depositsApi.cancel), { id: 11 });
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: /取\s*消/ }));
-    const modal = modalContent();
-    await ui.type(within(modal).getByLabelText("取消原因"), "登记有误");
-    await ui.type(await within(modal).findByLabelText("自定义凭据"), "取消凭据");
-    await ui.click(within(modal).getByRole("button", { name: /确认取消/ }));
-    await waitFor(() => expect(vi.mocked(depositsApi.cancel)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: { receipt: "取消凭据" } }),
-    ));
+    expect(screen.queryByRole("button", { name: /取\s*消/ })).not.toBeInTheDocument();
   });
 
   it("资金账户划转提交调用 transfersApi.create", async () => {

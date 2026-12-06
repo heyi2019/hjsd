@@ -267,7 +267,8 @@ describe("CustomersPage：客户档案", () => {
       code: "COUNTERPARTY_TYPE", editable: false, options: [{ value: "PEER", label: "同行商户" }],
     })] });
     act(() => notifyReferenceDataChanged("optionSets"));
-    expect(await within(dialog).findByText("同行商户")).toBeVisible();
+    await user.click(within(dialog).getByRole("combobox", { name: "类型" }));
+    expect(await screen.findByText("同行商户", { selector: ".ant-select-item-option-content" })).toBeVisible();
     await screen.findByLabelText("名称");
     expect(vi.mocked(orderFormFieldsApi.list).mock.calls.filter(([scope]) => scope === "COUNTERPARTY")).toHaveLength(1);
   });

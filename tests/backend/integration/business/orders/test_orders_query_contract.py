@@ -35,6 +35,25 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
+    def test_profit_start_date_excludes_earlier_sales_from_pending(self, seeded_db):
+        from app.business.profit_allocation.ledger_status import matching_allocation_orders
+        from app.domain.options import OptionSet
+        from app.domain.trade_models.order import Order
+
+        setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+        if setting is None:
+            setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")
+            seeded_db.add(setting)
+        setting.options = [*(setting.options or []), {"value": "profit_start_date", "label": "2026-10-16"}]
+        early, later = _order(seeded_db), _order(seeded_db)
+        for order, day in ((early, date(2026, 10, 15)), (later, date(2026, 10, 16))):
+            order.status = "COMPLETED"
+            seeded_db.add(OrderEvent(event_no=f"SALE-{order.id}", order_id=order.id, event_type="SELL",
+                                     amount=0, occurred_on=day, is_posted=True, created_by="pytest", updated_by="pytest"))
+        seeded_db.flush()
+        pending = matching_allocation_orders(seeded_db, select(Order).where(Order.id.in_([early.id, later.id])), "pending")
+        assert [order.id for order in pending] == [later.id]
+
     def test_ledger_filters_pending_and_confirmed_allocations(self, seeded_client, seeded_db, headers):
         from app.domain.trade_models.cashflow import OrderProfitAllocation
         from app.domain.trade_models.profit_rule import ProfitAllocationRule

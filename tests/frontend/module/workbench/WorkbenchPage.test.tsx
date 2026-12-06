@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
-  it("手机工作台显示当前账号所属团队", async () => {
+  it("手机工作台问候语不显示所属团队", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -56,7 +56,9 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
       return <><WorkbenchPage /><button onClick={() => switchUser("viewer")}>切换账号</button></>;
     }
     renderLight(<Screen />, { user: "admin", syncDevUser: true });
-    expect(await screen.findByText("运营团队")).toBeVisible();
+    expect(await screen.findByText(/何一/)).toBeVisible();
+    expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
+    expect(teamsApi.list).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "切换账号" }));
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
   });

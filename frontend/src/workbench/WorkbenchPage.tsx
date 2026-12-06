@@ -4,8 +4,6 @@ import { Card } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
-import { teamsApi } from "../shared/api/org.api";
-import { useReferenceList } from "../shared/hooks/useReferenceList";
 import { useRequestSession } from "../shared/hooks/useLatestRequest";
 import { ErrorBanner, PageHeader } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
@@ -30,10 +28,8 @@ function currentGreeting() {
 }
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
-  const { displayName, username, teamIds, dataOwnerKey, can } = useSession();
+  const { displayName, username, dataOwnerKey, can } = useSession();
   const mobile = useMobileViewport();
-  const { items: teams } = useReferenceList("teams", teamsApi.list, mobile && active && teamIds.length > 0);
-  const teamNames = teams.filter((team) => teamIds.includes(team.id)).map((team) => team.name);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const [greeting, setGreeting] = useState(currentGreeting);
   useEffect(() => {
@@ -94,7 +90,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   );
   return (
     <section className={mobile ? "ui-stack workbench-page mobile-workbench" : "ui-stack workbench-page"}>
-      <PageHeader title={`${greeting}，${displayName?.trim() || username}`} description={mobile && teamNames.length ? teamNames.join("、") : undefined} />
+      <PageHeader title={`${greeting}，${displayName?.trim() || username}`} />
       <QuickAccess onNavigate={onNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">

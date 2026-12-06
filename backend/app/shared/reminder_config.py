@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,6 +48,11 @@ def _enabled(key: str, value: str | None) -> bool:
 def validate_reminder_options(options: list[dict[str, str]]) -> None:
     """拒绝保存无效的提醒开关和库存提醒天数。"""
     for option in options:
+        if option["value"] == "profit_start_date":
+            try:
+                date.fromisoformat(option["label"])
+            except ValueError:
+                raise Validation("分润起算日期无效", details={"field": "profit_start_date"})
         if option["value"] in REMINDER_SWITCH_KEYS:
             _enabled(option["value"], option["label"])
         elif option["value"] == "inventory_aging_days" and _inventory_aging_days(option["label"]) is None:
@@ -62,6 +68,7 @@ def read_reminder_config(session: Session) -> dict[str, Any]:
 
     return {
         "inventory_aging_days": aging_days,
+        "profit_start_date": date.fromisoformat(values["profit_start_date"]) if values.get("profit_start_date") else None,
         **{key: _enabled(key, values.get(key, values.get("profit_latest_" + key.rsplit("_", 1)[-1]) if key.startswith("profit_") else None)) for key in LATEST_DEFAULTS},
         **{key: _enabled(key, values.get(key, values.get("profit_notifications_enabled"))) for key in PROFIT_SWITCH_KEYS},
         "overdue_installments_enabled": _enabled("overdue_installments_enabled", values.get("overdue_installments_enabled")),

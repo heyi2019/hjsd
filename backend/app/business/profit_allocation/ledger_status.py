@@ -12,6 +12,8 @@ from app.shared.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.order_sale import order_sale_dates
+from app.shared.reminder_config import read_reminder_config
 from .calculation import calculate_distribution
 from .rules import rules_for_orders
 from .terms import company_rate_for_order
@@ -56,4 +58,8 @@ def matching_allocation_orders(session: Session, stmt: Select, status: Allocatio
     eligible = [order for order, contract in session.execute(candidates)
                 if allocation_block_reason(order.status, contract) is None]
     confirmed = confirmed_allocation_ids(session, eligible)
+    cutoff = read_reminder_config(session)["profit_start_date"] if status == "pending" else None
+    if cutoff:
+        sale_dates = order_sale_dates(session, (order.id for order in eligible))
+        eligible = [order for order in eligible if order.id not in sale_dates or sale_dates[order.id] >= cutoff]
     return [order for order in eligible if (order.id in confirmed) == (status == "allocated")]

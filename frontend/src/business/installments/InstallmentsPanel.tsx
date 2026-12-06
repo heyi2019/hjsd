@@ -180,12 +180,6 @@ function ContractTable({
         }
         filters={
           <>
-            {status ? <Space size={4}>
-              <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
-              <Typography.Link role="button" tabIndex={0} onClick={() => setStatus(undefined)} onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); }
-              }}>查看全部合约</Typography.Link>
-            </Space> : null}
             <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
           </>
         }
@@ -198,7 +192,12 @@ function ContractTable({
           </Dropdown>
         }
         stats={
-          <StatRow
+          <>{status ? <Space size={4}>
+            <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
+            <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
+            }}>查看全部合约</Typography.Link>
+          </Space> : null}<StatRow
             items={[
               { label: "合约数", kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
               { label: "总应收", amount: totalsLoading || totalsError ? null : totalReceivable },
@@ -208,9 +207,10 @@ function ContractTable({
                 kind: "count",
                 amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
                 tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
+                onClick: !totalsLoading && !totalsError && overdueCount !== null ? () => { setStatus("OVERDUE"); setPage(1); } : undefined,
               },
             ]}
-          />
+          /></>
         }
       >
         {mobile ? <MobileContracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}

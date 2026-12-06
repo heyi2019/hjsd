@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
@@ -143,6 +144,22 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it.each([false, true])("手机模式 %s 点击逾期合约原地筛选并可清除", async (mobile) => {
+    if (mobile) {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media) }));
+    }
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    await user.click(await screen.findByRole("button", { name: /逾期合约/ }));
+    await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE", offset: 0 })));
+    expect(screen.getByText("合约状态：逾期")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /合约数/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /总应收/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /已收合计/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "查看全部合约" }));
+    await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
+  });
   it("违约动作记录使用登记违约名称", async () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [{ operation_key: "DEFAULT", operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" }],

@@ -87,6 +87,25 @@ describe("PoolsPanel.deep", () => {
     expect(await screen.findByText(/create fail/)).toBeInTheDocument();
   });
 
+  it("新建失败后在表单显示错误并允许修改重试", async () => {
+    vi.mocked(poolsApi.create).mockRejectedValueOnce(new Error("账户名称重复")).mockResolvedValueOnce(pools[0]);
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await screen.findByText("托管池");
+    await ui.click(screen.getByRole("button", { name: /新增资金账户/ }));
+    const input = await screen.findByPlaceholderText("显示名");
+    const form = input.closest("form")!;
+    await ui.type(input, "旧名称");
+    await ui.click(within(form).getByRole("button", { name: "保存" }));
+    expect(await within(form).findByText("账户名称重复")).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "保存" })).toBeEnabled();
+    await ui.clear(input);
+    await ui.type(input, "新名称");
+    await ui.click(within(form).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(poolsApi.create).toHaveBeenCalledTimes(2));
+    expect(poolsApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: "新名称" }));
+    await waitFor(() => expect(screen.queryByPlaceholderText("显示名")).not.toBeInTheDocument());
+  });
+
   it("编辑保存成功：调用 update", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;

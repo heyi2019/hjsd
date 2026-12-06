@@ -29,6 +29,7 @@ export function PoolsPanel() {
   const poolTypeOptions = useOptionSet("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
   const poolTypeOptionsWithHistory = useOptionSetWithHistory("POOL_TYPE") ?? POOL_TYPE_FALLBACK;
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
+  const [createError, setCreateError] = useState<NormalizedError | null>(null);
   const [editError, setEditError] = useState<NormalizedError | null>(null);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
@@ -56,6 +57,7 @@ export function PoolsPanel() {
   const [creating, setCreating] = useState(false);
   const submit = async (values: Record<string, unknown>) => withPoolWrite(async () => {
     setCreating(true);
+    setCreateError(null);
     try {
       await poolsApi.create({
         name: values.name as string,
@@ -68,7 +70,7 @@ export function PoolsPanel() {
       setMutationError(null);
       await reload();
     } catch (err) {
-      setMutationError(normalizeError(err));
+      setCreateError(normalizeError(err));
     } finally {
       setCreating(false);
     }
@@ -189,6 +191,7 @@ export function PoolsPanel() {
       <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
         aria-label="新增资金账户" onClick={() => {
           form.resetFields();
+          setCreateError(null);
           const defaultType = poolTypeOptions.find((item) => item.is_default && !item.disabled)
             ?? poolTypeOptions.find((item) => item.value === "OTHER" && !item.disabled);
           form.setFieldsValue({ pool_type: defaultType?.value });
@@ -214,6 +217,7 @@ export function PoolsPanel() {
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
         {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={writePending}>
+          {createError && <Form.Item><InlineError error={createError} /></Form.Item>}
           <CfgItem name="name" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>
@@ -228,7 +232,7 @@ export function PoolsPanel() {
               保存
             </PermissionButton>
           </Form.Item>
-        <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
+        <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreateError(null); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
         </BusinessRegistrationForm></FieldConfigScope>}
       </PermissionGate>
       <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存">

@@ -11,6 +11,7 @@ import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
 
 type Action = "item" | "payment" | "project" | "settings" | null;
 type PayrollDisplayRow = PayrollRow & { placeholder?: boolean };
@@ -144,9 +145,13 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
     if (periodChangingRef.current || loading || error) return;
     const token = actionSession.current();
     const done = await write.run(async () => { await fn(); return true; });
-    if (!done || !actionSession.isCurrent(token)) return;
+    if (!done) return;
+    if (funds) void Promise.resolve().then(reloadFunds).catch(() => {
+      appMessage.warning("工资发放已登记，但资金余额刷新失败，请手动刷新");
+    });
+    if (!actionSession.isCurrent(token)) return;
     close();
-    await Promise.all([reload(), ...(funds ? [reloadFunds()] : [])]);
+    await reload();
   }
   async function submit(values: Values) {
     if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));

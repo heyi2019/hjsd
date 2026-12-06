@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
@@ -8,6 +8,7 @@ import { payrollApi, type PayrollRow } from "@/shared/api/payroll.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { renderLight as renderPanel } from "@fixtures/render";
 import * as sessionState from "@/shared/state/session";
+import { appMessage } from "@/shared/ui/appFeedback";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/deposits.api");
@@ -267,6 +268,33 @@ describe("工资发放", () => {
     await user.click(screen.getByRole("button", { name: "确认" }));
     await vi.waitFor(() => expect(payrollApi.pay).toHaveBeenCalledWith(expect.any(String), 1,
       expect.objectContaining({ pool_id: 1, amount: "100.00" }), expect.any(String)));
+  });
+
+  it("切换页面后工资发放成功仍刷新资金余额", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
+      gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
+      status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+    let finish!: (value: never) => void;
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(payrollApi.pay).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const reloadFunds = vi.fn().mockRejectedValue(new Error("余额不可用"));
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    const view = renderPanel(<PayrollPanel pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]} reloadFunds={reloadFunds} />, { user: "admin" });
+    await screen.findByText("小王");
+    await user.click(screen.getByRole("button", { name: "登记发放" }));
+    await user.click(screen.getByRole("combobox", { name: "付款账户" }));
+    await user.click(await screen.findByText("工资账户"));
+    await user.click(screen.getByRole("button", { name: "确认" }));
+    await vi.waitFor(() => expect(payrollApi.pay).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => { finish({} as never); });
+    expect(reloadFunds).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledWith("工资发放已登记，但资金余额刷新失败，请手动刷新");
+    warning.mockRestore();
   });
 
   it("奖金登记失败后重试沿用同一请求键", async () => {

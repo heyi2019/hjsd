@@ -242,6 +242,16 @@ describe("客户中心工具栏搜索", () => {
     expect([customer.result.current.error, counterparty.result.current.error, lead.result.current.error]).toEqual([null, null, null]);
   });
 
+  it("客户统计数据缺失时提示并可重新加载", async () => {
+    vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
+    vi.mocked(customersApi.summary).mockResolvedValueOnce({ month_count: 2 } as never).mockResolvedValue({ month_count: 2, today_count: 1 });
+    const customer = renderHook(() => useCustomerList({ active: true }));
+    await waitFor(() => expect(customer.result.current.summaryError?.message).toBe("客户统计数据不完整，请重新加载"));
+    await act(async () => { await customer.result.current.load(); });
+    expect(customer.result.current.summaryError).toBeNull();
+    expect(customer.result.current.summary).toEqual({ month_count: 2, today_count: 1 });
+  });
+
   it("需求客户搜索数据异常时提示并可重试", async () => {
     vi.mocked(customersApi.options).mockResolvedValueOnce(null as never).mockResolvedValueOnce([{ id: 1, display_name: "张三", customer_no: "C-1" }] as never);
     const { result } = renderHook(() => useLeadCustomerSearch());

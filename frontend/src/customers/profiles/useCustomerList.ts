@@ -86,7 +86,12 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     setSummaryError(null);
     const params = { today_date: today(), ...filters };
     await customersApi.summary(params).then((customerSummary) => {
-      if (mounted.current && summaryRequest.isCurrent(request)) setSummary(customerSummary);
+      if (!mounted.current || !summaryRequest.isCurrent(request)) return;
+      if (!customerSummary || !Number.isSafeInteger(customerSummary.month_count) || customerSummary.month_count < 0
+          || !Number.isSafeInteger(customerSummary.today_count) || customerSummary.today_count < 0) {
+        throw new Error("客户统计数据不完整，请重新加载");
+      }
+      setSummary(customerSummary);
     }).catch((err) => {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
     }).finally(() => {

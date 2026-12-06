@@ -197,6 +197,17 @@ describe("CustomersPage：行内动作", () => {
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
       expect(screen.queryByText("CUS-0003 旧名单", { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
     });
+    it("合并客户候选数据异常时提示并可重试", async () => {
+      vi.mocked(customersApi.options).mockResolvedValueOnce({} as never).mockResolvedValueOnce([customers[1]]);
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      const modal = await screen.findByRole("dialog");
+      expect(await within(modal).findByText("客户选项数据不完整，请重新加载")).toBeVisible();
+      await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+      await ui.click(modal.querySelector(".ant-select-selector") as Element);
+      expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    });
     it("合并客户可按名称搜索候选", async () => {
       vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : []);
       renderLight(<CustomersPage />, { user: "admin" });

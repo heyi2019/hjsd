@@ -37,6 +37,7 @@ export function CustomerMergeModal({
     try {
       const results = await customersApi.options(keyword);
       if (request.isCurrent(token)) {
+        if (!Array.isArray(results)) throw new Error("客户选项数据不完整，请重新加载");
         setCandidates(results);
         setCandidateError(null);
       }

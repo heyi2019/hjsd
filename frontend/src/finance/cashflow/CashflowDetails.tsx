@@ -20,6 +20,19 @@ function snapshot(row: OrderCashflowDetail): OrderCashflowSnapshot {
   return { amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note, pool_id: row.pool_id, direction: row.direction };
 }
 
+function hasValidAmountAndDirection(item: OrderCashflowDetail | null | undefined): item is OrderCashflowDetail {
+  return Boolean(item && isMoneyString(item.amount) && !item.amount.startsWith("-")
+    && (item.direction === "IN" || item.direction === "OUT"));
+}
+
+function isCompleteUpdatedDetail(item: OrderCashflowDetail | null | undefined, expectedId: number): item is OrderCashflowDetail {
+  return hasValidAmountAndDirection(item) && item.id === expectedId && typeof item.flow_no === "string"
+    && ["MANUAL", "REBATE", "OTHER"].includes(item.kind) && typeof item.note === "string"
+    && typeof item.created_at === "string" && dayjs(item.created_at).isValid()
+    && Array.isArray(item.operator_user_ids) && typeof item.operator === "string"
+    && (item.rebate_id === null || Number.isSafeInteger(item.rebate_id));
+}
+
 export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false }: {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
@@ -59,8 +72,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     setRows([]);
     setTarget(null);
     void orderCashflowsApi.listDetails(orderId, scope).then((items) => {
-      if (!Array.isArray(items) || !items.every((item) => item && isMoneyString(item.amount)
-        && !item.amount.startsWith("-") && (item.direction === "IN" || item.direction === "OUT"))) {
+      if (!Array.isArray(items) || !items.every(hasValidAmountAndDirection)) {
         throw new Error("资金明细数据不可用");
       }
       if (request.isCurrent(token)) setRows(items);
@@ -90,11 +102,17 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
           amount: values.amount, created_at: values.created_at, operator_user_ids: values.operator_user_ids ?? [],
           ...(target.kind === "MANUAL" ? { note: values.note } : {}), expected: snapshot(target),
         });
+        const valid = isCompleteUpdatedDetail(updated, target.id);
         if (request.isCurrent(token)) {
-          setRows((current) => current.map((row) => row.id === updated.id ? updated : row));
           setTarget(null);
+          if (valid) setRows((current) => current.map((row) => row.id === target.id ? updated : row));
+          else {
+            setRows([]);
+            setError({ message: "资金明细已更新，但返回数据异常，请重新加载" });
+          }
         }
         appMessage.success(`${request.isCurrent(token) ? "" : `${target.flow_no} `}资金明细已更新`);
+        if (!valid && !request.isCurrent(token)) appMessage.warning(`${target.flow_no} 资金明细返回数据异常，请重新加载`);
         refreshParent(token, target.flow_no);
       } catch (cause) {
         if (request.isCurrent(token)) setError(normalizeError(cause));

@@ -66,6 +66,32 @@ it("资金明细加载失败时合计显示不可用", async () => {
   });
 
 it.each([
+  ["缺失", null],
+  ["编号不匹配", { id: 2, amount: "25.00", direction: "OUT" }],
+  ["金额异常", { id: 1, amount: "无效金额", direction: "OUT" }],
+  ["字段缺失", { id: 1, amount: "25.00", direction: "OUT" }],
+] as const)("资金明细已保存但返回%s时提示重新加载", async (_label, invalid) => {
+  const original = { id: 1, flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValueOnce([original]).mockResolvedValueOnce([{ ...original, amount: "25.00" }]);
+  const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockResolvedValue(invalid as never);
+  const changed = vi.fn();
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} onCashflowChanged={changed} />, { user: "admin" });
+  const row = (await screen.findByText("测试流水")).closest("tr")!;
+  await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
+  const amount = within(row).getByLabelText("编辑金额");
+  await userEvent.clear(amount);
+  await userEvent.type(amount, "25.00");
+  await userEvent.click(within(row).getByRole("button", { name: "保存" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("资金明细已更新，但返回数据异常，请重新加载");
+  expect(screen.queryByLabelText("编辑金额")).not.toBeInTheDocument();
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
+  await waitFor(() => expect(changed).toHaveBeenCalled());
+  await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+  expect(await within(screen.getByRole("table", { name: "资金明细表" })).findByText("25.00")).toBeVisible();
+  expect(update).toHaveBeenCalledTimes(1);
+});
+
+it.each([
   ["金额", { amount: "无效金额" }],
   ["负金额", { amount: "-1.00" }],
   ["收支方向", { direction: "INVALID" }],

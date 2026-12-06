@@ -7,12 +7,13 @@ HS 回收单 → BUY（入库）→ 建分期合约(STOCK_SALE) → 两期回款
 落入同一资金账户。另验 DG/代挂不允许分期（仅全款）。
 
 本文件只验证**跨模块数据一致性**，不重复单模块规则断言。
-测试分类：服务级集成（seeded_db 校验 DB 状态）。
+测试分类：服务级集成与 API 集成，分别核验持久化状态和跨页面读取口径。
 """
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
@@ -104,3 +105,50 @@ def test_flow_d_dg_not_allowed_installment(seeded_db):
             principal=Decimal("1000"), periods=2, per_period=Decimal("600"),
             down_payment=Decimal("0"), first_due_on=TODAY, actor="pytest",
         )
+
+
+def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, headers):
+    """建单、入库、分期首付和跨月还款在库存、资金与报表中保持一致。"""
+    def post(path, payload):
+        response = seeded_client.post(path, json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    def get(path, params=None):
+        response = seeded_client.get(path, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    period = {"from": "2026-10-01", "to": "2026-10-31"}
+    order = post("/api/orders", {"order_type": "HS", "trade_date": "2026-09-20",
+        "account_snapshot": {"game_account": "cross-api-installment"}})
+    order_id = order["id"]
+    post(f"/api/orders/{order_id}/events", {"event_type": "BUY", "amount": "100.00",
+        "occurred_on": "2026-09-20", "pool_id": 1})
+    inventory = get("/api/stocks/inventory/ledger", {"keyword": order["order_no"]})
+    assert inventory["total"] == 1
+    assert inventory["items"][0]["account"]["inventory_status"] == "IN_STOCK"
+    assert Decimal(get("/api/finance/overview")["in_transit_cost"]) == Decimal("100.00")
+    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("-100.00")
+
+    contract = post("/api/installments/stock-sale", {"order_id": order_id, "principal": "160.00",
+        "down_payment": "60.00", "periods": 1, "per_period": "100.00", "first_due_on": "2026-11-02",
+        "paid_on": "2026-10-02", "pool_id": 1, "operator_user_ids": [1]})
+    assert get("/api/stocks/inventory/ledger", {"keyword": order["order_no"]})["total"] == 0
+    assert Decimal(get("/api/finance/overview")["in_transit_cost"]) == Decimal("0.00")
+    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("-40.00")
+    assert Decimal(get("/api/reports/order-profit", period)["total"]["net_profit"]) == Decimal("-40.00")
+
+    post(f"/api/installments/{contract['id']}/payments", {"amount": "100.00", "paid_on": "2026-11-02",
+        "period_no": 1, "pool_id": 1})
+    ledger = get("/api/orders", {"keyword": order["order_no"]})["items"][0]
+    assert ledger["installment_status"] == "SETTLED"
+    assert Decimal(ledger["profit_base"]) == Decimal("60.00")
+    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("60.00")
+    flows = get(f"/api/orders/{order_id}/cashflow-details", {"scope": "all"})
+    assert sorted((flow["direction"], Decimal(flow["amount"])) for flow in flows) == [
+        ("IN", Decimal("60.00")), ("IN", Decimal("100.00")), ("OUT", Decimal("100.00"))]
+    assert Decimal(get("/api/reports/order-profit", period)["total"]["net_profit"]) == Decimal("60.00")
+    assert Decimal(get("/api/reports/monthly-pnl", period)["total"]["operating_profit"]) == Decimal("60.00")
+    assert Decimal(get("/api/reports/data-center", period)["account_sale_profit"]) == Decimal("60.00")
+    assert Decimal(get("/api/reports/data-center", {"from": "2026-11-01", "to": "2026-11-30"})["account_sale_profit"]) == 0

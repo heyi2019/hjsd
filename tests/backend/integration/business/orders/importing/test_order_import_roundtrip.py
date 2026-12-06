@@ -729,16 +729,12 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
 def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, headers):
     """完整回流保留误登记和冲销，不能重新产生有效收入。"""
     from datetime import date, datetime
-    from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
-    from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.finance.rebate.rebate_access import list_rebates
     from app.finance.rebate.rebate_create import create_rebate
-    from app.finance.rebate.rebates import delete_rebate, update_rebate
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.finance.rebate.rebates import update_rebate
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
@@ -799,10 +795,7 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.order import Order
-    from app.finance.rebate.rebate_access import list_rebates
     from app.finance.rebate.rebate_create import create_rebate
-    from app.finance.rebate.rebates import delete_rebate
-    from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
@@ -842,13 +835,10 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
 def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, headers):
     """误登记的手工收支及撤销凭证完整回流，业务时间不丢失。"""
     from datetime import date, datetime
-    from decimal import Decimal
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
-    from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.shared.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     flow = create_cashflow(seeded_db, pool_id=1, order_id=original.id, occurred_on=date(2026, 10, 18),
@@ -907,10 +897,8 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     from io import StringIO
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
-    from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.shared.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order.id, occurred_on=date(2026, 10, 18),

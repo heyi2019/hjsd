@@ -22,7 +22,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.domain.foundation import AuditLog
 from app.finance.balances import pool_balance
 
 

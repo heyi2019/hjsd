@@ -145,14 +145,15 @@ export function useListColumnsController() {
       fixed === "none" ? "已取消固定" : "已固定该列",
     );
 
-  const move = (index: number, offset: number) => {
-    const target = index + offset;
-    if (target < 0 || target >= rows.length) return;
+  const moveTo = (from: number, target: number) => {
+    if (from < 0 || target < 0 || from >= rows.length || target >= rows.length || from === target) return;
     const next = [...rows];
-    const [moved] = next.splice(index, 1);
+    const [moved] = next.splice(from, 1);
     next.splice(target, 0, moved);
     void persist(next, "顺序已更新");
   };
+
+  const move = (index: number, offset: number) => moveTo(index, index + offset);
 
   const startDrag = (key: string) => { dragKeyRef.current = key; };
   const endDrag = () => { dragKeyRef.current = null; };
@@ -162,11 +163,7 @@ export function useListColumnsController() {
     if (!from || from === key) return;
     const fromIndex = rows.findIndex((column) => column.key === from);
     const toIndex = rows.findIndex((column) => column.key === key);
-    if (fromIndex < 0 || toIndex < 0) return;
-    const next = [...rows];
-    const [moved] = next.splice(fromIndex, 1);
-    next.splice(toIndex, 0, moved);
-    void persist(next, "顺序已更新");
+    moveTo(fromIndex, toIndex);
   };
 
   /** 批量显示：一次整表提交，避免十几列逐列点。 */

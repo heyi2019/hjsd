@@ -1,3 +1,8 @@
+import { useMemo } from "react";
+import { MemoryRouter, useInRouterContext, useLocation, useMatch, useNavigate } from "react-router-dom";
+import { MobilePartyList } from "@h5/customers/MobilePartyList";
+import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { columnKey } from "../../shared/lib/listColumns";
 import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -23,8 +28,19 @@ import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer, type CounterpartyDetailSelection } from "./CounterpartyDetailDrawer";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
-export function CounterpartyPanel({ active = true, focusId, createdPeriod, createdPicker }: { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode };
+export function CounterpartyPanel(props: CounterpartyPanelProps) {
+  const routed = useInRouterContext();
+  return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
+}
+function CounterpartyPanelContent({ active = true, focusId, createdPeriod, createdPicker }: CounterpartyPanelProps) {
   const mobile = useMobileViewport();
+  const match = useMatch("/customers/counterparties/:id");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
+  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const mobileSelection = useMemo(() => mobileId ? { id: mobileId } : null, [mobileId]);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
@@ -78,9 +94,9 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
+          {!mobileSelection && <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
             详情
-          </PermissionButton>
+          </PermissionButton>}
           <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
             编辑
           </PermissionButton>
@@ -97,6 +113,7 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
               await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
               appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
               await load();
+              if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true });
             }}
           >
             {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
@@ -105,15 +122,16 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
       ),
     },
   ];
+  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
   return (
     <>
-      <ListPanelCard
+      <div hidden={Boolean(mobileSelection)}><ListPanelCard
         title="合作方"
         filterClassName="counterparty-filter-bar"
         activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
         createAction={
           <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
-            新建合作方
+            {mobile ? "新建" : "新建合作方"}
           </PermissionButton>
         }
         stats={<StatRow items={[
@@ -139,6 +157,11 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
           </>
         }
       >
+        {mobile ? <MobilePartyList rows={error ? [] : rows ?? []} name={(row) => mobileColumns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => mobileColumns.has("counterparty_no") ? row.counterparty_no : ""}
+          statusSet="COUNTERPARTY_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
+          page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
+          onOpen={(row) => openMobile(`/customers/counterparties/${row.id}`)} /> : (
         <DataTable<Counterparty>
           mobileSummary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
           columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
@@ -151,7 +174,8 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
           emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
         />
-      </ListPanelCard>
+        )}
+      </ListPanelCard></div>
       <CounterpartyFormModals
         open={open}
         editTarget={editTarget}
@@ -160,15 +184,18 @@ export function CounterpartyPanel({ active = true, focusId, createdPeriod, creat
         listError={Boolean(error)}
         onCloseCreate={() => setOpen(false)}
         onCloseEdit={() => setEditTarget(null)}
-        onSaved={load}
+        onSaved={async () => { await load(); if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); }}
       />
 
       <CounterpartyDetailDrawer
-        selection={detailSelection}
+        selection={mobileSelection ?? detailSelection}
+        inline={Boolean(mobileSelection)}
+        renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
+        parent={location.state?.mobileParent ?? `/customers${location.search}`}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={() => setDetailSelection(null)}
-        onRequestEdit={(target) => { setDetailSelection(null); setEditTarget(target); }}
+        onRequestEdit={(target) => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); setDetailSelection(null); setEditTarget(target); }}
       />
     </>
   );

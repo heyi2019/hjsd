@@ -1,0 +1,32 @@
+import { useEffect, useRef } from "react";
+import { poolsApi } from "../../shared/api/pools.api";
+import { normalizeError } from "../../shared/api/client";
+import { useReferenceList } from "../../shared/hooks/useReferenceList";
+import { useOptionSetResource } from "../../shared/lib/optionSets";
+import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
+import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
+import { useStudioActions } from "./useStudioActions";
+import { StudioRegisterModal } from "./StudioRegisterModal";
+
+export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+  const pools = useReferenceList("pools", poolsApi.list);
+  const categories = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET);
+  const loadRef = useRef(async () => {});
+  const actions = useStudioActions(pools.items, undefined, loadRef, () => { onCreated?.(); onClose(); });
+  const started = useRef(false);
+  const ready = pools.settled && !pools.loading && !pools.error && categories.options !== null && !categories.error;
+  useEffect(() => {
+    if (!ready || started.current) return;
+    started.current = true;
+    actions.openRegister();
+    actions.registerForm.setFieldValue("category", categories.options?.find((item) => item.is_default && !item.disabled)?.value);
+  }, [ready, actions, categories.options]);
+  if (!started.current) {
+    return <BusinessActionModal open title="工作室收支登记" footer={null} onCancel={onClose}>
+      {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
+      {categories.error && <ErrorBanner error={categories.error} onRetry={categories.retry} />}
+      {!pools.error && !categories.error && <div role="status">正在加载登记资料…</div>}
+    </BusinessActionModal>;
+  }
+  return <StudioRegisterModal pools={pools.items} expenseItems={categories.options ?? []} actions={actions} onClose={onClose} />;
+}

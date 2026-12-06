@@ -13,8 +13,8 @@ import type { Deposit } from "../../shared/api/types/finance";
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
-export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "openCancel" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
-  const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, openCancel, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
+export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+  const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
@@ -23,6 +23,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     { title: "押金性质", dataIndex: "ledger_type", width: 120, render: (v: string) => v === "STUDIO" ? "工作室运营押金" : "业务押金" },
     { title: "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "对手方", key: "counterparty", render: (_v, row) => row.counterparty_no ?? (row.counterparty_id == null ? "—" : `#${row.counterparty_id}`) },
+    { title: "客户", key: "customer", render: (_v, row) => [row.customer_no, row.customer_name].filter(Boolean).join(" · ") || "—" },
     { title: "来源订单", key: "source_order", render: (_v, row) => row.source_order_id == null ? "—" : `#${row.source_order_id}` },
     { title: "预计释放", dataIndex: "expected_release_on", render: (v: string | null | undefined) => v || "—" },
     { title: "已释放", dataIndex: "returned_amount", align: "right", render: (v: string) => <MoneyText value={v} /> },
@@ -72,15 +73,6 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
           >
             登记损失
           </PermissionButton>
-          <PermissionButton
-            permission="deposit.post"
-            size="small"
-            danger
-            disabled={!row.available_actions?.includes("CANCEL")}
-            onClick={() => openCancel(row)}
-          >
-            取消
-          </PermissionButton>
         </Space>
       ),
     },
@@ -97,7 +89,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
-        mobileSummary={["ledger_type", "status", "counterparty", "remaining"]}
+        mobileSummary={["ledger_type", "status", "counterparty", "customer", "remaining"]}
         columns={arrangeDepositColumns(depositColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={depositsUnavailable ? [] : deposits}
         controlledPaging

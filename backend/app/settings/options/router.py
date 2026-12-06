@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import AppError, Conflict, ErrorCode, Validation
-from app.shared.business_period import PERIOD_CONFIG_CODE
+from app.shared.business_period import PERIOD_CONFIG_CODE, schedule_payroll_period_change
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
     PERM_OPTION_SET_MANAGE,
@@ -164,6 +164,9 @@ def update_option_set(
             options = payload.options
             if len(options) != 1 or options[0].value != "start_day" or not options[0].label.isascii() or not options[0].label.isdigit() or not 1 <= int(options[0].label) <= 31:
                 raise Validation("每月起始日必须为 1 至 31 的整数")
+            old_day = int(next(item["label"] for item in row.options if item.get("value") == "start_day"))
+            if old_day != int(options[0].label):
+                schedule_payroll_period_change(db, old_day, int(options[0].label), user.username)
     if code == REMINDER_CODE and payload.options is not None:
         validate_reminder_options([item.model_dump() for item in payload.options])
     if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" and payload.options is not None:

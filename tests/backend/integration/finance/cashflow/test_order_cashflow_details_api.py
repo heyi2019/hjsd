@@ -167,7 +167,7 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     assert sale["direction"] == "IN"
     assert Decimal(str(sale["amount"])) == Decimal("700")
 
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
+    from _historical_reversal import historical_reversal as reverse_cashflow
     reversal = reverse_cashflow(seeded_db, manual.id, reversed_on=TODAY, actor="pytest", reason="误登记")
     seeded_db.commit()
     manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)
@@ -232,13 +232,11 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     before_delete = order_cashflow_profit(seeded_db, order_id)
     expected = {key: updated[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     removed = seeded_client.request("DELETE", f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json={"expected": expected})
-    assert removed.status_code == 204, removed.text
+    assert removed.status_code == 405, removed.text
     seeded_db.expire_all()
-    reversal = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no))
-    assert reversal is not None and reversal.amount == Decimal("35.50")
-    delta = Decimal("35.50") if kind == "MANUAL" else Decimal("-35.50")
-    assert order_cashflow_profit(seeded_db, order_id) == before_delete + delta
-    assert not any(item["id"] == flow_id and item["kind"] in {"MANUAL", "REBATE"} for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json())
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no)) is None
+    assert order_cashflow_profit(seeded_db, order_id) == before_delete
+    assert any(item["id"] == flow_id for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json())
     assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.entity_id == flow_no, AuditLog.action == "CASHFLOW_UPDATE"))
 
 
@@ -312,8 +310,8 @@ def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, header
         updated = response.json()
         expected = {key: updated[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
         response = seeded_client.request("DELETE", f"/api/orders/{order_id}/cashflow-details/{flow_id}", headers=headers, json={"expected": expected})
-        assert response.status_code == 204, response.text
-        assert len(locks) == 1
+        assert response.status_code == 405, response.text
+        assert not locks
     finally:
         event.remove(seeded_db.bind, "before_cursor_execute", track)
 
@@ -423,7 +421,7 @@ def test_order_cashflow_details_detects_changed_pool_before_edit_or_delete(seede
     url = f"/api/orders/{order_id}/cashflow-details/{flow.id}"
     updated = seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected})
     removed = seeded_client.request("DELETE", url, headers=headers, json={"expected": expected})
-    assert updated.status_code == 409 and removed.status_code == 409
+    assert updated.status_code == 409 and removed.status_code == 405
 
 
 def test_order_cashflow_details_cannot_change_another_orders_record(seeded_client, seeded_db, headers):
@@ -436,7 +434,7 @@ def test_order_cashflow_details_cannot_change_another_orders_record(seeded_clien
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     url = f"/api/orders/{other_id}/cashflow-details/{flow.id}"
     assert seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected}).status_code == 404
-    assert seeded_client.request("DELETE", url, headers=headers, json={"expected": expected}).status_code == 404
+    assert seeded_client.request("DELETE", url, headers=headers, json={"expected": expected}).status_code == 405
     seeded_db.expire_all()
     assert seeded_db.get(Cashflow, flow.id).amount == Decimal("25")
 

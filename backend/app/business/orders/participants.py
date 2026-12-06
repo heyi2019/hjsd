@@ -16,7 +16,6 @@ from app.core.security import (
 from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
 from app.customers.profiles.customer_ops.writes import create_customer, update_customer
 from app.domain.parties import Counterparty, Customer
-from app.domain.enums import CounterpartyStatus
 from app.shared.scope import owner_scope_filter
 
 
@@ -72,7 +71,7 @@ def _choose[T: (Customer, Counterparty)](
         )]
         if len(candidates) == 1:
             row = candidates[0]
-            if confirm_disabled_match and row.status == CounterpartyStatus.DISABLED.value:
+            if confirm_disabled_match and row.status != "ACTIVE":
                 require_choice()
         elif len(matches) == 1:
             row = matches[0]
@@ -88,14 +87,14 @@ def _choose[T: (Customer, Counterparty)](
 
 def resolve_customer_role(
     session: Session, draft: CustomerDraftInput | None, user: CurrentUser, *, require_create_permission: bool = False,
-    update_existing: bool = False,
+    update_existing: bool = False, confirm_disabled_match: bool = False,
 ) -> tuple[int, str] | None:
     if draft is None:
         return None
     customer, changes = _choose(
         session, Customer, draft, user=user, allow_new=not require_create_permission or user.has(PERM_CUSTOMER_CREATE),
         allow_update=update_existing and user.has(PERM_CUSTOMER_UPDATE) and user.has(PERM_CUSTOMER_CONTACT_WRITE),
-        fill_contacts=update_existing,
+        fill_contacts=update_existing, confirm_disabled_match=confirm_disabled_match,
     )
     if customer is None:
         customer = create_customer(

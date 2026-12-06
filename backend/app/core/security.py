@@ -52,6 +52,9 @@ PERM_ORDER_TYPE_MANAGE = "order-type.manage"
 PERM_REPORT_READ = "report.read"
 PERM_REPORT_EXPORT = "report.export"
 PERM_USER_MANAGE = "user.manage"
+PERM_PAYROLL_READ = "payroll.read"
+PERM_PAYROLL_MANAGE = "payroll.manage"
+PERM_PAYROLL_PAY = "payroll.pay"
 PERM_OPTION_SET_MANAGE = "option-set.manage"
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(
@@ -79,6 +82,9 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_REPORT_READ,
         PERM_REPORT_EXPORT,
         PERM_USER_MANAGE,
+        PERM_PAYROLL_READ,
+        PERM_PAYROLL_MANAGE,
+        PERM_PAYROLL_PAY,
         PERM_OPTION_SET_MANAGE,
     }
 )

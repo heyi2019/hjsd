@@ -108,7 +108,7 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
       <InventoryCancellationDialog
         title={voidTarget ? `取消入库登记 · ${voidTarget.account.source_order_no ?? voidTarget.account.stock_no ?? `账号 ${voidTarget.account.id}`}` : "取消入库登记"}
         open={Boolean(voidTarget)}
-        okText="确认冲销"
+        okText="确认退款"
         submitting={voiding}
         error={voidError}
         form={voidForm}
@@ -119,8 +119,8 @@ export function InventoryModals({ list, detail, actions }: InventoryController) 
         onCancel={closeVoid}
         onFinish={(values) => void submitVoid(values)}
         description={voidTarget ? <p className="muted">
-          来源订单买入流水剩余可冲销 ¥{money(voidTarget.amount)}。按实际退回金额冲销，取消后账号退出库存，同时关闭仍在上架的平台记录。
-          冲销不可撤销，历史轨迹保留。
+          来源订单买入流水剩余可退回 ¥{money(voidTarget.amount)}。按实际退回金额登记退款，取消后账号退出库存，同时关闭仍在上架的平台记录。
+          退款登记后保留历史记录。
         </p> : null}
       />
       <OrderPlatformOffsaleModal

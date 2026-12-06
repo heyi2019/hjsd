@@ -411,7 +411,7 @@ def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
         Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
         Cashflow.source_id == str(deposit.id),
     ))
-    with pytest.raises(Validation, match="押金或划转现金流必须通过原业务流程冲销"):
+    with pytest.raises(Validation, match="冲销已下线"):
         reverse_cashflow(
             seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="x"
         )

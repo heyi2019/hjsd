@@ -35,7 +35,7 @@ from app.domain.foundation import Pool
 
 from app.finance.cashflow.writes.create import create_cashflow
 
-from app.finance.cashflow.writes.reverse import reverse_cashflow
+from _historical_reversal import historical_reversal as reverse_cashflow
 
 from app.finance.deposits.lifecycle import lose_deposit
 

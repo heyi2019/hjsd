@@ -6,7 +6,7 @@ import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { moneyRules } from "../../../shared/lib/validators";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
-import { ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
+import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { operatorDisplayName } from "../../../shared/lib/operatorDisplay";
 
@@ -17,16 +17,14 @@ type RebateDetailsProps = {
   editForm: FormInstance;
   editError: { message: string; code?: string } | null;
   editSubmitting: boolean;
-  deleting: boolean;
   configReady: boolean;
   formId: string;
   onSave: () => Promise<void>;
-  onRemove: (target: Rebate) => Promise<void>;
   onStartEdit: (target: Rebate) => void;
   onCancelEdit: () => void;
 };
 
-export function RebateDetails({ rebates, employees, editTarget, editForm, editError, editSubmitting, deleting, configReady, formId, onSave, onRemove, onStartEdit, onCancelEdit }: RebateDetailsProps) {
+export function RebateDetails({ rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
@@ -51,19 +49,9 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
         <Space><PermissionButton
           permission="order.event.post"
           size="small"
-          disabled={editSubmitting || deleting}
+          disabled={editSubmitting}
           onClick={() => onStartEdit(row)}
-        >编辑</PermissionButton>
-        <ConfirmButton
-          permission="order.event.post"
-          size="small"
-          danger
-          disabled={editSubmitting || deleting}
-          title="确认删除误登记的返点？"
-          description="删除后将同步撤销对应收入。"
-          okText="确认删除"
-          onConfirm={() => onRemove(row)}
-        >删除</ConfirmButton></Space>
+        >编辑</PermissionButton></Space>
       ),
     },
   ];

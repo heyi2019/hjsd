@@ -207,7 +207,7 @@ class TestGetAndListOrders:
     def test_execution_summary_counts_only_active_rebates_as_income_component(self, seeded_db):
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
         from app.finance.rebate.rebate_create import create_rebate
-        from app.finance.rebate.rebates import delete_rebate
+        from _historical_reversal import historical_reversal
 
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
                              account_snapshot={"game_account": "rebate-summary"})
@@ -215,7 +215,9 @@ class TestGetAndListOrders:
                       actor="pytest", rebate_type="SELL")
         mistaken = create_rebate(seeded_db, source_order_id=order.id, amount="7", collected_on=D,
                                 actor="pytest", rebate_type="SELL")
-        delete_rebate(seeded_db, mistaken.id, actor="pytest")
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == mistaken.rebate_no))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+        historical_reversal(seeded_db, flow.id, reversed_on=D, actor="pytest", reason="返点误登记撤销")
         detail = load_order_execution_detail(seeded_db, order.id, DEV_USERS["admin"])
         assert detail.finance_summary.rebate_income == Decimal("12.00")
         assert detail.finance_summary.cashflow_income == Decimal("19.00")

@@ -1,0 +1,75 @@
+"""PAYROLL-04 工资发放与订单分润写入必须在同一订单锁上串行。"""
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from datetime import date
+from threading import Event
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import sessionmaker
+
+from app.business.inventory.account_create import create_account
+from app.business.orders.creation.create import create_order
+from app.business.orders.event_processing.events import post_event
+from app.business.profit_allocation.write import set_allocations
+from app.core.errors import Validation
+from app.core.security import CurrentUser
+from app.domain.foundation import Pool
+from app.domain.users import User
+from app.finance.payroll.writes import pay
+from app.settings.field_definitions.seeds import seed_foundation
+
+pytestmark = pytest.mark.db
+
+
+def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_schema_template):
+    database = f"heijin_payroll_race_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            person = User(username="payrollrace", display_name="测试", password_hash="unused")
+            session.add(person)
+            session.flush()
+            account = create_account(session, game_account="salary-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+            day = date(2026, 11, 17)
+            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
+            post_event(session, order.id, event_type="BUY", amount="1000", occurred_on=day, actor="pytest", pool_id=pool.id)
+            post_event(session, order.id, event_type="SELL", amount="1500", occurred_on=day, actor="pytest", pool_id=pool.id)
+            allocations = [{"user_id": person.id, "role": "OWNER", "allocation_rate": "60"}]
+            set_allocations(session, order.id, items=allocations, actor="pytest")
+            order_id, user_id, pool_id = order.id, person.id, pool.id
+            session.commit()
+        reached = Event()
+        def rewrite():
+            with factory() as session:
+                def on_sql(_conn, _cursor, statement, _params, _context, _many):
+                    if "from orders" in statement.lower() and "for update" in statement.lower():
+                        reached.set()
+                event.listen(session.connection(), "before_cursor_execute", on_sql)
+                set_allocations(session, order_id, items=allocations, actor="pytest")
+
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            from app.finance.payroll.periods import payroll_period
+            pay(first, month=payroll_period(first, day)[0].isoformat(), user_id=user_id, pool_id=pool_id, occurred_on=day,
+                amount="100", note=None, actor="pytest",
+                user=CurrentUser.build(id=user_id, username="payrollrace", roles=["ADMIN"]))
+            future = executor.submit(rewrite)
+            try:
+                assert reached.wait(10)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=0.3)
+            finally:
+                first.commit()
+            with pytest.raises(Validation, match="锁定"):
+                future.result(timeout=10)
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()

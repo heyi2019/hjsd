@@ -274,7 +274,7 @@ def test_example_dictionary_seed_has_codes_and_special_behavior(seeded_db):
     assert platform.options[-1]["behavior"] == "OTHER"
     assert intermediary.options[1] == {"value": "intermediary_type_02", "label": "包赔", "behavior": "COMPENSATION"}
 
-def test_accounting_dictionary_uses_current_15_values_without_rewriting_legacy_on_read(seeded_client, seeded_db, headers):
+def test_accounting_dictionary_uses_current_13_values_without_rewriting_legacy_on_read(seeded_client, seeded_db, headers):
     from app.domain.enums import AccountingAttribute
     from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS
     seed_catalog(seeded_db, actor="pytest")
@@ -285,6 +285,8 @@ def test_accounting_dictionary_uses_current_15_values_without_rewriting_legacy_o
     url = f"{OPTION_SETS}/FUND_FLOW_ACCOUNTING_ATTRIBUTE"
     data = seeded_client.get(url, headers=headers).json()
     assert {item["value"] for item in data["options"]} == set(AccountingAttribute.values())
+    assert "EXTERNAL_FUNDING" not in {item["value"] for item in data["options"]}
+    assert "SERVICE_REVENUE" not in {item["value"] for item in data["options"]}
     assert {item["value"]: item["label"] for item in data["options"]} == CASHFLOW_VALUE_LABELS["accounting_attribute"]
     seeded_db.refresh(row)
     assert row.options == legacy

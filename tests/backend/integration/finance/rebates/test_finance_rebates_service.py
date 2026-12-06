@@ -189,24 +189,18 @@ def test_edit_rebate_time_updates_its_event_and_cashflow_without_changing_creati
     assert record.created_at == original_created
 
 
-def test_delete_mistaken_rebate_reverses_income_and_keeps_audit(seeded_db):
+def test_retired_rebate_correction_does_not_change_funds(seeded_db):
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
-                                   amount=Decimal("100"), collected_on=TODAY, actor="pytest")
+                           amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     before = pool_balance(seeded_db, flow.pool_id)["cash_balance"]
-    rebates.delete_rebate(seeded_db, record.id, actor="pytest")
-    reversal = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
-    assert reversal is not None and reversal.direction == "OUT" and reversal.amount == flow.amount
-    assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before - Decimal("100.00")
-    assert seeded_db.get(RebateRecord, record.id) is not None
-    assert rebate_access.list_rebates(seeded_db, source_order_id=order_id) == []
-    assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.action == "REBATE_DELETE", AuditLog.entity_id == record.rebate_no))
-    with pytest.raises(Validation, match="已冲销"):
+    with pytest.raises(Validation, match="冲销已下线"):
         rebates.delete_rebate(seeded_db, record.id, actor="pytest")
-    with pytest.raises(Validation, match="已冲销"):
-        rebates.update_rebate(seeded_db, record.id, amount=Decimal("10"), actor="pytest")
+    assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
+    assert seeded_db.get(RebateRecord, record.id) is not None
 
 
 def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
@@ -220,7 +214,10 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
                                     amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
                           amount=Decimal("40"), collected_on=TODAY, actor="pytest")
-    rebates.delete_rebate(seeded_db, mistaken.id, actor="pytest")
+    from _historical_reversal import historical_reversal
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == mistaken.rebate_no))
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    historical_reversal(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="返点误登记撤销")
     assert order_cashflow_profit(seeded_db, order_id) == baseline + Decimal("40.00")
     item = next(row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order_id)
     assert item["rebate"] == Decimal("40.00")
@@ -241,7 +238,7 @@ def test_rebate_correction_rejects_inconsistent_link_without_changing_funds(seed
 
 
 def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
+    from _historical_reversal import historical_reversal as reverse_cashflow
 
     record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")
@@ -281,9 +278,9 @@ def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):
     assert next(row["occurred_at"] for row in detail["detail_view"]["finance_rows"]
                 if row["type"] == "返点收入") == listed.json()[0]["collected_at"]
     removed = seeded_client.delete(f"/api/rebates/{record.id}", headers=headers)
-    assert removed.status_code == 204, removed.text
-    assert seeded_client.get("/api/rebates", headers=headers, params={"source_order_id": record.source_order_id}).json() == []
-    assert seeded_client.get(f"/api/rebates/{record.id}", headers=headers).status_code == 404
+    assert removed.status_code == 405, removed.text
+    assert len(seeded_client.get("/api/rebates", headers=headers, params={"source_order_id": record.source_order_id}).json()) == 1
+    assert seeded_client.get(f"/api/rebates/{record.id}", headers=headers).status_code == 200
 
 
 def test_outflow_cashflow_does_not_create_refund_event(seeded_db):

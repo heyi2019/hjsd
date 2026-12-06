@@ -9,13 +9,22 @@ export const profitReminderOptions = [
 ] as const;
 type ProfitReminderKey = typeof profitReminderOptions[number]["value"];
 
+export const latestOptions = [
+  { value: "visible", label: "显示在最新消息" },
+  { value: "pinned", label: "置顶" },
+] as const;
+export type ReminderGroup = "profit_pending" | "profit_allocated" | "profit_modified" | "inventory" | "overdue";
+type LatestOption = typeof latestOptions[number]["value"];
+
 export interface BusinessReminderConfig {
+  latest: Record<ReminderGroup, LatestOption[]>;
   inventoryAgingDays: number;
   profitNotificationsEnabled: ProfitReminderKey[];
   overdueInstallmentsEnabled: boolean;
 }
 
 export const DEFAULT_BUSINESS_REMINDER_CONFIG: BusinessReminderConfig = {
+  latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
   inventoryAgingDays: 7,
   profitNotificationsEnabled: profitReminderOptions.map((item) => item.value),
   overdueInstallmentsEnabled: true,
@@ -36,7 +45,10 @@ function enabled(value: string | undefined, fallback: boolean): boolean {
 export function parseBusinessReminderConfig(options?: OptionItem[] | null): BusinessReminderConfig {
   const values = new Map((options ?? []).map((item) => [item.value, item.label]));
   const legacyEnabled = enabled(values.get("profit_notifications_enabled"), true);
+  const latest = (group: ReminderGroup) => latestOptions.map(({ value }) => value).filter((flag) =>
+    enabled(values.get(`${group}_latest_${flag}`) ?? (group.startsWith("profit_") ? values.get(`profit_latest_${flag}`) : undefined), DEFAULT_BUSINESS_REMINDER_CONFIG.latest[group].includes(flag)));
   return {
+    latest: { profit_pending: latest("profit_pending"), profit_allocated: latest("profit_allocated"), profit_modified: latest("profit_modified"), inventory: latest("inventory"), overdue: latest("overdue") },
     inventoryAgingDays: positiveInteger(values.get("inventory_aging_days"), DEFAULT_BUSINESS_REMINDER_CONFIG.inventoryAgingDays),
     profitNotificationsEnabled: profitReminderOptions.map((item) => item.value).filter((key) => enabled(values.get(key), legacyEnabled)),
     overdueInstallmentsEnabled: enabled(values.get("overdue_installments_enabled"), DEFAULT_BUSINESS_REMINDER_CONFIG.overdueInstallmentsEnabled),
@@ -46,6 +58,9 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
 export function buildBusinessReminderOptions(config: BusinessReminderConfig): OptionItem[] {
   return [
     { value: "inventory_aging_days", label: String(config.inventoryAgingDays) },
+    ...Object.entries(config.latest).flatMap(([group, flags]) => latestOptions.map(({ value }) => ({
+      value: `${group}_latest_${value}`, label: flags.includes(value) ? "1" : "0",
+    }))),
     ...profitReminderOptions.map(({ value }) => ({ value, label: config.profitNotificationsEnabled.includes(value) ? "1" : "0" })),
     { value: "overdue_installments_enabled", label: config.overdueInstallmentsEnabled ? "1" : "0" },
   ];

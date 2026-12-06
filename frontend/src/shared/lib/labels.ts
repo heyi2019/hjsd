@@ -81,6 +81,12 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  payroll_project: "工资项目",
+  payroll_item: "工资项目明细",
+  payroll_adjustment: "工资调整",
+  payroll_statement: "工资单",
+  payroll_payment: "工资发放",
+  payroll_settings: "发薪设置",
   order: "订单",
   account: "账号",
   customer: "客户",
@@ -136,17 +142,19 @@ export const ACCOUNTING_ATTRIBUTE_LABEL: Record<string, string> = {
   TH_DIRECT_COST: "提号成本",
   TH_REVENUE: "提号收入",
   DG_REVENUE: "代挂收入",
-  SERVICE_REVENUE: "增值服务费收入",
   REBATE_INCOME: "返点收入",
   OTHER_INCOME: "其他收入",
   OTHER_EXPENSE: "其他支出",
   OPERATING_EXPENSE: "工作室运营支出",
   DEPOSIT: "押金/保证金",
-  EXTERNAL_FUNDING: "外部资金",
   INTERNAL_TRANSFER: "内部调拨",
   REVERSAL: "冲销",
   REFUND: "退款",
 };
+
+export const ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS = Object.entries(ACCOUNTING_ATTRIBUTE_LABEL)
+  .filter(([value]) => value !== "REVERSAL")
+  .map(([value, label]) => ({ value, label }));
 
 /** 日对账快照状态（ReconciliationStatus）：OPEN=差异待处理（未核销）、RESOLVED=差异已处理（已核销）。
  *  注意 OPEN/RESOLVED 与对账域共用，不能改 StatusTag 全局映射，只能在对账调用点显式传 label。 */
@@ -161,6 +169,7 @@ export const CASHFLOW_CATEGORY_LABEL: Record<string, string> = {
   BUY: "买入",
   SELL: "售出",
   CANCEL: "取消退款",
+  REFUND: "退款",
   REBATE: "返点",
   DEPOSIT_HOLD: "押金占用",
   DEPOSIT_RELEASE: "押金退回",
@@ -170,6 +179,10 @@ export const CASHFLOW_CATEGORY_LABEL: Record<string, string> = {
   REVERSAL: "冲销",
   OTHER: "其他",
 };
+
+export const ACTIVE_CASHFLOW_CATEGORY_OPTIONS = Object.entries(CASHFLOW_CATEGORY_LABEL)
+  .filter(([value]) => value !== "REVERSAL" && value !== "DEPOSIT_CANCEL")
+  .map(([value, label]) => ({ value, label }));
 
 /** 工作室运营账簿的科目词典 code（可配置 option set，设置页可增删支出科目）。 */
 export const STUDIO_EXPENSE_ITEM_SET = "STUDIO_EXPENSE_ITEM";
@@ -184,6 +197,16 @@ export const STUDIO_INCOME_ITEMS: ReadonlyArray<{ value: string; label: string }
 /** 审计动作中文名：与 backend/app/domain/enums.py AuditAction 对齐（随枚举增补）。
  *  后端 option_sets 的 AUDIT_ACTION 为只读死字典，未覆盖的新动作由本表兜底翻译。 */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  PAYROLL_PROJECT_CREATE: "新建工资项目",
+  PAYROLL_PROJECT_UPDATE: "修改工资项目",
+  PAYROLL_ITEM_CREATE: "登记奖金扣款",
+  PAYROLL_ITEM_DELETE: "删除工资草稿明细",
+  PAYROLL_ADJUSTMENT: "登记工资调整",
+  PAYROLL_ADJUSTMENT_DELETE: "删除工资草稿调整",
+  PAYROLL_SETTLE: "确认工资结算",
+  PAYROLL_PAYMENT: "登记工资发放",
+  PAYROLL_PAYMENT_VOID: "撤销工资发放",
+  PAYROLL_SETTINGS_UPDATE: "修改发薪日",
   DEV_NOTE_NORMALIZE: "开发数据备注规范",
   DEV_LABEL_NORMALIZE: "开发数据名称规范",
   ROUTE_UPDATE: "更新资金路由",

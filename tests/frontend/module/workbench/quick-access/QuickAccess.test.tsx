@@ -1,12 +1,19 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
+import { poolsApi } from "@/shared/api/pools.api";
+import { employeesApi } from "@/shared/api/org.api";
+import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { depositsApi } from "@/shared/api/deposits.api";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { seedOptionSets } from "@fixtures/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
@@ -28,6 +35,36 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("押金入口直接登记业务押金", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(depositsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "押金" }));
+    const amount = await screen.findByLabelText("占用金额", {}, { timeout: 10_000 });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(amount, "100");
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "提交" }));
+    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, ledger_type: "BUSINESS", amount: "100" }), expect.any(String)));
+  });
+  it("工作室收支入口直接打开登记弹窗", async () => {
+    clearOptionSetsCache();
+    seedOptionSets();
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: /工作室收支/ }));
+    const amount = await screen.findByLabelText("金额", {}, { timeout: 10_000 });
+    const dialog = screen.getByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(within(dialog).getByRole("combobox", { name: "科目" }));
+    await ui.click(await screen.findByTitle("房租"));
+    await ui.type(amount, "100");
+    await ui.click(within(dialog).getByRole("button", { name: "登记入账" }));
+    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, direction: "OUT", ledger_type: "STUDIO", amount: "100" }), expect.any(String)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
   it("viewer 无 order.create → 看不到新建业务卡", async () => {
     await act(async () => {
       renderLight(<QuickAccess />, { user: "viewer" });
@@ -35,6 +72,8 @@ describe("QuickAccess 快捷入口", () => {
     });
     // 无卡可点：给一帧让权限门控渲染完再断言（sync 渲染，无需 waitFor 数据）。
     expect(screen.queryByRole("button", { name: /自营·回收/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /工作室收支/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "押金" })).toBeNull();
   });
 
   it("点击回收账号卡直接打开回收登记弹窗（不跳转页面）", async () => {

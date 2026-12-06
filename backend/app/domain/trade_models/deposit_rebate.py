@@ -33,6 +33,7 @@ class Deposit(Base, AuditMixin):
     __tablename__ = "deposits"
     __table_args__ = (
         Index("ix_deposits_counterparty_id", "counterparty_id"),
+        Index("ix_deposits_customer_id", "customer_id"),
         Index("ix_deposits_source_order_id", "source_order_id"),
         Index("ix_deposits_pool_id", "pool_id"),
         CheckConstraint(
@@ -61,7 +62,7 @@ class Deposit(Base, AuditMixin):
     pool_id: Mapped[int] = mapped_column(
         ForeignKey("pools.id", ondelete="RESTRICT"), nullable=False
     )
-    # 押金所属顶层账簿：BUSINESS 业务押金（挂合作方/平台/房租）或 STUDIO 工作室运营押金。
+    # 押金所属顶层账簿：BUSINESS 业务押金或 STUDIO 工作室运营押金。
     # 决定占用/释放/损失/取消四条派生的 Cashflow.ledger_type。
     ledger_type: Mapped[str] = mapped_column(
         String(16), nullable=False,
@@ -70,6 +71,9 @@ class Deposit(Base, AuditMixin):
     )
     counterparty_id: Mapped[int | None] = mapped_column(
         ForeignKey("counterparties.id", ondelete="SET NULL"), nullable=True
+    )
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )
     source_order_id: Mapped[int | None] = mapped_column(
         ForeignKey("orders.id", ondelete="SET NULL"), nullable=True

@@ -1,3 +1,37 @@
+.mobile-profile__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--color-antd-bg-container);
+}
+
+.mobile-profile__avatar {
+  display: grid;
+  place-items: center;
+  width: var(--sz-48);
+  height: var(--sz-48);
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: white;
+  font-weight: 700;
+}
+
+.mobile-profile__identity-text { display: grid; gap: var(--space-1); min-width: 0; }
+.mobile-profile__identity-text span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+
+.mobile-profile .mobile-page-menu .profile-page__logout {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--sz-48);
+  padding-inline: var(--space-3);
+  border-radius: 0;
+  font: var(--font-body-s);
+  color: var(--color-text-primary);
+}
+
 .mobile-profile .user-center__card {
   min-width: 0;
   background: var(--color-antd-bg-container);

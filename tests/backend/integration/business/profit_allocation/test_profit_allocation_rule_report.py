@@ -321,3 +321,15 @@ def test_commission_report_uses_amount_as_payable_base(seeded_db):
             personal = commission_reconciliation(seeded_db, user_id=detail["user_id"])
             personal_group = next(item for item in personal["order_groups"] if item["order_id"] == small_order)
             assert personal_group["profit_base"] == detail["profit_base"]
+
+
+def test_removed_rule_three_cannot_be_created(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.profit_rule import ProfitAllocationRule
+    rule = seeded_db.scalar(select(ProfitAllocationRule).where(ProfitAllocationRule.rule_type == 'profit_allocation_rule_02'))
+    rule.ends_on = date(2026, 12, 31)
+    seeded_db.flush()
+    response = seeded_client.post('/api/profit-allocation/rules', headers=headers, json={
+        'rule_type': 'profit_allocation_rule_03', 'starts_on': '2027-01-01',
+        'ends_on': None, 'profit_rate': None, 'loss_rate': None,
+    })
+    assert response.status_code == 422

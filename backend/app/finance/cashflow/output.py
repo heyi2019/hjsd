@@ -9,22 +9,43 @@ from sqlalchemy.orm import Session
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
+from app.domain.payroll import PayrollPayment, PayrollStatement
+from app.domain.users import User
+from app.core.security import PERM_PAYROLL_READ, CurrentUser
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
 from app.shared.operator_display import OperatorDisplay
 
 
-def _cashflow_outputs(db: Session, flows: list[dict[str, Any]]) -> list[CashflowOut]:
+def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUser | None = None) -> list[CashflowOut]:
     numbers = [flow["flow_no"] for flow in flows if "is_reversed" not in flow]
     labels = OperatorDisplay.load(db, ((flow.get("operator_user_ids"), flow.get("operator")) for flow in flows))
     reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.source_id.in_(numbers),
     )).all()) if numbers else set()
+    payroll_ids = [flow["id"] for flow in flows if flow.get("entry_source") == "PAYROLL"]
+    payroll = {}
+    if payroll_ids and user is not None and user.has(PERM_PAYROLL_READ):
+        payroll = {payment.cashflow_id: (statement, person) for payment, statement, person in db.execute(
+            select(PayrollPayment, PayrollStatement, User)
+            .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
+            .join(User, User.id == PayrollStatement.user_id)
+            .where(PayrollPayment.cashflow_id.in_(payroll_ids)))}
+        payroll.update({payment.deduction_cashflow_id: (statement, person) for payment, statement, person in db.execute(
+            select(PayrollPayment, PayrollStatement, User)
+            .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
+            .join(User, User.id == PayrollStatement.user_id)
+            .where(PayrollPayment.deduction_cashflow_id.in_(payroll_ids)))})
     results = []
     for flow in flows:
+        pay = payroll.get(flow["id"])
         results.append(CashflowOut.model_validate({
             **flow,
+            "note": None if flow.get("entry_source") == "PAYROLL" and user is not None and not user.has(PERM_PAYROLL_READ) else flow.get("note"),
+            "payroll_month": pay[0].month.strftime("%Y-%m") if pay else None,
+            "payroll_user_id": pay[0].user_id if pay else None,
+            "payroll_user_name": (pay[1].display_name or pay[1].username) if pay else None,
             "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),
             "is_reversed": flow.get("is_reversed", flow["flow_no"] in reversed_numbers),
         }))

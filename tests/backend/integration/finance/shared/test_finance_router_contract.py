@@ -37,6 +37,20 @@ from app.business.orders.event_processing.events import post_event
 TODAY = date(2026, 10, 17)
 
 
+def test_reversal_endpoints_are_not_available():
+    from app.main import app
+
+    retired = {
+        ("POST", "/api/cashflows/{cashflow_id}/reverse"),
+        ("DELETE", "/api/rebates/{rebate_id}"),
+        ("DELETE", "/api/orders/{order_id}/cashflow-details/{cashflow_id}"),
+        ("POST", "/api/payroll/payments/{payment_id}/void"),
+        ("POST", "/api/deposits/{deposit_id}/cancel"),
+    }
+    routes = {(method, route.path) for route in app.routes for method in getattr(route, "methods", set())}
+    assert retired.isdisjoint(routes)
+
+
 def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
     with pytest.raises(NotFound, match="押金不存在"):
         cancel_deposit(
@@ -45,17 +59,12 @@ def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
         )
 
 
-def test_cancel_deposit_endpoint_returns_cancelled_deposit(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    out = cancel_deposit(
-        deposit.id,
-        DepositCancel(cancelled_on=TODAY, reason="x", operator_user_ids=[1]),
-        db=seeded_db, user=_all_scope_user(),
-    )
-    assert out.id == deposit.id
-    assert out.status == "CANCELLED"
+def test_cancel_deposit_endpoint_is_retired(seeded_client, seeded_db, headers):
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
+    response = seeded_client.post(f"/api/deposits/{deposit.id}/cancel", headers=headers,
+                                  json={"cancelled_on": TODAY.isoformat(), "reason": "登记有误"})
+    assert response.status_code == 404
+    assert deposit.status == "PAID"
 
 
 def _restricted_user() -> CurrentUser:
@@ -131,7 +140,6 @@ def test_router_create_reconciliation_pool_not_visible(seeded_db):
             payload=ReconciliationCreate(
                 pool_id=1,
                 reconciled_on=TODAY,
-                account_label="测试户",
                 statement_balance=Decimal("0"),
             ),
             db=seeded_db,
@@ -415,7 +423,7 @@ def test_resolve_reconciliation_with_form_extra(seeded_db):
 
     item = create_reconciliation(
         payload=ReconciliationCreate(
-            pool_id=1, reconciled_on=TODAY, account_label="农行 8678",
+            pool_id=1, reconciled_on=TODAY,
             statement_balance=Decimal("100"),
             reason="对账差异待核销", operator_user_ids=[1],
         ),

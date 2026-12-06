@@ -1,3 +1,8 @@
+import { useMemo } from "react";
+import { useLocation, useMatch, useNavigate } from "react-router-dom";
+import { MobilePartyList } from "@h5/customers/MobilePartyList";
+import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { columnKey } from "../../shared/lib/listColumns";
 import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -20,6 +25,12 @@ import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
   const mobile = useMobileViewport();
   const { username } = useSession();
+  const match = useMatch("/customers/profiles/:id");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
+  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const mobileSelection = useMemo(() => mobileId ? { id: mobileId } : null, [mobileId]);
   const {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
@@ -31,20 +42,21 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
     creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
-  } = useCustomerController({ active, focusId, load });
+  } = useCustomerController({ active, focusId, load, mobileDetail: Boolean(mobileSelection), onStatusChanged: () => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); } });
   const newThisMonthCount = summary?.month_count;
   const newTodayCount = summary?.today_count;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
+  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
   return (
     <>
-      <ListPanelCard
+      <div hidden={Boolean(mobileSelection)}><ListPanelCard
         title="客户档案"
         filterClassName="customer-list-filters"
         activeFilterCount={[createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length}
         createAction={
           <PermissionButton permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
-            新建客户
+            {mobile ? "新建" : "新建客户"}
           </PermissionButton>
         }
         notices={
@@ -123,6 +135,11 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           />
         }
       >
+        {mobile ? <MobilePartyList rows={error ? [] : rows ?? []} name={(row) => mobileColumns.has("display_name") ? row.display_name : "客户详情"} number={(row) => mobileColumns.has("customer_no") ? row.customer_no : ""}
+          statusSet="CUSTOMER_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          loading={tableLoading} emptyText={error ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
+          page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
+          onOpen={(row) => openMobile(`/customers/profiles/${row.id}`)} /> : (
         <DataTable<Customer>
           mobileSummary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
           columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
@@ -141,7 +158,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
             setPageSize(nextSize);
           }}
          />
-      </ListPanelCard>
+        )}
+      </ListPanelCard></div>
       <CustomerCreateModal
         createOpen={createOpen}
         activeDefs={activeDefs}
@@ -163,17 +181,20 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         onSubmit={submitEdit}
       />
       <CustomerDetailDrawer
-        selection={detailSelection}
+        selection={mobileSelection ?? detailSelection}
+        inline={Boolean(mobileSelection)}
+        renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
+        parent={location.state?.mobileParent ?? `/customers${location.search}`}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
-        onRequestEdit={requestEdit}
+        onRequestEdit={(row) => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); requestEdit(row); }}
       />
       <CustomerMergeModal
         mergeTarget={mergeTarget}
         write={write}
         onCancel={cancelMerge}
-        onMerged={load}
+        onMerged={async () => { await load(); if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); }}
       />
     </>
   );

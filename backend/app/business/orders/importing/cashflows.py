@@ -8,16 +8,14 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.collaboration import create_cashflow, delete_rebate, reverse_cashflow
+from app.business.collaboration import create_cashflow
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.settings.field_definitions.pools import assert_pool_usable
-from app.shared.rebate_links import REBATE_CORRECTION_REASON
 
 from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from .date_values import parse_date_only, parse_optional_local_time
@@ -54,9 +52,6 @@ def import_cashflows(
         raise PermissionDenied("当前角色无权登记订单资金明细")
     deferred_events = deferred_events or set()
     rows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
-    corrected = {(row.get("订单号", "").strip().upper(), row.get("返点单号", "").strip().upper())
-                 for _, _, row in detail_records(tables, records, actions, section="rebates", label="返点明细")
-                 if row.get("返点状态", "").strip().upper() in {"REVERSED", "已撤销"}} if include_rebates else set()
     order_numbers = sorted({item[2].get("订单号", "").strip().upper() for item in rows})
     orders = {order.order_no: order for order in session.scalars(select(Order).where(
         Order.order_no.in_(order_numbers)
@@ -80,6 +75,8 @@ def import_cashflows(
             raise Validation("文件中流水号重复", details=details)
         seen.add(number)
         source = row.get("来源类型", "").strip().upper()
+        if source == "REVERSAL":
+            raise Validation("冲销已下线，请先移除冲销流水及对应误登记", details=details)
         source_id = row.get("来源编号", "").strip().upper()
         entry_source = row.get("登记入口", "").strip().upper() or None
         source_error = cashflow_source_error(source, source_id, entry_source)
@@ -138,9 +135,6 @@ def import_cashflows(
     created = matched = 0
     renumbered: list[dict[str, str]] = []
     claimed: set[int] = set()
-    source_flows: dict[str, Cashflow] = {}
-    # 冲销依赖原流水；文件行顺序不应影响恢复。
-    prepared.sort(key=lambda item: item.source == "REVERSAL")
     for details, order, pool, number, direction, category, attribute, amount, occurred, note, source, source_id, operators, created_at, reason in prepared:
         existing = existing_by_no.get(number)
         if source == "ORDER_EVENT":
@@ -157,7 +151,6 @@ def import_cashflows(
                 if added.flow_no != number:
                     renumbered.append({"source": number, "current": added.flow_no})
                 claimed.add(added.id)
-                source_flows[number] = added
                 created += 1
                 continue
             if existing is not None and (existing.order_id != order.id or existing.source_type != source or existing.source_id != source_id):
@@ -177,57 +170,9 @@ def import_cashflows(
             if created_at is not None and category == "REBATE" and rebate_time != created_at:
                 raise Validation("返点流水时间与返点记录不一致", details=details)
             claimed.add(chosen.id)
-            source_flows[number] = chosen
             if chosen.flow_no != number:
                 renumbered.append({"source": number, "current": chosen.flow_no})
             matched += 1
-            continue
-        if source == "REVERSAL":
-            original = source_flows.get(source_id)
-            if original is None or original.order_id != order.id:
-                raise Validation("冲销流水缺少原收支，请一并导入", details=details)
-            event = session.scalar(select(OrderEvent).where(OrderEvent.event_no == original.source_id)) if original.source_type == "ORDER_EVENT" else None
-            is_rebate = (event is not None and event.event_type == "REBATE" and event.source_type == "REBATE"
-                         and (order.order_no, event.source_id) in corrected)
-            is_manual = original.source_type == "MANUAL" and reason == "资金收支误登记撤销"
-            if not is_rebate and not is_manual:
-                raise Validation("冲销流水须连同误登记的返点或手工收支一起导入", details=details)
-            expected_reason = REBATE_CORRECTION_REASON if is_rebate else "资金收支误登记撤销"
-            if (original.pool_id != pool.id or direction == original.direction or category != "REVERSAL"
-                    or attribute != "REVERSAL" or amount != original.amount
-                    or (note is not None and note != f"冲销 {source_id}")
-                    or (reason and reason != expected_reason)):
-                raise Validation("冲销流水与原收支不一致", details=details)
-            reversals = session.scalars(select(Cashflow).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == original.flow_no)).all()
-            if len(reversals) > 1:
-                raise Validation("原收支存在多笔冲销流水，请先核对", details=details)
-            if existing is not None and (not reversals or existing.id != reversals[0].id):
-                raise Validation("流水号与已有记录冲突", details=details)
-            if reversals:
-                reversal = reversals[0]
-                if (reversal.order_id != order.id or reversal.pool_id != pool.id or reversal.direction != direction
-                        or reversal.category != category or reversal.accounting_attribute != attribute
-                        or reversal.amount != amount or reversal.occurred_on != occurred
-                        or reversal.reversal_reason != expected_reason
-                        or (operators is not None and reversal.operator_user_ids != operators)
-                        or (created_at is not None and reversal.created_at.replace(year=occurred.year, month=occurred.month, day=occurred.day) != created_at)):
-                    raise Validation("已有冲销与文件内容不一致", details=details)
-                matched += 1
-            else:
-                if is_rebate:
-                    rebate = session.scalar(select(RebateRecord).where(RebateRecord.source_order_id == order.id, RebateRecord.rebate_no == event.source_id))
-                    if rebate is None:
-                        raise Validation("返点记录不存在", details=details)
-                    reversal = delete_rebate(session, rebate.id, actor=user.username, user=user, reversed_on=occurred, operator_user_ids=operators)
-                else:
-                    reversal = reverse_cashflow(session, original.id, actor=user.username, user=user, reversed_on=occurred,
-                                                reason=expected_reason, operator_user_ids=operators)
-                if created_at is not None:
-                    reversal.created_at = created_at
-                created += 1
-            if reversal.flow_no != number:
-                renumbered.append({"source": number, "current": reversal.flow_no})
-            claimed.add(reversal.id)
             continue
         if existing is not None:
             if (not user.can_see_pool(existing.pool_id) or existing.order_id != order.id or existing.pool_id != pool.id
@@ -239,7 +184,6 @@ def import_cashflows(
                 raise Validation("已有流水与文件内容不一致，请通过原业务核对", details=details)
             if entry_sources[number] is not None and existing.entry_source != entry_sources[number]:
                 raise Validation("已有流水登记入口与文件不一致", details=details)
-            source_flows[number] = existing
             matched += 1
             continue
         added = create_cashflow(session, pool_id=pool.id, occurred_on=occurred, direction=direction,
@@ -249,8 +193,6 @@ def import_cashflows(
                         entry_source=entry_sources[number])
         if created_at is not None:
             added.created_at = created_at
-            # 后续冲销会按锁读取原流水并刷新会话缓存，先保存导入的业务时间。
             session.flush()
-        source_flows[number] = added
         created += 1
     return created, matched, renumbered

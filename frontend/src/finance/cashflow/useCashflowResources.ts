@@ -6,7 +6,7 @@ import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { ACCOUNTING_ATTRIBUTE_LABEL } from "../../shared/lib/labels";
+import { ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
@@ -179,11 +179,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
     setCashflowCategory,
     // 筛选选项用代码事实源（与后端枚举/新建流水表单同源），不用孤儿词典：
     // FUND_FLOW_ACCOUNTING_ATTRIBUTE 词典后端无种子代码，数据漂移（2026-11-18
-    // 口径改版后与枚举差异更大），改走 ACCOUNTING_ATTRIBUTE_LABEL（15 项与枚举一一对应）。
+    // 口径改版后与枚举差异更大），改走 ACCOUNTING_ATTRIBUTE_LABEL（与枚举一一对应）。
     flowDirectionOptions: FLOW_DIRECTION_OPTIONS,
-    flowAttributeOptions: Object.entries(ACCOUNTING_ATTRIBUTE_LABEL).map(
-      ([value, label]) => ({ value, label }),
-    ),
+    flowAttributeOptions: ACTIVE_ACCOUNTING_ATTRIBUTE_OPTIONS,
     fetchCashflows,
     exportCashflows,
     cashflowExporting: exportAction.pending,

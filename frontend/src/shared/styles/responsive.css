@@ -98,7 +98,6 @@
     font-size: var(--fs-footnote);
     font-weight: 650;
   }
-  .nav-item[data-nav-key="workbench"] .nav-item__icon { font-size: var(--sz-24); }
   .nav-item--active { box-shadow: inset 0 3px 0 var(--color-primary) !important; }
   .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .page-content { padding-bottom: calc(var(--space-5) + 68px + env(safe-area-inset-bottom)); }

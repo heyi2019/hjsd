@@ -45,6 +45,7 @@ export interface DocumentSequence {
 }
 
 export interface NotificationItem {
+  is_pinned?: boolean;
   id: number;
   notification_no?: string;
   recipient_user_id?: number;

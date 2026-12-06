@@ -36,7 +36,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
               return (
                 <List.Item>
                   <button type="button" className="notification__button notification__message" onClick={() => void openNotification(item)}>
-                    <span className="notification__title" title={message}>{message}</span>
+                    <span className="notification__title" title={message}>{item.is_pinned && <strong>置顶 · </strong>}{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
                       ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`}`

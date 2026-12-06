@@ -206,6 +206,7 @@ describe("AppShell：「我的」账户与导航", () => {
     await renderShell({ user: "employee", initialPath: "/me" });
     const main = within(screen.getByRole("main"));
     const account = await main.findByRole("link", { name: "用户中心" });
+    expect(main.getByLabelText("个人名片")).toHaveTextContent("employee");
     expect(main.queryByRole("link", { name: "经营中心" })).toBeNull();
     expect(main.getByRole("link", { name: "设置" })).toBeVisible();
     expect(main.queryByText("当前角色")).toBeNull();

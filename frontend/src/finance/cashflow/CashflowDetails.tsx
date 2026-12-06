@@ -10,7 +10,7 @@ import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { moneyRules } from "../../shared/lib/validators";
 import { CASHFLOW_CATEGORY_LABEL } from "../../shared/lib/labels";
-import { ConfirmButton, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
+import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
 import "./cashflow-details.css";
@@ -98,24 +98,6 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
       }
     });
   };
-  const remove = async (row: OrderCashflowDetail) => {
-    const token = request.current();
-    await write.run(async () => {
-      try {
-        setError(null);
-        await orderCashflowsApi.removeDetail(orderId, row.id, snapshot(row));
-        if (request.isCurrent(token)) {
-          setRows((current) => current.filter((item) => item.id !== row.id));
-          setTarget(null);
-        }
-        appMessage.success(`${request.isCurrent(token) ? "" : `${row.flow_no} `}误登记已撤销`);
-        refreshParent(token, row.flow_no);
-      } catch (cause) {
-        if (request.isCurrent(token)) setError(normalizeError(cause));
-        else appMessage.error(`${row.flow_no}：${normalizeError(cause).message}`);
-      }
-    });
-  };
   const columns: ColumnsType<OrderCashflowDetail> = [
     { title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
       ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || (row.category ? CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category : "-") },
@@ -129,8 +111,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
       ? <Form.Item name="operator_user_ids"><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={users} /></Form.Item> : value || "-" },
     { title: "操作", key: "actions", width: 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
-      : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton>
-        <ConfirmButton permission="order.event.post" size="small" danger title="确认删除误登记的收支？" description="删除后将同步撤销对应收支。" okText="确认删除" disabled={write.pending} onConfirm={() => remove(row)}>删除</ConfirmButton></Space> },
+      : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">

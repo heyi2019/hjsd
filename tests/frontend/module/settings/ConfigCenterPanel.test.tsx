@@ -270,7 +270,7 @@ describe("ConfigCenterPanel", () => {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
     for (const label of ["待配置", "已配置", "已修改"]) {
-      expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
+      expect(screen.getByRole("switch", { name: label + "提醒" })).toHaveAttribute("aria-checked", "true");
     }
   });
 

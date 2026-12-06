@@ -29,6 +29,9 @@ export const ALL_PERMISSIONS = [
   "report.read",
   "report.export",
   "user.manage",
+  "payroll.read",
+  "payroll.manage",
+  "payroll.pay",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];

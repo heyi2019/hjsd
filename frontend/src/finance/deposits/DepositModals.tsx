@@ -8,6 +8,7 @@ import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 import { DepositCounterpartyField } from "./DepositCounterpartyField";
+import { DepositCustomerField } from "./DepositCustomerField";
 import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 
@@ -35,14 +36,17 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   const businessDeposit = (Form.useWatch("ledger_type", depositForm) ?? "BUSINESS") === "BUSINESS";
   const mode = Form.useWatch("counterparty_mode", depositForm);
   const draft = Form.useWatch("counterparty_input", depositForm);
-  const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type]) : null);
+  const customerMode = Form.useWatch("customer_mode", depositForm);
+  const customerDraft = Form.useWatch("customer_input", depositForm);
+  const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type, draft?.source]) : null);
+  const customerChoice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, customerMode, customerDraft?.display_name, customerDraft?.source]) : null);
   return (
     <FundsActionModal
-      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={9} wrapClassName="deposit-modal"
+      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10} wrapClassName="deposit-modal"
       open={depositOpen} onCancel={closeDeposit}
-      scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice)}
-      submitDisabled={choice.needsChoice}
-      intro={<ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} />}
+      scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice, customerChoice)}
+      submitDisabled={choice.needsChoice || customerChoice.needsChoice}
+      intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
       write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
@@ -62,7 +66,8 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       <CfgItem name="amount" label="占用金额" rules={requiredMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
-      {depositOpen && <DepositCounterpartyField key={depositEditTarget?.id ?? "create"} required={businessDeposit} deposit={depositEditTarget} />}
+      {depositOpen && <DepositCounterpartyField key={depositEditTarget?.id ?? "create"} required={!businessDeposit} deposit={depositEditTarget} />}
+      {depositOpen && <DepositCustomerField key={`customer-${depositEditTarget?.id ?? "create"}`} deposit={depositEditTarget} />}
       {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
       <CfgItem name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />
@@ -144,38 +149,6 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       <CfgItem name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="category" label="费用分类" rules={[{ required: true }]}><Input /></CfgItem>
       <CfgItem name="reason" label="损失原因" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>
-    </FundsActionModal>
-  );
-}
-
-export function CancelModal({ ctrl }: { ctrl: Pick<FinancePageController, "cancelTarget" | "setCancelTarget" | "cancelForm" | "submitCancelDeposit" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
-  const { cancelTarget, setCancelTarget, cancelForm, submitCancelDeposit, write, employees } = ctrl;
-  return (
-    <FundsActionModal
-      title="取消押金" fieldCount={3}
-      open={Boolean(cancelTarget)} onCancel={() => { setCancelTarget(null); cancelForm.resetFields(); }}
-      scope="FUNDCANCEL" form={cancelForm} onFinish={submitCancelDeposit}
-      write={write} permission="deposit.post" submitLabel="确认取消" danger
-      employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
-      intro={
-        <>
-          {cancelTarget ? (
-            <Typography.Paragraph type="secondary">
-              押金占用合计 <MoneyText value={cancelTarget.paid_amount} />，尚未发生任何退还或损失。
-            </Typography.Paragraph>
-          ) : null}
-          <Typography.Paragraph type="warning">
-            取消用于「押金登记有误 / 租约取消且押金从未实际占用」。系统会按占用全额自动生成冲正流水，操作不可撤销；已发生退还或损失的押金请改用释放 / 登记损失。
-          </Typography.Paragraph>
-        </>
-      }
-    >
-      <CfgItem name="cancelled_on" label="取消日期" rules={actionDateRules(cancelTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
-        <DateField />
-      </CfgItem>
-      <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请填写取消原因" }]}>
-        <Input.TextArea rows={3} />
-      </CfgItem>
     </FundsActionModal>
   );
 }

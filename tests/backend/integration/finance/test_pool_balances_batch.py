@@ -180,13 +180,14 @@ def test_finance_overview_includes_account_rows_from_same_aggregation(seeded_cli
 
 
 def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, seeded_db, headers):
+    from _deposit_test_data import deposit_counterparty
     from app.business.inventory.account_create import create_account
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit
     from app.finance.deposits.writes import create_deposit
 
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
     _flow(seeded_db, pool.id, direction="IN", amount="1000.00", note="初始资金")
-    deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest")
+    deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest", counterparty_id=deposit_counterparty(seeded_db))
     stock = create_account(seeded_db, game_account="overview-stock", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
     order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
     post_event(seeded_db, order.id, event_type="BUY", amount="300", occurred_on=TODAY, actor="pytest", pool_id=pool.id)
@@ -238,7 +239,7 @@ def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client,
 
     def studio_deposit(amount, paid_on):
         return create_deposit(seeded_db, pool_id=pool_id, amount=amount, paid_on=paid_on,
-                              ledger_type="STUDIO", actor="pytest")
+                              ledger_type="STUDIO", actor="pytest", counterparty_id=deposit_counterparty(seeded_db))
 
     studio = studio_deposit("200", today)
     return_deposit(seeded_db, studio.id, amount="50", released_on=today, actor="pytest")

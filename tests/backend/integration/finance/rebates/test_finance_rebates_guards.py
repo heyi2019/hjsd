@@ -146,21 +146,11 @@ class TestCashflowLifecycle:
             actor="pytest",
             note="可冲销费用",
         )
-        reversal = reverse_cashflow(
-            seeded_db, flow.id, reversed_on=TODAY, actor="finance", reason="重复付款"
-        )
-        assert reversal.source_type == CashflowSourceType.REVERSAL.value
-        assert reversal.source_id == flow.flow_no
-        assert not hasattr(reversal, "status")
-        assert pool_balance(seeded_db, invest.id)["cash_balance"] == 0
+        with pytest.raises(Validation, match="冲销已下线"):
+            reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="finance", reason="重复付款")
+        assert pool_balance(seeded_db, invest.id)["cash_balance"] == Decimal("-60.00")
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
 
-        with pytest.raises(Validation, match="已冲销"):
-            reverse_cashflow(
-                seeded_db, flow.id, reversed_on=TODAY, actor="finance", reason="再次冲销"
-            )
-
-        monthly = monthly_pnl_report(seeded_db)
-        assert monthly["items"] == []
 
 
 def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):
@@ -173,8 +163,7 @@ def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seede
 
     response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers,
                                   json={"reversed_on": TODAY.isoformat(), "reason": "尝试作废返点"})
-    assert response.status_code == 422, response.text
-    assert "返点不可冲销" in response.text
+    assert response.status_code == 404, response.text
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
     assert rebate.amount == Decimal("50.00")
 

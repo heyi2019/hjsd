@@ -56,12 +56,22 @@ def _studio_scope() -> Any:
 
 def _effective_studio_values():
     """Return the original direction and signed amount for a studio flow."""
+    original = aliased(Cashflow)
+    refund = and_(Cashflow.entry_source == "PAYROLL", Cashflow.category == "工资扣款退回",
+                  Cashflow.source_type == CashflowSourceType.MANUAL.value)
+    refund_reversal = and_(Cashflow.entry_source == "PAYROLL",
+                           Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+                           select(original.id).where(original.flow_no == Cashflow.source_id,
+                                                     original.category == "工资扣款退回").exists())
     direction = case(
+        (or_(refund, refund_reversal), Direction.IN.value),
         (Cashflow.source_type == CashflowSourceType.REVERSAL.value,
          case((Cashflow.direction == Direction.OUT.value, Direction.IN.value), else_=Direction.OUT.value)),
         else_=Cashflow.direction,
     )
     amount = case(
+        (refund, -Cashflow.amount),
+        (refund_reversal, Cashflow.amount),
         (Cashflow.source_type == CashflowSourceType.REVERSAL.value, -Cashflow.amount),
         else_=Cashflow.amount,
     )

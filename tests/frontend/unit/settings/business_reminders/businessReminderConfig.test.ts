@@ -12,6 +12,7 @@ describe("业务提醒配置", () => {
       { value: "profit_notifications_enabled", label: "0" },
       { value: "overdue_installments_enabled", label: "1" },
     ])).toEqual({
+      latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
       inventoryAgingDays: 14,
       profitNotificationsEnabled: [],
       overdueInstallmentsEnabled: true,
@@ -29,9 +30,16 @@ describe("业务提醒配置", () => {
     expect(parseBusinessReminderConfig([{ value: "inventory_aging_days", label: "365" }]).inventoryAgingDays).toBe(365);
   });
 
+  it("分别保存三类最新消息的显示与置顶", () => {
+    const options = buildBusinessReminderOptions({
+      ...DEFAULT_BUSINESS_REMINDER_CONFIG, latest: { profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] },
+    });
+    expect(parseBusinessReminderConfig(options).latest).toEqual({ profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] });
+  });
+
   it("三类分润可以独立保存，也可全部关闭", () => {
     for (const selected of [[], ["profit_modified_enabled"], ["profit_allocated_enabled", "profit_modified_enabled"]] as const) {
-      const config = { inventoryAgingDays: 14, profitNotificationsEnabled: [...selected], overdueInstallmentsEnabled: false };
+      const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, inventoryAgingDays: 14, profitNotificationsEnabled: [...selected], overdueInstallmentsEnabled: false };
       const options = buildBusinessReminderOptions(config);
       expect(parseBusinessReminderConfig(options)).toEqual(config);
       expect(options.find((item) => item.value === "profit_pending_enabled")?.label).toBe("0");

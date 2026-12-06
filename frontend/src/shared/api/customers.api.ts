@@ -68,6 +68,7 @@ export const counterpartiesApi = {
 };
 
 export const leadsApi = {
+  get: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
   page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; customer_id?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Lead>>("/leads/page", {
       params: { limit: 10, offset: 0, ...params },

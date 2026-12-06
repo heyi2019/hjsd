@@ -176,6 +176,7 @@ GROUPS = {
         "tests/backend/unit/business/shared/test_cancellation_model.py",
         "tests/backend/unit/business/orders/test_orders_common.py",
         "tests/backend/unit/finance/shared/test_finance_attributes.py",
+        "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
         "tests/backend/unit/system/test_main_contract.py",
@@ -329,6 +330,10 @@ GROUPS = {
         "tests/backend/integration/business/installments/test_installment_totals.py",
     ],
     "finance": [
+        "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
+        "tests/backend/integration/finance/payroll/test_payroll.py",
+        "tests/backend/integration/finance/payroll/test_payroll_concurrency.py",
+        "tests/backend/integration/system/test_payroll_migration.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
         "tests/backend/integration/business/orders/importing/test_order_import.py",
         "tests/backend/integration/business/orders/importing/test_order_import_template.py",

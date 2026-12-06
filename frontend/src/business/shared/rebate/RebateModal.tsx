@@ -15,8 +15,8 @@ export function InventoryRebateModal(props: {
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
     loading, error, form, editForm, formId, rebateOptions, availableKinds, employees,
-    rebates, editTarget, editError, editSubmitting, deleteWrite, submitting,
-    submit, submitEdit, removeRebate, close, startEdit, setEditTarget, setEditError,
+    rebates, editTarget, editError, editSubmitting, submitting,
+    submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
 
   return (
@@ -48,8 +48,8 @@ export function InventoryRebateModal(props: {
       {!loading ? (
         <RebateDetails
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
-          editError={editError} editSubmitting={editSubmitting} deleting={deleteWrite.pending}
-          configReady={configReady} formId={formId} onSave={submitEdit} onRemove={removeRebate}
+          editError={editError} editSubmitting={editSubmitting}
+          configReady={configReady} formId={formId} onSave={submitEdit}
           onStartEdit={startEdit} onCancelEdit={() => { setEditTarget(null); setEditError(null); }}
         />
       ) : null}

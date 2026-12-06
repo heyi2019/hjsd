@@ -20,7 +20,7 @@ function dateText(value: unknown): string {
   return "";
 }
 
-export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController, "load" | "fundsReady"> | undefined, loadRef: MutableRefObject<() => Promise<void>>) {
+export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController, "load" | "fundsReady"> | undefined, loadRef: MutableRefObject<() => Promise<void>>, onSaved?: () => void) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Cashflow | null>(null);
@@ -71,6 +71,7 @@ export function useStudioActions(pools: Pool[], ctrl: Pick<FinancePageController
       setEditTarget(null);
       registerForm.resetFields();
       refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
+      onSaved?.();
     });
   };
 

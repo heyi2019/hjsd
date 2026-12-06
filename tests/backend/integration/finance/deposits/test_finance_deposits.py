@@ -61,7 +61,142 @@ def _active_order(seeded_db) -> int:
     return order.id
 
 
+def _source_option(seeded_db, code: str, value: str) -> None:
+    from app.domain.options import OptionSet
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == code))
+    if setting is None:
+        setting = OptionSet(code=code, label=code, group="BUSINESS", editable=True, created_by="pytest", updated_by="pytest")
+        seeded_db.add(setting)
+    setting.options = [{"value": value, "label": value}]
+    seeded_db.flush()
+
+
 class TestDepositQueries:
+    @pytest.mark.parametrize("operation", ["create", "edit", "return"])
+    def test_idempotent_replay_respects_current_customer_scope(self, seeded_db, seeded_client, operation):
+        from app.core.database import get_db
+        from app.core.security import CurrentUser
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.settings.auth.session import get_current_user
+
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        current_user = CurrentUser.build(id=1, username="finance", roles=["FINANCE"], owner_scope="ALL", pool_ids=frozenset({1}))
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: current_user
+        customer = create_customer(seeded_db, display_name="私有客户", actor="pytest")
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "customer_id": customer.id, "operator_user_ids": [1]}
+        key = {"Idempotency-Key": uuid4().hex}
+        if operation == "create":
+            request = lambda: seeded_client.post("/api/deposits", headers=key, json=payload)
+        else:
+            deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest", customer_id=customer.id)
+            if operation == "edit":
+                request = lambda: seeded_client.put(f"/api/deposits/{deposit.id}", headers=key, json=payload)
+            else:
+                request = lambda: seeded_client.post(f"/api/deposits/{deposit.id}/returns", headers=key,
+                    json={"amount": "25", "released_on": TODAY.isoformat(), "operator_user_ids": [1]})
+
+        original = request()
+        assert original.status_code in (200, 201), original.text
+        assert original.json()["customer_name"] == "私有客户"
+        assert request().json() == original.json()
+        # 回放应核对响应快照中的客户，而非押金后来改挂的客户。
+        visible_customer = create_customer(seeded_db, display_name="当前客户", actor="pytest", owner_id=1)
+        seeded_db.get(Deposit, original.json()["id"]).customer_id = visible_customer.id
+        seeded_db.flush()
+        current_user = CurrentUser.build(id=1, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
+        replay = request()
+        assert replay.status_code == original.status_code, replay.text
+        assert replay.json()["customer_no"] is None
+        assert replay.json()["customer_name"] is None
+        assert replay.json()["id"] == original.json()["id"]
+        assert replay.json()["customer_id"] == customer.id
+        assert replay.json()["returned_amount"] == original.json()["returned_amount"]
+
+    def test_inline_customer_and_counterparty_require_source_and_save_atomically(self, seeded_db, seeded_client, headers):
+        from app.core.database import get_db
+        from app.domain.parties import Customer
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        for code, value in (("SUPPLIER_SOURCE", "peer"), ("CUSTOMER_SOURCE", "referral")):
+            _source_option(seeded_db, code, value)
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
+                   "counterparty_input": {"display_name": "新合作方", "type": "PLATFORM", "source": "peer"},
+                   "customer_input": {"display_name": "新客户", "source": "referral"}}
+        key = {**headers, "Idempotency-Key": uuid4().hex}
+        missing = seeded_client.post("/api/deposits", headers=key, json={**payload,
+            "counterparty_input": {"display_name": "新合作方", "type": "PLATFORM"}})
+        assert missing.status_code == 422
+        assert seeded_db.scalar(select(Counterparty.id).where(Counterparty.display_name == "新合作方")) is None
+        missing_customer = seeded_client.post("/api/deposits", headers=key, json={**payload,
+            "customer_input": {"display_name": "新客户"}})
+        assert missing_customer.status_code == 422
+        assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "新客户")) is None
+        invalid_source = seeded_client.post("/api/deposits", headers=key, json={**payload,
+            "customer_input": {"display_name": "新客户", "source": "unknown"}})
+        assert invalid_source.status_code == 422
+        assert seeded_db.scalar(select(Counterparty.id).where(Counterparty.display_name == "新合作方")) is None
+        created = seeded_client.post("/api/deposits", headers=key, json=payload)
+        assert created.status_code == 201, created.text
+        result = created.json()
+        assert seeded_db.get(Counterparty, result["counterparty_id"]).source == "peer"
+        assert seeded_db.get(Customer, result["customer_id"]).source == "referral"
+        replay = seeded_client.post("/api/deposits", headers=key, json=payload)
+        assert replay.status_code == 201 and replay.json() == result
+
+    def test_customer_duplicate_choice_rolls_back_new_counterparty_until_confirmed(self, seeded_db, seeded_client, headers):
+        from app.core.database import get_db
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.domain.parties import Customer
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        _source_option(seeded_db, "SUPPLIER_SOURCE", "peer")
+        _source_option(seeded_db, "CUSTOMER_SOURCE", "referral")
+        create_customer(seeded_db, display_name="同名客户", actor="pytest")
+        create_customer(seeded_db, display_name="同名客户", actor="pytest")
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
+                   "counterparty_input": {"display_name": "待回滚合作方", "type": "PLATFORM", "source": "peer"},
+                   "customer_input": {"display_name": "同名客户", "source": "referral"}}
+        key = {**headers, "Idempotency-Key": uuid4().hex}
+        conflict = seeded_client.post("/api/deposits", headers=key, json=payload)
+        assert conflict.status_code == 409 and conflict.json()["details"]["kind"] == "customer"
+        assert seeded_db.scalar(select(Counterparty.id).where(Counterparty.display_name == "待回滚合作方")) is None
+        assert seeded_db.scalar(select(Deposit.id)) is None
+        payload["customer_input"]["resolution"] = {"action": "NEW"}
+        created = seeded_client.post("/api/deposits", headers=key, json=payload)
+        assert created.status_code == 201, created.text
+        assert len(seeded_db.scalars(select(Customer.id).where(Customer.display_name == "同名客户")).all()) == 3
+        replay = seeded_client.post("/api/deposits", headers=key, json=payload)
+        assert replay.status_code == 201 and replay.json() == created.json()
+
+    def test_old_inline_counterparty_idempotency_replay_without_source(self, seeded_db, seeded_client, headers):
+        import hashlib
+        import json
+        from app.domain.foundation import IdempotencyRecord
+        from app.finance.deposits.output import _deposit_out
+        party_id = deposit_counterparty(seeded_db)
+        deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest", counterparty_id=party_id)
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
+                   "counterparty_input": {"display_name": "旧合作方", "type": "PLATFORM"}}
+        old_body = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "ledger_type": "BUSINESS",
+                    "operator_user_ids": None, "counterparty_id": None, "source_order_id": None,
+                    "expected_release_on": None, "note": None, "form_extra": None,
+                    "counterparty_input": {"display_name": "旧合作方", "type": "PLATFORM", "extra_values": None}}
+        digest = hashlib.sha256(json.dumps(old_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        key = uuid4().hex
+        seeded_db.add(IdempotencyRecord(user_id=1, scope="deposits", key=key, payload_hash=digest,
+                                        response=_deposit_out(deposit, seeded_db).model_dump(mode="json")))
+        seeded_db.flush()
+        replay = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": key}, json=payload)
+        assert replay.status_code == 201 and replay.json()["id"] == deposit.id
+
     def test_finance_inline_counterparty_create_retry_conflict_and_rollback(self, seeded_db, seeded_client):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
         from app.core.database import get_db
@@ -75,7 +210,8 @@ class TestDepositQueries:
         seeded_client.app.dependency_overrides[get_db] = request_transaction
         user = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], pool_ids=frozenset({1}))
         seeded_client.app.dependency_overrides[get_current_user] = lambda: user
-        draft = {"display_name": "押金平台甲", "type": "PLATFORM"}
+        _source_option(seeded_db, "SUPPLIER_SOURCE", "peer")
+        draft = {"display_name": "押金平台甲", "type": "PLATFORM", "source": "peer"}
         payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
                    "operator_user_ids": [1], "counterparty_input": draft}
         headers = {"Idempotency-Key": uuid4().hex}
@@ -108,11 +244,12 @@ class TestDepositQueries:
         assert parties[0].form_extra == {"region": "上海"}
 
     def test_deposit_inline_counterparty_edit_resolves_choices_and_replays_explicit_new(self, seeded_db, seeded_client, headers):
+        _source_option(seeded_db, "SUPPLIER_SOURCE", "peer")
         first = create_counterparty(seeded_db, display_name="同名供货方", type="SUPPLIER", actor="pytest")
         same = create_counterparty(seeded_db, display_name="同名供货方", type="PEER", actor="pytest")
         deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest", counterparty_id=same.id)
         path = f"/api/deposits/{deposit.id}"
-        draft = {"display_name": first.display_name, "type": first.type}
+        draft = {"display_name": first.display_name, "type": first.type, "source": "peer"}
         payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "counterparty_input": draft}
         reused = seeded_client.put(path, headers=headers, json=payload)
         assert reused.status_code == 200, reused.text
@@ -452,29 +589,100 @@ class TestDepositLedgerType:
             ).all()
         )
 
-    def test_business_deposit_requires_counterparty_when_created(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        with pytest.raises(Validation, match="业务押金.*合作方"):
-            create_deposit(
-                seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
-                actor="pytest", ledger_type="BUSINESS",
-            )
+    def test_party_requirement_follows_ledger_on_create_and_edit(self, seeded_client, seeded_db, headers):
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
+        order_id = _active_order(seeded_db)
+        business = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                      json={**payload, "ledger_type": "BUSINESS", "source_order_id": order_id})
+        assert business.status_code == 201, business.text
+        assert business.json()["counterparty_id"] is None
+        assert business.json()["source_order_id"] == order_id
+        business_id = business.json()["id"]
+        edited = seeded_client.put(f"/api/deposits/{business_id}", headers=headers,
+                                   json={**payload, "ledger_type": "BUSINESS", "source_order_id": order_id})
+        assert edited.status_code == 200, edited.text
+        missing = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                     json={**payload, "ledger_type": "STUDIO"})
+        assert missing.status_code == 422
+        assert "工作室" in missing.text and "合作方" in missing.text
+        party_id = deposit_counterparty(seeded_db)
+        studio = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={**payload, "ledger_type": "STUDIO", "counterparty_id": party_id})
+        assert studio.status_code == 201, studio.text
+        studio_id = studio.json()["id"]
+        rejected = seeded_client.put(f"/api/deposits/{studio_id}", headers=headers,
+                                     json={**payload, "ledger_type": "STUDIO"})
+        assert rejected.status_code == 422
+        assert seeded_db.get(Deposit, studio_id).counterparty_id == party_id
+        forbidden_order = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={**payload, "ledger_type": "STUDIO", "counterparty_id": party_id, "source_order_id": order_id})
+        assert forbidden_order.status_code == 422
 
-    def test_changing_studio_deposit_to_business_requires_counterparty(self, seeded_db):
+    @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])
+    def test_optional_customer_is_saved_with_counterparty_and_preserved_by_older_edits(self, seeded_client, seeded_db, headers, ledger_type):
+        from app.customers.profiles.customer_ops.writes import create_customer
+        customer = create_customer(seeded_db, display_name="押金客户甲", actor="pytest")
+        party_id = deposit_counterparty(seeded_db)
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "ledger_type": ledger_type,
+                   "counterparty_id": party_id, "customer_id": customer.id}
+        created = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        assert created.status_code == 201, created.text
+        assert created.json()["customer_id"] == customer.id
+        assert created.json()["customer_no"] == customer.customer_no
+        deposit_id = created.json()["id"]
+        listed = seeded_client.get("/api/deposits/page", headers=headers).json()["items"]
+        assert next(row for row in listed if row["id"] == deposit_id)["customer_no"] == customer.customer_no
+        old_payload = {key: value for key, value in payload.items() if key != "customer_id"}
+        updated = seeded_client.put(f"/api/deposits/{deposit_id}", headers=headers, json=old_payload)
+        assert updated.status_code == 200 and updated.json()["customer_id"] == customer.id
+        cleared = seeded_client.put(f"/api/deposits/{deposit_id}", headers=headers, json={**old_payload, "customer_id": None})
+        assert cleared.status_code == 200 and cleared.json()["customer_id"] is None
+
+    def test_merging_customer_moves_deposit_reference(self, seeded_db):
+        from app.customers.profiles.customer_merge import merge_customers
+        from app.customers.profiles.customer_ops.writes import create_customer
+        source = create_customer(seeded_db, display_name="合并前客户", actor="pytest")
+        target = create_customer(seeded_db, display_name="合并后客户", actor="pytest")
+        deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest", customer_id=source.id)
+        merge_customers(seeded_db, source_customer_id=source.id, target_customer_id=target.id, reason="同一客户", actor="pytest")
+        seeded_db.refresh(deposit)
+        assert deposit.customer_id == target.id
+
+    def test_new_customer_reference_must_exist_and_be_active(self, seeded_client, seeded_db, headers):
+        from app.customers.profiles.customer_ops.writes import create_customer
+        customer = create_customer(seeded_db, display_name="停用客户", actor="pytest")
+        customer.status = "DISABLED"
+        seeded_db.flush()
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
+        for customer_id in (customer.id, 999999):
+            result = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                        json={**payload, "customer_id": customer_id})
+            assert result.status_code in (404, 422), result.text
+        assert seeded_db.scalar(select(Deposit.id)) is None
+
+    def test_business_deposit_allows_no_counterparty_or_order(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
-            actor="pytest", ledger_type="STUDIO",
+            actor="pytest", ledger_type="BUSINESS",
         )
-        with pytest.raises(Validation, match="业务押金.*合作方"):
+        assert deposit.counterparty_id is None and deposit.source_order_id is None
+
+    def test_changing_business_deposit_to_studio_requires_counterparty(self, seeded_db):
+        invest = _pool(seeded_db, "pool_01")
+        deposit = create_deposit(
+            seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
+            actor="pytest", ledger_type="BUSINESS",
+        )
+        with pytest.raises(Validation, match="工作室.*合作方"):
             update_deposit(
                 seeded_db, deposit.id, pool_id=invest.id, amount=Decimal("100"),
-                paid_on=TODAY, actor="pytest", ledger_type="BUSINESS",
+                paid_on=TODAY, actor="pytest", ledger_type="STUDIO",
             )
-        assert deposit.ledger_type == "STUDIO"
+        assert deposit.ledger_type == "BUSINESS"
 
-    def test_business_deposit_api_requires_counterparty_on_create_and_edit(self, seeded_client, seeded_db, headers):
-        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
+    def test_studio_deposit_api_requires_counterparty_on_create_and_edit(self, seeded_client, seeded_db, headers):
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "ledger_type": "STUDIO"}
         missing = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422
         party_id = deposit_counterparty(seeded_db)
@@ -499,7 +707,7 @@ class TestDepositLedgerType:
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("200"), paid_on=TODAY,
-            actor="pytest", ledger_type="STUDIO",
+            actor="pytest", ledger_type="STUDIO", counterparty_id=deposit_counterparty(seeded_db),
         )
         assert deposit.ledger_type == "STUDIO"
         holds = self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")
@@ -535,7 +743,7 @@ class TestDepositLedgerType:
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("300"), paid_on=TODAY,
-            actor="pytest", ledger_type="STUDIO",
+            actor="pytest", ledger_type="STUDIO", counterparty_id=deposit_counterparty(seeded_db),
         )
         return_deposit(
             seeded_db, deposit.id, amount=Decimal("100"), released_on=TODAY, actor="pytest"
@@ -557,7 +765,7 @@ class TestDepositLedgerType:
         )
         update_deposit(
             seeded_db, deposit.id, pool_id=invest.id, amount=Decimal("100"),
-            paid_on=TODAY, actor="pytest", ledger_type="STUDIO",
+            paid_on=TODAY, actor="pytest", ledger_type="STUDIO", counterparty_id=deposit.counterparty_id,
         )
         seeded_db.refresh(deposit)
         assert deposit.ledger_type == "STUDIO"
@@ -565,33 +773,24 @@ class TestDepositLedgerType:
         assert len(holds) == 1 and holds[0].ledger_type == "STUDIO"
 
     # ---- 取消结清后的台账勾稽与重复入账防线（回归）----
-    def test_cancel_syncs_held_to_zero_and_keeps_balance(self, seeded_db):
+    def test_cancel_is_no_longer_available(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
-        before_balance = pool_balance(seeded_db, invest.id)["cash_balance"]
-        before_held = deposit_held_total(seeded_db, pool_id=invest.id)
-        deposit = create_deposit(
-            seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
-        )
-        after_create = pool_balance(seeded_db, invest.id)["cash_balance"]
-        cancel_deposit(
-            seeded_db, deposit.id, cancelled_on=TODAY, reason="租约取消未实际占用", actor="pytest"
-        )
-        seeded_db.refresh(deposit)
-        # 台账：取消后在押与未释放余额均归零，与反向流水勾稽。
-        assert deposit.returned_amount == Decimal("1000.00")
-        assert deposit_held_total(seeded_db, pool_id=invest.id) == before_held
-        # 资金：反向流水冲平，余额回到创建前（占用 OUT + 取消 IN 相抵）。
-        assert pool_balance(seeded_db, invest.id)["cash_balance"] == before_balance
-        assert after_create == before_balance - Decimal("1000.00")
+        deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db),
+                                 pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest")
+        before = pool_balance(seeded_db, invest.id)["cash_balance"]
+        with pytest.raises(Validation):
+            cancel_deposit(seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest")
+        assert pool_balance(seeded_db, invest.id)["cash_balance"] == before
+        assert not self._flows(seeded_db, deposit.id, "DEPOSIT_CANCEL")
 
     def test_cancel_blocks_further_return(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
         )
-        cancel_deposit(
-            seeded_db, deposit.id, cancelled_on=TODAY, reason="审查防线", actor="pytest"
-        )
+        deposit.status = "CANCELLED"
+        deposit.returned_amount = deposit.paid_amount
+        seeded_db.flush()
         before_balance = pool_balance(seeded_db, invest.id)["cash_balance"]
         with pytest.raises(Validation, match="未结清"):
             return_deposit(
@@ -605,9 +804,9 @@ class TestDepositLedgerType:
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
         )
-        cancel_deposit(
-            seeded_db, deposit.id, cancelled_on=TODAY, reason="审查防线", actor="pytest"
-        )
+        deposit.status = "CANCELLED"
+        deposit.returned_amount = deposit.paid_amount
+        seeded_db.flush()
         with pytest.raises(Validation, match="未结清"):
             lose_deposit(
                 seeded_db, deposit.id, amount=Decimal("300"), lost_on=TODAY,
@@ -639,14 +838,14 @@ class TestDepositLedgerType:
 @pytest.mark.parametrize("ledger_type", ["BUSINESS", "STUDIO"])
 @pytest.mark.parametrize(
     ("action", "expected_available", "expected_held"),
-    [("return", "-60.00", "60.00"), ("loss", "-100.00", "60.00"), ("cancel", "0.00", "0.00")],
+    [("return", "-60.00", "60.00"), ("loss", "-100.00", "60.00")],
 )
 def test_disabled_pool_still_allows_historical_deposit_actions(seeded_db, ledger_type, action, expected_available, expected_held):
-    """停用账户不承接新登记，但历史押金仍可退回、损失或取消。"""
+    """停用账户不承接新登记，但历史押金仍可退回或登记损失。"""
     from app.settings.field_definitions.pools import set_pool_status
 
     pool = _pool(seeded_db, "pool_02")
-    party_id = deposit_counterparty(seeded_db) if ledger_type == "BUSINESS" else None
+    party_id = deposit_counterparty(seeded_db) if ledger_type == "STUDIO" else None
     deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type=ledger_type,
                              counterparty_id=party_id, amount="100.00", paid_on=TODAY, actor="pytest")
     set_pool_status(seeded_db, pool.id, "DISABLED", actor="pytest")
@@ -655,8 +854,6 @@ def test_disabled_pool_still_allows_historical_deposit_actions(seeded_db, ledger
     elif action == "loss":
         lose_deposit(seeded_db, deposit.id, amount="40.00", lost_on=TODAY,
                      category="OTHER", reason="历史押金损失", actor="pytest")
-    else:
-        cancel_deposit(seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest")
     balance = pool_balance(seeded_db, pool.id)
     assert balance["available"] == Decimal(expected_available)
     assert balance["deposit_held"] == Decimal(expected_held)
@@ -668,7 +865,6 @@ def test_disabled_pool_still_allows_historical_deposit_actions(seeded_db, ledger
 @pytest.mark.parametrize("action,field,extra", [
     ("returns", "released_on", {"amount": "10"}),
     ("losses", "lost_on", {"amount": "10", "category": "违约损失", "reason": "损失"}),
-    ("cancel", "cancelled_on", {"reason": "登记有误"}),
 ])
 def test_deposit_action_cannot_predate_payment(seeded_client, seeded_db, headers, action, field, extra):
     from datetime import timedelta
@@ -692,7 +888,7 @@ def test_deposit_available_actions_follow_lifecycle(seeded_client, seeded_db, he
         assert response.status_code == 200, response.text
         return next(row["available_actions"] for row in response.json()["items"] if row["id"] == deposit.id)
 
-    assert set(actions()) == {"EDIT", "CANCEL", "RETURN", "LOSS"}
+    assert set(actions()) == {"EDIT", "RETURN", "LOSS"}
     lose_deposit(seeded_db, deposit.id, amount="30", lost_on=TODAY,
                  category="OTHER", reason="损失", actor="pytest")
     assert set(actions()) == {"RETURN", "LOSS"}
@@ -845,3 +1041,8 @@ class TestDepositApi:
         assert response.status_code == 200, response.text
         assert response.json()["category"] == "OPERATING_COST"
         assert response.json()["source"] == "DEPOSIT"
+def test_paid_deposit_actions_allow_return_but_not_reversal():
+    from app.finance.deposits._shared import deposit_available_actions
+    actions = deposit_available_actions("PAID", Decimal("100"), Decimal("0"), Decimal("0"))
+    assert "RETURN" in actions
+    assert "CANCEL" not in actions

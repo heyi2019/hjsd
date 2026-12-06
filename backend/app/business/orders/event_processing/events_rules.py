@@ -166,7 +166,7 @@ def _assert_event_allowed(
                 if not historical_resale and (account is None or account.status != AccountStatus.WAITING.value or (cancelled_sale is None and not cancelled_installment_sale)):
                     raise Validation("每张订单只能登记一次 SELL；重开 BUY 或取消售出并回到库存后可再次售出")
     if event_type == EventType.CANCEL.value:
-        required_text(reason, field="reason", message="CANCEL 必须填写冲销原因")
+        required_text(reason, field="reason", message="取消操作必须填写原因")
         if offset_event_id is None:
             raise Validation(
                 "事件型 CANCEL 必须指定 offset_event_id",

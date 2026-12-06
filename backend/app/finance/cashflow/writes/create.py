@@ -14,6 +14,7 @@ from app.core.errors import NotFound, Validation
 from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, allocate_flow_no, match_sequence_number
 from app.core.security import CurrentUser
 from app.domain.enums import (
+    AccountingAttribute,
     AuditAction,
     CashflowLedgerType,
     CashflowSourceType,
@@ -56,6 +57,7 @@ def create_cashflow(
     user: CurrentUser | None = None,
     imported_flow_no: str | None = None,
     entry_source: str | None = None,
+    payroll_generated: bool = False,
 ) -> Cashflow:
     """创建一笔独立现金流；独立录入直接入账，业务派生流水不走此入口。"""
     try:
@@ -78,6 +80,8 @@ def create_cashflow(
     )
     requested_accounting_attribute = accounting_attribute
     accounting_attribute = accounting_attribute or default_accounting_attribute
+    if accounting_attribute not in AccountingAttribute.values() or accounting_attribute == AccountingAttribute.REVERSAL.value:
+        raise Validation("核算属性无效", details={"field": "accounting_attribute"})
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)
@@ -118,16 +122,20 @@ def create_cashflow(
         normalized_source_type != CashflowSourceType.MANUAL.value or order_id is not None
     ):
         raise Validation("工作室运营账簿必须是无订单归属的手工流水")
+    if payroll_generated and (entry_source != "PAYROLL" or direction not in (Direction.OUT.value, Direction.IN.value) or normalized_ledger_type != CashflowLedgerType.STUDIO.value
+                              or normalized_source_type != CashflowSourceType.MANUAL.value or order_id is not None):
+        raise Validation("工资流水来源无效")
     if normalized_ledger_type == CashflowLedgerType.STUDIO.value:
         direction, accounting_attribute, label, money = _normalize_studio_cashflow_fields(
             direction=direction, accounting_attribute=requested_accounting_attribute,
             category=label, amount=amount,
         )
-        _validate_studio_expense_enabled(session, direction, label)
+        if not payroll_generated:
+            _validate_studio_expense_enabled(session, direction, label)
     else:
         money = positive_amount(amount, field="amount")
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)
-    scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value else form_extra_scope
+    scope = "STUDIOEXP" if normalized_ledger_type == CashflowLedgerType.STUDIO.value and not payroll_generated else form_extra_scope
     if scope is None and form_extra is not None:
         raise Validation("独立业务资金流水不支持扩展字段", details={"field": "form_extra"})
     checked_extra = (

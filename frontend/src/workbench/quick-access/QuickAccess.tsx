@@ -5,6 +5,12 @@ import { canSellInventory } from "../../business/shared/inventory/inventory-logi
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
 
+const DepositQuickRegister = lazy(() => import("../../finance/deposits/DepositQuickRegister")
+  .then(({ DepositQuickRegister }) => ({ default: DepositQuickRegister })));
+
+const StudioQuickRegister = lazy(() => import("../../finance/studio/StudioQuickRegister")
+  .then(({ StudioQuickRegister }) => ({ default: StudioQuickRegister })));
+
 const CreateBusinessModal = lazy(() => import("../../business/shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
@@ -15,6 +21,8 @@ export function QuickAccess({ onNavigate, onCreated }: {
   const { can } = useSession();
   const viewInventoryOnly = !canSellInventory(can);
   const [createOpen, setCreateOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
   const [createType, setCreateType] = useState<BusinessOrderType>("HS");
   const openCreate = (orderType: BusinessOrderType) => {
     setCreateType(orderType);
@@ -45,7 +53,15 @@ export function QuickAccess({ onNavigate, onCreated }: {
             </div>
           </section>
         </PermissionGate>
+        <PermissionGate permission="deposit.post">
+          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--studio" aria-labelledby="workbench-studio-title">
+            <div className="workbench-entry-group__heading"><h3 id="workbench-studio-title">工作室</h3></div>
+            <div className="workbench-entry-group__items"><EntryCard title="工作室收支" onClick={() => setStudioOpen(true)} /><EntryCard title="押金" onClick={() => setDepositOpen(true)} /></div>
+          </section>
+        </PermissionGate>
       </EntryRow>
+      {depositOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} /></Suspense>}
+      {studioOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} /></Suspense>}
       {createOpen ? (
         <Suspense fallback={<div role="status">正在打开建单表单…</div>}>
           <CreateBusinessModal

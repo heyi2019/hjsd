@@ -134,7 +134,6 @@ def delete_cashflow(
     finance_delete_cashflow(db, cashflow_id, expected=payload.expected, actor=_actor(user), user=user)
 
 
-@router.post("/cashflows/{cashflow_id}/reverse", response_model=CashflowOut)
 def reverse_cashflow(
     cashflow_id: int,
     payload: CashflowReverse,

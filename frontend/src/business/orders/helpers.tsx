@@ -67,10 +67,10 @@ export function resolveCancelAmount(params: {
   const positive = compareMoney(amount, "0");
   const comparison = compareMoney(amount, remaining);
   if (positive === null || positive <= 0 || comparison === null) {
-    return { ok: false, error: "请输入有效的冲销金额" };
+    return { ok: false, error: "请输入有效的退款金额" };
   }
   if (comparison > 0) {
-    return { ok: false, error: `冲销金额不能超过该动作剩余可冲金额 ¥${remaining}` };
+    return { ok: false, error: `退款金额不能超过该动作剩余可退金额 ¥${remaining}` };
   }
   return { ok: true, amount };
 }

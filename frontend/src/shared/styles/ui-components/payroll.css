@@ -1,0 +1,8 @@
+:root .payroll-modal .ant-modal-content {
+  background: var(--color-antd-bg-elevated) !important;
+}
+
+@media (max-width: 640px) {
+  .payroll-panel .payroll-toolbar { width: 100%; }
+  .payroll-panel .payroll-detail > div { margin-bottom: 8px; overflow-wrap: anywhere; }
+}

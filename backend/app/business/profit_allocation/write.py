@@ -16,6 +16,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.order import OrderEvent
+from app.domain.payroll import PayrollOrderLock
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.order_access import get_order
@@ -78,6 +79,8 @@ def set_allocations(
       因为此时「剩余未分配」默认留在公司，强行凑 100% 会逼用户编数字。
     """
     order = _lock_allocation_order(session, order_id, user)
+    if session.scalar(select(PayrollOrderLock.id).where(PayrollOrderLock.order_id == order.id)):
+        raise Validation("该订单利润分配已随工资结算锁定")
     block_reason = order_allocation_block_reason(session, order)
     if block_reason:
         raise Validation(block_reason, details={"order_id": order_id})

@@ -11,18 +11,28 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import (
     PERM_AUDIT_READ,
+    PERM_PAYROLL_READ,
     CurrentUser,
 )
 from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.foundation import AuditLog
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.users import User
 from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
 
 router = APIRouter(tags=["audit"])
 read_access = require_permissions(PERM_AUDIT_READ)
+
+
+def _visible_audit(stmt, user: CurrentUser):
+    if user.has(PERM_PAYROLL_READ):
+        return stmt
+    payroll_flows = select(Cashflow.flow_no).where(Cashflow.entry_source == "PAYROLL")
+    return stmt.where(~AuditLog.entity_type.startswith("payroll_", autoescape=True),
+                      ~and_(AuditLog.entity_type == "cashflow", AuditLog.entity_id.in_(payroll_flows)))
 
 
 @router.get("/audit-logs", response_model=schemas.AuditLogListOut)
@@ -42,8 +52,7 @@ def list_audit_logs(
     offset: int = Query(default=0, ge=0),
 ) -> schemas.AuditLogListOut:
     """按对象、动作、操作人、时间查询审计轨迹。"""
-    del user
-    stmt = select(AuditLog).order_by(AuditLog.id.desc())
+    stmt = _visible_audit(select(AuditLog).order_by(AuditLog.id.desc()), user)
     if entity_type:
         stmt = stmt.where(AuditLog.entity_type == entity_type)
     if entity_types is not None or option_set_codes is not None or option_field_scopes is not None:
@@ -69,7 +78,7 @@ def list_audit_logs(
     if action:
         # 历史动作可能保留小写；优先精确匹配，同时保留旧调用方小写查询大写动作的行为。
         exact_exists = action != action.upper() and db.scalar(
-            select(AuditLog.id).where(AuditLog.action == action).limit(1)
+            _visible_audit(select(AuditLog.id).where(AuditLog.action == action).limit(1), user)
         ) is not None
         stmt = stmt.where(AuditLog.action == (action if exact_exists else action.upper()))
     if actor:
@@ -114,13 +123,12 @@ def stats_audit_logs(
     entity_types 走逗号分隔而非 FastAPI 重复参数：前端 axios 默认把数组序列化成
     `key[]=v`，与重复参数约定不兼容，逗号串更简单稳定。
     """
-    del user
     wanted = [item.strip() for item in entity_types.split(",") if item.strip()]
     if not wanted:
         return schemas.AuditEntityStatsOut(items=[])
     grouped = (
-        select(AuditLog.entity_type.label("entity_type"), func.count().label("total_count"), func.max(AuditLog.id).label("last_id"))
-        .where(AuditLog.entity_type.in_(set(wanted)))
+        _visible_audit(select(AuditLog.entity_type.label("entity_type"), func.count().label("total_count"), func.max(AuditLog.id).label("last_id"))
+        .where(AuditLog.entity_type.in_(set(wanted))), user)
         .group_by(AuditLog.entity_type)
         .subquery()
     )
@@ -150,11 +158,10 @@ def list_actions(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
 ) -> schemas.AuditActionListOut:
-    del user
     from app.domain.enums import AuditAction
 
-    known = [action.value for action in AuditAction]
-    observed = db.scalars(select(AuditLog.action).distinct().order_by(AuditLog.action)).all()
+    known = [action.value for action in AuditAction if user.has(PERM_PAYROLL_READ) or not action.value.startswith("PAYROLL_")]
+    observed = db.scalars(_visible_audit(select(AuditLog.action).distinct().order_by(AuditLog.action), user)).all()
     return schemas.AuditActionListOut(items=list(dict.fromkeys([*known, *(action for action in observed if action)])))
 
 
@@ -163,8 +170,7 @@ def list_entity_types(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = read_access,
 ) -> schemas.AuditEntityTypeListOut:
-    del user
-    observed = db.scalars(select(AuditLog.entity_type).distinct().order_by(AuditLog.entity_type)).all()
+    observed = db.scalars(_visible_audit(select(AuditLog.entity_type).distinct().order_by(AuditLog.entity_type), user)).all()
     return schemas.AuditEntityTypeListOut(items=[value for value in observed if value])
 
 

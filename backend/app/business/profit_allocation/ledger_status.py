@@ -3,10 +3,12 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.installment import Installment
+from app.shared.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_amounts import order_cashflow_profit_by_order
@@ -43,3 +45,15 @@ def confirmed_allocation_ids(
             if not needs_adjustment:
                 confirmed.add(order_id)
     return confirmed
+
+
+def matching_allocation_orders(session: Session, stmt: Select, status: AllocationStatus) -> list[Order]:
+    latest_contract_status = (
+        select(Installment.status).where(Installment.order_id == Order.id)
+        .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
+    )
+    candidates = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).add_columns(latest_contract_status)
+    eligible = [order for order, contract in session.execute(candidates)
+                if allocation_block_reason(order.status, contract) is None]
+    confirmed = confirmed_allocation_ids(session, eligible)
+    return [order for order in eligible if (order.id in confirmed) == (status == "allocated")]

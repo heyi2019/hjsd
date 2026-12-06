@@ -29,6 +29,20 @@ from app.finance.reconciliation.create import create_reconciliation
 
 TODAY = date(2026, 10, 17)
 
+
+def test_retired_reversal_service_rejects_writes(seeded_db):
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN",
+                           category="OTHER", amount="10", actor="pytest")
+    with pytest.raises(Validation, match="冲销已下线"):
+        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="误登记")
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
+
+@pytest.mark.parametrize("attribute", ["EXTERNAL_FUNDING", "SERVICE_REVENUE", "REVERSAL"])
+def test_retired_accounting_attributes_are_rejected_before_creating_cashflow(seeded_db, attribute):
+    with pytest.raises(Validation, match="核算属性"):
+        create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", category="OTHER",
+                        accounting_attribute=attribute, amount="10", actor="pytest")
+
 def _restricted_user() -> CurrentUser:
     return CurrentUser(
         id=999,
@@ -180,9 +194,8 @@ def test_update_cashflow_rejects_non_studio_flow(seeded_db):
 
 def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
     flow = _studio_flow(seeded_db)
-    reverse_cashflow(
-        seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录",
-    )
+    from _historical_reversal import historical_reversal
+    historical_reversal(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录")
     with pytest.raises(Validation, match="已冲销的工作室收支不能编辑"):
         update_cashflow(
             seeded_db, flow.id, pool_id=1, occurred_on=TODAY,
@@ -191,7 +204,7 @@ def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
         )
 
 
-def test_business_reverse_rejects_retired_form_values(seeded_client, seeded_db, headers):
+def test_retired_reverse_endpoint_does_not_create_cashflow(seeded_client, seeded_db, headers):
     seeded_db.add(OrderFormField(
         order_type_code="FUNDREVERSE", field_key="receipt", label="凭据", field_type="TEXT",
         required=True, is_custom=True, is_active=True, created_by="pytest", updated_by="pytest",
@@ -203,34 +216,18 @@ def test_business_reverse_rejects_retired_form_values(seeded_client, seeded_db, 
     response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers, json={
         "reversed_on": TODAY.isoformat(), "reason": "错录", "form_extra": {"receipt": "旧凭据"},
     })
-    assert response.status_code == 422
+    assert response.status_code == 404
     assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
-    reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录")
     assert flow.form_extra == {"historical": "保留"}
-    assert reversal.form_extra is None
-    assert reversal.source_id == flow.flow_no
-    assert reversal.direction == "OUT"
-    assert reversal.amount == Decimal("30.00")
 
 
-def test_studio_reverse_validates_conditional_fields_against_reason(seeded_db):
-    seeded_db.add(OrderFormField(
-        order_type_code="STUDIOREV", field_key="evidence", label="冲销凭据", field_type="TEXT",
-        required=False, required_when={"field": "reason", "op": "filled"},
-        is_custom=True, is_active=True, sort_order=1000, created_by="pytest", updated_by="pytest",
-    ))
-    seeded_db.flush()
+def test_retired_studio_reversal_rejects_form_values(seeded_db):
     flow = _studio_flow(seeded_db)
-    with pytest.raises(TypeError, match="form_extra_scope"):
+    with pytest.raises(Validation, match="冲销已下线"):
         reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                         reason="登记错误", form_extra_scope=None)
-    with pytest.raises(Validation, match="冲销凭据.*必填"):
-        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                         reason="登记错误")
-    reversal = reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                                         reason="登记错误",
-                                         form_extra={"evidence": "凭据编号"})
-    assert reversal.form_extra == {"evidence": "凭据编号"}
+                         reason="登记错误", form_extra={"evidence": "凭据编号"})
+    assert not seeded_db.scalar(select(Cashflow.id).where(
+        Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
 
 def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
     flow = create_cashflow(
@@ -488,16 +485,17 @@ def test_return_deposit_with_form_extra(seeded_db):
     assert (deposit.form_extra or {}).get("退还渠道") == "支付宝"
     assert deposit.returned_amount == Decimal("60")
 
-def test_cancel_deposit_with_form_extra(seeded_db):
+def test_retired_deposit_cancellation_does_not_change_deposit(seeded_db):
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
-    cancel_deposit(
-        seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误",
-        actor="pytest", form_extra={"取消原因补充": "误录池"},
-    )
-    assert (deposit.form_extra or {}).get("取消原因补充") == "误录池"
-    assert deposit.status == "CANCELLED"
+    with pytest.raises(Validation):
+        cancel_deposit(
+            seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误",
+            actor="pytest", form_extra={"取消原因补充": "误录池"},
+        )
+    assert (deposit.form_extra or {}).get("取消原因补充") is None
+    assert deposit.status == "PAID"
 
 def test_deposit_held_total_scoped_for_operator(seeded_db):
     create_deposit(

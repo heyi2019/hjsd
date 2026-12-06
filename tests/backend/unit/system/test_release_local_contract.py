@@ -755,3 +755,24 @@ def test_lead_status_migration_only_changes_the_legacy_open_label():
             verify_lead_status_options(before, invalid, migration_applied=True)
     with pytest.raises(ValueError):
         verify_lead_status_options(before, expected, migration_applied=False)
+
+
+def test_consolidated_0011_only_allows_declared_dictionary_changes():
+    from scripts.release_form_field_impact import verify_0011_options
+
+    before = {
+        "STUDIO_EXPENSE_POOL": [{"value": "OLD", "label": "旧账户"}],
+        "REFUND_RESPONSIBILITY": [{"value": "OLD", "label": "旧责任方"}],
+        "QUALITY_SEVERITY": [{"value": "OLD", "label": "旧等级"}],
+        "POOL_STATUS": [{"value": "ACTIVE", "label": "进行中", "extra": 1}, {"value": "CUSTOM", "label": "保留"}],
+        "FUND_FLOW_ACCOUNTING_ATTRIBUTE": [{"value": "REFUND", "label": "退款"}, {"value": "SERVICE_REVENUE", "label": "增值服务收入"}, {"value": "EXTERNAL_FUNDING", "label": "外部资金"}],
+    }
+    expected = {"POOL_STATUS": [{"value": "ACTIVE", "label": "启用", "extra": 1}, {"value": "CUSTOM", "label": "保留"}],
+                "FUND_FLOW_ACCOUNTING_ATTRIBUTE": [{"value": "REFUND", "label": "退款"}]}
+    verify_0011_options(before, expected, migration_applied=True)
+    verify_0011_options(before, before, migration_applied=False)
+    for invalid in ({**expected, "POOL_STATUS": [{"value": "ACTIVE", "label": "启用"}]},
+                    {**expected, "FUND_FLOW_ACCOUNTING_ATTRIBUTE": []},
+                    {**expected, "QUALITY_SEVERITY": before["QUALITY_SEVERITY"]}):
+        with pytest.raises(ValueError):
+            verify_0011_options(before, invalid, migration_applied=True)

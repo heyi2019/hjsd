@@ -36,7 +36,7 @@ from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.cashflow.output import cashflow_model_out
-from app.finance.deposits.output import _deposit_action_histories, _deposit_counterparty_numbers, _deposit_out
+from app.finance.deposits.output import _deposit_action_histories, _deposit_counterparty_numbers, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
 
 router = APIRouter(tags=["商户押金"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
@@ -55,10 +55,11 @@ def page_deposits(
     histories = _deposit_action_histories(db, [item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     counterparty_numbers = _deposit_counterparty_numbers(db, items)
+    customer_numbers = _deposit_customer_numbers(db, items, user)
     rows = [
         _deposit_out(item, db, operation_operators=operators.get(str(item.id), []),
                      action_history=histories.get(str(item.id), []), creator_names=creators,
-                     counterparty_numbers=counterparty_numbers)
+                     counterparty_numbers=counterparty_numbers, customer_numbers=customer_numbers, user=user)
         for item in items
     ]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
@@ -78,7 +79,7 @@ def create_deposit(
         current = db.get(Deposit, replay["id"])
         if current is None or not user.can_see_pool(current.pool_id):
             raise NotFound("押金不存在")
-        return DepositOut.model_validate(replay)
+        return _deposit_replay_out(replay, db, user)
     item = finance_create_deposit(
         db,
         pool_id=payload.pool_id,
@@ -87,6 +88,8 @@ def create_deposit(
         actor=_actor(user),
         ledger_type=payload.ledger_type,
         counterparty_id=payload.counterparty_id,
+        customer_id=payload.customer_id,
+        customer_input=payload.customer_input,
         counterparty_input=payload.counterparty_input,
         source_order_id=payload.source_order_id,
         expected_release_on=payload.expected_release_on,
@@ -95,7 +98,7 @@ def create_deposit(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    response = _deposit_out(item, db)
+    response = _deposit_out(item, db, user=user)
     complete_idempotency(record, response)
     return response
 
@@ -119,9 +122,9 @@ def update_deposit(
             current = db.get(Deposit, deposit_id)
             if current is None or not user.can_see_pool(current.pool_id):
                 raise NotFound("押金不存在")
-            return DepositOut.model_validate(replay)
-    elif payload.counterparty_input and payload.counterparty_input.resolution and payload.counterparty_input.resolution.action == "NEW":
-        raise Validation("另建同名合作方时必须提供 Idempotency-Key")
+            return _deposit_replay_out(replay, db, user)
+    elif any(draft and draft.resolution and draft.resolution.action == "NEW" for draft in (payload.counterparty_input, payload.customer_input)):
+        raise Validation("另建同名档案时必须提供 Idempotency-Key")
     item = finance_update_deposit(
         db,
         deposit_id,
@@ -131,6 +134,8 @@ def update_deposit(
         actor=_actor(user),
         ledger_type=payload.ledger_type,
         counterparty_id=payload.counterparty_id,
+        **({"customer_id": payload.customer_id} if "customer_id" in payload.model_fields_set else {}),
+        customer_input=payload.customer_input,
         counterparty_input=payload.counterparty_input,
         source_order_id=payload.source_order_id,
         expected_release_on=payload.expected_release_on,
@@ -139,7 +144,7 @@ def update_deposit(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    response = _deposit_out(item, db)
+    response = _deposit_out(item, db, user=user)
     if record is not None:
         complete_idempotency(record, response)
     return response
@@ -167,7 +172,7 @@ def return_deposit(
         raise NotFound("押金不存在", details={"deposit_id": deposit_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"deposits/{deposit_id}/returns", key=idempotency_key, payload=payload)
     if replay is not None:
-        return DepositOut.model_validate(replay)
+        return _deposit_replay_out(replay, db, user)
     item = finance_return_deposit(
         db,
         deposit_id,
@@ -178,12 +183,11 @@ def return_deposit(
         actor=_actor(user),
         user=user,
     )
-    response = _deposit_out(item, db)
+    response = _deposit_out(item, db, user=user)
     complete_idempotency(record, response)
     return response
 
 
-@router.post("/deposits/{deposit_id}/cancel", response_model=DepositOut)
 def cancel_deposit(
     deposit_id: int,
     payload: DepositCancel,
@@ -204,7 +208,7 @@ def cancel_deposit(
         actor=_actor(user),
         user=user,
     )
-    return _deposit_out(item, db)
+    return _deposit_out(item, db, user=user)
 
 
 @router.post("/deposits/{deposit_id}/losses", response_model=CashflowOut)

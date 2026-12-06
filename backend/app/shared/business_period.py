@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from app.domain.options import OptionSet
 
@@ -30,3 +30,53 @@ def business_period(today: date, start_day: int) -> tuple[date, date]:
         return start(previous.year, previous.month), start_this_month - timedelta(days=1)
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     return start_this_month, start(next_month.year, next_month.month) - timedelta(days=1)
+
+
+def period_for_date(day: date, initial_start_day: int, changes: list[tuple[date, int]]) -> tuple[date, date]:
+    start_day = initial_start_day
+    effective = None
+    future = None
+    for when, value in sorted(changes):
+        if when <= day:
+            effective, start_day = when, value
+        else:
+            future = when
+            break
+    start, end = business_period(day, start_day)
+    if effective and start < effective:
+        start = effective
+    if future and end >= future:
+        end = future - timedelta(days=1)
+    return start, end
+
+
+PAYROLL_PERIOD_LOCK = 197806
+
+
+def schedule_payroll_period_change(session: Session, old_day: int, new_day: int, actor: str) -> None:
+    from app.core.errors import Validation
+    from app.domain.payroll import PayrollPeriodPolicy, PayrollStatement
+
+    session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PAYROLL_PERIOD_LOCK})
+    policies = list(session.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)))
+    if not policies:
+        baseline = PayrollPeriodPolicy(effective_from=date(1, 1, 1), start_day=old_day, created_by=actor, updated_by=actor)
+        session.add(baseline)
+        session.flush()
+        policies = [baseline]
+    today = date.today()
+    active = [policy for policy in policies if policy.effective_from <= today]
+    changes = [(policy.effective_from, policy.start_day) for policy in active[1:]]
+    _, end = period_for_date(today, active[0].start_day, changes)
+    effective = end + timedelta(days=1)
+    if session.scalar(select(PayrollStatement.id).where(PayrollStatement.month >= effective).limit(1)):
+        raise Validation("后续工资期次已有记录，请先处理后再修改周期起始日")
+    pending = next((policy for policy in policies if policy.effective_from == effective), None)
+    for policy in policies:
+        if policy.effective_from > today and (policy is not pending or new_day == active[-1].start_day):
+            session.delete(policy)
+    if new_day != active[-1].start_day and pending is not None:
+        pending.start_day = new_day
+        pending.updated_by = actor
+    elif new_day != active[-1].start_day:
+        session.add(PayrollPeriodPolicy(effective_from=effective, start_day=new_day, created_by=actor, updated_by=actor))

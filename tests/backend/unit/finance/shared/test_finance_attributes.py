@@ -15,7 +15,9 @@ from app.finance.attributes import accounting_attribute_for_manual_cashflow
         ("TH", "BUY", AccountingAttribute.TH_DIRECT_COST.value),
         ("TH", "SELL", AccountingAttribute.TH_REVENUE.value),
         ("DG", "SELL", AccountingAttribute.DG_REVENUE.value),
-        ("HS", "CANCEL", AccountingAttribute.REVERSAL.value),
+        ("HS", "CANCEL", AccountingAttribute.REFUND.value),
+        ("TH", "CANCEL", AccountingAttribute.REFUND.value),
+        ("DG", "CANCEL", AccountingAttribute.REFUND.value),
     ],
 )
 def test_order_event_accounting_attribute_is_business_mapped(

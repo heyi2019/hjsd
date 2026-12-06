@@ -37,12 +37,12 @@ describe("订单台账冲销 helpers", () => {
 
   it("超过剩余金额时拒绝并提示剩余金额", () => {
     expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "500.01" }, remaining }))
-      .toEqual({ ok: false, error: "冲销金额不能超过该动作剩余可冲金额 ¥500.00" });
+      .toEqual({ ok: false, error: "退款金额不能超过该动作剩余可退金额 ¥500.00" });
   });
 
   it("大额冲销超过剩余一分时拒绝", () => {
     expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "9999999999999999.99" }, remaining: "9999999999999999.98" }))
-      .toEqual({ ok: false, error: "冲销金额不能超过该动作剩余可冲金额 ¥9999999999999999.98" });
+      .toEqual({ ok: false, error: "退款金额不能超过该动作剩余可退金额 ¥9999999999999999.98" });
   });
 
   it("恰好等于剩余金额时放行", () => {
@@ -54,7 +54,7 @@ describe("订单台账冲销 helpers", () => {
     for (const bad of ["abc", "0", "-1", " "]) {
       const result = resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: bad }, remaining });
       if (bad === " ") expect(result).toEqual({ ok: true, amount: "500.00" });
-      else expect(result).toEqual({ ok: false, error: "请输入有效的冲销金额" });
+      else expect(result).toEqual({ ok: false, error: "请输入有效的退款金额" });
     }
   });
 

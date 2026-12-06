@@ -113,7 +113,7 @@ class TestCancelOffsetDirection:
             seeded_db, order.id, event_type="BUY", amount="100.00",
             occurred_on=D, actor="pytest",
         )
-        with pytest.raises(Validation, match="CANCEL 必须填写冲销原因"):
+        with pytest.raises(Validation, match="取消操作必须填写原因"):
             post_event(
                 seeded_db, order.id, event_type="CANCEL", amount="10.00",
                 occurred_on=D, actor="pytest", reason=123,

@@ -1,4 +1,4 @@
-"""REVERSAL-02 同一笔流水的冲销、编辑和删除必须串行检查。"""
+"""REVERSAL-02 资金账户和划转并发时保持一致。"""
 
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout

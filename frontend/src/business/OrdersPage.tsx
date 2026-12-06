@@ -83,7 +83,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
       }}
       trigger={["click"]}
     >
-      <PermissionButton permission="order.create" type="primary">新建订单</PermissionButton>
+      <PermissionButton permission="order.create" type="primary">{mobile ? "新建" : "新建订单"}</PermissionButton>
     </Dropdown>
   );
 

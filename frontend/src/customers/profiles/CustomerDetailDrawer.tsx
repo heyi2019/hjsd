@@ -1,7 +1,8 @@
+import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
 import { customersApi } from "../../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -22,7 +23,13 @@ export function CustomerDetailDrawer({
   fieldConfigResource,
   onClose,
   onRequestEdit,
+  inline = false,
+  parent = "/customers",
+  renderActions,
 }: {
+  inline?: boolean;
+  parent?: string;
+  renderActions?: (row: Customer) => ReactNode;
   selection: CustomerDetailSelection | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
@@ -60,25 +67,7 @@ export function CustomerDetailDrawer({
   const detailLoading = Boolean(selection) && (!current || current.loading);
   const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
-  return (
-      <Drawer
-        title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
-        open={selection !== null}
-        onClose={() => { request.invalidate(); setState(null); onClose(); }}
-        width="min(720px, 100%)"
-        destroyOnHidden
-        extra={
-          customer && customer.status === "ACTIVE" ? (
-            <PermissionButton
-              permission="customer.update"
-              size="small"
-              onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}
-            >
-              编辑
-            </PermissionButton>
-          ) : null
-        }
-      >
+  const content = (<>
         {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
@@ -187,6 +176,32 @@ export function CustomerDetailDrawer({
             ) : null}
           </>
         ) : null}
+  </>);
+  if (inline) return selection ? <section className="mobile-customer-detail mobile-drilldown-page">
+    <MobilePageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer?.status === "ACTIVE" && <PermissionButton permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>} />
+    {customer && <div className="mobile-customer-detail__actions">{renderActions?.(customer)}</div>}
+    {content}
+  </section> : null;
+  return (
+      <Drawer
+        title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
+        open={selection !== null}
+        onClose={() => { request.invalidate(); setState(null); onClose(); }}
+        width="min(720px, 100%)"
+        destroyOnHidden
+        extra={
+          customer && customer.status === "ACTIVE" ? (
+            <PermissionButton
+              permission="customer.update"
+              size="small"
+              onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}
+            >
+              编辑
+            </PermissionButton>
+          ) : null
+        }
+      >
+        {content}
       </Drawer>
   );
 }

@@ -158,21 +158,38 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
   test("押金登记及部分释放逐笔保留流水和操作人", async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    const suffix = Date.now();
+    const partyResponse = await request.post(`${API_BASE}/counterparties`, { headers: ADMIN, data: { display_name: `押金房东-${suffix}`, type: "PEER" } });
+    expect(partyResponse.status()).toBe(201);
+    const party = await partyResponse.json();
+    const customerResponse = await request.post(`${API_BASE}/customers`, { headers: ADMIN, data: { display_name: `押金客户-${suffix}` } });
+    expect(customerResponse.status()).toBe(201);
+    const { customer } = await customerResponse.json();
     await page.goto("/");
     await navItem(page, "资金中心").click();
     await page.getByRole("tab", { name: "押金" }).click();
     await page.getByRole("button", { name: "新增占用" }).click();
     const depositDialog = page.getByRole("dialog", { name: "新增押金占用" });
-    await depositDialog.getByRole("combobox", { name: /资金(池|账户)/ }).click();
+    await depositDialog.getByRole("combobox", { name: /资金(池|账户)/ }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')]").click();
     await page.getByTitle("投资款荷包", { exact: true }).last().click();
     await depositDialog.getByRole("combobox", { name: "押金性质" }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')]").click();
     await page.getByTitle("工作室运营押金", { exact: true }).last().click();
     await depositDialog.getByLabel("占用金额").fill("37.00");
+    const partySearch = depositDialog.getByRole("combobox", { name: /合作方/ });
+    await partySearch.click();
+    await partySearch.fill(party.counterparty_no);
+    await page.getByTitle(`${party.counterparty_no} · ${party.display_name}`, { exact: true }).click();
+    const customerSearch = depositDialog.getByRole("combobox", { name: /客户/ });
+    await customerSearch.click();
+    await customerSearch.fill(customer.customer_no);
+    await page.getByTitle(`${customer.customer_no} · ${customer.display_name}`, { exact: true }).click();
+    await expect(depositDialog.getByLabel("来源订单编号")).toHaveCount(0);
     const created = page.waitForResponse((r) => r.url().endsWith("/deposits") && r.request().method() === "POST");
     await depositDialog.getByRole("button", { name: "提交" }).click();
     const createResponse = await created;
     expect(createResponse.status()).toBe(201);
     const deposit = await createResponse.json();
+    expect(deposit).toMatchObject({ ledger_type: "STUDIO", counterparty_id: party.id, customer_id: customer.id, source_order_id: null });
     const hold = deposit.action_history.find((action: { action: string }) => action.action === "HOLD");
     expect(hold.operator_user_ids.length).toBeGreaterThan(0);
 
@@ -240,6 +257,11 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const suffix = Date.now();
     const poolName = `押金账户-${suffix}`;
     const partyName = `押金平台-${suffix}`;
+    const customerName = `押金客户-${suffix}`;
+    const partySource = `押金合作来源-${suffix}`;
+    const customerSource = `押金客户来源-${suffix}`;
+    expect((await request.post(`${API_BASE}/option-sets/SUPPLIER_SOURCE/items`, { headers: ADMIN, data: { label: partySource } })).status()).toBe(201);
+    expect((await request.post(`${API_BASE}/option-sets/CUSTOMER_SOURCE/items`, { headers: ADMIN, data: { label: customerSource } })).status()).toBe(201);
     const username = `deposit_fin_${suffix}`;
     const poolResponse = await request.post(`${API_BASE}/pools`, { headers: ADMIN, data: { name: poolName } });
     expect(poolResponse.status()).toBe(201);
@@ -280,14 +302,27 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     }
 
     await openDeposit("1000.00");
-    await dialog.getByText("新建合作方", { exact: true }).click();
-    await dialog.getByLabel("合作方名称").fill(partyName);
-    await dialog.getByRole("combobox", { name: "合作方类型" }).click();
+    await dialog.getByRole("combobox", { name: /合作方/ }).click();
+    await dialog.getByRole("combobox", { name: /合作方/ }).fill(partyName);
+    await page.getByRole("button", { name: `新建合作方：${partyName}` }).click();
+    await expect(dialog.getByLabel("合作方名称")).toHaveValue(partyName);
+    await dialog.getByRole("combobox", { name: /合作方分类/ }).click();
     await page.getByTitle("平台", { exact: true }).click();
+    await dialog.getByRole("combobox", { name: /合作方来源/ }).click();
+    await page.getByTitle(partySource, { exact: true }).click();
+    const customerSearch = dialog.getByRole("combobox", { name: /客户/ });
+    await customerSearch.click();
+    await customerSearch.fill(customerName);
+    await page.getByRole("button", { name: `新建客户：${customerName}` }).click();
+    await expect(dialog.getByLabel("客户名称")).toHaveValue(customerName);
+    await dialog.getByRole("combobox", { name: /客户来源/ }).click();
+    await page.getByTitle(customerSource, { exact: true }).click();
     await expect(dialog.getByLabel("占用金额")).toHaveValue("1000.00");
     const first = await submitDeposit();
     expect(first).toMatchObject({ ledger_type: "BUSINESS", paid_amount: "1000.00", remaining_amount: "1000.00", status: "PAID" });
     expect(first.counterparty_no).toMatch(/^CP\d+$/);
+    expect(first.customer_no).toMatch(/^CUS\d+$/);
+    expect(first.customer_name).toBe(customerName);
     const hold = first.action_history.find((action: { action: string }) => action.action === "HOLD");
     const firstRow = page.getByRole("row").filter({ hasText: hold.flow_no });
     await expect(firstRow).toContainText(first.counterparty_no);
@@ -295,6 +330,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await openDeposit("50.00");
     const search = dialog.getByRole("combobox", { name: /合作方/ });
     await search.click();
+    await search.fill(partyName.slice(2, 6));
+    await expect(page.getByTitle(`${first.counterparty_no} · ${partyName}`, { exact: true })).toBeVisible();
     await search.fill(first.counterparty_no);
     await page.getByTitle(`${first.counterparty_no} · ${partyName}`, { exact: true }).click();
     const second = await submitDeposit();
@@ -331,6 +368,35 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect((await balances.json()).items).toEqual([expect.objectContaining({
       pool_id: pool.id, expense: "1050.00", income: "800.00", cash_balance: "-250.00", deposit_held: "50.00",
     })]);
+  });
+
+  test("手机押金登记可新建并通过修改名称重新搜索", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "押金", exact: true }).click();
+    await page.getByRole("button", { name: "新增占用" }).click();
+    const form = page.locator(".deposit-modal:visible");
+    const search = form.getByRole("combobox", { name: /合作方/ });
+    await search.fill("手机合作方");
+    await page.getByRole("button", { name: "新建合作方：手机合作方" }).click();
+    await expect(form.getByLabel("合作方名称")).toHaveValue("手机合作方");
+    await expect(form.getByRole("combobox", { name: /合作方分类/ })).toBeVisible();
+    await expect(form.getByRole("combobox", { name: /合作方来源/ })).toBeVisible();
+    await form.getByLabel("合作方名称").press("End");
+    await form.getByLabel("合作方名称").press("Backspace");
+    await expect(form.getByRole("combobox", { name: /合作方/ })).toBeVisible();
+    await page.keyboard.type("甲");
+    await expect(form.getByRole("combobox", { name: /合作方/ })).toHaveValue("手机合作甲");
+    await expect(form.getByLabel("合作方名称")).toHaveCount(0);
+    await form.getByRole("combobox", { name: /合作方/ }).fill("重新输入合作方");
+    await expect(page.getByRole("button", { name: "新建合作方：重新输入合作方" })).toBeVisible();
+    const customer = form.getByRole("combobox", { name: /客户/ });
+    await customer.fill("手机客户");
+    await page.getByRole("button", { name: "新建客户：手机客户" }).click();
+    await expect(form.getByLabel("客户名称")).toHaveValue("手机客户");
+    await expect(form.getByRole("combobox", { name: /客户来源/ })).toBeVisible();
+    await form.getByLabel("客户名称").fill("");
+    await expect(form.getByRole("combobox", { name: /客户/ })).toBeVisible();
   });
 
   test("订单台账登记返点并生成收入流水", async ({ page, request }) => {

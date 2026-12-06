@@ -1,0 +1,225 @@
+import { Alert, DatePicker, Form, Input, InputNumber, Modal, Space, Typography } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import dayjs, { type Dayjs } from "dayjs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { payrollApi, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
+import type { Pool, PoolBalance } from "../../shared/api/types/finance";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
+import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { requiredMoneyRules } from "../../shared/lib/validators";
+import { DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+
+type Action = "item" | "payment" | "project" | "settings" | null;
+type PayrollDisplayRow = PayrollRow & { placeholder?: boolean };
+type Values = { user_id: number; project_id: number; amount: string; note?: string;
+  pool_id: number; occurred_on: Dayjs;
+  name: string; kind: string; payday: number };
+const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
+function cents(value: string): bigint | null {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const result = BigInt(match[2]) * 100n + BigInt(((match[3] ?? "") + "00").slice(0, 2));
+  return match[1] ? -result : result;
+}
+function total(rows: PayrollRow[], key: "payable" | "paid" | "remaining"): string {
+  const cents = rows.reduce((sum, row) => {
+    const [yuan, fen = ""] = row[key].split(".");
+    return sum + BigInt(yuan) * 100n + BigInt((fen + "00").slice(0, 2));
+  }, 0n);
+  return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+}
+
+export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; reloadFunds: () => Promise<unknown> }) {
+  const [month, setMonth] = useState("");
+  const monthRef = useRef("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [periodChanging, setPeriodChanging] = useState(false);
+  const periodChangingRef = useRef(false);
+  const lastPeriodSelection = useRef<{ on: string; previous: boolean } | null>(null);
+  const [periodLookupFailed, setPeriodLookupFailed] = useState(false);
+  const [rows, setRows] = useState<PayrollRow[]>([]);
+  const [unknownOrders, setUnknownOrders] = useState<{ order_id: number; order_no?: string; reason: string }[]>([]);
+  const [projects, setProjects] = useState<PayrollProject[]>([]);
+  const [payday, setPayday] = useState<number | null>(null);
+  const [error, setError] = useState<NormalizedError | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [action, setAction] = useState<Action>(null);
+  const [target, setTarget] = useState<PayrollRow | null>(null);
+  const [projectEdit, setProjectEdit] = useState<PayrollProject | null>(null);
+  const [form] = Form.useForm();
+  const selectedPool = Form.useWatch("pool_id", form) as number | undefined;
+  const enteredAmount = Form.useWatch("amount", form) as string | undefined;
+  const write = useAsyncAction();
+  const draft = useIdempotencyDraft();
+  const request = useLatestRequest();
+  const periodRequest = useLatestRequest();
+  const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
+  const { employees, activeEmployees, error: employeeError } = useEmployeeOptions();
+  const displayRows = useMemo<PayrollDisplayRow[]>(() => {
+    if (!month || error) return rows;
+    const present = new Set(rows.map(row => row.user_id));
+    return [...rows, ...activeEmployees.filter(employee => !present.has(employee.id)).map(employee => ({
+      user_id: employee.id, user_name: employee.display_name || employee.username,
+      profit: "0.00", bonus: "0.00", deduction: "0.00", carry: "0.00", gross: "0.00", result: "0.00",
+      payable: "0.00", next_carry: "0.00", paid: "0.00", remaining: "0.00", status: "DRAFT" as const,
+      locked_at: null, pending_orders: [], items: [], orders: [], payments: [], placeholder: true,
+    }))];
+  }, [month, error, rows, activeEmployees]);
+
+  const reload = useCallback(async () => {
+    if (!month) return;
+    const token = request.start();
+    setLoading(true);
+    setError(null);
+    setPeriodLookupFailed(false);
+    try {
+      const [salary, projectList, settings] = await Promise.all([payrollApi.month(month), payrollApi.projects(), payrollApi.settings()]);
+      if (!request.isCurrent(token)) return;
+      setRows(salary.items);
+      setUnknownOrders(salary.unidentified_pending_orders);
+      setProjects(projectList);
+      setPayday(settings.payday);
+    } catch (err) {
+      if (request.isCurrent(token)) setError(normalizeError(err));
+    } finally {
+      if (request.isCurrent(token)) setLoading(false);
+    }
+  }, [month, request]);
+  useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);
+  const selectPeriod = useCallback(async (on: string, previous = false) => {
+    const token = periodRequest.start();
+    lastPeriodSelection.current = { on, previous };
+    periodChangingRef.current = true;
+    setPeriodChanging(true);
+    try {
+      const selected = await payrollApi.period(on, previous);
+      if (!periodRequest.isCurrent(token)) return;
+      if (monthRef.current !== selected.start) {
+        request.invalidate();
+        setRows([]);
+        setUnknownOrders([]);
+        setLoading(true);
+        monthRef.current = selected.start;
+      }
+      setMonth(selected.start);
+      setPeriodEnd(selected.end);
+      setError(null);
+      setPeriodLookupFailed(false);
+    } catch (err) {
+      if (periodRequest.isCurrent(token)) {
+        setPeriodLookupFailed(true);
+        setError(normalizeError(err));
+      }
+    } finally {
+      if (periodRequest.isCurrent(token)) {
+        periodChangingRef.current = false;
+        setPeriodChanging(false);
+      }
+    }
+  }, [periodRequest, request]);
+  useEffect(() => { void selectPeriod(dayjs().format("YYYY-MM-DD"), true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
+
+  function open(next: Action, row: PayrollRow | null = null) {
+    if (periodChangingRef.current || loading || error) return;
+    draft.reset();
+    write.clearError();
+    form.resetFields();
+    setTarget(row);
+    setProjectEdit(null);
+    setAction(next);
+    if (next === "payment") form.setFieldsValue({ amount: row?.remaining, occurred_on: dayjs() });
+    if (next === "settings") form.setFieldsValue({ payday });
+  }
+  function close() {
+    if (write.isPending()) return;
+    setAction(null);
+    setTarget(null);
+    draft.reset();
+  }
+  async function execute(fn: () => Promise<unknown>, funds = false) {
+    if (periodChangingRef.current || loading || error) return;
+    const token = actionSession.current();
+    const done = await write.run(async () => { await fn(); return true; });
+    if (!done || !actionSession.isCurrent(token)) return;
+    close();
+    await Promise.all([reload(), ...(funds ? [reloadFunds()] : [])]);
+  }
+  async function submit(values: Values) {
+    if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));
+    if (action === "payment" && target) return execute(() => payrollApi.pay(month, target.user_id, { pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+    if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
+    if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
+  }
+  const poolName = (id: number) => pools.find(pool => pool.id === id)?.name ?? `账户 ${id}`;
+  const isHistorical = Boolean(periodEnd && periodEnd <= "2026-10-15");
+  const paymentAmount = cents(enteredAmount ?? "");
+  const available = selectedPool && balances[selectedPool] ? cents(balances[selectedPool].available) : null;
+  const actionsBlocked = periodChanging || loading || Boolean(error);
+  const columns: ColumnsType<PayrollDisplayRow> = [
+    { title: "员工", dataIndex: "user_name", fixed: "left" as const },
+    ...[["分润", "profit"], ["奖金", "bonus"], ["扣款", "deduction"], ["上期结转", "carry"], ["扣款前工资", "gross"], ["应付实发", "payable"], ["已发", "paid"], ["待发", "remaining"]].map(([title, dataIndex]) => ({ title, dataIndex, render: (value: string) => <MoneyText value={value} /> })),
+    { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value] },
+    { title: "操作", key: "actions", fixed: "right", width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
+      {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
+      {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {!row.placeholder && !row.locked_at && Number(row.payable) === 0 && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
+    </Space> },
+  ];
+
+  return <section className="payroll-panel">
+    <Space wrap className="payroll-toolbar">
+      <DatePicker value={month ? dayjs(month) : null} allowClear={false} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
+      <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
+      <PermissionButton permission="payroll.read" disabled={!month} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
+      <PermissionButton permission="payroll.read" disabled={!periodEnd} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
+      <PermissionButton permission="payroll.read" onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
+      <PermissionButton permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
+      <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
+      <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
+    </Space>
+    <Typography.Paragraph type="secondary">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</Typography.Paragraph>
+    {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
+    {payday && periodEnd && dayjs(periodEnd).isBefore(dayjs(), "day") && dayjs().date() >= Math.min(payday, dayjs().daysInMonth()) && rows.some(row => row.status !== "PAID" && row.status !== "SETTLED") ? <Alert type="info" showIcon message="已到发薪日，请核对上期工资并登记发放。" /> : null}
+    {error && <Alert type="error" showIcon message={error.message} action={<PermissionButton permission="payroll.read" onClick={() => {
+      const selection = lastPeriodSelection.current;
+      void (periodLookupFailed && selection ? selectPeriod(selection.on, selection.previous) : month ? reload() : selectPeriod(dayjs().format("YYYY-MM-DD"), true));
+    }}>重试</PermissionButton>} />}
+    {Boolean(employeeError) && <Alert type="error" showIcon message="员工名单加载失败，请刷新后重试" />}
+    {!action && <InlineError error={write.error} />}
+    {unknownOrders.length > 0 && <Alert type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
+    {!loading && !error && <Space wrap>应发 <MoneyText value={total(rows, "payable")} />　已发 <MoneyText value={total(rows, "paid")} />　待发 <MoneyText value={total(rows, "remaining")} /></Space>}
+    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} mobileSummary={["user_name", "payable", "remaining", "status"]}
+      expandable={{ expandedRowRender: row => <div className="payroll-detail">
+        {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
+        <Typography.Title level={5}>订单分润</Typography.Title>
+        {row.orders.map(item => <div key={item.order_id}>订单 {item.order_no} · {item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二"} · <MoneyText value={item.amount} /></div>)}
+        <Typography.Title level={5}>奖金和扣款</Typography.Title>
+        {row.items.map(item => <div key={item.id}>{item.name} · {item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /> · {item.note || "无备注"} {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.removeItem(item.id))}>删除</PermissionButton>}</div>)}
+        <Typography.Title level={5}>发放记录</Typography.Title>
+        {row.payments.map(item => <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div>)}
+        {row.locked_at && <div>锁定时间：{row.locked_at}</div>}
+      </div> }} />
+    <Typography.Title level={5}>工资项目</Typography.Title>
+    <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" onClick={() => { open("project"); setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
+    <Modal title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
+      <InlineError error={write.error} />
+      <Form form={form} layout="vertical" onFinish={values => void submit(values)} disabled={write.pending}>
+        {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
+        {action === "item" && <>
+          {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
+          <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
+        </>}
+        {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DatePicker /></Form.Item></>}
+        {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
+        {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
+        {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
+        {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
+        {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
+      </Form>
+    </Modal>
+  </section>;
+}

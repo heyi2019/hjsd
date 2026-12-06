@@ -53,6 +53,7 @@ beforeEach(() => {
   seedOrderFormFields();
   vi.mocked(leadsApi.orderOptions).mockResolvedValue(["HS0001"]);
   vi.mocked(leadsApi.page).mockResolvedValue(pageResponse(leads));
+  vi.mocked(leadsApi.get).mockImplementation(async (id) => leads.find((row) => row.id === id)!);
   vi.mocked(leadsApi.summary).mockResolvedValue({ total_count: 2, open_count: 1 });
   vi.mocked(customersApi.options).mockResolvedValue(customers);
   vi.mocked(leadsApi.create).mockResolvedValue(leads[0]);
@@ -74,11 +75,13 @@ describe("客户需求双端权限", () => {
     for (const mobile of [false, true]) {
       matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
       const view = renderLight(<CustomerLeadPanel />, { user: role });
-      const row = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
-      expect(Boolean(screen.queryByRole("button", { name: "新增需求" }))).toBe(allowed);
-      if (mobile && allowed) await ui.click(within(row).getByText("操作", { selector: "summary" }));
-      expect(Boolean(within(row).queryByRole("button", { name: "转单" }))).toBe(allowed);
-      expect(Boolean(within(row).queryByRole("button", { name: "关闭" }))).toBe(allowed);
+      const item = await screen.findByText("LD-1");
+      expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新增需求" }))).toBe(allowed);
+      if (mobile) await ui.click(item.closest("button")!);
+      const area = mobile ? (await screen.findByText("需求详情")).closest("section")! : item.closest("tr")!;
+      if (mobile) await screen.findByText("找一个号");
+      expect(Boolean(within(area).queryByRole("button", { name: "转单" }))).toBe(allowed);
+      expect(Boolean(within(area).queryByRole("button", { name: "关闭" }))).toBe(allowed);
       view.unmount();
     }
     matchMedia.mockRestore();
@@ -90,15 +93,18 @@ describe("合作方双端权限", () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([
       { id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE" },
     ]));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({ id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE" });
     const media = window.matchMedia("(max-width: 640px)");
     const matchMedia = vi.spyOn(window, "matchMedia");
     for (const mobile of [false, true]) {
       matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
       const view = renderLight(<CounterpartyPanel />, { user: role });
-      const row = (await screen.findByText("CP-11")).closest("tr") as HTMLElement;
-      expect(Boolean(screen.queryByRole("button", { name: "新建合作方" }))).toBe(role === "admin");
-      if (mobile) await ui.click(within(row).getByText("操作", { selector: "summary" }));
-      expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+      const item = await screen.findByText("CP-11");
+      expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新建合作方" }))).toBe(role === "admin");
+      if (mobile) await ui.click(item.closest("button")!);
+      const row = mobile ? (await screen.findByText("合作方详情")).closest("section")! : item.closest("tr")!;
+      if (mobile) await screen.findByText("合作方编号");
+      if (!mobile) expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
       expect(Boolean(within(row).queryByRole("button", { name: "编辑" }))).toBe(role === "admin");
       expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(role === "admin");
       view.unmount();
@@ -108,31 +114,19 @@ describe("合作方双端权限", () => {
 });
 
 describe("客户中心工具栏搜索", () => {
-  it("手机只读角色的待跟进需求不显示空操作入口", async () => {
+  it("手机需求详情按状态和权限显示操作", async () => {
     const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
-    renderLight(<CustomerLeadPanel />, { user: "auditor" });
-    const row = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
-    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
-  });
-
-  it("手机需求池仅对有可用操作的记录展示操作入口", async () => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
-    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([
-      ...leads, { ...leads[1], id: 3, lead_no: "LD-3", status: "CONVERTED" },
-    ]));
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
     renderLight(<CustomerLeadPanel />, { user: "admin" });
-    const openRow = (await screen.findByText("LD-1")).closest("tr") as HTMLElement;
-    const closedRow = screen.getByText("LD-2").closest("tr") as HTMLElement;
-    const convertedRow = screen.getByText("LD-3").closest("tr") as HTMLElement;
-    expect(within(openRow).getAllByText("操作").length).toBeGreaterThan(0);
-    expect(within(closedRow).queryByText("操作")).not.toBeInTheDocument();
-    expect(within(convertedRow).queryByText("操作")).not.toBeInTheDocument();
+    await ui.click((await screen.findByText("LD-2")).closest("button")!);
+    await screen.findByText("卖个号");
+    expect(screen.queryByRole("button", { name: "转单" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "返回需求列表" }));
+    await ui.click((await screen.findByText("LD-1")).closest("button")!);
+    await screen.findByText("找一个号");
+    expect(screen.getByRole("button", { name: "转单" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "关闭" })).toBeVisible();
   });
 
   it("待处理需求显示待跟进，关闭需求显示已关闭", async () => {

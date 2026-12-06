@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0015"
+EXPECTED_HEAD = "0011"
 
 EXPECTED_TABLES = {
     "pools",
@@ -284,7 +284,7 @@ def test_pool_status_labels_upgrade_preserves_values_and_metadata(migration_db):
         connection.execute(text("UPDATE option_sets SET options = CAST(:options AS JSON) WHERE code = 'POOL_STATUS'"),
                            {"options": json.dumps([{"value": "ACTIVE", "label": "进行中"},
                                                    {"value": "DISABLED", "label": "已停用"}], ensure_ascii=False)})
-        connection.execute(text("UPDATE alembic_version SET version_num = '0014'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0010'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:

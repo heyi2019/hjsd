@@ -566,3 +566,25 @@ def test_profit_notification_details_batch_does_not_query_per_order(seeded_clien
     assert len(many.json()) == 3
     assert many_count <= one_count + 1, (one_count, many_count)
     assert not any("from order_customer_roles" in sql.lower() or "from order_counterparty_roles" in sql.lower() for sql in statements)
+
+
+def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_client, headers):
+    order = _order(seeded_db, "pin")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, operator_ids=[1])
+    pending, = _notifs(seeded_db, 1, notification_service.PROFIT_PENDING)
+    other = _make_unread(seeded_db, recipient_user_id=1)
+
+    def latest(**params):
+        result = seeded_client.get("/api/notifications/inbox", params={"category": "latest", "limit": 1, **params}, headers=headers)
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    first = latest()
+    assert first["items"][0]["id"] == pending.id
+    assert first["items"][0]["is_pinned"]
+    assert latest(cursor=first["next_cursor"])["items"][0]["id"] == other.id
+    notification_service.mark_read_batch(seeded_db, [pending.id], recipient_user_id=1, actor="pytest")
+    assert latest()["items"][0]["id"] == pending.id
+    _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
+    assert [item["id"] for item in latest(limit=10)["items"]] == [other.id]

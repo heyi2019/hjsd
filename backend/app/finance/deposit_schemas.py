@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_serializer
-from app.business.orders.participant_schema import CounterpartyIdentityInput, ParticipantResolution
+from app.business.orders.participant_schema import CounterpartyIdentityInput, CustomerDraftInput, ParticipantResolution
 from app.core.money import to_money
 from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType, CounterpartyType
@@ -18,6 +18,14 @@ class DepositCounterpartyResolution(ParticipantResolution):
 
 class DepositCounterpartyInput(CounterpartyIdentityInput):
     type: CounterpartyType
+    source: str | None = Field(default=None, max_length=64)
+    extra_values: dict[str, Any] | None = None
+    resolution: DepositCounterpartyResolution | None = None
+
+
+class DepositCustomerInput(CustomerDraftInput):
+    role: Literal["DEPOSIT"] = Field(default="DEPOSIT", exclude=True)
+    source: str = Field(min_length=1, max_length=64)
     extra_values: dict[str, Any] | None = None
     resolution: DepositCounterpartyResolution | None = None
 
@@ -29,7 +37,9 @@ class DepositCreate(RequestModel):
     ledger_type: str = CashflowLedgerType.BUSINESS.value
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     counterparty_id: int | None = None
+    customer_id: DatabaseId | None = None
     counterparty_input: DepositCounterpartyInput | None = None
+    customer_input: DepositCustomerInput | None = None
     source_order_id: int | None = None
     expected_release_on: date | None = None
     note: str | None = None
@@ -41,6 +51,12 @@ class DepositCreate(RequestModel):
         # 仅选择已有档案的请求沿用升级前的幂等摘要。
         if self.counterparty_input is None:
             data.pop("counterparty_input", None)
+        elif self.counterparty_input.source is None:
+            data["counterparty_input"].pop("source", None)
+        if self.customer_input is None:
+            data.pop("customer_input", None)
+        if "customer_id" not in self.model_fields_set:
+            data.pop("customer_id", None)
         return data
 
 
@@ -88,6 +104,9 @@ class DepositOut(BaseModel):
     ledger_type: str
     counterparty_id: int | None = None
     counterparty_no: str | None = None
+    customer_id: int | None = None
+    customer_no: str | None = None
+    customer_name: str | None = None
     source_order_id: int | None = None
     paid_amount: Decimal
     returned_amount: Decimal

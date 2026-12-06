@@ -1,4 +1,4 @@
-"""REVERSAL-02 同一笔流水的冲销、编辑和删除必须串行检查。"""
+"""REVERSAL-02 订单日期与资金操作并发时保持一致。"""
 
 from _deposit_test_data import deposit_counterparty
 
@@ -325,49 +325,27 @@ def test_order_date_shift_and_cashflow_reversal_do_not_deadlock(v1_engine, concu
             order_id, flow_id, flow_no = order.id, flow.id, flow.flow_no
             session.commit()
 
-        flow_locked, resume_reverse, shift_started = Event(), Event(), Event()
-
         def reverse():
+            from app.core.errors import Validation
             with factory() as session:
-                def after(_conn, _cursor, statement, _parameters, _context, _many):
-                    sql = statement.lower()
-                    if "from cashflow" in sql and "for update" in sql:
-                        flow_locked.set()
-                        assert resume_reverse.wait(10)
-                event.listen(session.connection(), "after_cursor_execute", after)
-                reverse_cashflow(session, flow_id, reversed_on=old_day, reason="更正", actor="pytest")
-                session.commit()
+                with pytest.raises(Validation, match="冲销已下线"):
+                    reverse_cashflow(session, flow_id, reversed_on=old_day, reason="更正", actor="pytest")
 
         def shift():
             with factory() as session:
-                def before(_conn, _cursor, statement, _parameters, _context, _many):
-                    sql = statement.lower()
-                    if "from orders" in sql and "for update" in sql:
-                        shift_started.set()
-                event.listen(session.connection(), "before_cursor_execute", before)
                 update_order(session, order_id, trade_date=new_day, actor="pytest")
                 session.commit()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            reverse_future = executor.submit(reverse)
-            try:
-                assert flow_locked.wait(10), "流水冲销未到达记录锁"
-                shift_future = executor.submit(shift)
-                assert shift_started.wait(10), "订单日期更新未开始加锁"
-                try:
-                    shift_future.result(timeout=0.5)
-                except FutureTimeout:
-                    pass
-            finally:
-                resume_reverse.set()
-            reverse_future.result(timeout=10)
-            shift_future.result(timeout=10)
+            futures = [executor.submit(reverse), executor.submit(shift)]
+            for future in futures:
+                future.result(timeout=10)
 
         with factory() as session:
             flows = session.scalars(select(Cashflow).where(Cashflow.order_id == order_id)).all()
-            assert len(flows) == 2
-            assert {flow.occurred_on for flow in flows} == {new_day}
-            assert any(flow.source_type == "REVERSAL" and flow.source_id == flow_no for flow in flows)
+            assert len(flows) == 1 and flows[0].flow_no == flow_no
+            assert flows[0].occurred_on == new_day
+
     finally:
         engine.dispose()
         with admin.connect() as connection:

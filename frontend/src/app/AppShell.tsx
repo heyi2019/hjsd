@@ -50,6 +50,7 @@ function SignedInShell() {
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
   const hideMobileNav = mobile && (active === "operations" || active === "settings"
+    || Boolean(matchPath("/customers/profiles/:id", location.pathname) || matchPath("/customers/counterparties/:id", location.pathname) || matchPath("/customers/leads/:id", location.pathname))
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
   const fromWorkbench = location.state?.mobileParent === "/workbench";

@@ -1,4 +1,4 @@
-"""REVERSAL-02 同一笔流水的冲销、编辑和删除必须串行检查。"""
+"""REVERSAL-02 返点和对账并发操作保持一致，禁止新增冲销。"""
 
 from _deposit_test_data import deposit_counterparty
 
@@ -226,11 +226,10 @@ def test_rebate_edit_and_rejected_reversal_serialize(v1_engine, concurrency_sche
             run_action(first, "edit")
             future = executor.submit(second_action)
             try:
-                assert reached.wait(10), "第二个操作未到达流水查询"
+                assert future.result(timeout=10) == "rejected"
                 first.commit()
             finally:
                 proceed.set()
-            assert future.result(timeout=10) == "rejected"
 
         with factory() as session:
             rebate = session.get(RebateRecord, rebate_id)
@@ -319,32 +318,20 @@ def test_concurrent_rebate_corrections_create_only_one_reversal(v1_engine, concu
                                    collected_on=date(2026, 11, 1), actor="pytest")
             rebate_id = rebate.id
             session.commit()
-        reached = Event()
-        def correct_again():
+        def attempt():
             with factory() as session:
-                def before(_conn, _cursor, statement, _parameters, _context, _many):
-                    sql = statement.lower()
-                    if "from pools" in sql and "for no key update" in sql:
-                        reached.set()
-                event.listen(session.connection(), "before_cursor_execute", before)
                 try:
-                    delete_rebate(session, rebate_id, actor="second")
+                    delete_rebate(session, rebate_id, actor="pytest")
                     session.commit()
                     return "accepted"
                 except Validation:
                     session.rollback()
                     return "rejected"
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            delete_rebate(first, rebate_id, actor="first")
-            future = executor.submit(correct_again)
-            try:
-                assert reached.wait(10), "第二次撤销未到达账户锁"
-            finally:
-                first.commit()
-            assert future.result(timeout=10) == "rejected"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            assert [future.result(timeout=10) for future in [executor.submit(attempt), executor.submit(attempt)]] == ["rejected", "rejected"]
         with factory() as session:
-            reversals = session.scalars(select(Cashflow).where(Cashflow.source_type == "REVERSAL")).all()
-            assert len(reversals) == 1 and reversals[0].amount == 100
+            assert not session.scalars(select(Cashflow).where(Cashflow.source_type == "REVERSAL")).all()
+
     finally:
         engine.dispose()
         with admin.connect() as connection:
@@ -408,7 +395,7 @@ def test_concurrent_reconciliation_creation_keeps_one_snapshot(v1_engine, concur
             connection.exec_driver_sql(f'DROP DATABASE "{database}"')
         admin.dispose()
 
-@pytest.mark.parametrize("action", ["return", "partial", "loss", "cancel", "edit", "cancel_first", "resolve"])
+@pytest.mark.parametrize("action", ["return", "partial", "loss", "cancel", "edit", "resolve"])
 def test_deposit_and_reconciliation_competing_actions_are_serialized(v1_engine, concurrency_schema_template, action):
     database = f"heijin_fund_concurrency_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

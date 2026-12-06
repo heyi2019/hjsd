@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import csv
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,6 +42,38 @@ GUARD_AREA = {
     "test_group_coverage.py": "SYS11",
     "test_db_channel.py": "SYS10",
 }
+
+
+def test_file_name_guard_rejects_vague_source_names(tmp_path):
+    for directory in ("backend/app", "frontend/src", "frontend/H5", "tests/backend", "tests/frontend", "tests/e2e"):
+        (tmp_path / directory).mkdir(parents=True, exist_ok=True)
+    source = tmp_path / "frontend" / "src" / "finance"
+    source.mkdir(parents=True)
+    (source / "PayrollPanel.tsx").write_text("", encoding="utf-8")
+    (source / "new_order.ts").write_text("", encoding="utf-8")
+    for name in ("new.tsx", "temp.py", "final.css", "misc.ts"):
+        (source / name).write_text("", encoding="utf-8")
+    backend_source = tmp_path / "backend" / "app" / "finance"
+    backend_source.mkdir(parents=True)
+    (backend_source / "PayrollReport.py").write_text("", encoding="utf-8")
+    script = BACKEND / "scripts" / "check_file_names.py"
+    result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "backend/app/finance/PayrollReport.py" in result.stdout
+    for name in ("new.tsx", "temp.py", "final.css", "misc.ts"):
+        assert f"frontend/src/finance/{name}" in result.stdout
+        (source / name).unlink()
+    (backend_source / "PayrollReport.py").unlink()
+    (backend_source / "payroll_report.py").write_text("", encoding="utf-8")
+    result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_file_name_guard_rejects_missing_scan_roots(tmp_path):
+    script = BACKEND / "scripts" / "check_file_names.py"
+    result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "backend/app" in result.stdout
 
 
 def test_feature_catalog_columns_and_risk_are_aligned():

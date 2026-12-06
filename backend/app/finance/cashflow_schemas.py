@@ -20,6 +20,10 @@ class CashflowOut(BaseModel):
     direction: str
     amount: Decimal
     source_type: str
+    entry_source: str | None = None
+    payroll_month: str | None = None
+    payroll_user_id: int | None = None
+    payroll_user_name: str | None = None
     source_id: str | None = None
     is_reversed: bool
     reviewed_by: str | None = None

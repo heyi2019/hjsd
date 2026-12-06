@@ -18,10 +18,12 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../CustomersPage.fragments";
 import type { CustomerDetailSelection } from "./CustomerDetailDrawer";
 
-export function useCustomerController({ active = true, focusId, load }: {
+export function useCustomerController({ active = true, focusId, load, mobileDetail = false, onStatusChanged }: {
   active?: boolean;
   focusId?: number;
   load: () => Promise<void>;
+  mobileDetail?: boolean;
+  onStatusChanged?: () => void;
 }) {
   const mobile = useMobileViewport();
   const fieldConfigResource = useOrderFormConfig("CUSTOMER");
@@ -142,9 +144,9 @@ export function useCustomerController({ active = true, focusId, load }: {
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          <PermissionButton permission="customer.read" size="small" onClick={() => void openDetail(row)}>
+          {!mobileDetail && <PermissionButton permission="customer.read" size="small" onClick={() => void openDetail(row)}>
             详情
-          </PermissionButton>
+          </PermissionButton>}
           {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
           {row.status !== "MERGED" && (
             <>
@@ -169,6 +171,7 @@ export function useCustomerController({ active = true, focusId, load }: {
                   await customersApi.setStatus(row.id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE");
                   appMessage.success(row.status === "ACTIVE" ? "客户已拉黑，历史关系保留" : "客户已解除拉黑");
                   await load();
+                  onStatusChanged?.();
                 }}
               >
                 {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}

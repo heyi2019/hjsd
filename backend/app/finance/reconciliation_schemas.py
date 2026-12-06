@@ -11,7 +11,6 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 class ReconciliationCreate(RequestModel):
     pool_id: DatabaseId
     reconciled_on: date
-    account_label: str | None = Field(default=None, deprecated=True, description="旧客户端字段；账户由资金池确定")
     statement_balance: Decimal
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     unmatched_flow_ids: list[DatabaseId] = Field(default_factory=list)

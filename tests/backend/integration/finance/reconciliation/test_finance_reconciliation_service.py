@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
+from _deposit_test_data import deposit_counterparty
 
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
@@ -304,16 +305,16 @@ def test_create_reconciliation_rejects_difference_without_reason(seeded_db):
 # ----------------------------------------------------------- 按资金池和日期判重
 
 
-def test_create_reconciliation_rejects_distinct_label_same_pool_date(seeded_client, seeded_db, headers):
-    """同池同日的旧账户名称不能绕过判重。"""
+def test_create_reconciliation_rejects_retired_account_label_and_duplicate_date(seeded_client, seeded_db, headers):
+    """旧请求字段不再接受；名称快照仍来自选中的资金账户。"""
     pool = _seed_recon(seeded_db)
-    payload = {"pool_id": pool.id, "reconciled_on": "2026-10-17", "statement_balance": "70", "account_label": "账户A"}
-    invalid = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": 123})
+    payload = {"pool_id": pool.id, "reconciled_on": "2026-10-17", "statement_balance": "70"}
+    invalid = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "旧名称"})
     assert invalid.status_code == 422, invalid.text
     created = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
     assert created.status_code == 201, created.text
     assert created.json()["account_label"] == pool.name
-    duplicate = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "账户B"})
+    duplicate = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
     assert duplicate.status_code == 422 and "同一资金池" in duplicate.text
 
 
@@ -403,14 +404,14 @@ def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, header
         amount=Decimal("1000"), actor="pytest",
     )
     deposit = create_deposit(
-        seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=day, ledger_type="STUDIO", actor="pytest",
+        seeded_db, pool_id=pool.id, amount=Decimal("100"), paid_on=day, ledger_type="STUDIO", actor="pytest", counterparty_id=deposit_counterparty(seeded_db),
     )
     return_deposit(seeded_db, deposit.id, amount=Decimal("10"), released_on=day, actor="pytest")
     loss = lose_deposit(
         seeded_db, deposit.id, amount=Decimal("20"), lost_on=day, category="平台扣费", reason="损失", actor="pytest",
     )
     cancelled = create_deposit(
-        seeded_db, pool_id=pool.id, amount=Decimal("40"), paid_on=day, ledger_type="STUDIO", actor="pytest",
+        seeded_db, pool_id=pool.id, amount=Decimal("40"), paid_on=day, ledger_type="STUDIO", actor="pytest", counterparty_id=deposit_counterparty(seeded_db),
     )
     cancel_deposit(seeded_db, cancelled.id, cancelled_on=day, reason="已取消", actor="pytest")
     cash_ids = seeded_db.scalars(select(Cashflow.id).where(

@@ -133,7 +133,7 @@ class TestReconciliation:
         assert item["status"] == "RESOLVED" and item["auto_matched"]
         assert item["resolved_at"] is None and item["resolved_by"] is None
         assert [op["operation_key"] for op in item["operation_operators"]] == ["CREATE"]
-        duplicate = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "其他名称"})
+        duplicate = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
         assert duplicate.status_code == 422 and "同一资金池" in duplicate.text
         assert seeded_client.post(f"/api/reconciliations/{item['id']}/resolve", headers=headers,
                                   json={"reason": "再次核销"}).status_code == 422
@@ -234,7 +234,6 @@ class TestReconciliationApi:
             json={
                 "pool_id": 1,
                 "reconciled_on": TODAY.isoformat(),
-                "account_label": "招商银行卡",
                 "statement_balance": "90.00",
                 "unmatched_flow_ids": [flow.id],
                 "reason": "手续费未入账",
@@ -286,7 +285,6 @@ class TestReconciliationApi:
             json={
                 "pool_id": invest.id,
                 "reconciled_on": TODAY.isoformat(),
-                "account_label": "快照端点测试",
                 "statement_balance": "500.00",
             },
             headers=headers,

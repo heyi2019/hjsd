@@ -27,7 +27,6 @@ def update_order_cashflow_detail(order_id: int, cashflow_id: int, payload: Order
     return update_detail(db, order_id, cashflow_id, payload, _actor(user), user)
 
 
-@router.delete("/orders/{order_id}/cashflow-details/{cashflow_id}", status_code=204, response_model=None)
 def delete_order_cashflow_detail(order_id: int, cashflow_id: int, payload: OrderCashflowDetailDelete,
                                  db: Session = Depends(get_db), user: CurrentUser = edit_order_cashflow_detail):
     from app.finance.cashflow.writes.order_details import remove_detail

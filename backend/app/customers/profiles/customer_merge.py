@@ -13,6 +13,7 @@ from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
+from app.domain.trade_models.deposit_rebate import Deposit
 
 
 from app.customers.profiles.customer_ops.queries import get_customer
@@ -139,6 +140,11 @@ def merge_customers(
         lead.customer_id = target.id
         lead.updated_by = actor
 
+    deposits = session.scalars(select(Deposit).where(Deposit.customer_id == source.id)).all()
+    for deposit in deposits:
+        deposit.customer_id = target.id
+        deposit.updated_by = actor
+
     # 扩展字段是客户资料的一部分：目标已有的键保留目标值，目标缺失的键复制一份；
     # 来源行不删除（仅置 MERGED），保证合并前的历史值仍可审计。
     source_extras = dict(source.form_extra or {})
@@ -172,6 +178,7 @@ def merge_customers(
             "migrated_roles": migrated,
             "migrated_extra_values": migrated_extras,
             "migrated_leads": len(leads),
+            "migrated_deposits": len(deposits),
         },
         reason=normalized_reason,
     )

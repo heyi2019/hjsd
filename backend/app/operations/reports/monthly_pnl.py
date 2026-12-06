@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import (
+    and_,
     or_,
     select,
 )
@@ -136,8 +137,13 @@ def monthly_pnl_report(
         net_profit[_month_key(sale_dates[order_id])] += income - expense
 
     excluded = (CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)
+    unlinked_filters = [Cashflow.order_id.is_(None)]
+    if from_date is not None:
+        unlinked_filters.append(Cashflow.occurred_on >= from_date)
+    if to_date is not None:
+        unlinked_filters.append(Cashflow.occurred_on <= to_date)
     all_flows = session.scalars(select(Cashflow).where(
-        or_(Cashflow.order_id.in_(sale_dates), Cashflow.order_id.is_(None)),
+        or_(Cashflow.order_id.in_(sale_dates), and_(*unlinked_filters)),
         Cashflow.deleted_at.is_(None),
     )).all()
     reversal_ids = {flow.source_id for flow in all_flows

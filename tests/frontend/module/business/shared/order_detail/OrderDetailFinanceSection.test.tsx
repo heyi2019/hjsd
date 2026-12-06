@@ -77,7 +77,7 @@ it("订单资金明细展示全部流水并禁止直接编辑业务流水", asyn
   expect(screen.getByText("总收入").parentElement).toHaveTextContent("5,238.00");
   expect(screen.getByText("总支出").parentElement).toHaveTextContent("4,920.00");
   expect(within(table).getAllByRole("button", { name: "编辑" })).toHaveLength(2);
-  expect(within(table).getAllByRole("button", { name: "删除" })).toHaveLength(2);
+  expect(within(table).queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
 });
 
 it("切换订单后旧资金保存不阻止新订单编辑", async () => {

@@ -70,3 +70,7 @@ jobs:
         # 函数内延迟 import 是既定解耦手法，不计入环。
         working-directory: backend
         run: python scripts/check_no_cycles.py
+
+      - name: Run file naming gate
+        working-directory: backend
+        run: python scripts/check_file_names.py

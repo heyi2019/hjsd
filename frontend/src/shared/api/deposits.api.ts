@@ -6,6 +6,14 @@ import type { ParticipantResolution } from "./types/customers";
 export interface DepositCounterpartyInput {
   display_name: string;
   type: string;
+  source: string;
+  extra_values?: Record<string, unknown>;
+  resolution?: Exclude<ParticipantResolution, { action: "UPDATE" }>;
+}
+
+export interface DepositCustomerInput {
+  display_name: string;
+  source: string;
   extra_values?: Record<string, unknown>;
   resolution?: Exclude<ParticipantResolution, { action: "UPDATE" }>;
 }
@@ -15,6 +23,7 @@ type DepositWrite = Partial<Deposit> & {
   amount: string;
   paid_on: string;
   counterparty_input?: DepositCounterpartyInput;
+  customer_input?: DepositCustomerInput;
 };
 
 export const depositsApi = {

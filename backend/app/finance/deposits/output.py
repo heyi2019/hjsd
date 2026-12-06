@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import CashflowSourceType
 from app.domain.foundation import BusinessOperationOperator
-from app.domain.parties import Counterparty
+from app.domain.parties import Counterparty, Customer
+from app.core.security import CurrentUser
+from app.shared.scope import owner_scope_filter
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposit_schemas import DepositActionOut, DepositOut
@@ -21,6 +23,28 @@ def _deposit_counterparty_numbers(db: Session, items: list[Deposit]) -> dict[int
     return dict(db.execute(
         select(Counterparty.id, Counterparty.counterparty_no).where(Counterparty.id.in_(ids))
     ).all())
+
+
+def _deposit_customer_numbers(db: Session, items: list[Deposit], user: CurrentUser | None) -> dict[int, tuple[str, str]]:
+    ids = {item.customer_id for item in items if item.customer_id is not None}
+    return _visible_deposit_customers(db, ids, user)
+
+
+def _visible_deposit_customers(db: Session, ids: set[int], user: CurrentUser | None) -> dict[int, tuple[str, str]]:
+    if not ids:
+        return {}
+    stmt = select(Customer.id, Customer.customer_no, Customer.display_name).where(Customer.id.in_(ids))
+    scope = owner_scope_filter(Customer.owner_id, user, db) if user is not None else None
+    if scope is not None:
+        stmt = stmt.where(scope)
+    return {customer_id: (number, name) for customer_id, number, name in db.execute(stmt).all()}
+
+
+def _deposit_replay_out(data: dict, db: Session, user: CurrentUser) -> DepositOut:
+    response = DepositOut.model_validate(data)
+    if response.customer_id is not None and not _visible_deposit_customers(db, {response.customer_id}, user):
+        return response.model_copy(update={"customer_no": None, "customer_name": None})
+    return response
 
 
 def _deposit_action_histories(db: Session, deposit_ids: list[int]) -> dict[str, list[DepositActionOut]]:
@@ -54,6 +78,8 @@ def _deposit_out(
     action_history: list[DepositActionOut] | None = None,
     creator_names: dict[str, str] | None = None,
     counterparty_numbers: dict[int, str] | None = None,
+    customer_numbers: dict[int, tuple[str, str]] | None = None,
+    user: CurrentUser | None = None,
 ) -> DepositOut:
     if operation_operators is None:
         operation_operators = list_operation_operators(
@@ -65,10 +91,14 @@ def _deposit_out(
         creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
     if counterparty_numbers is None:
         counterparty_numbers = _deposit_counterparty_numbers(db, [item])
+    if customer_numbers is None:
+        customer_numbers = _deposit_customer_numbers(db, [item], user)
     return DepositOut.model_validate(
         {
             **vars(item),
             "counterparty_no": counterparty_numbers.get(item.counterparty_id) if item.counterparty_id is not None else None,
+            "customer_no": customer_numbers[item.customer_id][0] if item.customer_id in customer_numbers else None,
+            "customer_name": customer_numbers[item.customer_id][1] if item.customer_id in customer_numbers else None,
             "created_at": item.created_at,
             "operator": creator_names.get(item.created_by, item.created_by),
             "operation_operators": operation_operators,

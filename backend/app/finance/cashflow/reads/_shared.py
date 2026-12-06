@@ -8,12 +8,12 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import Select, func, or_
+from sqlalchemy import Select, and_, func, or_
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.like_pattern import like_contains
 from app.core.money import to_money
-from app.core.security import CurrentUser
+from app.core.security import PERM_PAYROLL_READ, CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import CashflowLedgerType
 from app.domain.trade_models.cashflow import Cashflow
@@ -83,10 +83,13 @@ def _apply_cashflow_filters(
     if keyword is not None and keyword.strip():
         pattern, escape = like_contains(keyword.lower())
         amount = amount_keyword(keyword)
+        note_match = func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape)
+        if user is not None and not user.has(PERM_PAYROLL_READ):
+            note_match = and_(or_(Cashflow.entry_source.is_(None), Cashflow.entry_source != "PAYROLL"), note_match)
         conditions = [
             func.lower(Cashflow.flow_no).like(pattern, escape=escape),
             func.lower(Cashflow.category).like(pattern, escape=escape),
-            func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape),
+            note_match,
             func.lower(Order.order_no).like(pattern, escape=escape),
         ]
         if amount is not None:

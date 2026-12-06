@@ -130,6 +130,17 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("手机点击客户整行进入详情并返回列表", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media) }));
+    renderLight(<CustomersPage />, { user: "admin" });
+    const row = await screen.findByRole("button", { name: /张三/ });
+    expect(screen.queryByRole("button", { name: "更多字段" })).toBeNull();
+    await userEvent.click(row);
+    expect(await screen.findByText("经营概览")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "返回客户列表" }));
+    expect(await screen.findByRole("button", { name: /张三/ })).toBeVisible();
+  });
   it("桌面合作方列表显示接口返回的数量统计", async () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue({
       ...pageResponse(counterparties), total: 23, month_count: 7, today_count: 2,
@@ -660,10 +671,12 @@ describe("CustomersPage：权限门控与写操作", () => {
     for (const mobile of [false, true]) {
       matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
       const view = renderLight(<CustomersPage />, { user: role });
-      const row = (await screen.findByText("CUS-0001")).closest("tr") as HTMLElement;
-      expect(Boolean(screen.queryByRole("button", { name: "新建客户" }))).toBe(create);
-      if (mobile) await ui.click(within(row).getByText("操作", { selector: "summary" }));
-      expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
+      const item = await screen.findByText("CUS-0001");
+      expect(Boolean(screen.queryByRole("button", { name: mobile ? "新建" : "新建客户" }))).toBe(create);
+      if (mobile) await ui.click(item.closest("button")!);
+      const row = mobile ? (await screen.findByText("客户详情")).closest("section")! : item.closest("tr")!;
+      if (mobile) await within(row).findByText("经营概览");
+      if (!mobile) expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
       expect(Boolean(within(row).queryByRole("button", { name: "合并" }))).toBe(merge);
       expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(update);
       view.unmount();

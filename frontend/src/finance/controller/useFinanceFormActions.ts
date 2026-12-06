@@ -31,7 +31,6 @@ export function useFinanceFormActions({ load, reconciliations, write }: FinanceF
     reconciliation.resolveTarget,
     deposit.returnTarget,
     deposit.lossTarget,
-    deposit.cancelTarget,
     write.clearError,
   ]);
 

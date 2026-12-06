@@ -13,11 +13,14 @@ import { OverviewTab } from "./overview/OverviewTab";
 import { CashflowTab } from "./cashflow/CashflowTab";
 import { DepositSection } from "./deposits/DepositSection";
 import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
-import { CancelModal, DepositModal, LossModal, ReleaseModal } from "./deposits/DepositModals";
+import { PayrollPanel } from "./payroll/PayrollPanel";
+import { useSession } from "../shared/state/session";
+import { DepositModal, LossModal, ReleaseModal } from "./deposits/DepositModals";
 import { TransferModal } from "./overview/TransferModal";
 import { ReconciliationModal, ResolveModal } from "./reconciliation/ReconciliationModals";
 export function FinancePage({ active = true }: { active?: boolean } = {}) {
   const mobile = useMobileViewport();
+  const { can } = useSession();
   const periodState = useBusinessPeriod();
   const [activeTab, setActiveTab] = useState("overview");
   const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows");
@@ -44,6 +47,7 @@ export function FinancePage({ active = true }: { active?: boolean } = {}) {
             children: <CashflowTab ctrl={ctrl} periodState={periodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
+          ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} reloadFunds={ctrl.reloadFunds} /> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },
           { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} /> },
         ]}
@@ -54,7 +58,6 @@ export function FinancePage({ active = true }: { active?: boolean } = {}) {
       <ResolveModal ctrl={ctrl} />
       <ReleaseModal ctrl={ctrl} />
       <LossModal ctrl={ctrl} />
-      <CancelModal ctrl={ctrl} />
     </section>
     </DataTableLoadingProvider>
   );

@@ -198,13 +198,13 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("取消原因"), "   ");
-    expect(within(modal).getByText(/按实际退回金额冲销/)).toBeInTheDocument();
-    await ui.click(within(modal).getByRole("button", { name: /确认冲销/ }));
+    expect(within(modal).getByText(/按实际退回金额登记退款/)).toBeInTheDocument();
+    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
     expect(await within(modal).findByText("请填写取消原因")).toBeInTheDocument();
     expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
     await ui.clear(within(modal).getByLabelText("取消原因"));
     await ui.type(within(modal).getByLabelText("取消原因"), "取消");
-    await ui.click(within(modal).getByRole("button", { name: /确认冲销/ }));
+    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
       21,
@@ -231,7 +231,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("取消原因"), "取消入库回归");
-    await ui.click(within(modal).getByRole("button", { name: /确认冲销/ }));
+    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "100", pool_id: 3 }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("入库已取消，账号已退出库存"));
@@ -245,7 +245,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "0.00", reason: "取消交易" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.not.objectContaining({ pool_id: expect.anything() }), expect.stringMatching(/^[0-9a-f]{32}$/));
   });
@@ -258,11 +258,11 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await clickOperation(rowOf(1), "取消");
     const modal = await screen.findByRole("dialog", { name: /取消入库登记/ });
     await ui.type(within(modal).getByLabelText("取消原因"), "取消交易");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
     expect(await within(modal).findByText(/网络超时/)).toBeInTheDocument();
-    await waitFor(() => expect(within(modal).getByRole("button", { name: "确认冲销" })).not.toHaveClass("ant-btn-loading"));
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "确认退款" })).not.toHaveClass("ant-btn-loading"));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(2));
     const [first, retry] = vi.mocked(ordersApi.inventoryOffsale).mock.calls;
     expect(retry).toEqual(first);
@@ -288,7 +288,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const optional = within(modal).getByLabelText("可选数字");
     await ui.type(optional, "17");
     await ui.clear(optional);
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21,
       expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     expect(orderFormFieldsApi.list).toHaveBeenCalledWith("INVREFUND", true);

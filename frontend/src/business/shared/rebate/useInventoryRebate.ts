@@ -41,7 +41,6 @@ export function useInventoryRebate(props: {
   const sourceOrderId = props.account?.source_order_id;
   const createWrite = useKeyedAsyncAction("rebate-create", accountKey);
   const editWrite = useKeyedAsyncAction("rebate-edit", accountKey);
-  const deleteWrite = useKeyedAsyncAction("rebate-delete", accountKey);
   const submitting = createWrite.pending;
   const editSubmitting = editWrite.pending;
   const [editError, setEditError] = useState<{ message: string; code?: string } | null>(null);
@@ -206,29 +205,6 @@ export function useInventoryRebate(props: {
     });
   };
 
-  const removeRebate = async (target: Rebate) => {
-    const account = props.account;
-    if (!account) return;
-    const submittedSession = session.current();
-    await deleteWrite.run(async () => {
-      setEditError(null);
-      try {
-        await rebatesApi.remove(target.id);
-        if (session.isCurrent(submittedSession)) {
-          setRebates((current) => current.filter((item) => item.id !== target.id));
-          if (editTarget?.id === target.id) setEditTarget(null);
-        }
-        appMessage.success("误登记返点已撤销");
-        void Promise.resolve().then(() => props.onCreated(account))
-          .catch(() => appMessage.warning("返点已撤销，但刷新失败，请手动刷新"));
-      } catch (cause) {
-        const error = normalizeError(cause);
-        if (session.isCurrent(submittedSession)) setEditError(error);
-        else appMessage.error(`${account.source_order_no ?? `账号 ${account.id}`}：${error.message}`);
-      }
-    });
-  };
-
   const close = () => {
     session.invalidate();
     detailsRequest.invalidate();
@@ -249,7 +225,7 @@ export function useInventoryRebate(props: {
   return {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
     loading, error, form, editForm, formId, rebateOptions, availableKinds, employees,
-    rebates, editTarget, editError, editSubmitting, deleteWrite, submitting,
-    submit, submitEdit, removeRebate, close, startEdit, setEditTarget, setEditError,
+    rebates, editTarget, editError, editSubmitting, submitting,
+    submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   };
 }

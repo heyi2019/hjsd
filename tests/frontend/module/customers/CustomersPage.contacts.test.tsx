@@ -130,7 +130,7 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：联系方式直接展示", () => {
-  it("客户列配置在桌面排序、手机摘要和更多字段中保持生效", async ({ onTestFinished }) => {
+  it("客户列配置在桌面排序和手机摘要中保持生效，详情显示完整资料", async ({ onTestFinished }) => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const scope = { code: "CUSTOMER", label: "客户" };
     const config = { ...scope, columns: [
@@ -158,17 +158,14 @@ describe("CustomersPage：联系方式直接展示", () => {
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
     }));
     renderLight(<CustomersPage />, { user: "admin" });
-    const row = within(await screen.findByRole("row", { name: /张三/ }));
-    await user.click(row.getByText("操作", { selector: "summary" }));
-    expect(row.getByRole("button", { name: "详情" })).toBeVisible();
-    expect(row.getByText("状态")).toBeVisible();
+    const row = within(await screen.findByRole("button", { name: /张三/ }));
     expect(row.queryByText("CUS-0001")).toBeNull();
     expect(row.queryByText("13800008888")).toBeNull();
-    await user.click(row.getByRole("button", { name: "更多字段" }));
-    expect(row.getByText("13800008888")).toBeVisible();
-    expect(row.getByText("zhangsan").compareDocumentPosition(row.getByText("13800008888"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(row.queryByText("10001")).toBeNull();
-    expect(row.queryByText("CUS-0001")).toBeNull();
+    await user.click(row.getByText("张三"));
+    const detail = (await screen.findByText("客户详情")).closest("section")!;
+    expect(await within(detail).findByText("13800008888")).toBeVisible();
+    expect(within(detail).getByText("zhangsan")).toBeVisible();
+    expect(within(detail).getByText("10001")).toBeVisible();
   });
 
   it("列表直接展示完整联系方式，不提供额外揭示动作", async () => {

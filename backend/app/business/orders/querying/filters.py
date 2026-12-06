@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
-from app.business.profit_allocation.ledger_status import AllocationStatus, confirmed_allocation_ids
-from app.shared.profit_allocation import allocation_block_reason
-from app.domain.trade_models.installment import Installment
+from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 from decimal import Decimal
 
 from sqlalchemy import Numeric, case, cast, exists, func, or_, select
@@ -155,13 +153,5 @@ def order_list_statement(
                         trade_date_from=trade_date_from, trade_date_to=trade_date_to)
     if allocation_status is None:
         return stmt
-    latest_contract_status = (
-        select(Installment.status).where(Installment.order_id == Order.id)
-        .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
-    )
-    candidates = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).add_columns(latest_contract_status)
-    eligible = [order for order, contract in session.execute(candidates)
-                if allocation_block_reason(order.status, contract) is None]
-    confirmed = confirmed_allocation_ids(session, eligible)
-    matched = confirmed if allocation_status == "allocated" else {order.id for order in eligible} - confirmed
-    return stmt.where(Order.id.in_(matched))
+    matched = matching_allocation_orders(session, stmt, allocation_status)
+    return stmt.where(Order.id.in_([order.id for order in matched]))

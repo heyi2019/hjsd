@@ -39,6 +39,8 @@ def _assert_editable_studio_cashflow(
     action: str,
 ) -> Cashflow:
     flow = _get_cashflow(session, cashflow_id, user)
+    if flow.entry_source == "PAYROLL":
+        raise Validation("工资发放流水已锁定，不可更改", details={"cashflow_id": flow.id})
     if (
         flow.ledger_type != CashflowLedgerType.STUDIO.value
         or flow.order_id is not None

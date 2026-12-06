@@ -120,6 +120,8 @@ DECLARED_DB_FILES = {
     "test_migration.py",
     "test_migration_dictionary_forms.py",
     "test_migration_finance_profit.py",
+    "test_payroll_migration.py",  # 工资迁移测试连接独立测试库
+    "test_payroll_concurrency.py",  # 工资并发测试自建临时数据库
     "test_numbering.py",
     # 并发测试额外创建临时数据库并使用独立连接，必须排除在不连库通道之外。
     "test_installment_payment_concurrency.py",

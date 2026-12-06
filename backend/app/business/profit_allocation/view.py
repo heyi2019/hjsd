@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.payroll import PayrollOrderLock
 from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
@@ -38,7 +39,12 @@ def get_allocations_view(
     rows, amounts, rates, needs_adjustment = calculate_distribution(
         stored, terms["order_profit"], terms["company_rate"],
     )
-    zero_profit = terms["order_profit"] == 0
+    payroll_lock = session.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == order.id))
+    if payroll_lock:
+        amounts = {int(key): Decimal(value) for key, value in payroll_lock.snapshot["row_amounts"].items()}
+        rates = {int(key): Decimal(value) for key, value in payroll_lock.snapshot["row_rates"].items()}
+        needs_adjustment = False
+    zero_profit = (Decimal(payroll_lock.snapshot["profit"]) == 0) if payroll_lock else terms["order_profit"] == 0
     items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
               "allocation_type": row.allocation_type, "allocation_rate": str(rates[row.id] if zero_profit else 0),
               "allocation_amount": str(amounts[row.id]), "total_rate": "0", "total_amount": "0"} for row in rows]
@@ -61,6 +67,8 @@ def get_allocations_view(
     configured_staff = [row for row in stored if row.user_id is not None and row.allocation_type in {"BUY", "SELL", "OPERATION"}]
     last = max(configured_staff, key=lambda row: row.id) if use_remainder and configured_staff else None
     block_reason = order_allocation_block_reason(session, order)
+    if payroll_lock:
+        block_reason = "该订单利润分配已随工资结算锁定，不可更改"
     return {"items": items, "total": len(items), "totals_by_type": totals_by_type,
             "action_candidates": candidates,
             "company_rate_editable": rule is not None and rule.rule_type == "profit_allocation_rule_01", "sale_date": sale_date,

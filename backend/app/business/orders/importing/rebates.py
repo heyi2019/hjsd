@@ -100,6 +100,7 @@ def import_rebates(
             reversals = source_cashflows.get((order_no, "REVERSAL", original_no), []) if len(flows) == 1 else []
             if len(flows) != 1 or len(reversals) != 1:
                 raise Validation("已撤销返点缺少唯一的原收入及冲销流水", details={"sheet": sheet, "row": row_number})
+            raise Validation("冲销已下线，请先移除已撤销返点及其关联流水", details={"sheet": sheet, "row": row_number})
         try:
             amount = to_money(row.get("返点金额", ""))
             raw_date = row.get("收到日期", "").strip()

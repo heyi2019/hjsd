@@ -131,7 +131,7 @@ def _totals(client, headers, **params):
 @pytest.mark.parametrize("endpoint", ["/api/cashflows", "/api/cashflows/studio-summary"], ids=["ledger", "studio"])
 def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_client, headers, endpoint):
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
+    from _historical_reversal import historical_reversal as reverse_cashflow
     from app.finance.cashflow.writes.studio import delete_cashflow
     from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
 

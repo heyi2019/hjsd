@@ -157,6 +157,16 @@ def test_template_includes_visible_columns_required_identifiers_and_selected_det
     assert "返点单号" in [cell.value for cell in workbook["返点明细"][1]]
     assert "资金账户编码" in [cell.value for cell in workbook["返点明细"][1]]
     assert {"流水号", "核算属性", "来源类型", "资金账户编码"}.issubset({cell.value for cell in workbook["资金明细"][1]})
+    for sheet_name, column_name, retired in (("资金明细", "核算属性", "REVERSAL"),
+                                              ("资金明细", "来源类型", "REVERSAL"),
+                                              ("返点明细", "返点状态", "REVERSED")):
+        sheet = workbook[sheet_name]
+        column = next(cell.column for cell in sheet[1] if cell.value == column_name)
+        validation = next(rule for rule in sheet.data_validations.dataValidation if sheet.cell(2, column).coordinate in rule.sqref)
+        reference = workbook.defined_names[validation.formula1].attr_text
+        option_sheet, address = reference.rsplit("!", 1)
+        choices = [cell.value for row in workbook[option_sheet.strip("'")][address.replace("$", "")] for cell in row]
+        assert retired not in choices
     assert parse_order_import("模板.xlsx", content)["main"].headers == tuple(headers)
 
 

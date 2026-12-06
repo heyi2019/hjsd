@@ -1,4 +1,4 @@
-"""REVERSAL-02 同一笔流水的冲销、编辑和删除必须串行检查。"""
+"""REVERSAL-02 资金流水并发操作保持一致，禁止新增冲销。"""
 
 from _deposit_test_data import deposit_counterparty
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
@@ -191,7 +191,7 @@ def test_concurrency_template_creates_independent_databases(v1_engine, concurren
 
 
 @pytest.mark.parametrize("action", ["reverse", "edit", "delete"])
-@pytest.mark.parametrize("first_action", ["reverse", "delete"])
+@pytest.mark.parametrize("first_action", ["delete"])
 def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_schema_template, action, first_action):
     database = f"heijin_cashflow_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -248,10 +248,14 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
             else:
                 delete_cashflow(first, flow_id, expected=expected, actor="pytest")
             future = executor.submit(competing_action)
-            assert waiting.wait(10), "并发请求未到达流水校验"
-            first.commit()
-            release.set()
-            assert future.result(timeout=10) == "rejected"
+            if action == "reverse":
+                assert future.result(timeout=10) == "rejected"
+                first.commit()
+            else:
+                assert waiting.wait(10), "并发请求未到达流水校验"
+                first.commit()
+                release.set()
+                assert future.result(timeout=10) == "rejected"
 
         with factory() as session:
             original = session.get(Cashflow, flow_id)

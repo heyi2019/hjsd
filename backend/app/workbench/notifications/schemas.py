@@ -12,6 +12,7 @@ class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    is_pinned: bool = False
     notification_no: str
     recipient_user_id: int
     notification_type: str

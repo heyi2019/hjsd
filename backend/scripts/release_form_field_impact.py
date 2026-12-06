@@ -9,6 +9,34 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
+def verify_0011_options(before, after, *, migration_applied):
+    """仅允许合并迁移声明的字典删除、账户状态文案和废弃属性移除。"""
+    retired = {"STUDIO_EXPENSE_POOL", "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY"}
+    affected = retired | {"POOL_STATUS", "FUND_FLOW_ACCOUNTING_ATTRIBUTE"}
+    if not isinstance(before, dict) or not isinstance(after, dict) or set(before) - affected or set(after) - affected:
+        raise ValueError("0011 字典快照格式异常")
+    expected = dict(before)
+    if migration_applied:
+        for code in retired:
+            expected.pop(code, None)
+        statuses = expected.get("POOL_STATUS")
+        if isinstance(statuses, list):
+            labels = {"ACTIVE": "启用", "DISABLED": "停用"}
+            expected["POOL_STATUS"] = [
+                {**item, "label": labels[item["value"]]}
+                if isinstance(item, dict) and item.get("value") in labels else item
+                for item in statuses
+            ]
+        attributes = expected.get("FUND_FLOW_ACCOUNTING_ATTRIBUTE")
+        if isinstance(attributes, list):
+            expected["FUND_FLOW_ACCOUNTING_ATTRIBUTE"] = [
+                item for item in attributes
+                if not isinstance(item, dict) or item.get("value") not in {"EXTERNAL_FUNDING", "SERVICE_REVENUE"}
+            ]
+    if after != expected:
+        raise ValueError("0011 字典存在未声明的变更")
+
+
 def verify_lead_status_options(before, after, *, migration_applied):
     """Only the 0010 correction to the legacy OPEN label is permitted."""
     if before is None:

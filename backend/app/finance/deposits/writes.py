@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.orders.participants import resolve_counterparty
+from app.business.orders.participants import resolve_counterparty, resolve_customer_role
 from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, PermissionDenied, Validation
@@ -24,13 +24,15 @@ from app.domain.enums import (
     Direction,
 )
 from app.domain.foundation import Pool
+from app.domain.options import OptionSet
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.customers.counterparty.counterparties import assert_counterparty_usable
-from app.finance.deposit_schemas import DepositCounterpartyInput
+from app.customers.profiles.customer_merge import assert_customer_usable
+from app.finance.deposit_schemas import DepositCounterpartyInput, DepositCustomerInput
 
 from .flows import new_deposit_flow
 from ._shared import (
@@ -44,6 +46,17 @@ from ._shared import (
 
 
 # --------------------------------------------------------------------- 押金
+_CUSTOMER_UNSET = object()
+
+
+def _validate_party_source(session: Session, code: str, value: str | None, label: str) -> None:
+    if not value or not value.strip():
+        raise Validation(f"请选择{label}", details={"field": "source"})
+    setting = session.scalar(select(OptionSet).where(OptionSet.code == code))
+    if not setting or not any(option.get("value") == value and not option.get("disabled") for option in (setting.options or [])):
+        raise Validation(f"{label}无效或已停用，请重新选择", details={"field": "source"})
+
+
 def _deposit_counterparty_id(
     session: Session, ledger_type: str, counterparty_id: int | None,
     draft: DepositCounterpartyInput | None, user: CurrentUser | None,
@@ -53,12 +66,23 @@ def _deposit_counterparty_id(
             raise Validation("合作方只能选择已有档案或填写新建资料", details={"field": "counterparty_id"})
         if user is None:
             raise PermissionDenied("请登录后登记合作方")
+        _validate_party_source(session, "SUPPLIER_SOURCE", draft.source, "合作方来源")
         counterparty_id = resolve_counterparty(session, draft, user, update_contacts=False)
-    if ledger_type == CashflowLedgerType.BUSINESS.value and counterparty_id is None:
-        raise Validation("业务押金必须填写合作方", details={"field": "counterparty_id"})
+    if ledger_type == CashflowLedgerType.STUDIO.value and counterparty_id is None:
+        raise Validation("工作室运营押金必须填写合作方", details={"field": "counterparty_id"})
     if counterparty_id is not None:
         assert_counterparty_usable(session, counterparty_id)
     return counterparty_id
+
+
+def _deposit_customer_id(session: Session, draft: DepositCustomerInput, user: CurrentUser | None) -> int:
+    if user is None:
+        raise PermissionDenied("请登录后登记客户")
+    _validate_party_source(session, "CUSTOMER_SOURCE", draft.source, "客户来源")
+    resolved = resolve_customer_role(session, draft, user, confirm_disabled_match=True)
+    assert resolved is not None
+    assert_customer_usable(session, resolved[0], user=user)
+    return resolved[0]
 
 
 def _validate_deposit_input(
@@ -91,6 +115,8 @@ def create_deposit(
     actor: str,
     ledger_type: str = CashflowLedgerType.BUSINESS.value,
     counterparty_id: int | None = None,
+    customer_id: int | None = None,
+    customer_input: DepositCustomerInput | None = None,
     counterparty_input: DepositCounterpartyInput | None = None,
     source_order_id: int | None = None,
     expected_release_on: date | None = None,
@@ -103,10 +129,17 @@ def create_deposit(
         session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
         counterparty_id=counterparty_id, counterparty_input=counterparty_input, source_order_id=source_order_id, user=user,
     )
+    if customer_input is not None:
+        if customer_id is not None:
+            raise Validation("客户只能选择已有档案或填写新建资料", details={"field": "customer_id"})
+        customer_id = _deposit_customer_id(session, customer_input, user)
+    elif customer_id is not None:
+        assert_customer_usable(session, customer_id, user=user)
     deposit = Deposit(
         pool_id=pool.id,
         ledger_type=normalized_ledger_type,
         counterparty_id=counterparty_id,
+        customer_id=customer_id,
         source_order_id=source_order_id,
         paid_amount=money,
         returned_amount=Decimal("0"),
@@ -118,7 +151,7 @@ def create_deposit(
         form_extra=validate_form_extra(
             session, order_type_code="FUNDDEPOSIT", values=form_extra,
             context={"pool_id": pool_id, "amount": amount, "paid_on": paid_on,
-                     "ledger_type": ledger_type, "counterparty_id": counterparty_id,
+                     "ledger_type": ledger_type, "counterparty_id": counterparty_id, "customer_id": customer_id,
                      "source_order_id": source_order_id, "expected_release_on": expected_release_on,
                      "note": note, "operator_user_ids": operator_user_ids},
         ) or None,
@@ -139,7 +172,7 @@ def create_deposit(
         entity_type="deposit",
         entity_id=str(deposit.id),
         actor=actor,
-        after={"pool": pool.code, "amount": str(money)},
+        after={"pool": pool.code, "amount": str(money), "customer_id": customer_id},
     )
     operation = upsert_operation_operators(
         session,
@@ -185,6 +218,8 @@ def update_deposit(
     actor: str,
     ledger_type: str = CashflowLedgerType.BUSINESS.value,
     counterparty_id: int | None = None,
+    customer_id: int | None | object = _CUSTOMER_UNSET,
+    customer_input: DepositCustomerInput | None = None,
     counterparty_input: DepositCounterpartyInput | None = None,
     source_order_id: int | None = None,
     expected_release_on: date | None = None,
@@ -194,6 +229,14 @@ def update_deposit(
     user: CurrentUser | None = None,
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
+    if customer_input is not None:
+        if customer_id is not _CUSTOMER_UNSET and customer_id is not None:
+            raise Validation("客户只能选择已有档案或填写新建资料", details={"field": "customer_id"})
+        effective_customer_id = _deposit_customer_id(session, customer_input, user)
+    else:
+        effective_customer_id = deposit.customer_id if customer_id is _CUSTOMER_UNSET else customer_id
+    if customer_input is None and effective_customer_id is not None and effective_customer_id != deposit.customer_id:
+        assert_customer_usable(session, effective_customer_id, user=user)
     money, normalized_ledger_type, pool, counterparty_id = _validate_deposit_input(
         session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
         counterparty_id=counterparty_id, counterparty_input=counterparty_input, source_order_id=source_order_id, user=user,
@@ -217,7 +260,7 @@ def update_deposit(
         session, order_type_code="FUNDDEPOSIT",
         values=effective_extra,
         context={"pool_id": pool_id, "amount": amount, "paid_on": paid_on,
-                 "ledger_type": ledger_type, "counterparty_id": counterparty_id,
+                 "ledger_type": ledger_type, "counterparty_id": counterparty_id, "customer_id": effective_customer_id,
                  "source_order_id": source_order_id, "expected_release_on": expected_release_on,
                  "note": note, "operator_user_ids": operator_user_ids},
     )
@@ -227,6 +270,7 @@ def update_deposit(
         "amount": str(to_money(deposit.paid_amount)),
         "paid_on": deposit.paid_on.isoformat(),
         "counterparty_id": deposit.counterparty_id,
+        "customer_id": deposit.customer_id,
         "source_order_id": deposit.source_order_id,
         "expected_release_on": deposit.expected_release_on.isoformat() if deposit.expected_release_on else None,
         "note": deposit.note,
@@ -234,6 +278,7 @@ def update_deposit(
     deposit.pool_id = pool.id
     deposit.ledger_type = normalized_ledger_type
     deposit.counterparty_id = counterparty_id
+    deposit.customer_id = effective_customer_id
     deposit.source_order_id = source_order_id
     deposit.paid_amount = money
     deposit.paid_on = paid_on
@@ -262,6 +307,7 @@ def update_deposit(
             "amount": str(money),
             "paid_on": paid_on.isoformat(),
             "counterparty_id": counterparty_id,
+            "customer_id": effective_customer_id,
             "source_order_id": source_order_id,
             "expected_release_on": expected_release_on.isoformat() if expected_release_on else None,
             "note": note,

@@ -478,6 +478,24 @@ def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
         import_cashflows(seeded_db, tables, [], {"DG0969": "update"}, user)
 
 
+def test_import_rejects_reversal_cashflow(seeded_db):
+    from datetime import date
+    from app.business.orders.importing.cashflows import import_cashflows
+    from app.core.security import CurrentUser
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.order import Order
+
+    seeded_db.add(Order(order_no="DG0969", order_type="DG", trade_date=date(2026, 1, 1)))
+    seeded_db.flush()
+    pool = seeded_db.query(Pool).filter(Pool.is_default.is_(True)).one()
+    fields = ("订单号", "流水号", "方向", "来源类型", "来源编号", "业务类别编码", "核算属性", "金额", "时间", "资金账户编码")
+    values = ("DG0969", "ZC09690", "支出", "REVERSAL", "SR09690", "REVERSAL", "REVERSAL", "10", "2026-01-01", pool.code)
+    tables = {"cashflows": parser.ImportTable(fields, (parser.ImportRow("资金明细", 2, values),))}
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    with pytest.raises(Validation, match="冲销已下线"):
+        import_cashflows(seeded_db, tables, [], {"DG0969": "update"}, user)
+
+
 def test_manual_cashflow_import_preserves_accounting_and_does_not_duplicate(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.foundation import Pool
@@ -723,6 +741,7 @@ def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, header
 @pytest.mark.parametrize(("category", "attribute", "amount", "message"), [
     ("BAD-KEY", "OTHER_INCOME", "1", "业务类别"),
     ("OTHER", "NO_SUCH_ATTRIBUTE", "1", "核算属性"),
+    ("OTHER", "EXTERNAL_FUNDING", "1", "核算属性"),
     ("OTHER", "OTHER_INCOME", "not-money", "金额"),
     ("OTHER", "OTHER_INCOME", "-1", "金额"),
     ("OTHER", "OTHER_INCOME", "0", "金额"),
@@ -916,12 +935,8 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
         tuple(ImportRow("资金明细", i + 2, flow) for i, flow in enumerate(flows)))
     tables = {"rebates": rebate, "events": events, "cashflows": cashflows}
     if valid:
-        assert import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True) == (1, 0)
-        from app.domain.trade_models.deposit_rebate import RebateRecord
-        from app.finance.rebate.rebates import delete_rebate
-        stored = seeded_db.scalar(select(RebateRecord).where(RebateRecord.rebate_no == number))
-        delete_rebate(seeded_db, stored.id, actor="pytest", user=user, reversed_on=date(2026, 10, 18))
-        assert import_rebates(seeded_db, tables, [], {order.order_no: "update"}, user, include_events=True, include_cashflows=True) == (0, 1)
+        with pytest.raises(Validation, match="冲销已下线"):
+            import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True)
     else:
         with pytest.raises(Validation, match="缺少唯一的原收入及冲销流水"):
             import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True)

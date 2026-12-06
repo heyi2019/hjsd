@@ -11,6 +11,7 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,
+  ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
   CASHFLOW_CATEGORY_LABEL,
   FUND_FLOW_SOURCE_LABEL,
   STUDIO_EXPENSE_ITEM_SET,
@@ -78,7 +79,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const cashflowCategoryOptions = [
     {
       label: "业务类别",
-      options: Object.entries(CASHFLOW_CATEGORY_LABEL).map(([value, label]) => ({ value, label })),
+      options: ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
     },
     {
       label: "工作室类别",
@@ -107,7 +108,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       render: (v: string) => (v === "IN" ? "收入" : "支出"),
     },
     { title: "金额", dataIndex: "amount", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "来源", dataIndex: "source", render: (v: string | null | undefined) => configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
+    { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
 

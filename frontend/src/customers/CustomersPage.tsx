@@ -1,6 +1,7 @@
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
+import { MemoryRouter, useInRouterContext, useMatch } from "react-router-dom";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
 import "@h5/customers/MobileCustomerLists.css";
@@ -12,20 +13,30 @@ import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 
-export function CustomersPage({
-  active = true,
-  focusCustomerId,
-  focusCounterpartyId,
-  customerOrderFilter,
-  onClearCustomerOrderFilter,
-}: {
+export function CustomersPage(props: CustomersPageProps = {}) {
+  const routed = useInRouterContext();
+  return routed ? <CustomersPageContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomersPageContent {...props} /></MemoryRouter>;
+}
+
+type CustomersPageProps = {
   active?: boolean;
   focusCustomerId?: number;
   focusCounterpartyId?: number;
   customerOrderFilter?: { from?: string; to?: string };
   onClearCustomerOrderFilter?: () => void;
-} = {}) {
+};
+
+function CustomersPageContent({
+  active = true,
+  focusCustomerId,
+  focusCounterpartyId,
+  customerOrderFilter,
+  onClearCustomerOrderFilter,
+}: CustomersPageProps) {
   const mobile = useMobileViewport();
+  const counterpartyDetail = useMatch("/customers/counterparties/:id");
+  const leadDetail = useMatch("/customers/leads/:id");
+  const customerDetail = useMatch("/customers/profiles/:id");
   const focusedCustomerId = focusCustomerId;
   const focusedCounterpartyId = focusCounterpartyId;
   const periodState = useBusinessPeriod();
@@ -43,11 +54,17 @@ export function CustomersPage({
     useAllPeriods: () => { setOrderEntryAll(false); periodState.useAllPeriods(); },
   };
   const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间" state={createdPeriodState} showAll />;
-  const [activeTab, setActiveTab] = useState(focusedCounterpartyId ? "counterparties" : "customers");
+  const [activeTab, setActiveTab] = useState(mobile && leadDetail ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId ? "counterparties" : "customers");
   useEffect(() => {
     if (focusedCounterpartyId) setActiveTab("counterparties");
     else if (focusedCustomerId || customerOrderFilter) setActiveTab("customers");
   }, [focusedCounterpartyId, focusedCustomerId, Boolean(customerOrderFilter), customerOrderFilter?.from, customerOrderFilter?.to]);
+  useEffect(() => {
+    if (!mobile) return;
+    if (leadDetail) setActiveTab("leads");
+    else if (counterpartyDetail) setActiveTab("counterparties");
+    else if (customerDetail) setActiveTab("customers");
+  }, [mobile, leadDetail?.pathname, counterpartyDetail?.pathname, customerDetail?.pathname]);
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>

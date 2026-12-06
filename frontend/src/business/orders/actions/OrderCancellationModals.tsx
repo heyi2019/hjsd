@@ -50,8 +50,8 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       onCancel={closeCancelTransaction}
       onFinish={(values) => void submitCancelTransaction({ ...values, cancelled_on: cancelForm.getFieldValue("cancelled_on") })}
       description={cancelScope === "INVREFUND"
-        ? <p className="muted">按实际退回金额冲销买入流水（剩余可冲 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}）；取消后账号退出库存，原有资金收支仍计入利润。</p>
-        : <p className="muted">将冲销来源订单的售出流水（¥{money(sharedCancellationEvent?.remaining ?? "0.00")}），退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}
+        ? <p className="muted">按实际退回金额登记退款（剩余可退 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}）；取消后账号退出库存，原有资金收支仍计入利润。</p>
+        : <p className="muted">可退客户金额 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}，退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}
     />
   );
 }
@@ -112,8 +112,8 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
             {cancelInstallmentTarget
               ? cancelRefundIntro()
               : cancelScope === "INVREFUND"
-                ? "冲销入库流水，金额进入公司钱包；可按原资金账户入账，也可做部分冲销。"
-                : "冲销售出流水，金额退还客户；可按原资金账户退款，也可做部分冲销。"}
+                ? "登记入库退款，退回金额进入所选资金账户，可登记部分退款。"
+                : "登记售出退款，金额退还客户，可登记部分退款。"}
           </Typography.Paragraph>
           {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
             <div className="order-cancel-meta">
@@ -124,7 +124,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
                 rules={[{ required: true, message: cancelScope === "INVREFUND" ? "请选择入库流水" : "请选择售出流水" }]}
               >
                 <Select
-                  placeholder={cancelScope === "INVREFUND" ? "请选择入库流水" : "请选择被冲销动作"}
+                  placeholder={cancelScope === "INVREFUND" ? "请选择入库流水" : "请选择退款对应的动作"}
                   options={cancelableEventsForScope(cancelOrderTarget, cancelScope).map(({ event, remaining }) => ({
                     value: event.id,
                     label: `${executionActionLabel(event.event_type, cancelOrderTarget.order_type)} · ${event.event_no} · ¥${money(event.amount)}（剩余可冲 ¥${money(remaining)}）`,
@@ -140,7 +140,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
                   }}
                 />
               </CfgItem>
-              <CfgItem name={cancelScope === "INVREFUND" ? "refund_amount" : "cancel_amount"} label={cancelScope === "INVREFUND" ? "入账金额" : "退款金额"} rules={requiredMoneyRules(cancelScope === "INVREFUND" ? "入账金额" : "退款金额")} tooltip="留空或填剩余可冲金额为全额冲销；小于剩余金额即为部分冲销">
+              <CfgItem name={cancelScope === "INVREFUND" ? "refund_amount" : "cancel_amount"} label={cancelScope === "INVREFUND" ? "入账金额" : "退款金额"} rules={requiredMoneyRules(cancelScope === "INVREFUND" ? "入账金额" : "退款金额")} tooltip="填写剩余可退金额为全额退款；小于剩余金额即为部分退款">
                 <MoneyInput aria-label={cancelScope === "INVREFUND" ? "入账金额" : "退款金额"} placeholder={cancelScope === "INVREFUND" ? "请输入入账金额" : "请输入退款金额"} />
               </CfgItem>
               <CfgItem alwaysActive name="pool_id" label={cancelScope === "INVREFUND" ? "入账账户" : "收款账户"} rules={[{ required: true, message: cancelScope === "INVREFUND" ? "请选择入账账户" : "请选择收款账户" }]}>

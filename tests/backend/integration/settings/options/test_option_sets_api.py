@@ -206,6 +206,64 @@ def test_seeded_order_event_dictionary_excludes_retired_cost(seeded_client, seed
     assert seeded_client.delete(f"{OPTION_SETS}/BUSINESS_PERIOD", headers=headers).status_code == 422
 
 
+def test_period_change_preserves_payroll_current_period_until_next_boundary(seeded_client, seeded_db, headers):
+    from datetime import date, timedelta
+    from app.domain.payroll import PayrollPeriodPolicy
+    from app.shared.business_period import business_period
+    seed_catalog(seeded_db, actor="pytest")
+    seeded_db.commit()
+    today = date.today()
+    old_start, old_end = business_period(today, 16)
+    result = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
+                          json={"options": [{"value": "start_day", "label": "1"}]}, headers=headers)
+    assert result.status_code == 200, result.text
+    records = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)).all()
+    assert [(record.effective_from, record.start_day) for record in records] == [(date(1, 1, 1), 16), (old_end + timedelta(days=1), 1)]
+    result = seeded_client.get(f"/api/payroll/periods/{old_start.isoformat()}", headers=headers)
+    assert result.status_code == 200, result.text
+    assert result.json()["period_end"] == old_end.isoformat()
+
+
+def test_period_change_rejects_existing_future_payroll(seeded_client, seeded_db, headers):
+    from datetime import date, timedelta
+    from app.domain.payroll import PayrollStatement
+    from app.shared.business_period import business_period
+    seed_catalog(seeded_db, actor="pytest")
+    seeded_db.flush()
+    _, end = business_period(date.today(), 16)
+    seeded_db.add(PayrollStatement(month=end + timedelta(days=1), user_id=1,
+                                   created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    result = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
+                          json={"options": [{"value": "start_day", "label": "1"}]}, headers=headers)
+    assert result.status_code == 422
+
+
+def test_repeated_start_day_changes_replace_pending_payroll_policy(seeded_client, seeded_db, headers):
+    from datetime import date, timedelta
+    from app.domain.payroll import PayrollPeriodPolicy
+    from app.shared.business_period import business_period
+    seed_catalog(seeded_db, actor="pytest")
+    seeded_db.commit()
+    current_start, current_end = business_period(date.today(), 16)
+    for day in ("1", "20"):
+        response = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
+                                json={"options": [{"value": "start_day", "label": day}]}, headers=headers)
+        assert response.status_code == 200, response.text
+    policies = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)
+                                 .execution_options(populate_existing=True)).all()
+    assert [(row.effective_from, row.start_day) for row in policies] == [
+        (date(1, 1, 1), 16), (current_end + timedelta(days=1), 20)]
+    current = seeded_client.get(f"/api/payroll/periods/{current_start.isoformat()}", headers=headers)
+    assert current.status_code == 200 and current.json()["period_end"] == current_end.isoformat()
+    restored = _put_options(seeded_client, f"{OPTION_SETS}/BUSINESS_PERIOD",
+                            json={"options": [{"value": "start_day", "label": "16"}]}, headers=headers)
+    assert restored.status_code == 200, restored.text
+    policies = seeded_db.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)
+                                 .execution_options(populate_existing=True)).all()
+    assert [(row.effective_from, row.start_day) for row in policies] == [(date(1, 1, 1), 16)]
+
+
 def test_read_requires_login(client):
     """2026-10-27 鉴权缺口回归守卫：读端点此前误用裸函数默认值，匿名可读（200）。"""
     assert client.get(OPTION_SETS).status_code == 401

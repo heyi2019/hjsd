@@ -5,7 +5,7 @@ import base64
 import json
 from datetime import datetime
 
-from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -16,6 +16,10 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
+from app.shared.reminder_config import read_reminder_config
+from app.business.profit_allocation.ledger_status import matching_allocation_orders
+from .schemas import NotificationOut
+from .service import inbox_message
 
 
 def visibility_filter(session: Session, user: CurrentUser):
@@ -69,16 +73,56 @@ def read_position(session: Session, *, user: CurrentUser, category: str, notific
     return item.read_at, next_id
 
 
-def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None) -> tuple[list[Notification], str | None]:
+def _latest_phases(session: Session, base):
+    config = read_reminder_config(session)
+    categories = {
+        "profit_pending": (PROFIT_PENDING,),
+        "profit_allocated": (),
+        "profit_modified": (PROFIT_REMOVED,),
+        "inventory": (INVENTORY_AGING,),
+        "overdue": (INSTALLMENT_OVERDUE,),
+    }
+    ordinary_pins = []
+    for group, types in categories.items():
+        if not config[f"{group}_latest_visible"]:
+            base = base.where(Notification.notification_type.notin_(types))
+        elif config[f"{group}_latest_pinned"]:
+            ordinary_pins.extend(kind for kind in types if kind != PROFIT_PENDING)
+
+    pending_pin = false()
+    if config["profit_pending_latest_visible"] and config["profit_pending_latest_pinned"]:
+        reminders = base.where(Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order")
+        candidates = select(Order).where(Order.order_no.in_(reminders.with_only_columns(Notification.entity_id)))
+        pending = matching_allocation_orders(session, candidates, "pending")
+        # 再售可能给同一人创建多条提醒，同一订单只把最新的一条作为待办置顶。
+        latest_ids = reminders.where(Notification.entity_id.in_([order.order_no for order in pending])).with_only_columns(
+            func.max(Notification.id)
+        ).group_by(Notification.entity_id).correlate(None)
+        pending_pin = Notification.id.in_(latest_ids)
+
+    allocated = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title != "订单分润已修改")
+    modified = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title == "订单分润已修改")
+    for group, condition in (("profit_allocated", allocated), ("profit_modified", modified)):
+        if not config[f"{group}_latest_visible"]:
+            base = base.where(~condition)
+    unread = Notification.read_at.is_(None)
+    pinned = or_(Notification.notification_type.in_(ordinary_pins),
+                 allocated if config["profit_allocated_latest_pinned"] else false(),
+                 modified if config["profit_modified_latest_pinned"] else false())
+    return base, {"pending": pending_pin, "pinned": and_(unread, pinned),
+                  "unread": and_(unread, ~pending_pin, ~pinned)}
+
+
+def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None) -> tuple[list[NotificationOut], str | None]:
     """按分页开始时的已读状态排序，期间状态变化不造成漏项或重复。"""
     snapshot = datetime.now()
-    phase = "unread"
+    phase = "pending" if category == "latest" else "unread"
     before_time = None
     before_id = None
     if cursor:
         try:
             payload = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
-            if payload["category"] != category or payload["phase"] not in ("unread", "read") or (category == "latest" and payload["phase"] != "unread"):
+            if payload["category"] != category or payload["phase"] not in (("pending", "pinned", "unread") if category == "latest" else ("unread", "read")):
                 raise ValueError()
             snapshot = datetime.fromisoformat(payload["snapshot"])
             before_time = datetime.fromisoformat(payload["time"])
@@ -91,21 +135,25 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     base = _notification_query(recipient_user_id, category=category)
     if user is not None:
         base = base.where(visibility_filter(session, user))
-    rows: list[Notification] = []
-    for current in (["unread"] if category == "latest" else ["unread", "read"]):
-        if phase == "read" and current == "unread":
-            continue
-        unread_at_snapshot = or_(Notification.read_at.is_(None), Notification.read_at > snapshot)
-        unread = Notification.read_at.is_(None) if category == "latest" else unread_at_snapshot
-        stmt = base.where(unread if current == "unread" else Notification.read_at <= snapshot)
+    if category == "latest":
+        base, phases = _latest_phases(session, base)
+    else:
+        phases = {"unread": or_(Notification.read_at.is_(None), Notification.read_at > snapshot),
+                  "read": Notification.read_at <= snapshot}
+    rows = []
+    for current in list(phases)[list(phases).index(phase):]:
+        stmt = base.where(phases[current])
         if before_time is not None and current == phase:
             stmt = stmt.where(or_(Notification.created_at < before_time, and_(Notification.created_at == before_time, Notification.id < before_id)))
-        rows.extend(session.scalars(stmt.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1 - len(rows))).all())
+        page = session.scalars(stmt.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1 - len(rows)))
+        rows.extend((current, NotificationOut.model_validate(item).model_copy(update={
+            "is_pinned": current in ("pending", "pinned"), "message": inbox_message(item),
+        })) for item in page)
         if len(rows) > limit:
             break
+    items = [item for _, item in rows[:limit]]
     if len(rows) <= limit:
-        return rows, None
-    last = rows[limit - 1]
-    was_unread = last.read_at is None or (category != "latest" and last.read_at > snapshot)
-    data = {"category": category, "phase": "unread" if was_unread else "read", "time": last.created_at.isoformat(), "id": last.id, "snapshot": snapshot.isoformat()}
-    return rows[:limit], base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+        return items, None
+    last_phase, last = rows[limit - 1]
+    data = {"category": category, "phase": last_phase, "time": last.created_at.isoformat(), "id": last.id, "snapshot": snapshot.isoformat()}
+    return items, base64.urlsafe_b64encode(json.dumps(data).encode()).decode()

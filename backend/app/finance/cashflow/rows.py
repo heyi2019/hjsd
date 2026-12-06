@@ -19,6 +19,7 @@ def flow_row(flow: Cashflow, order_no: str | None) -> dict[str, Any]:
         "direction": flow.direction,
         "amount": flow.amount,
         "source_type": flow.source_type,
+        "entry_source": flow.entry_source,
         "source_id": flow.source_id,
         "reviewed_by": flow.reviewed_by,
         "reviewed_at": flow.reviewed_at,

@@ -749,7 +749,12 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     source_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == source_event.event_no))
     source_flow.created_at = datetime(2026, 10, 18, 14, 33)
     seeded_db.flush()
-    delete_rebate(seeded_db, rebate.id, actor="pytest")
+    from _historical_reversal import historical_reversal
+    from app.domain.trade_models.order import OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    linked_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    historical_reversal(seeded_db, linked_flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="返点误登记撤销")
     seeded_db.commit()
     response = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     assert response.status_code == 200, response.text
@@ -780,19 +785,10 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
             files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
 
     same = submit(original.order_no, "update")
-    assert same.status_code == 200, same.text
+    assert same.status_code == 422, same.text
     copied = submit("DG0986", "skip")
-    assert copied.status_code == 200, copied.text
-    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0986"))
-    assert len(seeded_db.scalars(select(RebateRecord).where(RebateRecord.source_order_id == order.id)).all()) == 1
-    assert list_rebates(seeded_db, source_order_id=order.id) == []
-    from app.domain.trade_models.order import OrderEvent
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "REBATE"))
-    assert event.posted_at == datetime(2026, 10, 18, 14, 32)
-    assert {flow.direction for flow in seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()} == {"IN", "OUT"}
-    assert order_cashflow_profit(seeded_db, order.id) == Decimal("0.00")
-    again = submit("DG0986", "update")
-    assert again.status_code == 200, again.text
+    assert copied.status_code == 422, copied.text
+    assert seeded_db.scalar(select(Order).where(Order.order_no == "DG0986")) is None
 
 
 def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, headers):
@@ -811,7 +807,12 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest")
-    delete_rebate(seeded_db, rebate.id, actor="pytest")
+    from _historical_reversal import historical_reversal
+    from app.domain.trade_models.order import OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
+    linked_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
+    historical_reversal(seeded_db, linked_flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="返点误登记撤销")
     seeded_db.commit()
     response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     assert response.status_code == 200, response.text
@@ -834,10 +835,8 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     imported = seeded_client.post("/api/order-imports/execute", headers=headers,
         data={"existing": "skip", "sections": ["events", "cashflows", "rebates"]},
         files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
-    assert imported.status_code == 200, imported.text
-    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0987"))
-    assert list_rebates(seeded_db, source_order_id=order.id) == []
-    assert order_cashflow_profit(seeded_db, order.id) == 0
+    assert imported.status_code == 422, imported.text
+    assert seeded_db.scalar(select(Order).where(Order.order_no == "DG0987")) is None
 
 
 def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, headers):
@@ -862,7 +861,10 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
     assert edited.status_code == 200, edited.text
     expected = {key: edited.json()[key] for key in expected}
     removed = seeded_client.request("DELETE", f"/api/orders/{original.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
-    assert removed.status_code == 204, removed.text
+    assert removed.status_code == 405, removed.text
+    from _historical_reversal import historical_reversal
+    historical_reversal(seeded_db, flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="资金收支误登记撤销")
+    seeded_db.commit()
     exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
     assert exported.status_code == 200, exported.text
     source = load_workbook(BytesIO(exported.content))
@@ -891,17 +893,11 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
         sheet.append([row[column] for column in headers_row])
     output = BytesIO()
     book.save(output)
-    for choice in ("skip", "update"):
-        response = seeded_client.post("/api/order-imports/execute", headers=headers,
-            data={"existing": choice, "sections": ["cashflows"]},
-            files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-        assert response.status_code == 200, f"{choice}: {response.text}"
-    copied = seeded_db.scalar(select(Order).where(Order.order_no == "DG0988"))
-    flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == copied.id)).all())
-    assert len(flows) == 2
-    manual = next(item for item in flows if item.source_type == "MANUAL")
-    assert manual.created_at == datetime(2026, 10, 18, 14, 32)
-    assert order_cashflow_profit(seeded_db, copied.id) == Decimal("0.00")
+    response = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert response.status_code == 422, response.text
+    assert seeded_db.scalar(select(Order).where(Order.order_no == "DG0988")) is None
 
 
 def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_db, headers):
@@ -924,7 +920,10 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     row = next(item for item in seeded_client.get(f"/api/orders/{order.id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     removed = seeded_client.request("DELETE", f"/api/orders/{order.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
-    assert removed.status_code == 204, removed.text
+    assert removed.status_code == 405, removed.text
+    from _historical_reversal import historical_reversal
+    historical_reversal(seeded_db, flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="资金收支误登记撤销")
+    seeded_db.commit()
     exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
     assert exported.status_code == 200, exported.text
     record = next(csv.DictReader(StringIO(exported.text.lstrip("\ufeff"))))
@@ -944,16 +943,11 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     writer = csv.DictWriter(text, fieldnames=columns)
     writer.writeheader()
     writer.writerow(target)
-    for choice in ("skip", "update"):
-        imported = seeded_client.post("/api/order-imports/execute", headers=headers,
-            data={"existing": choice, "sections": ["cashflows"]},
-            files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
-        assert imported.status_code == 200, imported.text
-    copied = seeded_db.scalar(select(Order).where(Order.order_no == "DG0989"))
-    copied_flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == copied.id)).all())
-    assert len(copied_flows) == 2
-    assert next(item for item in copied_flows if item.source_type == "MANUAL").created_at == datetime(2026, 10, 18, 14, 32)
-    assert order_cashflow_profit(seeded_db, copied.id) == 0
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["cashflows"]},
+        files={"file": ("订单.csv", text.getvalue().encode(), "text/csv")})
+    assert imported.status_code == 422, imported.text
+    assert seeded_db.scalar(select(Order).where(Order.order_no == "DG0989")) is None
 
 
 def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_db, headers):

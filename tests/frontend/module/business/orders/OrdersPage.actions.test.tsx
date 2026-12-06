@@ -837,7 +837,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(modal).getByLabelText("付款账户")).toBeInTheDocument();
     expect(within(modal).queryByLabelText("售出流水")).toBeNull();
     // 售出取消复用统一冲销弹窗，来源 SELL 流水已由页面内部选定。
-    expect(within(modal).getByText(/将冲销来源订单的售出流水（¥500.00）/)).toBeInTheDocument();
+    expect(within(modal).getByText(/可退客户金额 ¥500.00/)).toBeInTheDocument();
     // 部分退款：300 < 售出流水剩余 500。
     await ui.clear(within(modal).getByLabelText("退款金额"));
     await ui.type(within(modal).getByLabelText("退款金额"), "300");
@@ -924,46 +924,18 @@ it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
   expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 2 }));
 });
 
-it("切换订单后旧流水撤销成功时提示流水号", async () => {
-  const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
-  const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
-  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
-  let finish!: () => void;
-  const pending = new Promise<void>((resolve) => { finish = resolve; });
-  vi.mocked(orderCashflowsApi.removeDetail).mockReturnValue(pending);
-  const changed = vi.fn();
-  const view = renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />, { user: "admin" });
-  const row = (await screen.findByText("甲费用")).closest("tr")!;
-  await ui.click(within(row).getByRole("button", { name: "删除" }));
-  await ui.click(await screen.findByRole("button", { name: "确认删除" }));
-  await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledTimes(1));
-  view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={changed} />);
-  await screen.findByText("乙费用");
-  await act(async () => { finish(); await pending; });
-  expect(message.success).toHaveBeenCalledWith("ZC00011 误登记已撤销");
-  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ orderId: 1 }));
-  expect(screen.getByText("乙费用")).toBeInTheDocument();
-});
-
-it.each(["保存", "撤销"])("切换订单后旧流水%s失败时提示流水号", async (action) => {
+it("切换订单后旧流水保存失败时提示流水号", async () => {
   const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
   const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
   vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
   let reject!: (reason: Error) => void;
   const pending = new Promise<never>((_resolve, rejectPromise) => { reject = rejectPromise; });
   vi.mocked(orderCashflowsApi.updateDetail).mockReturnValue(pending);
-  vi.mocked(orderCashflowsApi.removeDetail).mockReturnValue(pending);
   const view = renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} showDetails onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
   const row = (await screen.findByText("甲费用")).closest("tr")!;
-  if (action === "保存") {
-    await ui.click(within(row).getByRole("button", { name: "编辑" }));
-    await ui.click(within(row).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledTimes(1));
-  } else {
-    await ui.click(within(row).getByRole("button", { name: "删除" }));
-    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
-    await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledTimes(1));
-  }
+  await ui.click(within(row).getByRole("button", { name: "编辑" }));
+  await ui.click(within(row).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledTimes(1));
   view.rerender(<CashflowModal target={{ orderId: 2, orderNo: "HS0002" }} pools={[]} showDetails onClose={() => undefined} onCreated={() => undefined} />);
   await screen.findByText("乙费用");
   await act(async () => { reject(new Error("写入失败")); await pending.catch(() => undefined); });
@@ -977,7 +949,6 @@ it("资金收支明细查询入口登记的收支并可行内编辑", async () =
   ];
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(rows);
   vi.mocked(orderCashflowsApi.updateDetail).mockResolvedValue({ ...rows[0], amount: "35.00", note: "修图费用" });
-  vi.mocked(orderCashflowsApi.removeDetail).mockResolvedValue(undefined);
   const onCreated = vi.fn();
   renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} users={[{ id: 9, username: "xiaoxuan", display_name: "小轩", is_active: true }]} showDetails onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
   const table = await screen.findByRole("table", { name: "资金明细表" });
@@ -997,8 +968,6 @@ it("资金收支明细查询入口登记的收支并可行内编辑", async () =
   expect(within(manual).getByRole("combobox", { name: "编辑操作人" })).toBeInTheDocument();
   await ui.click(within(manual).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(1, 11, expect.objectContaining({ note: "修图费用", amount: "35", expected: expect.objectContaining({ note: "修图费" }) })));
-  await ui.click(within(manual).getByRole("button", { name: "删除" }));
-  await ui.click(await screen.findByRole("button", { name: "确认删除" }));
-  await waitFor(() => expect(orderCashflowsApi.removeDetail).toHaveBeenCalledWith(1, 11, expect.objectContaining({ note: "修图费用" })));
+  expect(within(manual).queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
   expect(onCreated).toHaveBeenCalled();
 });

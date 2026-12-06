@@ -108,7 +108,6 @@ def update_rebate(
     return _rebate_outputs(db, [item])[0]
 
 
-@router.delete("/rebates/{rebate_id}", status_code=204)
 def delete_rebate(
     rebate_id: int,
     db: Session = Depends(get_db),

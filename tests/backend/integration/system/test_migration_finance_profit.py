@@ -27,7 +27,7 @@ from sqlalchemy import inspect, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0015"
+EXPECTED_HEAD = "0011"
 
 EXPECTED_TABLES = {
     "pools",
@@ -37,6 +37,32 @@ EXPECTED_TABLES = {
     "idempotency_records",
     "alembic_version",
 }
+
+
+def test_deposit_customer_upgrade_preserves_existing_deposit(migration_db):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.users import User
+    from app.finance.deposits.writes import create_deposit
+    from app.settings.field_definitions.pools import create_pool
+
+    engine, _target, env = migration_db
+    with Session(engine) as session:
+        session.add(User(username="pytest", display_name="测试员工", password_hash="test", role="ADMIN", owner_scope="ALL", is_active=True))
+        session.flush()
+        pool = create_pool(session, name="押金迁移测试账户", actor="pytest")
+        deposit = create_deposit(session, pool_id=pool.id, amount="123.45", paid_on=date(2026, 10, 17), actor="pytest")
+        deposit_id = deposit.id
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE deposits DROP COLUMN customer_id"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT paid_amount, customer_id FROM deposits WHERE id=:id"), {"id": deposit_id}).one()
+        assert str(row.paid_amount) == "123.45" and row.customer_id is None
+        assert "ix_deposits_customer_id" in {index["name"] for index in inspect(connection).get_indexes("deposits")}
 
 
 def test_reconciliation_exact_difference_migration_preserves_existing_record(migration_db):
@@ -506,3 +532,171 @@ def test_upgrade_0002_rolls_back_when_legacy_reference_is_invalid(migration_0001
         assert connection.scalar(text("SELECT game_type FROM stocks WHERE id=:id"), {"id": account_id}) == "不存在的游戏"
         assert "option_label_snapshot" not in _column_names(engine, "orders")
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is False
+
+
+def test_removed_external_funding_constraint_rejects_new_values(migration_db):
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+    from datetime import date
+
+    engine, _, _ = migration_db
+    with Session(engine) as session:
+        pool = create_pool(session, name="核算属性迁移账户", actor="pytest")
+        session.flush()
+        session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),
+                             direction="IN", ledger_type="BUSINESS", accounting_attribute="EXTERNAL_FUNDING",
+                             category="OTHER", amount="10.00", source_type="MANUAL", created_by="pytest", updated_by="pytest"))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_external_funding_migration_stops_before_changing_historical_flows(migration_db):
+    from sqlalchemy.orm import Session
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+    from datetime import date
+
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    with Session(engine) as session:
+        pool = create_pool(session, name="旧核算属性账户", actor="pytest")
+        session.flush()
+        session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),
+                             direction="IN", ledger_type="BUSINESS", accounting_attribute="EXTERNAL_FUNDING",
+                             category="OTHER", amount="10.00", source_type="MANUAL", created_by="pytest", updated_by="pytest"))
+        session.commit()
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode != 0
+    assert "EXTERNAL_FUNDING" in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM cashflow WHERE accounting_attribute='EXTERNAL_FUNDING'")) == 1
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+
+
+def test_external_funding_migration_removes_only_retired_builtin_option(migration_db):
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        original = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        assert original is not None
+        changed = [*original, {"value": "EXTERNAL_FUNDING", "label": "外部资金"}]
+        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"), {"options": json.dumps(changed, ensure_ascii=False)})
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        assert options == original
+
+
+@pytest.mark.parametrize("attribute", ["SERVICE_REVENUE"])
+def test_retired_attribute_migration_preserves_historical_flow(migration_db, attribute):
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    with Session(engine) as session:
+        pool = create_pool(session, name="旧属性迁移测试账户", actor="pytest")
+        session.flush()
+        session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),
+            direction="IN", ledger_type="BUSINESS", accounting_attribute=attribute, category="OTHER",
+            amount="10.00", source_type="MANUAL", created_by="pytest", updated_by="pytest"))
+        session.commit()
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode != 0
+    assert attribute in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM cashflow WHERE accounting_attribute=:attribute"), {"attribute": attribute}) == 1
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+
+
+def test_retired_attribute_migration_preserves_other_options(migration_db):
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        original = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        remaining = [item for item in original if item.get("value") != "SERVICE_REVENUE"]
+        old = remaining + [{"value": "SERVICE_REVENUE", "label": "增值服务费收入"}]
+        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"), {"options": json.dumps(old, ensure_ascii=False)})
+        connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'")) == remaining
+
+
+def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    from migration_support import BACKEND_DIR
+
+    script = Path(BACKEND_DIR) / "scripts" / "transition_unreleased_0021.py"
+    assert script.exists(), "缺少旧开发库向合并版 0011 的安全过渡程序"
+    engine, target, env = migration_db
+    from sqlalchemy.orm import Session
+    from datetime import date
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.settings.field_definitions.pools import create_pool
+    with Session(engine) as session:
+        pool = create_pool(session, name="保留排序", actor="pytest").id
+        flow = create_cashflow(session, pool_id=pool, occurred_on=date(2026, 1, 2),
+                               direction="IN", category="OTHER", amount="23.45", actor="pytest")
+        flow_no = flow.flow_no
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
+        connection.execute(text("UPDATE pools SET sort_order=999 WHERE id=:id"), {"id": pool})
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        options.append({"value": "SERVICE_REVENUE", "label": "增值服务费收入"})
+        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"), {"options": json.dumps(options, ensure_ascii=False)})
+    result = subprocess.run([sys.executable, str(script), "--apply"], cwd=BACKEND_DIR,
+                            env={**os.environ, **env, "ERP_LEGACY_BRIDGE_URL": target}, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT sort_order FROM pools WHERE id=:id"), {"id": pool}) == 999
+        flow = connection.execute(text("SELECT amount, direction, occurred_on FROM cashflow WHERE flow_no=:number"), {"number": flow_no}).one()
+        assert str(flow.amount) == "23.45" and flow.direction == "IN" and flow.occurred_on == date(2026, 1, 2)
+        options = connection.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        assert all(option.get("value") != "SERVICE_REVENUE" for option in options)
+
+
+def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
+    import os
+    import subprocess
+    import sys
+    from datetime import date
+    from pathlib import Path
+    from sqlalchemy.orm import Session
+    from migration_support import BACKEND_DIR
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+
+    script = Path(BACKEND_DIR) / "scripts" / "transition_unreleased_0021.py"
+    assert script.exists(), "缺少旧开发库安全过渡程序"
+    engine, target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
+    with Session(engine) as session:
+        pool = create_pool(session, name="旧流水", actor="pytest")
+        session.add(Cashflow(flow_no="SR99999", pool_id=pool.id, occurred_on=date(2026, 1, 1),
+                             direction="IN", ledger_type="BUSINESS", accounting_attribute="SERVICE_REVENUE",
+                             category="OTHER", amount="10", source_type="MANUAL", created_by="pytest", updated_by="pytest"))
+        session.commit()
+    result = subprocess.run([sys.executable, str(script), "--apply"], cwd=BACKEND_DIR,
+                            env={**os.environ, **env, "ERP_LEGACY_BRIDGE_URL": target}, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "SERVICE_REVENUE" in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0021"
+        assert connection.scalar(text("SELECT count(*) FROM cashflow WHERE accounting_attribute='SERVICE_REVENUE'")) == 1

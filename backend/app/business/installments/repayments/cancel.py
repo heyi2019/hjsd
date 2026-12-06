@@ -10,7 +10,7 @@ from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
 from app.domain.enums import IN_STOCK_ORDER_TYPES
-from app.business.collaboration import reverse_cashflow
+from app.business.collaboration import create_cashflow
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound
@@ -35,7 +35,7 @@ def cancel_installment(
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
-    """终止交付前分期并冲销已登记的收款资金明细。"""
+    """终止交付前分期并登记已收款的实际退款。"""
     text_reason = required_text(reason, field="reason", message="取消分期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     cancellable = {
@@ -87,15 +87,13 @@ def cancel_installment(
         for flow in direct_cashflows:
             if flow.flow_no in reversed_cashflow_nos:
                 continue
-            reverse_cashflow(
-                session,
-                flow.id,
-                reversed_on=cancelled_on,
-                actor=actor,
-                reason=text_reason,
-                form_extra=None,
-                user=user,
-                allow_installment_payment=True,
+            create_cashflow(
+                session, pool_id=flow.pool_id, occurred_on=cancelled_on,
+                direction="OUT", ledger_type=flow.ledger_type, accounting_attribute="REFUND",
+                category="REFUND", amount=flow.amount, order_id=order.id,
+                source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
+                note=f"分期取消退款：{text_reason}", actor=actor, user=user,
+                operator_user_ids=operator_user_ids,
             )
             amount = to_money(flow.amount)
             refund_amount += amount

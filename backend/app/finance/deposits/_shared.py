@@ -26,7 +26,7 @@ def deposit_available_actions(
     lost = to_money(lost_amount)
     actions: list[str] = []
     if status == DepositStatus.PAID.value and returned <= 0 and lost <= 0:
-        actions.extend(("EDIT", "CANCEL"))
+        actions.append("EDIT")
     if status in (DepositStatus.PAID.value, DepositStatus.PARTIALLY_RETURNED.value, DepositStatus.PARTIALLY_LOST.value) and paid - returned - lost > 0:
         actions.extend(("RETURN", "LOSS"))
     return actions
@@ -87,8 +87,8 @@ def _assert_returnable(deposit: Deposit, action: str) -> None:
 def _normalize_ledger_type(ledger_type: str, *, source_order_id: int | None) -> str:
     """押金账簿归一化：BUSINESS 业务押金 / STUDIO 工作室运营押金。
 
-    工作室押金不属于订单，强制要求 `source_order_id` 为空；业务押金必须挂合作方，
-    来源订单可选。口径与资金流水 `ledger_type` 同源。
+    工作室押金不属于订单，强制要求 `source_order_id` 为空；业务押金的来源订单选填。
+    工作室押金须关联合作方，业务押金的合作方选填；两类押金都可选填客户。
     """
     try:
         normalized = CashflowLedgerType(ledger_type).value

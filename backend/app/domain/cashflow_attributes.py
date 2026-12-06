@@ -17,12 +17,12 @@ COST_ATTRIBUTES_BY_ORDER_TYPE: dict[str, str] = {
 _ORDER_EVENT_ATTRIBUTES: dict[tuple[str, str], str] = {
     (OrderType.HS.value, EventType.BUY.value): COST_ATTRIBUTES_BY_ORDER_TYPE[OrderType.HS.value],
     (OrderType.HS.value, EventType.SELL.value): AccountingAttribute.SELF_REVENUE.value,
-    (OrderType.HS.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
+    (OrderType.HS.value, EventType.CANCEL.value): AccountingAttribute.REFUND.value,
     (OrderType.TH.value, EventType.BUY.value): COST_ATTRIBUTES_BY_ORDER_TYPE[OrderType.TH.value],
     (OrderType.TH.value, EventType.SELL.value): AccountingAttribute.TH_REVENUE.value,
-    (OrderType.TH.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
+    (OrderType.TH.value, EventType.CANCEL.value): AccountingAttribute.REFUND.value,
     (OrderType.DG.value, EventType.SELL.value): AccountingAttribute.DG_REVENUE.value,
-    (OrderType.DG.value, EventType.CANCEL.value): AccountingAttribute.REVERSAL.value,
+    (OrderType.DG.value, EventType.CANCEL.value): AccountingAttribute.REFUND.value,
 }
 
 

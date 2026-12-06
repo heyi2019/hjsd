@@ -1,23 +1,32 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
-import { useSession } from "@/shared/state/session";
+import { DEV_ROLES, useSession } from "@/shared/state/session";
 import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
 import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 
 function ProfileHome() {
-  const { can } = useSession();
+  const { can, displayName, username, role } = useSession();
+  const name = displayName?.trim() || username;
+  const roleLabel = DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const shortcuts = navigation.filter((entry) =>
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
   );
   return (
     <section className="ui-stack mobile-drilldown-page mobile-profile" aria-label="我的">
+      <div className="mobile-profile__identity" aria-label="个人名片">
+        <span className="mobile-profile__avatar" aria-hidden="true">{Array.from(name)[0]}</span>
+        <div className="mobile-profile__identity-text">
+          <strong>{name}</strong>
+          <span>{username} · {roleLabel}</span>
+        </div>
+      </div>
       <nav className="mobile-page-menu" aria-label="个人与业务入口">
         <MobileNavLink to="/me/account">用户中心</MobileNavLink>
         {shortcuts.map((entry) => <MobileNavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</MobileNavLink>)}
+        <LogoutButton className="profile-page__logout" />
       </nav>
-      <LogoutButton className="profile-page__logout" />
     </section>
   );
 }

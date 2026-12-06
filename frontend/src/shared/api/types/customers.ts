@@ -141,6 +141,9 @@ export interface CounterpartyOrder {
 }
 
 export interface Lead {
+  note?: string | null;
+  closed_reason?: string | null;
+  extra_values?: Record<string, unknown>;
   order_profit?: string | null;
   id: number;
   lead_no: string;

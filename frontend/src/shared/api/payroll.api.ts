@@ -1,0 +1,30 @@
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
+
+export type PayrollIssue = { order_id: number; order_no?: string; reason: string };
+export type PayrollItem = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; amount: string; note: string | null };
+export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
+export type PayrollRow = {
+  user_id: number; user_name: string; profit: string; bonus: string; deduction: string; carry: string; gross: string;
+  result: string; payable: string; next_carry: string; paid: string; remaining: string;
+  status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
+  pending_orders: PayrollIssue[]; items: PayrollItem[];
+  orders: { order_id: number; order_no: string; amount: string; rule: string }[];
+  payments: PayrollPayment[];
+};
+export type PayrollProject = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; active: boolean };
+const fresh = { bypassCache: true } as CacheAwareRequestConfig;
+
+export const payrollApi = {
+  period: (on: string, previous = false) => api.get<{ start: string; end: string }>("/payroll/period", { ...fresh, params: { on, previous } }).then(r => r.data),
+  month: (month: string) => api.get<{ month: string; period_start: string; period_end: string; items: PayrollRow[]; unidentified_pending_orders: PayrollIssue[] }>(`/payroll/periods/${month}`, fresh).then(r => r.data),
+  projects: () => api.get<PayrollProject[]>("/payroll/projects", fresh).then(r => r.data),
+  settings: () => api.get<{ payday: number | null }>("/payroll/settings", fresh).then(r => r.data),
+  saveSettings: (payday: number) => api.put("/payroll/settings", { payday }),
+  createProject: (name: string, kind: string) => api.post("/payroll/projects", { name, kind }),
+  updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),
+  addItem: (month: string, userId: number, data: { project_id: number; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/items`, data, { headers: { "Idempotency-Key": key } }),
+  removeItem: (id: number) => api.delete(`/payroll/items/${id}`),
+  settle: (month: string, userId: number) => api.post(`/payroll/periods/${month}/employees/${userId}/settle`),
+  pay: (month: string, userId: number, data: { pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/payments`, data, { headers: { "Idempotency-Key": key } }),
+};

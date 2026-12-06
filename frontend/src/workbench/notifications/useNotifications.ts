@@ -138,7 +138,8 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
       if (optimisticRead) {
         setNotifications((current) => category === "latest"
           ? [...current.filter((entry) => entry.id !== item.id), item]
-            .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.id - a.id)
+            .sort((a, b) => Number(Boolean(b.is_pinned && b.notification_type === "PROFIT_PENDING")) - Number(Boolean(a.is_pinned && a.notification_type === "PROFIT_PENDING"))
+              || Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned)) || (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.id - a.id)
           : current.map((entry) => entry.id === item.id ? { ...entry, read_at: item.read_at } : entry));
         void appMessage.error("未能保存已读状态，已恢复未读。");
       }

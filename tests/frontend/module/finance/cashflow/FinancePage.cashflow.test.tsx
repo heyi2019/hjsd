@@ -29,6 +29,17 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金流水", () => {
+  it("分期取消退款显示退款类别及来源", async () => {
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
+      { ...cashflows[0], flow_no: "ZC-REFUND", category: "REFUND", accounting_attribute: "REFUND", source: "INSTALLMENT", source_type: "INSTALLMENT", direction: "OUT" },
+    ]));
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const row = (await screen.findByText("ZC-REFUND")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByText("退款")).toHaveLength(2);
+    expect(within(row).getByText("分期退款")).toBeInTheDocument();
+  });
+
   it("手机资金明细直接显示收支金额，展开后可查看流水备注", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

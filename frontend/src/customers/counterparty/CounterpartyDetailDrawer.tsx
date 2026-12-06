@@ -1,7 +1,8 @@
+import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import type { Counterparty } from "../../shared/api/types/customers";
@@ -16,7 +17,10 @@ import type { useOrderFormConfig } from "../../shared/forms/configurable-field/c
 
 export type CounterpartyDetailSelection = { id: number; row?: Counterparty };
 
-export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit }: {
+export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit, inline = false, parent = "/customers", renderActions }: {
+  inline?: boolean;
+  parent?: string;
+  renderActions?: (row: Counterparty) => ReactNode;
   selection: CounterpartyDetailSelection | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
@@ -53,25 +57,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   const detailError = current?.error ?? null;
   const detailLoading = Boolean(selection) && (!current || current.loading);
   const detailTarget = detailData ?? selection?.row;
-  return (
-      <Drawer
-        title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
-        open={selection !== null}
-        onClose={() => { request.invalidate(); setState(null); onClose(); }}
-        width="min(640px, 100%)"
-        destroyOnHidden
-        extra={
-          detailData && detailTarget && detailTarget.status === "ACTIVE" ? (
-            <PermissionButton
-              permission="counterparty.manage"
-              size="small"
-              onClick={() => { request.invalidate(); setState(null); onRequestEdit(detailTarget); }}
-            >
-              编辑
-            </PermissionButton>
-          ) : null
-        }
-      >
+  const content = (<>
         {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
           <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
         ) : detailData ? (
@@ -139,6 +125,32 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           })()}
           </>
         ) : null}
+  </>);
+  if (inline) return selection ? <section className="mobile-customer-detail mobile-drilldown-page">
+    <MobilePageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" />
+    {detailData && <div className="mobile-customer-detail__actions">{renderActions?.(detailData)}</div>}
+    {content}
+  </section> : null;
+  return (
+      <Drawer
+        title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
+        open={selection !== null}
+        onClose={() => { request.invalidate(); setState(null); onClose(); }}
+        width="min(640px, 100%)"
+        destroyOnHidden
+        extra={
+          detailData && detailTarget && detailTarget.status === "ACTIVE" ? (
+            <PermissionButton
+              permission="counterparty.manage"
+              size="small"
+              onClick={() => { request.invalidate(); setState(null); onRequestEdit(detailTarget); }}
+            >
+              编辑
+            </PermissionButton>
+          ) : null
+        }
+      >
+        {content}
       </Drawer>
   );
 }

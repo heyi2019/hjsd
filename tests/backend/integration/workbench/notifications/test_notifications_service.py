@@ -124,6 +124,38 @@ def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
     assert third_page["items"][0]["id"] == batch[0].id
 
 
+@pytest.mark.parametrize(("group", "category", "kind"), [
+    ("profit_allocated", "sale", notification_service.PROFIT_ALLOCATED),
+    ("inventory", "inventory", notification_service.INVENTORY_AGING),
+    ("overdue", "contract", notification_service.INSTALLMENT_OVERDUE),
+])
+def test_latest_visibility_and_pinning_are_independent_of_category(seeded_db, group, category, kind):
+    from app.domain.options import OptionSet
+    from app.shared.fixed_option_codes import REMINDER_CODE
+
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    if setting is None:
+        setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False, options=[])
+        seeded_db.add(setting)
+    reminder = _make_unread(seeded_db, notification_type=kind)
+    newer = _make_unread(seeded_db)
+
+    def page(tab):
+        items, _ = notification_query.inbox_page(seeded_db, recipient_user_id=2, category=tab, cursor=None, limit=10)
+        return [(item.id, item.is_pinned) for item in items]
+
+    for shown, pinned, expected in [
+        ("1", "1", [(reminder.id, True), (newer.id, False)]),
+        ("1", "0", [(newer.id, False), (reminder.id, False)]),
+        ("0", "1", [(newer.id, False)]),
+    ]:
+        setting.options = [{"value": f"{group}_latest_visible", "label": shown},
+                           {"value": f"{group}_latest_pinned", "label": pinned}]
+        seeded_db.flush()
+        assert page("latest") == expected
+        assert page(category) == [(reminder.id, False)]
+
+
 def test_notification_cursor_keeps_later_unread_after_previous_page_is_read(seeded_db):
     rows = [_make_unread(seeded_db, notification_type="PROFIT_ALLOCATED", entity_type="order", entity_id=str(i)) for i in range(3)]
     other = _make_unread(seeded_db, notification_type="PROFIT_ALLOCATED", entity_type="other")

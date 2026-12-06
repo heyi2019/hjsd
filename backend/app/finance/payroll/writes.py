@@ -1,0 +1,204 @@
+"""工资明细、结算和发放写入。"""
+from decimal import Decimal, localcontext
+from datetime import date, timedelta
+
+from sqlalchemy import or_, select, text
+from sqlalchemy.orm import Session
+
+from app.core.errors import NotFound, Validation
+from app.core.money import to_money
+from app.core.time import now_second
+from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollProject, PayrollStatement
+from app.domain.foundation import Pool
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.users import User
+from app.core.security import CurrentUser
+from app.finance.cashflow.writes.create import create_cashflow
+from app.shared.audit import record_audit
+from app.shared.order_sale import recognized_sale_date_expression
+
+from .order_locks import lock_orders
+from .reading import PAYROLL_START_DATE, period_commissions
+from .periods import payroll_period, period_bounds
+
+
+def _lock_employee_period(db: Session, user_id: int, period: str, *, allow_locked_payment: bool = False) -> None:
+    start, end = period_bounds(db, period)
+    db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :key)"),
+               {"namespace": 197805, "key": user_id})
+    if db.get(User, user_id) is None:
+        raise NotFound("员工不存在")
+    if end > PAYROLL_START_DATE and db.scalar(select(PayrollStatement.id).where(PayrollStatement.user_id == user_id,
+                                                     PayrollStatement.month > start,
+                                                     PayrollStatement.locked_at.is_not(None)).limit(1)):
+        current_locked = allow_locked_payment and db.scalar(select(PayrollStatement.id).where(
+            PayrollStatement.user_id == user_id, PayrollStatement.month == start,
+            PayrollStatement.locked_at.is_not(None)).limit(1))
+        if not current_locked:
+            raise Validation("后续期次工资已结算，不能修改本期工资")
+
+
+def delete_item(db: Session, *, item_id: int, actor: str) -> None:
+    item = db.get(PayrollItem, item_id)
+    if item is None or item.deleted_at is not None:
+        raise NotFound("工资项目明细不存在")
+    statement = db.get(PayrollStatement, item.statement_id)
+    if statement is None:
+        raise NotFound("工资单不存在")
+    _lock_employee_period(db, statement.user_id, statement.month.isoformat())
+    statement = db.get(PayrollStatement, item.statement_id, with_for_update=True, populate_existing=True)
+    item = db.get(PayrollItem, item_id, with_for_update=True, populate_existing=True)
+    if statement is None or statement.locked_at:
+        raise Validation("工资已锁定，不可更改")
+    if item is None or item.deleted_at is not None:
+        raise NotFound("工资项目明细不存在")
+    item.deleted_at, item.updated_by = now_second(), actor
+    record_audit(db, action="PAYROLL_ITEM_DELETE", entity_type="payroll_item", entity_id=item.id,
+                 actor=actor, before={"amount": str(item.amount), "name": item.project_name, "note": item.note})
+
+
+def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: Decimal,
+             note: str | None, actor: str) -> PayrollItem:
+    _lock_employee_period(db, user_id, month)
+    start, _ = period_bounds(db, month)
+    statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
+                                                         PayrollStatement.user_id == user_id).with_for_update())
+    if statement and statement.locked_at:
+        raise Validation("工资已锁定，不可更改")
+    project = db.get(PayrollProject, project_id)
+    if project is None or not project.active:
+        raise Validation("工资项目不存在或已停用")
+    money = to_money(amount)
+    if money <= 0:
+        raise Validation("金额必须大于零")
+    if statement is None:
+        statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
+        db.add(statement)
+        db.flush()
+    item = PayrollItem(statement_id=statement.id, project_id=project.id, project_name=project.name,
+                       kind=project.kind, amount=money, note=note, created_by=actor, updated_by=actor)
+    db.add(item)
+    db.flush()
+    record_audit(db, action="PAYROLL_ITEM_CREATE", entity_type="payroll_item", entity_id=item.id,
+                 actor=actor, after={"statement_id": statement.id, "kind": item.kind, "amount": str(money), "note": note})
+    return item
+
+
+def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str) -> dict:
+    _lock_employee_period(db, user_id, month)
+    start, end = period_bounds(db, month)
+    _lock_month_orders(db, PAYROLL_START_DATE, end)
+    _assert_earlier_statements_settled(db, user_id, start)
+    statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
+                                                         PayrollStatement.user_id == user_id).with_for_update())
+    if statement and statement.locked_at:
+        raise Validation("工资已结算")
+    view = period_commissions(db, month)
+    row = next((item for item in view["items"] if item["user_id"] == user_id), None)
+    if row is None:
+        raise Validation("没有可结算的工资")
+    if row["pending_orders"] or view["unidentified_pending_orders"]:
+        raise Validation("存在未配置或待调整的分润，请先处理")
+    if Decimal(row["payable"]) > 0:
+        raise Validation("正数工资应登记发放")
+    lock_orders(db, row["order_ids"], month=start, actor=actor)
+    if statement is None:
+        statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
+        db.add(statement)
+        db.flush()
+    statement.locked_at = now_second()
+    statement.snapshot = {**row, "locked_at": statement.locked_at.isoformat()}
+    statement.updated_by = actor
+    record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", entity_id=statement.id,
+                 actor=actor, after=statement.snapshot)
+    return statement.snapshot
+
+
+def _lock_month_orders(db: Session, start: date, end: date) -> None:
+    sale_date = recognized_sale_date_expression()
+    prior_locked = select(PayrollOrderLock.order_id).where(PayrollOrderLock.month < end)
+    list(db.scalars(select(Order.id).where(or_((sale_date >= start) & (sale_date < end), Order.id.in_(prior_locked)))
+                    .order_by(Order.id).with_for_update()))
+
+
+def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -> None:
+    current = payroll_period(db, PAYROLL_START_DATE)[0]
+    while current < start:
+        view = period_commissions(db, current.isoformat())
+        row = next((item for item in view["items"] if item["user_id"] == user_id), None)
+        if (row and not row["locked_at"]) or view["unidentified_pending_orders"]:
+            raise Validation(f"存在未结算的往期工资（{current:%Y-%m}），请先处理")
+        current = payroll_period(db, current)[1] + timedelta(days=1)
+
+
+def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: date,
+        amount: Decimal, note: str | None, actor: str, user: CurrentUser) -> dict:
+    _lock_employee_period(db, user_id, month, allow_locked_payment=True)
+    start, end = period_bounds(db, month)
+    _lock_month_orders(db, PAYROLL_START_DATE, end)
+    statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
+                                                         PayrollStatement.user_id == user_id).with_for_update())
+    if not statement or not statement.locked_at:
+        _assert_earlier_statements_settled(db, user_id, start)
+    view = period_commissions(db, month)
+    row = next((item for item in view["items"] if item["user_id"] == user_id), None)
+    if row is None:
+        raise Validation("没有可发放的工资")
+    if not statement or not statement.locked_at:
+        if row["pending_orders"] or view["unidentified_pending_orders"]:
+            raise Validation("存在未配置或待调整的分润，请先处理")
+        if Decimal(row["payable"]) <= 0:
+            raise Validation("零或负数工资应确认结算")
+        lock_orders(db, row["order_ids"], month=start, actor=actor)
+        if statement is None:
+            statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
+            db.add(statement)
+            db.flush()
+        statement.locked_at = now_second()
+        statement.snapshot = {**row, "locked_at": statement.locked_at.isoformat(), "deduction_income_policy": "proportional"}
+        statement.updated_by = actor
+    payments = list(db.scalars(select(PayrollPayment).where(PayrollPayment.statement_id == statement.id,
+                                                            PayrollPayment.voided_at.is_(None))))
+    paid = sum((payment.amount for payment in payments), Decimal("0.00"))
+    remaining = Decimal(statement.snapshot["payable"]) - paid
+    money = to_money(amount)
+    if money <= 0 or money > remaining:
+        raise Validation("发放金额必须大于零且不超过待发金额")
+    if not user.can_see_pool(pool_id):
+        raise NotFound("资金账户不存在")
+    pool = db.get(Pool, pool_id, with_for_update=True)
+    if pool is None:
+        raise NotFound("资金账户不存在")
+    if occurred_on > date.today():
+        raise Validation("发放日期不能晚于今天")
+    deduction = Decimal("0.00")
+    payable = Decimal(statement.snapshot["payable"])
+    if statement.snapshot.get("deduction_income_policy") == "proportional":
+        total_deduction = max(-payable, Decimal(statement.snapshot["deduction"]) - Decimal(statement.snapshot.get("deduction_adjustment", "0")))
+        credited = Decimal("0.00")
+        for payment in payments:
+            flow_id = payment.deduction_cashflow_id or payment.cashflow_id
+            prior_flow = db.get(Cashflow, flow_id)
+            if payment.deduction_cashflow_id or prior_flow.category == "工资扣款退回":
+                credited += -prior_flow.amount if prior_flow.category == "工资扣款退回" else prior_flow.amount
+        with localcontext() as context:
+            context.prec = 50
+            deduction = to_money(total_deduction * (paid + money) / payable) - credited
+        deduction = max(Decimal("0.00") if total_deduction >= 0 else -money, deduction)
+    deduction_flow = create_cashflow(db, pool_id=pool_id, occurred_on=occurred_on, direction="IN" if deduction > 0 else "OUT",
+                                     ledger_type="STUDIO", category="工资扣款" if deduction > 0 else "工资扣款退回", amount=abs(deduction), actor=actor,
+                                     entry_source="PAYROLL", payroll_generated=True, note=note, user=user) if deduction else None
+    gross_amount = money + deduction
+    flow = create_cashflow(db, pool_id=pool_id, occurred_on=occurred_on, direction="OUT",
+                           ledger_type="STUDIO", category="工资", amount=gross_amount, actor=actor,
+                           entry_source="PAYROLL", payroll_generated=True, note=note, user=user) if gross_amount else deduction_flow
+    payment = PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=money,
+                             deduction_cashflow_id=deduction_flow.id if deduction_flow and deduction_flow is not flow else None,
+                             created_by=actor, updated_by=actor)
+    db.add(payment)
+    db.flush()
+    record_audit(db, action="PAYROLL_PAYMENT", entity_type="payroll_payment", entity_id=payment.id,
+                 actor=actor, after={"statement_id": statement.id, "cashflow_id": flow.id,
+                                     "amount": str(money), "pool_id": pool_id})
+    return {"id": payment.id, "cashflow_id": flow.id, "remaining": str(remaining - money)}

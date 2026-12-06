@@ -1,3 +1,8 @@
+import { MemoryRouter, useInRouterContext, useLocation, useMatch } from "react-router-dom";
+import { MobilePartyList } from "@h5/customers/MobilePartyList";
+import { MobileLeadDetail } from "@h5/customers/MobileLeadDetail";
+import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { columnKey } from "../../shared/lib/listColumns";
 import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { useSession } from "../../shared/state/session";
@@ -8,7 +13,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
 import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
@@ -25,8 +30,18 @@ import { useCustomerLeadActions } from "./useCustomerLeadActions";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
-export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker }: { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode };
+export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
+  const routed = useInRouterContext();
+  return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
+}
+function CustomerLeadPanelContent({ active = true, createdPeriod, createdPicker }: CustomerLeadPanelProps) {
   const mobile = useMobileViewport();
+  const match = useMatch("/customers/leads/:id");
+  const location = useLocation();
+  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
+  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
   const canActOnLead = can("customer.create") || can("customer.update");
   const leadTypes = useOptionSetResource("LEAD_TYPE", active);
@@ -44,7 +59,7 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
-  } = useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError: () => setError(null) });
+  } = useCustomerLeadActions({ employeesReady, leadTypesReady, load: async () => { await load(); setDetailRevision((value) => value + 1); }, clearListError: () => setError(null) });
 
   useEffect(() => {
     if (!createOpen || createForm.isFieldTouched("request_type") || createForm.getFieldValue("request_type") !== undefined) return;
@@ -84,14 +99,15 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
       <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
+  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
   return <section className="ui-stack">
-    <ListPanelCard
+    <div hidden={Boolean(mobileId)}><ListPanelCard
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
       activeFilterCount={Number(Boolean(createdPeriod))}
       createAction={
-        <PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>新增需求</PermissionButton>
+        <PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
       }
       notices={
         <>
@@ -115,6 +131,10 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
         <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
+      {mobile ? <MobilePartyList rows={error ? [] : rows} name={(row) => mobileColumns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => mobileColumns.has("lead_no") ? row.lead_no : ""}
+        statusSet="LEAD_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
+        emptyText={error ? "客户需求数据不可用，请点击重新加载" : "暂无客户需求"} page={page} pageSize={pageSize} total={error ? 0 : total}
+        onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onOpen={(row) => openMobile(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
         mobileSummary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
         columns={mobile ? mobileCustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
@@ -128,7 +148,10 @@ export function CustomerLeadPanel({ active = true, createdPeriod, createdPicker 
         pagination={error ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
-    </ListPanelCard>
+      )}
+    </ListPanelCard></div>
+    {mobileId && <MobileLeadDetail key={`${mobileId}:${detailRevision}`} id={mobileId} parent={location.state?.mobileParent ?? `/customers${location.search}`} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
+      actions={(row) => row.status === "OPEN" && canActOnLead ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null} />}
     {createOpen ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"

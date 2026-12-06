@@ -192,6 +192,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("ledger_type", "押金性质"),
             ListColumn("paid_amount", "占用金额"),
             ListColumn("counterparty", "对手方"),
+            ListColumn("customer", "客户"),
             ListColumn("source_order", "来源订单"),
             ListColumn("expected_release_on", "预计释放"),
             ListColumn("returned_amount", "已释放"),

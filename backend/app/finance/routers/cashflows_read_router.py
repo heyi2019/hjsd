@@ -90,7 +90,7 @@ def studio_summary(
         user=user,
     )
     return StudioSummaryOut(
-        items=_cashflow_outputs(db, result["items"]),
+        items=_cashflow_outputs(db, result["items"], user=user),
         income=result["income"],
         expense=result["expense"],
         net=result["net"],
@@ -125,7 +125,7 @@ def list_cashflows(
     filters = _cashflow_filters(locals())
     page = cashflow_page(db, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
     return CashflowListOut(
-        items=_cashflow_outputs(db, page["items"]), total=page["count"],
+        items=_cashflow_outputs(db, page["items"], user=user), total=page["count"],
         total_in=page["income"], total_out=page["expense"],
     )
 
@@ -182,7 +182,7 @@ def export_cashflows_csv(
                     items, total = finance_list_cashflows(
                         snapshot, limit=CASHFLOW_EXPORT_BATCH_SIZE, offset=offset, sort_desc=sort_desc, **filters,
                     ) if can_read else ([], 0)
-                    rows = [item.model_dump() for item in _cashflow_outputs(snapshot, items)]
+                    rows = [item.model_dump() for item in _cashflow_outputs(snapshot, items, user=user)]
                     pool_ids = {row["pool_id"] for row in rows}
                     pool_names = (
                         dict(snapshot.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all())

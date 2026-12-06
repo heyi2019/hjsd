@@ -26,7 +26,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.writes.reverse import reverse_cashflow
+from _historical_reversal import historical_reversal as reverse_cashflow
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 TODAY = date(2026, 10, 4)
@@ -241,19 +241,10 @@ def test_studio_create_and_edit_use_studio_custom_field_rules(seeded_client, see
     reverse = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers, json={
         "reversed_on": TODAY.isoformat(), "reason": "登记错误", "form_extra_scope": "STUDIOREV",
     })
-    assert reverse.status_code == 422, reverse.text
-    assert "form_extra_scope" in reverse.text
-    create_order_form_field(seeded_db, order_type_code="STUDIOREV", field_key="evidence",
-                            label="冲销凭据", required=True, actor="pytest")
-    seeded_db.commit()
-    reverse_payload = {"reversed_on": TODAY.isoformat(), "reason": "登记错误"}
-    missing_reverse = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers, json=reverse_payload)
-    assert missing_reverse.status_code == 422, missing_reverse.text
-    assert "冲销凭据" in missing_reverse.text
-    reversed_flow = seeded_client.post(f"/api/cashflows/{flow_id}/reverse", headers=headers,
-                                      json={**reverse_payload, "form_extra": {"evidence": "凭据4"}})
-    assert reversed_flow.status_code == 200, reversed_flow.text
-    assert reversed_flow.json()["form_extra"] == {"evidence": "凭据4"}
+    assert reverse.status_code == 404
+    flow = seeded_db.get(Cashflow, flow_id, populate_existing=True)
+    assert flow.deleted_at is None
+    assert flow.form_extra == {"studio_note": "凭据3"}
 
 
 def test_studio_dictionary_codes_survive_create_edit_and_filter(seeded_client, seeded_db, headers):

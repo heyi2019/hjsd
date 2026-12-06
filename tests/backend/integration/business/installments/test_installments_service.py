@@ -174,8 +174,8 @@ def test_cancel_rejects_non_active_order(seeded_db):
             seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
         )  # 674-682
 
-def test_cancel_reverses_direct_installment_cashflows(seeded_db):
-    """取消分期只冲销分期收入资金明细，不创建 CANCEL 订单事件。"""
+def test_cancel_refunds_direct_installment_cashflows(seeded_db):
+    """取消分期登记实际退款，不创建 CANCEL 订单事件。"""
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
     inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest")
@@ -188,8 +188,11 @@ def test_cancel_reverses_direct_installment_cashflows(seeded_db):
     assert seeded_db.scalar(
         select(Cashflow.id).where(
             Cashflow.order_id == order.id,
-            Cashflow.category == "REVERSAL",
-            Cashflow.source_type == "REVERSAL",
+            Cashflow.category == "REFUND",
+            Cashflow.accounting_attribute == "REFUND",
+            Cashflow.source_type == "INSTALLMENT",
+            Cashflow.source_id == contract.inst_no,
+            Cashflow.direction == "OUT",
         )
     ) is not None
 
@@ -216,7 +219,7 @@ def test_installment_payment_cannot_be_reversed_via_generic_cashflow_api(
         headers=headers,
     )
 
-    assert response.status_code == 422, response.text
+    assert response.status_code == 404, response.text
     assert seeded_db.scalar(select(Cashflow.id).where(
         Cashflow.source_type == "REVERSAL", Cashflow.source_id == payment.flow_no,
     )) is None

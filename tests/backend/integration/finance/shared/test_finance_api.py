@@ -50,7 +50,7 @@ def test_finance_writes_reject_boolean_pool_without_ledger_changes(seeded_client
         "/api/cashflows": {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "category": "OTHER", "amount": "10"},
         "/api/transfers": {"source_pool_id": 1, "target_pool_id": 2, "occurred_on": TODAY.isoformat(), "amount": "10"},
         "/api/deposits": {"pool_id": 1, "amount": "10", "paid_on": TODAY.isoformat(), "counterparty_id": deposit_counterparty(seeded_db)},
-        "/api/reconciliations": {"pool_id": 1, "reconciled_on": TODAY.isoformat(), "account_label": "核对", "statement_balance": "200"},
+        "/api/reconciliations": {"pool_id": 1, "reconciled_on": TODAY.isoformat(), "statement_balance": "200"},
     }
     payload = payloads[endpoint]
     payload[field] = True
@@ -231,7 +231,7 @@ class TestFinanceApi:
         elif action == "reconcile":
             url = "/api/reconciliations"
             payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(),
-                       "statement_balance": "0", "account_label": "对账账户"}
+                       "statement_balance": "0"}
         elif action == "resolve":
             created = seeded_client.post("/api/reconciliations", headers=headers, json={
                 "pool_id": pool.id, "reconciled_on": TODAY.isoformat(),

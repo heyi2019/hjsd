@@ -76,7 +76,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const modal = await screen.findByRole("dialog", { name: /取消入库登记/ });
     fireEvent.change(within(modal).getByLabelText("退回金额"), { target: { value: "1.234" } });
     await ui.type(within(modal).getByLabelText("取消原因"), "测试退款");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     expect(await within(modal).findByText("退回金额必须是数字，最多两位小数")).toBeInTheDocument();
     expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.clear(input);
     await ui.type(input, "9999999999999999.99");
     await ui.type(within(modal).getByLabelText("取消原因"), "测试退款");
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     expect(await within(modal).findByText("退回金额不能超过 ¥9,999,999,999,999,999.98")).toBeInTheDocument();
     expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
   });
@@ -122,7 +122,7 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(within(modal).getByLabelText("取消原因")).toHaveValue("第二单");
     await ui.click(within(modal).getByLabelText("收款账户"));
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
-    await ui.click(within(modal).getByRole("button", { name: "确认冲销" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认退款" }));
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(22, expect.objectContaining({ amount: "250.00", offset_event_id: 202, reason: "第二单" }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 

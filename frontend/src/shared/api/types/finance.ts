@@ -56,6 +56,9 @@ export interface Deposit {
   ledger_type: "BUSINESS" | "STUDIO" | string;
   counterparty_id?: number | null;
   counterparty_no?: string | null;
+  customer_id?: number | null;
+  customer_no?: string | null;
+  customer_name?: string | null;
   source_order_id?: number | null;
   paid_amount: string;
   returned_amount: string;
@@ -112,6 +115,10 @@ export interface Cashflow {
   direction: "IN" | "OUT" | string;
   amount: string;
   source_type: string;
+  entry_source?: string | null;
+  payroll_month?: string | null;
+  payroll_user_id?: number | null;
+  payroll_user_name?: string | null;
   source_id?: string | null;
   is_reversed: boolean;
   order_id?: number | null;

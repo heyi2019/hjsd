@@ -24,11 +24,11 @@ export function MobileLatestMessages({ expanded, onToggle, items, displayMessage
     </header>
     {expanded ? children : <section aria-label="最新消息">
       {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <button type="button" key={item.id} className="mobile-latest-messages__row" onClick={() => onOpen(item)}>
-        <span>{displayMessage(item)}</span>
+        <span>{item.is_pinned && <strong>置顶 · </strong>}{displayMessage(item)}</span>
         {item.created_at && <time dateTime={item.created_at}>{formatDateTimeMinute(item.created_at)}</time>}
       </button>)}
       {error ? <button type="button" onClick={onRetry}>{error} 点击重试</button>
-        : !items.length && <p>{loading ? "正在加载消息…" : "暂无未读消息"}</p>}
+        : !items.length && <p>{loading ? "正在加载消息…" : "暂无最新消息"}</p>}
     </section>}
   </div>;
 }

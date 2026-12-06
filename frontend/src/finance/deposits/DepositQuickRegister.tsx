@@ -8,14 +8,14 @@ import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
 import { useDepositActions } from "./useDepositActions";
 import { DepositModal } from "./DepositModal";
 
-export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void | Promise<void> }) {
   const pools = useReferenceList("pools", poolsApi.list);
   const employees = useEmployeeOptions();
   const write = useAsyncAction();
   const actions = useDepositActions({
     write,
     load: async () => {
-      try { onCreated?.(); } finally { onClose(); }
+      try { return onCreated?.(); } finally { onClose(); }
     },
   });
   const started = useRef(false);

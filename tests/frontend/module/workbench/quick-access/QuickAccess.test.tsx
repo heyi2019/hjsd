@@ -100,6 +100,30 @@ describe("QuickAccess 快捷入口", () => {
     await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+  it.each(["押金", "工作室收支"] as const)("%s保存后异步完成回调失败仍提示并关闭", async (kind) => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    clearOptionSetsCache();
+    seedOptionSets();
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(depositsApi.create).mockResolvedValue({} as never);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess onCreated={async () => { throw new Error("异步刷新失败"); }} />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: kind }));
+    const amount = await screen.findByLabelText(kind === "押金" ? "占用金额" : "金额", {}, { timeout: 10_000 });
+    const dialog = screen.getByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    if (kind === "工作室收支") {
+      await ui.click(within(dialog).getByRole("combobox", { name: "科目" }));
+      await ui.click(await screen.findByTitle("房租"));
+    }
+    await ui.type(amount, "100");
+    await ui.click(within(dialog).getByRole("button", { name: kind === "押金" ? "提交" : "登记入账" }));
+    await waitFor(() => expect(kind === "押金" ? depositsApi.create : cashflowsApi.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith(kind === "押金" ? "押金已保存，但刷新失败，请手动刷新" : "工作室收支已保存，但后续处理失败，请手动刷新"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    warning.mockRestore();
+  });
   it("viewer 无 order.create → 看不到新建业务卡", async () => {
     await act(async () => {
       renderLight(<QuickAccess />, { user: "viewer" });

@@ -16,7 +16,7 @@ const CreateBusinessModal = lazy(() => import("../../business/shared/order-creat
 
 export function QuickAccess({ onNavigate, onCreated }: {
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
-  onCreated?: () => void;
+  onCreated?: () => void | Promise<void>;
 }) {
   const { can } = useSession();
   const viewInventoryOnly = !canSellInventory(can);

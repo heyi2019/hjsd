@@ -8,13 +8,13 @@ import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
 import { useStudioActions } from "./useStudioActions";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
-export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void | Promise<void> }) {
   const pools = useReferenceList("pools", poolsApi.list);
   const categories = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET);
   const actions = useStudioActions({
     pools: pools.items,
     onSaved: () => {
-      try { onCreated?.(); } finally { onClose(); }
+      try { return onCreated?.(); } finally { onClose(); }
     },
   });
   const started = useRef(false);

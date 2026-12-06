@@ -22,7 +22,7 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
   fundsReady?: boolean;
   refreshLedger?: () => Promise<void>;
   refreshFunds?: () => Promise<void>;
-  onSaved?: () => void;
+  onSaved?: () => void | Promise<void>;
 }) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
@@ -72,10 +72,12 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
       setEditTarget(null);
       registerForm.resetFields();
       refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
+      const warnAfterSave = () => appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新");
       try {
-        onSaved?.();
+        const result = onSaved?.();
+        if (result) void Promise.resolve(result).catch(warnAfterSave);
       } catch {
-        appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新");
+        warnAfterSave();
       }
     });
   };

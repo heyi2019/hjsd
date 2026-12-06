@@ -50,6 +50,9 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
         result = await workbenchApi.summary(selectedPeriod);
       }
       if (!mountedRef.current || request !== requestRef.current) return;
+      if (periodReady && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {
+        throw new Error("业务总览周期不一致，请重新加载");
+      }
       setSummary(result);
       setError(null);
     } catch (err) {

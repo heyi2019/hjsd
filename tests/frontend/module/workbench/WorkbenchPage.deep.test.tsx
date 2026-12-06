@@ -49,6 +49,37 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
+  it("总览返回错误周期时显示错误并可重试", async () => {
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    const other = { from: "2026-10-01", to: "2026-10-31" };
+    vi.mocked(workbenchApi.summary)
+      .mockResolvedValueOnce(workbenchSummary({ period: other, orders: { total_count: 99 } }))
+      .mockResolvedValueOnce(workbenchSummary({ period, orders: { total_count: 7 } }));
+    const { result } = renderHook(() => useWorkbenchSummary(true, period, true, period));
+    await waitFor(() => expect(result.current.error?.message).toBe("业务总览周期不一致，请重新加载"));
+    expect(result.current.summary).toBeNull();
+    expect(result.current.loading).toBe(false);
+    await act(async () => { await result.current.loadSummary(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.summary?.orders?.total_count).toBe(7);
+  });
+
+  it("预加载周期不符且校正仍错误时停止加载并提示", async () => {
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    const other = { from: "2026-10-01", to: "2026-10-31" };
+    let finish!: (value: ReturnType<typeof workbenchSummary>) => void;
+    vi.mocked(workbenchApi.summary)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(workbenchSummary({ period: other }));
+    const { result, rerender } = renderHook(({ ready }) => useWorkbenchSummary(true, period, ready, period), { initialProps: { ready: false } });
+    rerender({ ready: true });
+    await act(async () => { finish(workbenchSummary({ period: other })); });
+    await waitFor(() => expect(result.current.error?.message).toBe("业务总览周期不一致，请重新加载"));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.summary).toBeNull();
+    expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
+  });
+
   it("周期就绪时复用的首次请求失败，会重新加载当前周期", async () => {
     const period = { from: "2026-11-01", to: "2026-11-30" };
     let rejectInitial!: (error: Error) => void;

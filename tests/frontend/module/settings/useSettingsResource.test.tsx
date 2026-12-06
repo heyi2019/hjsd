@@ -32,6 +32,23 @@ describe("useSettingsResource", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("错误回调变化不重新加载，失败时使用最新提示处理", async () => {
+    let reject!: (cause: Error) => void;
+    const pending = new Promise<string[]>((_resolve, fail) => { reject = fail; });
+    const load = vi.fn().mockReturnValue(pending);
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { result, rerender } = renderHook(({ onError }) => useSettingsResource(load, { onError }), {
+      initialProps: { onError: first },
+    });
+    rerender({ onError: latest });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { reject(new Error("读取失败")); });
+    expect(result.current.error?.message).toBe("读取失败");
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledWith(expect.objectContaining({ message: "读取失败" }));
+  });
+
   it("切换加载目标后立即隐藏旧数据，失败不会恢复旧目标", async () => {
     let rejectNext!: (error: Error) => void;
     const next = new Promise<string[]>((_resolve, reject) => { rejectNext = reject; });

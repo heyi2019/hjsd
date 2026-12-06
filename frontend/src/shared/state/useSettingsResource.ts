@@ -25,8 +25,10 @@ export function useSettingsResource<T>(
   );
   const sequence = useRef(0);
   const currentLoad = useRef(load);
+  const onError = useRef(options.onError);
   const mounted = useRef(false);
   useLayoutEffect(() => { currentLoad.current = load; }, [load]);
+  useLayoutEffect(() => { onError.current = options.onError; }, [options.onError]);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -47,10 +49,10 @@ export function useSettingsResource<T>(
       if (mounted.current && request === sequence.current && currentLoad.current === load) {
         const normalized = normalizeError(cause);
         setState((previous) => ({ ...previous, error: normalized, loading: false }));
-        options.onError?.(normalized);
+        onError.current?.(normalized);
       }
     }
-  }, [load, options.onError]);
+  }, [load]);
 
   useEffect(() => {
     void reload();

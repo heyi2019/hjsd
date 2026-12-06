@@ -12,7 +12,12 @@ export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => vo
   const pools = useReferenceList("pools", poolsApi.list);
   const employees = useEmployeeOptions();
   const write = useAsyncAction();
-  const actions = useDepositActions({ write, load: async () => { onCreated?.(); onClose(); } });
+  const actions = useDepositActions({
+    write,
+    load: async () => {
+      try { onCreated?.(); } finally { onClose(); }
+    },
+  });
   const started = useRef(false);
   useEffect(() => {
     if (!pools.settled || pools.loading || pools.error || started.current) return;

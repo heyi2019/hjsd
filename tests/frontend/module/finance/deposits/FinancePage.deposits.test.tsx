@@ -1,9 +1,13 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { depositRows, deposits, pickSelect, ui } from "@fixtures/financePageSetup";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
+import { Form } from "antd";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
@@ -45,6 +49,24 @@ beforeEach(() => {
 });
 
 describe("FinancePage：押金占用", () => {
+  it.each(["释放", "损失"] as const)("押金%s已保存后刷新失败不误报写入失败", async (action) => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    vi.mocked(depositsApi.release).mockResolvedValue({} as never);
+    vi.mocked(depositsApi.loss).mockResolvedValue({} as never);
+    const { result } = renderHook(() => {
+      const write = useAsyncAction();
+      return { write, settlement: useDepositSettlementActions({ write, load: async () => { throw new Error("刷新失败"); } }) };
+    });
+    renderLight(<><Form form={result.current.settlement.returnForm} /><Form form={result.current.settlement.lossForm} /></>);
+    act(() => action === "释放" ? result.current.settlement.openReturn(deposits[0] as never) : result.current.settlement.openLoss(deposits[0] as never));
+    await act(async () => action === "释放"
+      ? result.current.settlement.submitReturn({ amount: "10", released_on: "2026-12-01" })
+      : result.current.settlement.submitLoss({ amount: "10", lost_on: "2026-12-01", category: "其他", reason: "测试" }));
+    expect(action === "释放" ? depositsApi.release : depositsApi.loss).toHaveBeenCalledTimes(1);
+    expect(result.current.write.error).toBeNull();
+    expect(warning).toHaveBeenCalledWith("押金已保存，但刷新失败，请手动刷新");
+    warning.mockRestore();
+  });
   it("业务押金可选择客户并在没有合作方时提交", async () => {
     vi.mocked(customersApi.options).mockResolvedValue([{ id: 42, customer_no: "CUS0042", display_name: "测试客户" }]);
     resolveMockOnce(vi.mocked(depositsApi.create), { id: 12 });

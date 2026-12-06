@@ -9,6 +9,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 
@@ -46,6 +47,22 @@ describe("QuickAccess 快捷入口", () => {
     await ui.type(amount, "100");
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "提交" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, ledger_type: "BUSINESS", amount: "100" }), expect.any(String)));
+  });
+  it("押金登记成功后回调失败仍关闭快捷入口并提示已保存", async () => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(depositsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess onCreated={() => { throw new Error("刷新失败"); }} />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "押金" }));
+    const amount = await screen.findByLabelText("占用金额", {}, { timeout: 10_000 });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(amount, "100");
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "提交" }));
+    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(warning).toHaveBeenCalledWith("押金已保存，但刷新失败，请手动刷新"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    warning.mockRestore();
   });
   it("工作室收支入口直接打开登记弹窗", async () => {
     clearOptionSetsCache();

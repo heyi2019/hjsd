@@ -12,6 +12,7 @@ import { currentDevUser, currentUser, normalizeError } from "../../../shared/api
 import { money, today } from "../../../shared/lib/format";
 import { cancelRefundSuccess } from "../../../shared/lib/cancellationCopy";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
+import { assertPageResponse } from "../../../shared/lib/pageResponse";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
@@ -71,6 +72,7 @@ export function useOrderCancellation(params: {
         do {
           const page = await installmentsApi.page({ order_id: order.id, limit: 500, offset, sort_desc: false });
           if (!actionRequest.isCurrent(request)) return;
+          assertPageResponse(page, "分期合约读取不完整，请重试");
           target = page.items.find((item) => !["CANCELLED", "DELIVERED"].includes(item.status));
           offset += page.items.length;
           if (target || offset >= page.total) break;

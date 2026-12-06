@@ -568,6 +568,14 @@ describe("OrdersPage：订单分润", () => {
     expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
   });
 
+  it("分润接口返回空值时提示数据异常且不打开弹窗", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(null as never);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分润数据不完整，请刷新后重试"));
+    expect(screen.queryByText(/分润 · HS-2026-0001/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["company_rate", "not-a-rate"],
     ["company_rate", "101.00"],

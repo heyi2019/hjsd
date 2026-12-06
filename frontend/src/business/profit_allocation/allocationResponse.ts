@@ -4,6 +4,7 @@ import { convertAllocationValue } from "./allocationHelpers";
 
 /** 返回公司比例是否未配置；响应不符合分润表单契约时返回 null。 */
 export function unconfiguredCompanyRate(result: ProfitAllocationList): boolean | null {
+  if (!result || typeof result !== "object") return null;
   if ([result.allocation_allowed, result.rule_configured, result.company_rate_editable, result.needs_adjustment]
     .some((value) => typeof value !== "boolean")) return null;
 

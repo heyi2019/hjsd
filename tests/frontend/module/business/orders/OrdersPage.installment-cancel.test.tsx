@@ -355,6 +355,18 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByRole("dialog", { name: /取消 · INS-1/ })).toBeNull();
   });
 
+  it("取消分期订单遇到缺失总数的分页时停止查找", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
+    vi.mocked(ordersApi.get).mockResolvedValue(order3);
+    vi.mocked(installmentsApi.page)
+      .mockResolvedValueOnce({ items: [{ ...installment, status: "CANCELLED" }] } as never)
+      .mockResolvedValueOnce(pageResponse([], { total: 0, limit: 500 }));
+    await openLedger();
+    await openRowMenu("HS-2026-0003", "取消");
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
+    expect(installmentsApi.page).toHaveBeenCalledTimes(1);
+  });
+
   it("订单入口取消分期提交所有板块字段并过滤空值", async () => {
     const fields = [...allFormFields(),
       { id: 901, order_type_code: "INVCANCEL", field_key: "receipt", label: "取消凭据", field_type: "TEXT",

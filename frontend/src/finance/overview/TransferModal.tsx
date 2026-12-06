@@ -3,7 +3,7 @@ import { Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
@@ -21,7 +21,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
     >
       <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select options={poolOptions(pools)} /></CfgItem>
-      <CfgItem name="amount" label="划转金额" rules={requiredMoneyRules("划转金额")}><MoneyInput /></CfgItem>
+      <CfgItem name="amount" label="划转金额" rules={requiredPositiveMoneyRules("划转金额")}><MoneyInput /></CfgItem>
       <CfgItem name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="note" label="说明"><Input.TextArea rows={2} /></CfgItem>
     </FundsActionModal>

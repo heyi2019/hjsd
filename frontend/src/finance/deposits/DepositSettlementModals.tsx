@@ -2,7 +2,7 @@ import { Input, Typography } from "antd";
 import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { compareMoney } from "../../shared/lib/money";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal } from "../shared/FundsActionModal";
 
@@ -17,10 +17,9 @@ function actionDateRules(paidOn?: string) {
 
 function settlementAmountRules(label: string, remaining: string | undefined, remainingLabel: string) {
   return [
-    ...requiredMoneyRules(label),
+    ...requiredPositiveMoneyRules(label),
     { validator: async (_rule: unknown, value: unknown) => {
       if (value === undefined || value === null || value === "") return;
-      if (compareMoney(String(value), "0") === 0) throw new Error(`${label}必须大于 0`);
       if (remaining === undefined) return;
       const comparison = compareMoney(String(value), remaining);
       if (comparison !== null && comparison > 0) throw new Error(`${label}不得超过${remainingLabel} ¥${remaining}`);

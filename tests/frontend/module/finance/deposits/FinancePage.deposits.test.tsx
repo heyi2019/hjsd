@@ -49,6 +49,18 @@ beforeEach(() => {
 });
 
 describe("FinancePage：押金占用", () => {
+  it("新增押金金额为零时显示字段提示并阻止提交", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: "新增占用" }));
+    const dialog = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await pickSelect(dialog, 0, /经营主池/);
+    await ui.type(within(dialog).getByLabelText("占用金额"), "0.00");
+    await ui.click(within(dialog).getByRole("button", { name: "提交" }));
+    expect(await within(dialog).findByText("占用金额必须大于 0")).toBeVisible();
+    expect(depositsApi.create).not.toHaveBeenCalled();
+  });
   it.each(["释放", "损失"] as const)("押金%s已保存后刷新失败不误报写入失败", async (action) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(depositsApi.release).mockResolvedValue({} as never);

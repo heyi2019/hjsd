@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today } from "../../shared/lib/format";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 import { DepositCounterpartyField } from "./DepositCounterpartyField";
@@ -53,7 +53,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
           { value: "STUDIO", label: "工作室运营押金" },
         ]} />
       </Form.Item>
-      <CfgItem name="amount" label="占用金额" rules={requiredMoneyRules("占用金额")}>
+      <CfgItem name="amount" label="占用金额" rules={requiredPositiveMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
       {depositOpen && <DepositCounterpartyField key={depositEditTarget?.id ?? "create"} required={!businessDeposit} deposit={depositEditTarget} />}

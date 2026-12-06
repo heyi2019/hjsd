@@ -310,6 +310,18 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(within(modal).getAllByText("资金账户已不可用，请重新选择")).toHaveLength(2));
     expect(transfersApi.create).not.toHaveBeenCalled();
   });
+  it("资金划转金额为零时显示字段提示并阻止提交", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("button", { name: "划转" }));
+    const dialog = await screen.findByRole("dialog", { name: "资金账户划转" });
+    await pickSelect(dialog, 0, /经营主池/);
+    await pickSelect(dialog, 1, /押金池/);
+    await ui.type(within(dialog).getByLabelText("划转金额"), "0.00");
+    await ui.click(within(dialog).getByRole("button", { name: "确认划转" }));
+    expect(await within(dialog).findByText("划转金额必须大于 0")).toBeVisible();
+    expect(transfersApi.create).not.toHaveBeenCalled();
+  });
   it.each(["划转", "工作室"]) ("%s 表单中已选账户停用后不得提交", async (kind) => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : [] }) as never);
     const view = renderLight(<FinancePage active />, { user: "admin" });

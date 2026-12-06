@@ -4,6 +4,7 @@
  * 可以填 `abc` / `-100` 直接落账，且 required 没有 message（红框出现但无文字说明）。
  */
 import type { Rule } from "antd/es/form";
+import { compareMoney } from "./money";
 
 /** 文本必填规则将纯空白视为未填写；其他类型及选填规则保持不变。 */
 export function requiredTextRules(rules: Rule[]): Rule[] {
@@ -39,6 +40,18 @@ export function moneyRules(label = "金额", options?: MoneyRuleOptions): Rule[]
 /** 必填 + 金额格式，一步到位。 */
 export function requiredMoneyRules(label = "金额", options?: MoneyRuleOptions): Rule[] {
   return [{ required: true, message: `请输入${label}` }, ...moneyRules(label, options)];
+}
+
+/** 必填正金额：不将金额转为浮点数，避免大额比较丢失精度。 */
+export function requiredPositiveMoneyRules(label = "金额"): Rule[] {
+  return [
+    ...requiredMoneyRules(label),
+    { validator: async (_rule, value) => {
+      if (value !== undefined && value !== null && value !== "" && compareMoney(String(value), "0") === 0) {
+        throw new Error(`${label}必须大于 0`);
+      }
+    } },
+  ];
 }
 
 /** 比例（0–100）：适用于仍保留比例口径的业务字段。 */

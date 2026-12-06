@@ -121,12 +121,21 @@ const READ_ONLY_BUTTONS = new Map([
     '<Button type="link" size="small" onClick={() => { void retryPools().catch(() => undefined); }}>重试资金账户</Button>',
   ]],
 ]);
+// 可关闭的筛选条件不是业务状态；只豁免该标签的精确入口。
+const FILTER_TAGS = new Map([
+  ["src/business/orders/ledger/OrdersLedgerCard.tsx", [
+    '<Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}',
+  ]],
+]);
 for (const [rule, probe, hint] of BANNED) {
   for (const file of pages()) {
     let text = readFileSync(file, "utf8");
+    const rel = relative(process.cwd(), file).replaceAll("\\", "/");
     if (rule === "no-raw-button") {
-      const rel = relative(process.cwd(), file).replaceAll("\\", "/");
       for (const button of READ_ONLY_BUTTONS.get(rel) ?? []) text = text.replace(button, "");
+    }
+    if (rule === "no-antd-tag") {
+      for (const tag of FILTER_TAGS.get(rel) ?? []) text = text.replace(tag, "");
     }
     if (probe(text)) {
       fail(rule, `${relative(process.cwd(), file)} ${hint}`);

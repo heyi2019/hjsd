@@ -82,3 +82,26 @@ describe("只读按钮守卫", () => {
     }
   });
 });
+
+it("允许订单状态筛选标签，但仍提示新增的状态标签", () => {
+  const temp = mkdtempSync(path.join(tmpdir(), "ui-tag-guard-test-"));
+  try {
+    const frontend = path.join(temp, "frontend");
+    cpSync(path.join(REPO, "frontend/src"), path.join(frontend, "src"), { recursive: true });
+    cpSync(path.join(REPO, "frontend/H5"), path.join(frontend, "H5"), { recursive: true });
+    const domain = path.join(temp, "backend/app/domain");
+    mkdirSync(domain, { recursive: true });
+    cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
+    const file = "src/business/orders/ledger/OrdersLedgerCard.tsx";
+    const run = () => {
+      const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout + result.stderr;
+    };
+    expect(run()).not.toContain(`[no-antd-tag] ${file}`);
+    appendFileSync(path.join(frontend, file), "\n<Tag>状态</Tag>\n");
+    expect(run()).toContain(`[no-antd-tag] ${file}`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

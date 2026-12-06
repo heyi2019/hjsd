@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type Key, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -6,6 +6,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useKeyedLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
+import { useInventoryExpansion } from "./useInventoryExpansion";
 
 export type ActionExecution = {
   detail: AccountExecutionDetail;
@@ -21,7 +22,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   const [executionLoading, setExecutionLoading] = useState<Record<number, boolean>>({});
   const [orderExecutionDetails, setOrderExecutionDetails] = useState<Record<number, AccountExecutionDetail>>({});
   const [orderExecutionLoading, setOrderExecutionLoading] = useState<Record<number, boolean>>({});
-  const [expandedOrderIds, setExpandedOrderIds] = useState<Key[]>([]);
+  const { expandedOrderIds, expandTo, removeExpandedAccount } = useInventoryExpansion();
   const orderVersions = useKeyedLatestRequest<number>();
   const accountVersions = useKeyedLatestRequest<number>();
   const accountLoadingTokens = useRef<Record<number, symbol>>({});
@@ -41,21 +42,6 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     }
     return orderVersions.start(orderId);
   };
-  // 横向滚动记忆：手风琴展开/收起会以 key 重建整张 Table，旧滚动位置归零。
-  // 展开前抓取 .ant-table-body 的 scrollLeft，重建后用 useLayoutEffect 还原（绘制前写回，无闪烁）。
-  const scrollLeftRef = useRef(0);
-  function captureScroll() {
-    const body = document.querySelector<HTMLElement>(".inventory-table .ant-table-body");
-    if (body) scrollLeftRef.current = body.scrollLeft;
-  }
-  function expandTo(ids: Key[]) {
-    captureScroll();
-    setExpandedOrderIds(ids);
-  }
-  useLayoutEffect(() => {
-    const body = document.querySelector<HTMLElement>(".inventory-table .ant-table-body");
-    if (body && scrollLeftRef.current) body.scrollLeft = scrollLeftRef.current;
-  }, [expandedOrderIds]);
   async function loadExecution(row: Account, force = false) {
     if (!force && (executionDetails[row.id] || executionLoading[row.id])) return;
     if (row.source_order_id == null) {
@@ -239,7 +225,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       if (linkedAccountId === accountId) dropOrderExecutionCache(Number(orderId));
     });
     setRows((current) => current.filter((row) => row.account.id !== accountId));
-    setExpandedOrderIds((current) => current.filter((id) => !String(id).endsWith(`:${accountId}`)));
+    removeExpandedAccount(accountId);
   }
   /** 写操作后让详情缓存失效并立即重拉，避免展开区停在写之前的快照。
    *  必须 force：此时 useState 尚未提交，闭包里的 executionDetails 仍是旧值，不加 force 会被命中缓存直接 return。 */

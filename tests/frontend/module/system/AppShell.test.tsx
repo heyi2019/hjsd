@@ -278,7 +278,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await screen.findByRole("tab", { name: "客户档案" }, { timeout: 15_000 });
     expect(document.querySelector(".workbench-page")).toBeNull();
     await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
-    expect(await screen.findByRole("heading", { name: /^(凌晨好|上午好|中午好|晚上好)，.+$/ })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: /^(凌晨好|上午好|中午好|下午好|晚上好)，.+$/ })).toBeVisible();
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
     expect(poolsApi.list).not.toHaveBeenCalled();
     // 库存消息会独立读取游戏名称；建单字段配置才应等到表单打开。

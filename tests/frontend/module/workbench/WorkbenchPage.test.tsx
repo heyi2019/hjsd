@@ -249,7 +249,7 @@ it("工作台展示业务总览指标和业务提醒", async () => {
     try {
       renderLight(<WorkbenchPage />, { user: "admin", syncDevUser: true });
       expect(await screen.findByRole("heading", { name: "上午好，张三" })).toBeInTheDocument();
-      for (const [hour, greeting] of [[11, "中午好"], [18, "晚上好"], [0, "凌晨好"]] as const) {
+      for (const [hour, greeting] of [[11, "中午好"], [14, "下午好"], [18, "晚上好"], [0, "凌晨好"]] as const) {
         vi.setSystemTime(new Date(2026, 10, 25, hour));
         fireEvent(window, new Event("focus"));
         expect(screen.getByRole("heading", { name: `${greeting}，张三` })).toBeInTheDocument();

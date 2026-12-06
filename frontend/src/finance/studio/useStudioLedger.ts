@@ -56,7 +56,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
         offset: (page - 1) * pageSize,
       });
       if (seq !== loadSeqRef.current) return;
-      if (![result.income, result.expense, result.net].every(isDecimalString)
+      if (!result || ![result.income, result.expense, result.net].every(isDecimalString)
         || !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.items)) {
         throw new Error("工作室收支汇总数据不完整，请重新加载");
       }

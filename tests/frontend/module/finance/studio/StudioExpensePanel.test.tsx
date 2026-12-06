@@ -191,6 +191,16 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText("CF-001")).toBeInTheDocument();
   });
 
+  it("工作室汇总返回空值时提示数据异常并可重试", async () => {
+    vi.mocked(studioExpensesApi.summary).mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce(studioExpenseSummary(expenseFlows as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    expect(await screen.findByText(/工作室收支汇总数据不完整/)).toBeInTheDocument();
+    expect(screen.queryByText("CF-001")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("CF-001")).toBeInTheDocument();
+  });
+
   it("收支加载失败后连续重试只发一次请求，并显示加载状态", async () => {
     let finish!: (value: Awaited<ReturnType<typeof studioExpensesApi.summary>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof studioExpensesApi.summary>>>((resolve) => { finish = resolve; });

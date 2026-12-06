@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 
 type SummaryFilters = NonNullable<Parameters<typeof ordersApi.ledgerSummary>[0]>;
 
@@ -12,23 +13,29 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const previousQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
   const request = useLatestRequest();
+  const mounted = useMountedRef();
 
   const loadSummary = useCallback(async () => {
+    if (!mounted.current) return;
     const requestId = request.start();
     setSummaryLoading(true);
     setLedgerSummary(null);
     try {
       const result = await ordersApi.ledgerSummary(queryFilters);
-      if (!request.isCurrent(requestId)) return;
+      if (!mounted.current || !request.isCurrent(requestId)) return;
+      if (!result || !Array.isArray(result.game_types) || !result.game_types.every((value) => typeof value === "string")
+        || !result.type_counts || typeof result.type_counts !== "object" || Array.isArray(result.type_counts)) {
+        throw new Error("订单统计数据不完整，请重新加载");
+      }
       setLedgerSummary(result);
       setGameTypes(result.game_types);
       setSummaryError(null);
     } catch (error) {
-      if (request.isCurrent(requestId)) setSummaryError(normalizeError(error));
+      if (mounted.current && request.isCurrent(requestId)) setSummaryError(normalizeError(error));
     } finally {
-      if (request.isCurrent(requestId)) setSummaryLoading(false);
+      if (mounted.current && request.isCurrent(requestId)) setSummaryLoading(false);
     }
-  }, [queryFilters, request]);
+  }, [queryFilters, request, mounted]);
 
   useEffect(() => {
     if (!ready) {

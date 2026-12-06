@@ -145,6 +145,41 @@ async function openLedger(user?: string) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
+  it("订单列表和统计响应异常时显示错误并可重试", async () => {
+    vi.mocked(ordersApi.listPage).mockResolvedValueOnce({ items: null, total: 1 } as never);
+    vi.mocked(ordersApi.ledgerSummary).mockResolvedValueOnce({ ...orderLedgerSummary(), game_types: null } as never);
+    function Probe() {
+      const ledger = useLedgerList({ active: true, initialMine: false });
+      return <><span>{ledger.loadError?.message}</span><span>{ledger.summaryError?.message}</span>
+        <button onClick={() => void ledger.load()}>重试数据</button></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    expect(await screen.findByText("列表数据不完整，请重新加载")).toBeInTheDocument();
+    expect(await screen.findByText("订单统计数据不完整，请重新加载")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重试数据" }));
+    await waitFor(() => expect(screen.queryByText("订单统计数据不完整，请重新加载")).not.toBeInTheDocument());
+    expect(screen.queryByText("列表数据不完整，请重新加载")).not.toBeInTheDocument();
+  });
+
+  it("订单台账停用或卸载后旧刷新回调不再发起请求", async () => {
+    let reload!: () => Promise<void>;
+    function Probe({ active }: { active: boolean }) {
+      const ledger = useLedgerList({ active, initialMine: false });
+      reload = ledger.load;
+      return <span>{ledger.loading ? "加载中" : "已加载"}</span>;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalled());
+    await waitFor(() => expect(ordersApi.ledgerSummary).toHaveBeenCalled());
+    const oldReload = reload;
+    view.rerender(<Probe active={false} />);
+    const before = [vi.mocked(ordersApi.listPage).mock.calls.length, vi.mocked(ordersApi.ledgerSummary).mock.calls.length];
+    await act(async () => { await oldReload(); });
+    expect([vi.mocked(ordersApi.listPage).mock.calls.length, vi.mocked(ordersApi.ledgerSummary).mock.calls.length]).toEqual(before);
+    view.unmount();
+    await act(async () => { await oldReload(); });
+    expect([vi.mocked(ordersApi.listPage).mock.calls.length, vi.mocked(ordersApi.ledgerSummary).mock.calls.length]).toEqual(before);
+  });
   it.each([
     ["admin", true], ["operator", true], ["employee", false],
     ["finance", false], ["auditor", false], ["viewer", false],

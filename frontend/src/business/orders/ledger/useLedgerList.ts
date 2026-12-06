@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AllocationStatus, Order } from "../../../shared/api/types/orders";
@@ -12,6 +12,8 @@ import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";
 import { useLedgerExport } from "./useLedgerExport";
 import { useLedgerSummary } from "./useLedgerSummary";
+import { assertPageResponse } from "../../../shared/lib/pageResponse";
+import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 
 type Opt = { value: string; label: string };
 
@@ -40,6 +42,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [loading, setLoading] = useState(false);
   const [mineOrders, setMineOrders] = useState(initialMine);
   const requestSequence = useLatestRequest();
+  const mounted = useMountedRef();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   // 订单台账排序：默认最新在前，可切换最旧在前（仅调展示顺序，不动接口）。
@@ -96,6 +99,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const { ledgerExporting, exportLedger, exportLedgerXlsx } = useLedgerExport(queryFilters, ledgerSortDesc);
 
   const loadList = useCallback(async () => {
+    if (!mounted.current) return;
     const requestId = requestSequence.start();
     setLoading(true);
     try {
@@ -105,7 +109,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
-      if (!requestSequence.isCurrent(requestId)) return;
+      if (!mounted.current || !requestSequence.isCurrent(requestId)) return;
+      assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
       if (page > lastPage) {
         setOrders([]);
@@ -118,15 +123,15 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       setPageTotal(result.total);
       setLoadError(null);
     } catch (error) {
-      if (requestSequence.isCurrent(requestId)) {
+      if (mounted.current && requestSequence.isCurrent(requestId)) {
         setOrders([]);
         setPageTotal(0);
         setLoadError(normalizeError(error));
       }
     } finally {
-      if (requestSequence.isCurrent(requestId)) setLoading(false);
+      if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence]);
+  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted]);
 
   const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
   const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
@@ -188,7 +193,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   }, [loadList, loadSummary]);
   const currentLoadRef = useRef(load);
   currentLoadRef.current = load;
-  const reloadCurrent = useCallback(() => currentLoadRef.current(), []);
+  const reloadReady = useRef(false);
+  useLayoutEffect(() => { reloadReady.current = active && initializedQueryKey === initialQueryKey; }, [active, initializedQueryKey, initialQueryKey]);
+  const reloadCurrent = useCallback(() => mounted.current && reloadReady.current ? currentLoadRef.current() : Promise.resolve(), [mounted]);
 
   return {
     orders,

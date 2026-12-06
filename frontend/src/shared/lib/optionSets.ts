@@ -4,58 +4,15 @@
  * 一次性拉全量后在内存缓存，组件按 code 取用，避免每个筛选器各自请求。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { optionSetsApi } from "../api/options.api";
 import type { OptionItem } from "../api/types/common";
-import { subscribeReferenceDataChanged } from "../state/referenceDataEvents";
+import { clearOptionSetsCache, getOptionSetsCache, loadOptionSets, subscribeOptionSets } from "./optionSetsStore";
 
-type OptionSetMap = Record<string, OptionItem[]>;
-
-let cache: OptionSetMap | null = null;
-let inflight: Promise<OptionSetMap> | null = null;
-let generation = 0;
-const listeners = new Set<() => void>();
-
-/** 加载全部选项词典并缓存；并发请求复用同一 Promise。 */
-export function loadOptionSets(): Promise<OptionSetMap> {
-  if (cache) return Promise.resolve(cache);
-  if (inflight) return inflight;
-  const requestGeneration = generation;
-  const request = Promise.resolve(optionSetsApi.list())
-    .then((res) => {
-      if (requestGeneration !== generation) return loadOptionSets();
-      const map: OptionSetMap = {};
-      if (!res || !Array.isArray(res.items)) throw new Error("选项词典数据不完整，请重新加载");
-      for (const set of res.items) {
-        map[set.code] = set.options ?? [];
-      }
-      cache = map;
-      return map;
-    })
-    .catch((err) => {
-      if (requestGeneration !== generation) return loadOptionSets();
-      throw err;
-    })
-    .finally(() => {
-      if (inflight === request) inflight = null;
-    });
-  inflight = request;
-  return request;
-}
-
-/** 写入后清缓存，并更新已挂载页面的字典。 */
-export function clearOptionSetsCache(): void {
-  generation += 1;
-  cache = null;
-  inflight = null;
-  for (const listener of listeners) listener();
-}
-
-subscribeReferenceDataChanged("optionSets", clearOptionSetsCache);
+export { clearOptionSetsCache, loadOptionSets } from "./optionSetsStore";
 
 /** 业务表单可区分加载、失败和空词典；展示组件仍可使用原有回退。 */
 function useOptionSets(enabled: boolean) {
-  const [map, setMap] = useState<OptionSetMap | null>(cache);
-  const [loading, setLoading] = useState(enabled && !cache);
+  const [map, setMap] = useState(getOptionSetsCache);
+  const [loading, setLoading] = useState(enabled && !getOptionSetsCache());
   const [error, setError] = useState<{ message: string } | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -63,8 +20,8 @@ function useOptionSets(enabled: boolean) {
     let sequence = 0;
     const reload = () => {
       const current = ++sequence;
-      setMap(cache);
-      setLoading(!cache);
+      setMap(getOptionSetsCache());
+      setLoading(!getOptionSetsCache());
       setError(null);
       void loadOptionSets()
         .then((m) => {
@@ -74,17 +31,17 @@ function useOptionSets(enabled: boolean) {
           if (active && current === sequence) { setMap(null); setLoading(false); setError({ message: "选项词典加载失败，请重新加载" }); }
         });
     };
-    listeners.add(reload);
+    const unsubscribe = subscribeOptionSets(reload);
     reload();
     return () => {
       active = false;
-      listeners.delete(reload);
+      unsubscribe();
     };
   }, [enabled]);
   const retry = useCallback(() => clearOptionSetsCache(), []);
   // 停用的消费者不会收到缓存失效通知，重新启用时不能返回上一代词典。
-  const currentMap = enabled && map === cache ? map : null;
-  const currentError = enabled && map === cache ? error : null;
+  const currentMap = enabled && map === getOptionSetsCache() ? map : null;
+  const currentError = enabled && map === getOptionSetsCache() ? error : null;
   return {
     map: currentMap,
     loading: enabled && !currentError && (loading || currentMap === null),
@@ -125,7 +82,7 @@ export function hasOptionBehavior(options: OptionItem[] | null | undefined, valu
 }
 
 export function optionHasBehavior(code: string, value: unknown, behavior: NonNullable<OptionItem["behavior"]>): boolean {
-  return hasOptionBehavior(cache?.[code], value, behavior);
+  return hasOptionBehavior(getOptionSetsCache()?.[code], value, behavior);
 }
 
 /**
@@ -134,6 +91,7 @@ export function optionHasBehavior(code: string, value: unknown, behavior: NonNul
  * 用于表格 render 这类非 hook 上下文（`labels.ts` 的展示映射、StatusTag 等）。
  */
 function optionLabelSync(code: string, value: string | null | undefined): string | null {
+  const cache = getOptionSetsCache();
   if (!value || !cache) return null;
   const found = (cache[code] ?? []).find((item) => item.value === value)
     ?? (cache.OPTION_ITEM_ARCHIVE ?? []).find((item) => item.value === `${code}:${value}`);

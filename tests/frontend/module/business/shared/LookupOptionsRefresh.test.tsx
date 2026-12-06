@@ -269,6 +269,19 @@ describe("基础资料变更后的选项", () => {
     await expect(loadOptionSets()).resolves.toMatchObject({ PAYMENT_PLATFORM: [{ value: "new", label: "新平台" }] });
   });
 
+  it("字典选项格式错误时显示加载失败，重试后恢复", async () => {
+    clearOptionSetsCache();
+    vi.spyOn(optionSetsApi, "list")
+      .mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: {} }] } as never)
+      .mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never);
+    const { result } = renderHook(() => useOptionSetResource("PAYMENT_PLATFORM"));
+    await waitFor(() => expect(result.current.error?.message).toMatch(/词典加载失败/));
+    expect(result.current.options).toBeNull();
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.options?.[0].label).toBe("新平台"));
+    expect(result.current.error).toBeNull();
+  });
+
   it("所需字典缺失时显示错误，重试后允许合法空选项", async () => {
     clearOptionSetsCache();
     vi.spyOn(optionSetsApi, "list").mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [] }] } as never);

@@ -37,4 +37,15 @@ describe("异步请求生命周期", () => {
     expect(request.isCurrent(2, other)).toBe(false);
     expect(request.isCurrent(1, latest)).toBe(true);
   });
+
+  it("仅读取过的对象版本在整体失效后不能继续使用", () => {
+    const request = createKeyedLatestRequest<number>();
+    const observed = request.current(42);
+    const snapshot = request.snapshot();
+    request.invalidateAll();
+    expect(request.isCurrent(42, observed)).toBe(false);
+    expect(snapshot.get(42)).toBe(observed);
+    const next = request.start(42);
+    expect(request.isCurrent(42, next)).toBe(true);
+  });
 });

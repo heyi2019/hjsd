@@ -76,20 +76,20 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     orderAccountIds.current[orderId] = accountId;
     if (!force && (orderExecutionDetails[orderId] || orderExecutionLoading[orderId])) return orderExecutionDetails[orderId] ?? null;
     const version = startOrderRequest(orderId);
-    const accountSnapshot = accountVersions.snapshot();
+    const accountVersion = accountVersions.current(accountId);
     const token = Symbol();
     orderLoadingTokens.current[orderId] = token;
     setOrderExecutionLoading((current) => ({ ...current, [orderId]: true }));
     try {
       const detail = await ordersApi.executionDetail(orderId, { imagePreviews: true, ...(force ? { fresh: true } : {}) });
-      if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(accountId, accountSnapshot.get(accountId) ?? 0)) return null;
+      if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(accountId, accountVersion)) return null;
       assertExecutionAccount(detail, accountId, "库存");
       orderAccountIds.current[orderId] = detail.account.id;
       setOrderExecutionDetails((current) => ({ ...current, [orderId]: detail }));
       setExecutionDetails((current) => ({ ...current, [detail.account.id]: detail }));
       return detail;
     } catch (err) {
-      if (orderVersions.isCurrent(orderId, version) && accountVersions.isCurrent(accountId, accountSnapshot.get(accountId) ?? 0)) setError(normalizeError(err));
+      if (orderVersions.isCurrent(orderId, version) && accountVersions.isCurrent(accountId, accountVersion)) setError(normalizeError(err));
       return null;
     } finally {
       if (orderLoadingTokens.current[orderId] === token) {

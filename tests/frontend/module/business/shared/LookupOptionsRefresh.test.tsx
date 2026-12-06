@@ -282,6 +282,17 @@ describe("基础资料变更后的选项", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("字典选项条目不完整时不写入缓存，重新加载后恢复", async () => {
+    const list = vi.spyOn(optionSetsApi, "list");
+    for (const invalid of [null, { value: null, label: "名称" }, { value: "code", label: null }]) {
+      clearOptionSetsCache();
+      list.mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [invalid] }] } as never);
+      await expect(loadOptionSets()).rejects.toThrow("选项词典数据不完整");
+      list.mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [{ value: "new", label: "新平台" }] }] } as never);
+      await expect(loadOptionSets()).resolves.toMatchObject({ PAYMENT_PLATFORM: [{ value: "new", label: "新平台" }] });
+    }
+  });
+
   it("所需字典缺失时显示错误，重试后允许合法空选项", async () => {
     clearOptionSetsCache();
     vi.spyOn(optionSetsApi, "list").mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [{ code: "PAYMENT_PLATFORM", options: [] }] } as never);

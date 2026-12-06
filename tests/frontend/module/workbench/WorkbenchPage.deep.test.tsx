@@ -49,6 +49,30 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
+  it("旧刷新回调使用最新周期，页面停用后不再请求", async () => {
+    const first = { from: "2026-10-01", to: "2026-10-31" };
+    const second = { from: "2026-11-01", to: "2026-11-30" };
+    vi.mocked(workbenchApi.summary).mockImplementation(async (period) => workbenchSummary({ period: period ?? null }));
+    const { result, rerender, unmount } = renderHook(({ active, period }) => useWorkbenchSummary(active, period, true, period), {
+      initialProps: { active: true, period: first },
+    });
+    await waitFor(() => expect(result.current.summary?.period).toEqual(first));
+    const oldReload = result.current.loadSummary;
+    rerender({ active: true, period: second });
+    await waitFor(() => expect(result.current.summary?.period).toEqual(second));
+    await act(async () => { await oldReload(); });
+    expect(workbenchApi.summary).toHaveBeenLastCalledWith(second);
+    expect(result.current.summary?.period).toEqual(second);
+    const count = vi.mocked(workbenchApi.summary).mock.calls.length;
+    rerender({ active: false, period: second });
+    await act(async () => { await oldReload(); });
+    expect(workbenchApi.summary).toHaveBeenCalledTimes(count);
+    rerender({ active: true, period: second });
+    await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledTimes(count + 1));
+    unmount();
+    await act(async () => { await oldReload(); });
+    expect(workbenchApi.summary).toHaveBeenCalledTimes(count + 1);
+  });
   it("总览返回错误周期时显示错误并可重试", async () => {
     const period = { from: "2026-11-01", to: "2026-11-30" };
     const other = { from: "2026-10-01", to: "2026-10-31" };

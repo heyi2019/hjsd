@@ -5,11 +5,10 @@ import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
 import type { Installment, Schedule } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL, today } from "../../shared/lib/format";
-import { orderTypeLabel, BUSINESS_MODE_LABEL, ORDER_TYPE_LABEL } from "../../shared/lib/labels";
+import { orderTypeLabel, BUSINESS_MODE_LABEL, ORDER_TYPE_LABEL, SCHEDULE_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import type { Permission } from "../../shared/state/session";
-import { SCHEDULE_STATUS_LABEL } from "./InstallmentsPanel.fragments";
 
 // 可用动作 key 由后端 action_availability 下发（InstallmentOut/ScheduleOut.available_actions）。
 // 前端只回显，不再按 status/dispositions 拼白名单——口径收敛到后端唯一来源。

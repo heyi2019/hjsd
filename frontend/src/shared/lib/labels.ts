@@ -297,3 +297,18 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   OPTION_SET_UPDATE: "编辑选项词典",
   OPTION_SET_DELETE: "删除选项词典",
 };
+
+/** 违约处置文案的回落值；词典加载后由选项词典接管（改造前即为这些文案）。 */
+export const INSTALLMENT_DISPOSITION_LABEL: Record<string, string> = {
+  RECOVER: "回收",
+  RESELL: "出售",
+};
+
+/** 期次状态与合约状态取值不同（PENDING/PARTIAL/PAID/OVERDUE/WAIVED），单独映射，避免复用合约标签出现裸英文。 */
+export const SCHEDULE_STATUS_LABEL: Record<string, string> = {
+  PENDING: "待收",
+  PARTIAL: "部分收款",
+  PAID: "已收",
+  OVERDUE: "逾期",
+  WAIVED: "已减免",
+};

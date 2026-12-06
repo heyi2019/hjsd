@@ -14,9 +14,7 @@ import type { Installment, InstallmentOperationOperator, Schedule } from "../../
 import { formatDateTimeMinute, INSTALLMENT_STATUS_LABEL } from "../../shared/lib/format";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
-
-
-import { DISPOSITION_LABEL } from "./InstallmentsPanel.fragments";
+import { INSTALLMENT_DISPOSITION_LABEL } from "../../shared/lib/labels";
 import { useContractTableController } from "./useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 
@@ -158,7 +156,7 @@ function ContractTable({
         {row.dispositions.length > 0 && (
           <Typography.Paragraph>
             处置记录：{row.dispositions.map((item) =>
-              `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, DISPOSITION_LABEL)}（${item.occurred_on}）`,
+              `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, INSTALLMENT_DISPOSITION_LABEL)}（${item.occurred_on}）`,
             ).join("、")}
           </Typography.Paragraph>
         )}

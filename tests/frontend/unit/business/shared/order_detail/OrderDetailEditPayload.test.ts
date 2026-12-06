@@ -4,7 +4,7 @@ import { buildEventEdits, buildOrderEdits, buildProfileEdits } from "@/business/
 import type { Account } from "@/shared/api/types/accounts";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "@/business/shared/order_detail/editing/editor-utils";
 import { resolveExecutionPlatform } from "@/business/shared/order_detail/OrderDetail.shared";
-import { mergeLedgerOrderWithDetail } from "@/business/orders/ledger/useLedgerInlineEdit";
+import { mergeLedgerOrderWithDetail } from "@/business/orders/ledger/ledger-order-merge";
 
 describe("详情编辑保存载荷", () => {
   it("账号编辑只提交变更字段及对应原值，区分账号和表单扩展字段", () => {

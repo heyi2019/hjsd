@@ -1,0 +1,65 @@
+import { Input, Modal, Typography } from "antd";
+import { ErrorBanner, Select } from "../../../../shared/ui";
+import type { useListColumnsController } from "./useListColumnsController";
+
+type Controller = ReturnType<typeof useListColumnsController>;
+type AddColumnDialogProps = Pick<Controller,
+  | "bindingColumn" | "addOpen" | "saving" | "setAddOpen" | "submitAdd"
+  | "selectedField" | "addError" | "fieldError" | "loadFields" | "fieldsLoading"
+  | "setSelectedField" | "groupedFieldOptions" | "customLabel" | "selectedOptionLabel" | "setCustomLabel"
+>;
+
+export function AddColumnDialog({
+  bindingColumn, addOpen, saving, setAddOpen, submitAdd, selectedField, addError,
+  fieldError, loadFields, fieldsLoading, setSelectedField, groupedFieldOptions,
+  customLabel, selectedOptionLabel, setCustomLabel,
+}: AddColumnDialogProps) {
+  return (
+      <Modal
+        title={bindingColumn ? "指定字段来源" : "新增自定义列"}
+        open={addOpen}
+        onCancel={() => { if (!saving) setAddOpen(false); }}
+        onOk={() => void submitAdd()}
+        okText={bindingColumn ? "确认来源" : "确认新增"}
+        confirmLoading={saving}
+        okButtonProps={{ disabled: !selectedField || saving }}
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <ErrorBanner error={addError} />
+        <ErrorBanner error={fieldError} onRetry={loadFields} retrying={fieldsLoading} />
+        <Typography.Paragraph type="secondary">
+          {bindingColumn ? "请选择列对应的表单来源；列名和显示设置保留，编码相同的选项使用新来源的名称。" : <>
+          选择表单自定义字段或已有的历史字段，添加到当前列表。表单中的选项字段显示对应名称，历史字段按原值展示；
+          没有字段值的记录显示「-」。列名留空时使用字段标签，新增后可隐藏、排序与固定。
+          </>}
+        </Typography.Paragraph>
+        <div className="list-columns__add-fields">
+          <Typography.Text strong>来源字段</Typography.Text>
+          <Select
+            aria-label="自定义列来源字段"
+            disabled={saving || fieldsLoading || Boolean(fieldError)}
+            loading={fieldsLoading}
+            showSearch
+            optionFilterProp="label"
+            placeholder="选择字段（表单自定义 / 数据中已有值）"
+            value={selectedField}
+            onChange={(value) => setSelectedField(String(value))}
+            options={groupedFieldOptions}
+            className="ui-control-full"
+            classNames={{ popup: { root: "list-column-field-pop" } }}
+          />
+          {!bindingColumn && <><Typography.Text strong>列名</Typography.Text>
+          <Input
+            aria-label="自定义列列名"
+            disabled={saving}
+            value={customLabel}
+            maxLength={64}
+            placeholder={selectedOptionLabel ?? "如：会员等级"}
+            onChange={(event) => setCustomLabel(event.target.value)}
+          />
+          </>}
+        </div>
+      </Modal>
+  );
+}

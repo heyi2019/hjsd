@@ -10,7 +10,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { collectExtras } from "../CustomersPage.fragments";
+import { collectExtras } from "../shared/customer-form-extra";
 
 export function CounterpartyFormModals({
   open, editTarget, fieldConfigResource, counterpartyTypeOptions, listError,

@@ -9,7 +9,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import { useOptionSet } from "../../shared/lib/optionSets";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { collectExtras } from "../CustomersPage.fragments";
+import { collectExtras } from "../shared/customer-form-extra";
 import type { CustomerDetailSelection } from "./CustomerDetailDrawer";
 
 export function useCustomerController({ active = true, focusId, load, mobileDetail = false, onStatusChanged }: {

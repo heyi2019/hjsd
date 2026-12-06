@@ -175,6 +175,14 @@ describe("CustomersPage：客户档案", () => {
     await user.click(within(drawer).getByRole("button", { name: "重新加载" }));
     expect(await within(drawer).findByText("李经理")).toBeVisible();
   });
+  it("合作方详情数据缺失时在抽屉提示并可重试", async () => {
+    vi.mocked(counterpartiesApi.get).mockResolvedValueOnce(null as never).mockResolvedValueOnce(counterparties[0] as never);
+    renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("合作方详情数据不完整，请重新加载")).toBeVisible();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(within(drawer).getByRole("button", { name: "重新加载" }));
+    expect(await within(drawer).findByText("李经理")).toBeVisible();
+  });
   it("深链打开合作方详情失败后仍可在抽屉中重试", async () => {
     vi.mocked(counterpartiesApi.get).mockRejectedValueOnce(new Error("合作方详情读取失败")).mockResolvedValueOnce(counterparties[0] as never);
     renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });

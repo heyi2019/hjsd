@@ -41,7 +41,12 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
     setState({ selection, data: null, error: null, loading: true });
     try {
       const data = await counterpartiesApi.get(selection.id);
-      if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
+      if (request.isCurrent(token)) {
+        if (!data || typeof data !== "object" || data.id !== selection.id) {
+          throw new Error("合作方详情数据不完整，请重新加载");
+        }
+        setState({ selection, data, error: null, loading: false });
+      }
     } catch (err) {
       if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
     }

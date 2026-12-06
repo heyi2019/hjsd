@@ -260,6 +260,16 @@ describe("CustomersPage：客户档案", () => {
     expect(await within(drawer).findByText("13800008888")).toBeVisible();
   });
 
+  it("客户详情数据缺失时在抽屉提示并可重试", async () => {
+    vi.mocked(customersApi.detail).mockResolvedValueOnce({ customer: customers[0] } as never);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(await screen.findByText("CUS-0001"));
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("客户详情数据不完整，请重新加载")).toBeVisible();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(within(drawer).getByRole("button", { name: "重新加载" }));
+    expect(await within(drawer).findByText("13800008888")).toBeVisible();
+  });
+
   it("深链打开客户详情失败后仍可在抽屉中重试", async () => {
     vi.mocked(customersApi.detail).mockRejectedValueOnce(new Error("客户详情读取失败"));
     renderLight(<CustomersPage focusCustomerId={1} />, { user: "admin" });

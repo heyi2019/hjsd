@@ -50,7 +50,12 @@ export function CustomerDetailDrawer({
     setState({ selection, data: null, error: null, loading: true });
     try {
       const data = await customersApi.detail(selection.id);
-      if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
+      if (request.isCurrent(token)) {
+        if (!data?.customer || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) {
+          throw new Error("客户详情数据不完整，请重新加载");
+        }
+        setState({ selection, data, error: null, loading: false });
+      }
     } catch (err) {
       if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
     }

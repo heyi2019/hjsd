@@ -12,6 +12,7 @@ import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLates
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { validatePayrollResources } from "./payrollResources";
 
 type Action = "item" | "payment" | "project" | "settings" | null;
 type PayrollDisplayRow = PayrollRow & { placeholder?: boolean };
@@ -79,6 +80,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
     try {
       const [salary, projectList, settings] = await Promise.all([payrollApi.month(month), payrollApi.projects(), payrollApi.settings()]);
       if (!request.isCurrent(token)) return;
+      validatePayrollResources(salary, projectList, settings);
       setRows(salary.items);
       setUnknownOrders(salary.unidentified_pending_orders);
       setProjects(projectList);

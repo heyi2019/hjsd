@@ -36,6 +36,33 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
+  it("工资数据响应不完整时显示错误并可重试", async () => {
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ items: null, unidentified_pending_orders: [] } as never)
+      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await vi.waitFor(() => expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
+  });
+
+  it("工资合计金额异常时不展示错误汇总或开放操作", async () => {
+    const row = { user_id: 1, user_name: "异常员工", payable: "-0.50", paid: "0", remaining: "0",
+      pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("异常员工")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
+  });
+
   it("登记弹窗打开时锁定工资期次，关闭后恢复切换", async () => {
     const row = { user_id: 1, user_name: "期次员工", profit: "100", bonus: "0", deduction: "0", carry: "0",
       result: "100", gross: "100", payable: "100", next_carry: "0", paid: "0", remaining: "100", status: "DRAFT",

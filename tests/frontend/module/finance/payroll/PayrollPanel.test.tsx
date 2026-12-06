@@ -73,7 +73,7 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeInTheDocument();
-    expect(vi.mocked(payrollApi.period).mock.calls.at(-1)).toEqual(["2026-11-16", false]);
+    expect(vi.mocked(payrollApi.period).mock.lastCall).toEqual(["2026-11-16", false]);
   });
 
   it("工资发放明细不提供撤销入口", async () => {
@@ -82,7 +82,7 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00",
       carry: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "100.00", remaining: "0.00", status: "PAID", locked_at: "2026-11-01", pending_orders: [],
-      items: [], orders: [], payments: [{ id: 9, occurred_on: "2026-11-01", pool_id: 1, amount: "100.00", flow_no: "ZC001", operator: "admin", voided_at: null }] } as PayrollRow;
+      items: [], orders: [], payments: [{ id: 9, cashflow_id: 9, occurred_on: "2026-11-01", pool_id: 1, amount: "100.00", flow_no: "ZC001", operator: "admin", note: null, voided_at: null }] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
@@ -174,7 +174,7 @@ describe("工资发放", () => {
 
   it("分润待处理时显示提醒并禁止发放", async () => {
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00",
-      carry: "0.00", adjustment: "0.00", result: "100.00", payable: "100.00", next_carry: "0.00",
+      carry: "0.00", adjustment: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "0.00", remaining: "100.00", status: "DRAFT", locked_at: null,
       pending_orders: [{ order_id: 7, order_no: "HS0007", reason: "待调整" }], pending_adjustments: [],
       items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
@@ -191,7 +191,7 @@ describe("工资发放", () => {
   it("登记发放时提交选定的资金账户和工资金额", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00",
-      carry: "0.00", adjustment: "0.00", result: "100.00", payable: "100.00", next_carry: "0.00",
+      carry: "0.00", adjustment: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "0.00", remaining: "100.00", status: "DRAFT", locked_at: null,
       pending_orders: [], pending_adjustments: [], items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
@@ -225,7 +225,8 @@ describe("工资发放", () => {
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "奖金/扣款" }));
     await user.click(screen.getByRole("combobox", { name: "工资项目" }));
-    await user.click((await screen.findAllByText("业绩奖（奖金）")).at(-1)!);
+    const projectOptions = await screen.findAllByText("业绩奖（奖金）");
+    await user.click(projectOptions[projectOptions.length - 1]);
     await user.type(screen.getByRole("textbox", { name: "金额" }), "120");
     await user.click(screen.getByRole("button", { name: "确认" }));
     await vi.waitFor(() => expect(payrollApi.addItem).toHaveBeenCalledTimes(1));

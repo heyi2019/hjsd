@@ -89,6 +89,23 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(within(modal).getByText("200.00")).toBeInTheDocument();
   });
 
+  it("系统余额格式异常时不计算差异，重试后恢复", async () => {
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "无效余额" });
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = modalContent();
+    await pickSelect(modal, 0, /经营主池/);
+    await ui.type(within(modal).getByLabelText("账面余额"), "25");
+    expect(await within(modal).findByText("系统余额加载失败")).toBeVisible();
+    expect(within(modal).queryByText("无效余额")).not.toBeInTheDocument();
+    expect(modal.querySelector(".reconciliation-modal__difference strong")).toHaveTextContent("—");
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "20.00" });
+    await ui.click(within(modal).getByRole("button", { name: "重试" }));
+    expect(await within(modal).findByText("5.00")).toBeVisible();
+  });
+
   it("系统余额加载失败后可重试并显示余额", async () => {
     disableReasonField();
     vi.mocked(reconciliationsApi.preview)

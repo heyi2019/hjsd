@@ -24,6 +24,7 @@ export function useReconciliationPreview({ open, poolId, date, statement, clearE
     void (async () => {
       try {
         const result = await reconciliationsApi.preview(poolId, date);
+        if (!isMoneyString(result?.system_balance)) throw new Error("系统余额数据不完整");
         if (session.isCurrent(token)) setPreview({ key, balance: result.system_balance });
       } catch {
         if (session.isCurrent(token)) setPreview({ key, error: true, reasonRequested });

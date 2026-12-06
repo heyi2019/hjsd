@@ -78,7 +78,10 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     retrySequence.current += 1;
     retryInFlight.current = false;
     setRetrying(false);
-    if (periodState.ready && active) void load();
+    if (periodState.ready && active) {
+      setError(null);
+      void load();
+    }
     return () => { loadSeqRef.current += 1; };
   }, [load, periodState.ready, active]);
 

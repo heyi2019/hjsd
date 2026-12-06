@@ -378,6 +378,24 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "日用" }));
   });
 
+  it("筛选失败后切换科目时显示新请求状态而非旧错误", async () => {
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("CF-001");
+    vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
+    await ui.click(await screen.findByTitle("日用"));
+    expect(await screen.findByText("筛选读取失败")).toBeVisible();
+
+    let finish!: (value: Awaited<ReturnType<typeof studioExpensesApi.summary>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof studioExpensesApi.summary>>>((resolve) => { finish = resolve; });
+    vi.mocked(studioExpensesApi.summary).mockReturnValueOnce(pending);
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
+    await ui.click(await screen.findByTitle("房租"));
+    expect(screen.queryByText("筛选读取失败")).not.toBeInTheDocument();
+    await act(async () => { finish(studioExpenseSummary([expenseFlows[0]] as never)); await pending; });
+    expect(await screen.findByText("CF-001")).toBeVisible();
+  });
+
   it("旧筛选请求后到不覆盖新筛选结果（请求竞态保护）", async () => {
     // 第一次（全部科目）请求卡住，第二次（切到「房租」）立即返回新数据；
     // 随后 resolve 第一次旧请求——若没有序号保护，旧数据会覆盖新数据。

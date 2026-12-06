@@ -3,7 +3,7 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
-import type { InventoryOrderRow } from "./types";
+import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useKeyedLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
@@ -211,6 +211,26 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       return next;
     });
   }
+  /** 保存成功后同步账号、订单和列表快照，令旧请求失效。 */
+  function applySavedDetail(accountId: number, detail: AccountExecutionDetail) {
+    dropExecutionCache(accountId);
+    detail.orders.forEach((order) => dropOrderExecutionCache(order.order_id));
+    setExecutionDetails((current) => ({ ...current, [accountId]: detail }));
+    setOrderExecutionDetails((current) => ({
+      ...Object.fromEntries(Object.entries(current).map(([orderId, cached]) => cached.account.id === accountId ? [orderId, detail] : [orderId, cached])),
+      ...Object.fromEntries(detail.orders.map((order) => [order.order_id, detail])),
+    }));
+    setRows((current) => current.map((row) => row.account.id === accountId ? mergeInventoryAccount(row, detail.account) : row));
+  }
+
+  /** 保存后重读失败时清理该账号全部详情，避免展示过期快照。 */
+  function clearAccountDetails(accountId: number, orderId: number) {
+    dropExecutionCache(accountId);
+    dropOrderExecutionCache(orderId);
+    setExecutionDetails((current) => Object.fromEntries(Object.entries(current).filter(([id]) => Number(id) !== accountId)));
+    setOrderExecutionDetails((current) => Object.fromEntries(Object.entries(current).filter(([, detail]) => detail.account.id !== accountId)));
+  }
+
   /** 售出成功后先从当前视图移除，避免库存列表在异步重拉期间继续展示已售账号。 */
   function removeFromInventory(accountId: number) {
     markLocallyRemoved(accountId);
@@ -242,12 +262,12 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     executionLoading,
     orderExecutionDetails,
     orderExecutionLoading,
-    setOrderExecutionDetails,
     loadOrderExecution,
     loadActionExecution,
     loadEditorExecution,
-    dropOrderExecutionCache,
     dropExecutionCache,
+    applySavedDetail,
+    clearAccountDetails,
     removeFromInventory,
     refreshExecution,
     expandTo,

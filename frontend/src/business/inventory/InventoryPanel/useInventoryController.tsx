@@ -7,7 +7,6 @@ import { useInventoryList } from "./useInventoryList";
 import { useExecutionCache } from "./useExecutionCache";
 import { useInventoryActions } from "./useInventoryActions";
 import { useInventoryColumns } from "./useInventoryColumns";
-import { mergeInventoryAccount } from "./types";
 
 export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
   const { username } = useSession();
@@ -67,9 +66,9 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   executionLoading,
   orderExecutionDetails,
   orderExecutionLoading,
-  setOrderExecutionDetails,
   dropExecutionCache,
-  dropOrderExecutionCache,
+  applySavedDetail,
+  clearAccountDetails,
   removeFromInventory,
   refreshExecution,
   expandTo,
@@ -79,27 +78,11 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   const orderDetailEditor = useOrderDetailEditor({
     getExecutionDetail: (accountId) => executionDetails[accountId],
     onSaved: (accountId, detail) => {
-      dropExecutionCache(accountId);
-      detail.orders.forEach((order) => dropOrderExecutionCache(order.order_id));
-      setExecutionDetails((current) => ({ ...current, [accountId]: detail }));
-      setOrderExecutionDetails((current) => ({
-        ...Object.fromEntries(
-          Object.entries(current).map(([orderId, cached]) => cached.account.id === accountId ? [orderId, detail] : [orderId, cached]),
-        ),
-        ...Object.fromEntries(detail.orders.map((order) => [order.order_id, detail])),
-      }));
-      setRows((current) => current.map((row) => row.account.id === accountId ? mergeInventoryAccount(row, detail.account) : row));
+      applySavedDetail(accountId, detail);
       void load();
     },
     onRefreshFailed: (accountId, orderId) => {
-      dropExecutionCache(accountId);
-      dropOrderExecutionCache(orderId);
-      setExecutionDetails((current) => Object.fromEntries(
-        Object.entries(current).filter(([id]) => Number(id) !== accountId),
-      ));
-      setOrderExecutionDetails((current) => Object.fromEntries(
-        Object.entries(current).filter(([, detail]) => detail.account.id !== accountId),
-      ));
+      clearAccountDetails(accountId, orderId);
       setDetailTarget(null);
       void load();
     },

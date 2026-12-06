@@ -1,32 +1,36 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
 
+type ReferenceSource<T> = { resource: ReferenceData; list: () => Promise<T[]> };
+type ReferenceListState<T> = ReferenceSource<T> & { items: T[]; error: unknown; settled: boolean; loading: boolean };
+
+function sameSource<T>(left: ReferenceSource<T> | null, right: ReferenceSource<T>): boolean {
+  return left?.resource === right.resource && left.list === right.list;
+}
+
 /** 仅在资料被读取过时跟随变更刷新，并忽略变更前发出的旧请求。 */
 export function useReferenceList<T>(resource: ReferenceData, list: () => Promise<T[]>, autoLoad = true) {
-  const [state, setState] = useState<{
-    resource: ReferenceData; list: () => Promise<T[]>; items: T[];
-    error: unknown; settled: boolean; loading: boolean;
-  }>(() => ({ resource, list, items: [], error: null, settled: false, loading: autoLoad }));
+  const [state, setState] = useState<ReferenceListState<T>>(() => ({ resource, list, items: [], error: null, settled: false, loading: autoLoad }));
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const requested = useRef<{ resource: ReferenceData; list: () => Promise<T[]> } | null>(null);
-  const currentSource = useRef<{ resource: ReferenceData; list: () => Promise<T[]> } | null>(null);
+  const requested = useRef<ReferenceSource<T> | null>(null);
+  const currentSource = useRef<ReferenceSource<T> | null>(null);
 
   useLayoutEffect(() => {
     currentSource.current = { resource, list };
-    setState((previous) => previous.resource === resource && previous.list === list
+    setState((previous) => sameSource(previous, { resource, list })
       ? previous
       : { resource, list, items: [], error: null, settled: false, loading: autoLoad });
     return () => { currentSource.current = null; };
   }, [resource, list, autoLoad]);
 
   const reload = useCallback(async (load: () => Promise<T[]> = list) => {
-    if (!mounted.current || currentSource.current?.resource !== resource || currentSource.current.list !== list) return [];
+    if (!mounted.current || !sameSource(currentSource.current, { resource, list })) return [];
     requested.current = { resource, list };
     const request = ++sequence.current;
     const isCurrent = () => mounted.current && request === sequence.current
-      && currentSource.current?.resource === resource && currentSource.current.list === list;
-    setState((previous) => previous.resource === resource && previous.list === list
+      && sameSource(currentSource.current, { resource, list });
+    setState((previous) => sameSource(previous, { resource, list })
       ? { ...previous, loading: true }
       : { resource, list, items: [], error: null, settled: false, loading: true });
     try {
@@ -45,9 +49,12 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
   useEffect(() => {
     mounted.current = true;
     const unsubscribe = subscribeReferenceDataChanged(resource, () => {
-      if (requested.current?.resource === resource && requested.current.list === list) void reload().catch(() => undefined);
+      if (sameSource(requested.current, { resource, list })) void reload().catch(() => undefined);
     });
     if (autoLoad) void reload().catch(() => undefined);
+    else setState((previous) => sameSource(previous, { resource, list }) && previous.loading
+      ? { ...previous, loading: false }
+      : previous);
     return () => {
       mounted.current = false;
       sequence.current += 1;
@@ -55,7 +62,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
     };
   }, [autoLoad, reload, resource]);
 
-  return state.resource === resource && state.list === list
+  return sameSource(state, { resource, list })
     ? { items: state.items, error: state.error, settled: state.settled, loading: state.loading, reload }
     : { items: [] as T[], error: null, settled: false, loading: autoLoad, reload };
 }

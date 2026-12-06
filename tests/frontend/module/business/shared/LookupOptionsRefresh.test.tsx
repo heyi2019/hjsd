@@ -322,6 +322,24 @@ describe("基础资料变更后的选项", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  it("停用自动加载时结束加载状态并忽略旧响应，重新启用可恢复", async () => {
+    let finishOld!: (value: string[]) => void;
+    const oldRequest = new Promise<string[]>((resolve) => { finishOld = resolve; });
+    const list = vi.fn().mockReturnValueOnce(oldRequest).mockResolvedValueOnce(["最新资料"]);
+    const { result, rerender } = renderHook(({ enabled }) => useReferenceList("employees", list, enabled), {
+      initialProps: { enabled: true },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(true));
+    rerender({ enabled: false });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.settled).toBe(false);
+    await act(async () => { finishOld(["过期资料"]); await oldRequest; });
+    expect(result.current.items).toEqual([]);
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.items).toEqual(["最新资料"]));
+    expect(result.current.loading).toBe(false);
+  });
+
   it("旧资料请求晚返回时不向调用方返回过期结果", async () => {
     let finish!: (value: string[]) => void;
     const pending = new Promise<string[]>((resolve) => { finish = resolve; });

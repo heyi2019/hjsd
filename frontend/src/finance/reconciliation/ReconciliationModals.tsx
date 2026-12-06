@@ -1,14 +1,12 @@
 import { Alert, Button, Form, Input } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { money, today } from "../../shared/lib/format";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
-import { reconciliationsApi } from "../../shared/api/reconciliations.api";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { isMoneyString, sumMoney } from "../../shared/lib/money";
+import { useReconciliationPreview } from "./useReconciliationPreview";
 import "./reconciliation.css";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
@@ -31,33 +29,9 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   }, [poolName, reconciliationOpen, reconciliationForm]);
   const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
   const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
-  const key = reconciliationOpen && poolId && date ? `${poolId}:${date}` : "";
-  const session = useRequestSession(key);
-  const [preview, setPreview] = useState<{ key: string; balance?: string; error?: boolean; reasonRequested?: boolean }>({ key: "" });
-  const refreshPreview = useCallback((reasonRequested = false) => {
-    if (!key || !poolId || !date) {
-      setPreview({ key: "" });
-      return;
-    }
-    const token = session.start();
-    setPreview({ key, reasonRequested });
-    void (async () => {
-      try {
-        const result = await reconciliationsApi.preview(poolId, date);
-        if (session.isCurrent(token)) setPreview({ key, balance: result.system_balance });
-      } catch {
-        if (session.isCurrent(token)) setPreview({ key, error: true, reasonRequested });
-      }
-    })();
-  }, [key, poolId, date, session]);
-  useEffect(() => {
-    if (reconciliationOpen) write.clearError();
-    refreshPreview();
-  }, [reconciliationOpen, write.clearError, refreshPreview]);
-  const balance = preview.key === key ? preview.balance : undefined;
-  const difference = balance && isMoneyString(statement)
-    ? sumMoney([statement, balance.startsWith("-") ? balance.slice(1) : `-${balance}`]) : undefined;
-  const showReason = difference !== undefined ? difference !== "0.00" : preview.key === key && preview.reasonRequested;
+  const { key, preview, balance, difference, showReason, session, refreshPreview } = useReconciliationPreview({
+    open: reconciliationOpen, poolId, date, statement, clearError: write.clearError,
+  });
   return (
     <FundsActionModal
       title="新增资金对账" fieldCount={7} wrapClassName="reconciliation-modal" compactActions

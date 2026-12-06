@@ -41,7 +41,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
         }
         if (!mountedRef.current || request !== requestRef.current) return;
         if (initialRequestRef.current === prefetched) initialRequestRef.current = null;
-        if (!samePeriod(result.period, selectedPeriod)) {
+        if (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod)) {
           setLoading(true);
           result = await workbenchApi.summary(selectedPeriod);
         }

@@ -104,6 +104,19 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
   });
 
+  it("周期就绪时预加载返回空值，会重新加载当前周期", async () => {
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    let finish!: (value: never) => void;
+    vi.mocked(workbenchApi.summary)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(workbenchSummary({ period, orders: { total_count: 7 } }));
+    const { result, rerender } = renderHook(({ ready }) => useWorkbenchSummary(true, period, ready, period), { initialProps: { ready: false } });
+    rerender({ ready: true });
+    await act(async () => { finish(null as never); });
+    await waitFor(() => expect(result.current.summary?.orders?.total_count).toBe(7));
+    expect(result.current.error).toBeNull();
+  });
+
   it("周期就绪时复用的首次请求失败，会重新加载当前周期", async () => {
     const period = { from: "2026-11-01", to: "2026-11-30" };
     let rejectInitial!: (error: Error) => void;

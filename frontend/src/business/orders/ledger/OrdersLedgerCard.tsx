@@ -79,15 +79,6 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
           value={dateRange}
           onChange={(value) => { setDateRange(value); setPage(1); }}
         />
-        {orderStatusFilter !== "all" ? (
-          <Tag
-            closable
-            closeIcon={<span aria-label="清除订单状态筛选">×</span>}
-            onClose={() => { setOrderStatusFilter("all"); setPage(1); }}
-          >
-            订单状态：{orderStatusFilter === "IN_PROGRESS" ? "进行中" : ORDER_STATUS_LABEL[orderStatusFilter] ?? orderStatusFilter}
-          </Tag>
-        ) : null}
         <ToolbarSelect aria-label="游戏类型筛选" value={gameTypeFilter} options={gameTypeOptions} onChange={(value) => { setGameTypeFilter(value); setPage(1); }} />
         <ToolbarSelect aria-label="库存状态筛选" value={inventoryStatusFilter} options={inventoryStatusOptions} onChange={(value) => { setInventoryStatusFilter(value); setPage(1); }} />
         <ToolbarSelect aria-label="分润状态筛选" value={allocationStatus}
@@ -150,12 +141,16 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
       </Dropdown>
     }
     stats={
+      <>{orderStatusFilter !== "all" && <Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}
+        onClose={() => { setOrderStatusFilter("all"); setPage(1); }}>
+        订单状态：{orderStatusFilter === "IN_PROGRESS" ? "进行中" : ORDER_STATUS_LABEL[orderStatusFilter] ?? orderStatusFilter}
+      </Tag>}
       <StatRow items={[
         { label: "订单总量", kind: "count", amount: statValue(ledgerSummary?.total_count) },
-        { label: "进行中订单", kind: "count", amount: statValue(ledgerSummary?.in_progress_count) },
-        { label: "完成订单量", kind: "count", amount: statValue(ledgerSummary?.completed_count) },
-        { label: "已取消订单", kind: "count", amount: statValue(ledgerSummary?.cancelled_count) },
-      ]} />
+        { label: "进行中订单", kind: "count", amount: statValue(ledgerSummary?.in_progress_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.in_progress_count) ? () => { setOrderStatusFilter("IN_PROGRESS"); setPage(1); } : undefined },
+        { label: "完成订单量", kind: "count", amount: statValue(ledgerSummary?.completed_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.completed_count) ? () => { setOrderStatusFilter("COMPLETED"); setPage(1); } : undefined },
+        { label: "已取消订单", kind: "count", amount: statValue(ledgerSummary?.cancelled_count), onClick: !summaryLoading && !summaryError && Number.isFinite(ledgerSummary?.cancelled_count) ? () => { setOrderStatusFilter("CANCELLED"); setPage(1); } : undefined },
+      ]} /></>
     }
   >
     {children}

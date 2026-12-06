@@ -575,6 +575,24 @@ describe("OrdersPage：四类订单台账", () => {
     }
   });
 
+  it.each([false, true])("订单统计在手机模式 %s 下原地筛选状态", async (mobile) => {
+    if (mobile) {
+      const media = window.matchMedia("(max-width: 640px)");
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
+      }));
+    }
+    renderLight(<MemoryRouter initialEntries={["/business/ledger"]}><OrdersPage initialTab="ledger" /></MemoryRouter>);
+    await screen.findByText("进行中订单");
+    for (const [label, status] of [["进行中订单", "IN_PROGRESS"], ["完成订单量", "COMPLETED"], ["已取消订单", "CANCELLED"]]) {
+      await ui.click(await screen.findByRole("button", { name: new RegExp(label) }));
+      await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ status, offset: 0 })));
+    }
+    expect(screen.queryByRole("button", { name: /订单总量/ })).toBeNull();
+    await ui.click(screen.getByLabelText("清除订单状态筛选"));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: "CANCELLED" })));
+  });
+
   it("订单统计直接展示后端卡片数，缺失时不伪装成零", async () => {
     vi.mocked(ordersApi.ledgerSummary).mockResolvedValue({ total_count: 10, in_progress_count: 7, cancelled_count: 0, type_total: 27, status_counts: { ACTIVE: 99 }, type_counts: {}, game_types: [] } as never);
     renderLight(<OrdersPage initialTab="ledger" />);

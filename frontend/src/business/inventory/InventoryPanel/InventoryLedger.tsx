@@ -71,7 +71,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       {list.nonzeroTransitCost && <Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>}
     </div>}
     <StatRow items={[
-      { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge() : undefined },
+      { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—" },
       { label: "在途成本", amount: list.listLoading ? "—" : list.inventoryStats?.in_transit_cost ?? "—", onClick: !list.listLoading && list.inventoryStats ? () => { list.setNonzeroTransitCost(true); list.setPage(1); } : undefined },
       { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(7) : undefined },
       { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(30) : undefined },

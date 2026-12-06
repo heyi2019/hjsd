@@ -181,8 +181,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(screen.getByText("当前筛选结果 · 超过 7 天")).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: /超30天库存账号/ }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
-    await ui.click(await screen.findByRole("button", { name: /在库账号/ }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ age_gt_days: 30 })));
+    expect(screen.queryByRole("button", { name: /在库账号/ })).toBeNull();
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7 })));
     await ui.click(await screen.findByRole("button", { name: /在途成本/ }));

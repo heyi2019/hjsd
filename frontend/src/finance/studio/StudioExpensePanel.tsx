@@ -17,7 +17,6 @@ import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { FUND_FLOW_SOURCE_LABEL, STUDIO_INCOME_ITEMS } from "../../shared/lib/labels";
 import { DataTable,
-  BusinessActionModal,
   ErrorBanner,
   InlineError,
   MoneyText,
@@ -32,6 +31,7 @@ import "./StudioExpensePanel.css";
 import { useStudioLedger } from "./useStudioLedger";
 import { useStudioActions } from "./useStudioActions";
 import { useStudioDeleteActions } from "./useStudioDeleteActions";
+import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
 /** 费用科目词典与收入科目已抽到 shared/lib/labels.ts（资金明细类别筛选共用同一事实源）。 */
@@ -41,7 +41,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
   const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
-  const { deleteTarget, submitDelete, openDelete, closeDelete } = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
+  const deleteActions = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
+  const { deleteTarget, openDelete } = deleteActions;
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";
@@ -169,24 +170,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}
       <StudioRegisterModal pools={pools} expenseItems={expenseItems} actions={actions} fundsReady={ctrl?.fundsReady} />
 
-      {deleteTarget && <BusinessActionModal
-        size="compact"
-        title="删除工作室收支"
-        open
-        okText="确认删除"
-        cancelText="取消"
-        okButtonProps={{ danger: true }}
-        cancelButtonProps={{ disabled: write.pending }}
-        confirmLoading={write.pending}
-        closable={!write.pending}
-        maskClosable={!write.pending}
-        onOk={submitDelete}
-        onCancel={closeDelete}
-      >
-        <InlineError error={write.error} />
-        <p>确认删除 {deleteTarget.occurred_on} 的流水 {deleteTarget.flow_no}？</p>
-        <p>{pools.find((pool) => pool.id === deleteTarget.pool_id)?.name ?? `账户 ${deleteTarget.pool_id}`} · {deleteTarget.direction === "OUT" ? "支出" : "收入"} <MoneyText value={deleteTarget.amount} /> 元。删除后将重新计算收支合计和账户余额。</p>
-      </BusinessActionModal>}
+      <StudioDeleteModal pools={pools} actions={deleteActions} write={write} />
 
     </>
   );

@@ -107,6 +107,23 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it.each(["登记", "编辑"] as const)("工作室收支%s金额为零时提示并阻止提交", async (action) => {
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("CF-001");
+    if (action === "登记") await ui.click(screen.getByRole("button", { name: "记一笔" }));
+    else await ui.click(within(screen.getByText("CF-001").closest("tr")!).getByRole("button", { name: "编辑" }));
+    const modal = await screen.findByRole("dialog", { name: action === "登记" ? /工作室收支登记/ : /编辑工作室收支/ });
+    if (action === "登记") {
+      await pickSelect(modal, 0, /经营主池/);
+      await pickSelect(modal, 1, /房租/);
+    }
+    const amount = within(modal).getByLabelText("金额");
+    await ui.clear(amount);
+    await ui.type(amount, "0.00");
+    await ui.click(within(modal).getByRole("button", { name: action === "登记" ? "登记入账" : "保存修改" }));
+    expect(await within(modal).findByText("金额必须大于 0")).toBeVisible();
+    expect(action === "登记" ? cashflowsApi.create : cashflowsApi.update).not.toHaveBeenCalled();
+  });
   it("新建收支使用默认账户，编辑保留原账户", () => {
     const configured = pools.map((pool) => ({ ...pool, is_default: pool.id === 2 }));
     const { result } = renderHook(() => useStudioActions({ pools: configured as never }));

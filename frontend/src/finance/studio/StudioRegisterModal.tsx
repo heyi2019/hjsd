@@ -4,7 +4,7 @@ import type { OptionItem } from "../../shared/api/types/common";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { STUDIO_INCOME_ITEMS } from "../../shared/lib/labels";
 import { BusinessActionModal, BusinessRegistrationForm, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
@@ -111,7 +111,7 @@ export function StudioRegisterModal({ pools, expenseItems, actions, fundsReady =
               placeholder="请选择科目"
             />
           </CfgItem>
-          <CfgItem name="amount" label="金额" rules={requiredMoneyRules("金额")}>
+          <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
             <MoneyInput placeholder="0.00" />
           </CfgItem>
           <CfgItem name="note" label="备注">

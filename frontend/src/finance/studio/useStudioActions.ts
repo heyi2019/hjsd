@@ -2,12 +2,10 @@ import { Form } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { clearApiCache, normalizeError } from "../../shared/api/client";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 
@@ -28,10 +26,8 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
 }) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Cashflow | null>(null);
   const [registerDirection, setRegisterDirection] = useState<string>("OUT");
   const [registerForm] = Form.useForm();
-  const deleteSession = useRequestSession(deleteTarget?.id);
   const write = useAsyncAction();
   const idempotency = useIdempotencyDraft();
   const refreshAfterWrite = (message: string) => {
@@ -80,27 +76,6 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
     });
   };
 
-  const submitDelete = async () => {
-    if (!deleteTarget) return;
-    const token = deleteSession.current();
-    await write.run(async () => {
-      const { id, pool_id, occurred_on, direction, amount, flow_no } = deleteTarget;
-      try {
-        await cashflowsApi.remove(id, { expected: { pool_id, occurred_on, direction, amount } });
-        appMessage.success("工作室收支已删除");
-      } catch (error) {
-        const { code } = normalizeError(error);
-        if (code !== "VERSION_CONFLICT" && code !== "RESOURCE_NOT_FOUND") throw error;
-        clearApiCache();
-        appMessage.warning(code === "VERSION_CONFLICT"
-          ? `流水 ${flow_no} 已被修改，请重新核对后再删除`
-          : `流水 ${flow_no} 已不可见`);
-      }
-      if (deleteSession.isCurrent(token)) setDeleteTarget(null);
-      refreshAfterWrite("工作室收支刷新失败，请手动刷新");
-    });
-  };
-
   const openRegister = () => {
     idempotency.reset();
     write.clearError();
@@ -138,17 +113,6 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
     registerForm.resetFields();
   };
 
-  const openDelete = (row: Cashflow) => {
-    write.clearError();
-    setDeleteTarget(row);
-  };
-
-  const closeDelete = () => {
-    if (write.isPending()) return;
-    write.clearError();
-    setDeleteTarget(null);
-  };
-
-  return { registerOpen, editTarget, deleteTarget, registerDirection, setRegisterDirection,
-    registerForm, write, submitRegister, submitDelete, openRegister, openEdit, closeRegister, openDelete, closeDelete };
+  return { registerOpen, editTarget, registerDirection, setRegisterDirection,
+    registerForm, write, submitRegister, openRegister, openEdit, closeRegister, refreshAfterWrite };
 }

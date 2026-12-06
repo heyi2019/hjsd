@@ -31,6 +31,7 @@ import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import "./StudioExpensePanel.css";
 import { useStudioLedger } from "./useStudioLedger";
 import { useStudioActions } from "./useStudioActions";
+import { useStudioDeleteActions } from "./useStudioDeleteActions";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
 /** 费用科目词典与收入科目已抽到 shared/lib/labels.ts（资金明细类别筛选共用同一事实源）。 */
@@ -39,7 +40,8 @@ const INCOME_ITEMS: OptionItem[] = [...STUDIO_INCOME_ITEMS];
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
-  const { registerOpen, deleteTarget, registerForm, write, submitDelete, openRegister, openEdit, openDelete, closeDelete } = actions;
+  const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
+  const { deleteTarget, submitDelete, openDelete, closeDelete } = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
 
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";

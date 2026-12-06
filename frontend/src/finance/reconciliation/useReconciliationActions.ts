@@ -5,6 +5,7 @@ import { reconciliationsApi } from "../../shared/api/reconciliations.api";
 import { normalizeError } from "../../shared/api/client";
 import type { Reconciliation } from "../../shared/api/types/finance";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
 import { today } from "../../shared/lib/format";
 
@@ -56,7 +57,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
       appMessage.success(result.auto_matched ? "资金账户余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);
       reconciliationForm.resetFields();
-      await load();
+      await refreshAfterFinanceWrite(load);
     });
   };
 
@@ -70,7 +71,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
       appMessage.success("对账差异已核销");
       setResolveTarget(null);
       resolveForm.resetFields();
-      await load();
+      await refreshAfterFinanceWrite(load);
     });
   };
 

@@ -10,7 +10,7 @@ import type { Deposit } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
-import { refreshAfterDepositWrite } from "./refreshAfterDepositWrite";
+import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 
 interface DepositActionsDeps {
   load: () => Promise<void>;
@@ -109,7 +109,7 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
       }
       appMessage.success(editing ? "押金占用已更新" : "押金占用已登记");
       if (depositSession.isCurrent(token)) closeDeposit();
-      await refreshAfterDepositWrite(load);
+      await refreshAfterFinanceWrite(load, "押金已保存，但刷新失败，请手动刷新");
     });
   };
 

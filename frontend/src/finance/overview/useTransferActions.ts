@@ -4,6 +4,7 @@ import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { transfersApi } from "../../shared/api/transfers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
 import { today } from "../../shared/lib/format";
 
@@ -43,7 +44,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
       }, draft.get().key);
       appMessage.success("资金账户划转已登记");
       closeTransfer();
-      await load();
+      await refreshAfterFinanceWrite(load);
     });
   };
 

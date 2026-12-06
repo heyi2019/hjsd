@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { FinancePage } from "@/finance/FinancePage";
+import { Form } from "antd";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useTransferActions } from "@/finance/overview/useTransferActions";
+import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
+import { appMessage } from "@/shared/ui/appFeedback";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";
 import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
@@ -42,6 +47,29 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it.each(["划转", "对账", "核销"] as const)("%s已保存后刷新失败不误报写入失败", async (kind) => {
+    const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
+    vi.mocked(transfersApi.create).mockResolvedValue({} as never);
+    vi.mocked(reconciliationsApi.create).mockResolvedValue({ auto_matched: false } as never);
+    vi.mocked(reconciliationsApi.resolve).mockResolvedValue({} as never);
+    const { result } = renderHook(() => {
+      const write = useAsyncAction();
+      const load = async () => { throw new Error("刷新失败"); };
+      return { write, transfer: useTransferActions({ load, write }), reconciliation: useReconciliationActions({ load, write, reconciliations: [] }) };
+    });
+    renderLight(<><Form form={result.current.transfer.transferForm} /><Form form={result.current.reconciliation.reconciliationForm} /><Form form={result.current.reconciliation.resolveForm} /></>);
+    if (kind === "核销") act(() => result.current.reconciliation.setResolveTarget({ id: 7 } as never));
+    await act(async () => {
+      if (kind === "划转") await result.current.transfer.submitTransfer({ source_pool_id: 1, target_pool_id: 2, amount: "10", occurred_on: "2026-12-01" });
+      else if (kind === "对账") await result.current.reconciliation.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10" }, () => undefined);
+      else await result.current.reconciliation.resolveReconciliation({ reason: "已核对" });
+    });
+    const api = kind === "划转" ? transfersApi.create : kind === "对账" ? reconciliationsApi.create : reconciliationsApi.resolve;
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(result.current.write.error).toBeNull();
+    expect(warning).toHaveBeenCalledWith("资金操作已保存，但刷新失败，请手动刷新");
+    warning.mockRestore();
+  });
   it.each(["admin", "finance", "operator", "auditor", "viewer"])("%s 的资金操作入口在手机和电脑权限一致", async (user) => {
     const base = window.matchMedia("");
     const media = vi.spyOn(window, "matchMedia");

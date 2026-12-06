@@ -7,7 +7,7 @@ import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { today } from "../../shared/lib/format";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { refreshAfterDepositWrite } from "./refreshAfterDepositWrite";
+import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 
 /** 押金释放与损失登记，各自维护表单、目标和幂等草稿。 */
 export function useDepositSettlementActions({ load, write }: {
@@ -47,7 +47,7 @@ export function useDepositSettlementActions({ load, write }: {
       appMessage.success("押金释放已登记");
       setReturnTarget(null);
       returnForm.resetFields();
-      await refreshAfterDepositWrite(load);
+      await refreshAfterFinanceWrite(load, "押金已保存，但刷新失败，请手动刷新");
     });
   };
 
@@ -67,7 +67,7 @@ export function useDepositSettlementActions({ load, write }: {
       appMessage.success("押金损失已登记");
       setLossTarget(null);
       lossForm.resetFields();
-      await refreshAfterDepositWrite(load);
+      await refreshAfterFinanceWrite(load, "押金已保存，但刷新失败，请手动刷新");
     });
   };
 

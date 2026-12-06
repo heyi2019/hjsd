@@ -205,7 +205,7 @@ elif [ "$schema_alembic" = "NONE" ]; then
 fi
 
 # 发布不变量基线：只采集。版本化迁移可按既定规则转换数据，
-# 用户配置词典数量不得改变；用于保留历史名称的内部归档不计入配置数量。
+# 用户配置词典数量不得改变；内部归档和 0011 已下线的三套字典不计入配置数量。
 # 用户与库名与 compose 的 db 服务同源；宿主未 export 时按 compose 默认值回落。
 db_snapshot() {
   local policy_table policies state tables dbversion options sale fields users alembic
@@ -224,7 +224,7 @@ db_snapshot() {
     "select
        (select count(*) from information_schema.tables where table_schema=current_schema()),
        coalesce((select to_regclass('public.db_version')::text), 'NONE'),
-       (select count(*) from option_sets where code not in ('GAME_REFERENCE_ARCHIVE', 'OPTION_ITEM_ARCHIVE')),
+       (select count(*) from option_sets where code not in ('GAME_REFERENCE_ARCHIVE', 'OPTION_ITEM_ARCHIVE', 'STUDIO_EXPENSE_POOL', 'REFUND_RESPONSIBILITY', 'QUALITY_SEVERITY')),
        (select count(*) from order_form_fields where order_type_code='SALE'),
        (select count(*) from order_form_fields),
        (select count(*) from users),

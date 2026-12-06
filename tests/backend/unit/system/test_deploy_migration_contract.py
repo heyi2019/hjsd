@@ -84,6 +84,29 @@ def test_deploy_accepts_internal_archive_but_detects_lost_dictionary(tmp_path, c
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("other_loss", [False, True])
+def test_deploy_excludes_only_retired_dictionary_codes_from_count(tmp_path, other_loss):
+    """迁移 0011 可清理三套已停用字典，其他用户配置仍受数量校验。"""
+    script, fake_bin = _release_tree(tmp_path)
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8")
+    original = '  *"from option_sets"*) printf "41|NONE|63|13|220|1|0001\\n"; exit 0 ;;\n'
+    assert original in contents
+    after = 60 if other_loss else 61
+    replacement = (
+        '  *"from option_sets"*) '
+        'if [ -f "$FAKE_MIGRATED" ]; then '
+        f'count={after}; else case "$args" in '
+        '*"STUDIO_EXPENSE_POOL"*"REFUND_RESPONSIBILITY"*"QUALITY_SEVERITY"*) count=61 ;; '
+        '*) count=64 ;; esac; fi; '
+        'printf "41|NONE|%s|13|220|1|0001\\n" "$count"; exit 0 ;;\n'
+        '  *"alembic upgrade head"*) touch "$FAKE_MIGRATED"; exit 0 ;;\n'
+    )
+    docker.write_text(contents.replace(original, replacement), encoding="utf-8")
+    result = _run(script, fake_bin, extra_env={"FAKE_MIGRATED": str(tmp_path / "migrated")})
+    assert (result.returncode == 0) is (not other_loss), result.stdout + result.stderr
+
+
 @pytest.mark.parametrize("pre_version,post_version,before,after,allowed", [
     ("0005", "0007", [[1,"HS","one"],[8,"ORDEREDIT","old"]], [[1,"HS","one"]], True),
     ("0005", "0007", [[1,"HS","one"],[8,"ORDEREDIT","old"]], [[2,"HS","new"]], False),

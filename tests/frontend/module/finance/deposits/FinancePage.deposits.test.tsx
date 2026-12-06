@@ -504,6 +504,22 @@ describe("FinancePage：押金操作", () => {
     expect(depositsApi.loss).not.toHaveBeenCalled();
   });
 
+  it.each(["释放", "损失"] as const)("押金%s金额为零时在弹窗提示并阻止提交", async (action) => {
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: action === "释放" ? "释放" : "登记损失" }));
+    const modal = within(screen.getByRole("dialog", { name: action === "释放" ? "押金释放" : "登记押金损失" }));
+    fireEvent.change(modal.getByLabelText(`${action}金额`), { target: { value: "0.00" } });
+    if (action === "损失") {
+      await ui.type(modal.getByLabelText("费用分类"), "违约损失");
+      await ui.type(modal.getByLabelText("损失原因"), "对手方未返还");
+    }
+    await ui.click(modal.getByRole("button", { name: action === "释放" ? "确认释放" : "确认损失" }));
+    expect(await modal.findByText(`${action}金额必须大于 0`)).toBeVisible();
+    expect(action === "释放" ? depositsApi.release : depositsApi.loss).not.toHaveBeenCalled();
+  });
+
   it("未发生释放或损失的押金可编辑并回填", async () => {
     resolveMockOnce(vi.mocked(ordersApi.ledgerRow), { id: 7, order_no: "TH1021" });
     vi.mocked(counterpartiesApi.options).mockResolvedValue([]);

@@ -19,7 +19,9 @@ function settlementAmountRules(label: string, remaining: string | undefined, rem
   return [
     ...requiredMoneyRules(label),
     { validator: async (_rule: unknown, value: unknown) => {
-      if (remaining === undefined || value === undefined || value === null || value === "") return;
+      if (value === undefined || value === null || value === "") return;
+      if (compareMoney(String(value), "0") === 0) throw new Error(`${label}必须大于 0`);
+      if (remaining === undefined) return;
       const comparison = compareMoney(String(value), remaining);
       if (comparison !== null && comparison > 0) throw new Error(`${label}不得超过${remainingLabel} ¥${remaining}`);
     } },

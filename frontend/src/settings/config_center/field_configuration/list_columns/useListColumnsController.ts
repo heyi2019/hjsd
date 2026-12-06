@@ -154,6 +154,21 @@ export function useListColumnsController() {
     void persist(next, "顺序已更新");
   };
 
+  const startDrag = (key: string) => { dragKeyRef.current = key; };
+  const endDrag = () => { dragKeyRef.current = null; };
+  const dropOn = (key: string) => {
+    const from = dragKeyRef.current;
+    endDrag();
+    if (!from || from === key) return;
+    const fromIndex = rows.findIndex((column) => column.key === from);
+    const toIndex = rows.findIndex((column) => column.key === key);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const next = [...rows];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    void persist(next, "顺序已更新");
+  };
+
   /** 批量显示：一次整表提交，避免十几列逐列点。 */
   const showAll = () => {
     if (rows.every((column) => column.is_visible)) {
@@ -256,9 +271,9 @@ export function useListColumnsController() {
 
   return {
     scopes, activeScope, rows, error, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
-    selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
+    selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     setAddOpen, setSelectedField, setCustomLabel,
-    reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
+    reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, submitAdd, removeCustom, loadFields,
     groupedFieldOptions, selectedOptionLabel,
   };

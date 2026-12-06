@@ -42,8 +42,8 @@ export function ListColumnsPanel() {
   const controller = useListColumnsController();
   const {
     scopes, activeScope, rows, error, saving,
-    selectedRowKeys, setSelectedRowKeys, loading, dragKeyRef,
-    reloadPanel, switchScope, persist, toggle, setFixed, move, showAll,
+    selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
+    reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, removeCustom,
   } = controller;
 
@@ -254,25 +254,10 @@ export function ListColumnsPanel() {
           /** 整行拖拽排序：拖起记录来源键，drop 到目标行位置后整表重排提交。 */
           onRow={(row) => ({
             draggable: true,
-            onDragStart: () => {
-              dragKeyRef.current = row.key;
-            },
+            onDragStart: () => startDrag(row.key),
             onDragOver: (event) => event.preventDefault(),
-            onDrop: () => {
-              const from = dragKeyRef.current;
-              dragKeyRef.current = null;
-              if (!from || from === row.key) return;
-              const fromIndex = rows.findIndex((column) => column.key === from);
-              const toIndex = rows.findIndex((column) => column.key === row.key);
-              if (fromIndex < 0 || toIndex < 0) return;
-              const next = [...rows];
-              const [moved] = next.splice(fromIndex, 1);
-              next.splice(toIndex, 0, moved);
-              void persist(next, "顺序已更新");
-            },
-            onDragEnd: () => {
-              dragKeyRef.current = null;
-            },
+            onDrop: () => dropOn(row.key),
+            onDragEnd: endDrag,
           })}
         />
       </div>

@@ -80,8 +80,8 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
-  ["src/finance/reconciliation/ReconciliationModals.tsx", [
-    '<Button size="small" onClick={() => refreshPreview(preview.reasonRequested)}>重试</Button>',
+  ["src/finance/reconciliation/ReconciliationModal.tsx", [
+    '<Button size="small" onClick={retry}>重试</Button>',
   ]],
   ["src/finance/shared/FundsActionModal.tsx", [
     '<Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>',

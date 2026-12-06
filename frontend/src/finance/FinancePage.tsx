@@ -17,7 +17,8 @@ import { PayrollPanel } from "./payroll/PayrollPanel";
 import { useSession } from "../shared/state/session";
 import { DepositModal, LossModal, ReleaseModal } from "./deposits/DepositModals";
 import { TransferModal } from "./overview/TransferModal";
-import { ReconciliationModal, ResolveModal } from "./reconciliation/ReconciliationModals";
+import { ReconciliationModal } from "./reconciliation/ReconciliationModal";
+import { ResolveReconciliationModal } from "./reconciliation/ResolveReconciliationModal";
 export function FinancePage({ active = true }: { active?: boolean } = {}) {
   const mobile = useMobileViewport();
   const { can } = useSession();
@@ -55,7 +56,7 @@ export function FinancePage({ active = true }: { active?: boolean } = {}) {
       <DepositModal ctrl={ctrl} />
       <TransferModal ctrl={ctrl} />
       <ReconciliationModal ctrl={ctrl} />
-      <ResolveModal ctrl={ctrl} />
+      <ResolveReconciliationModal ctrl={ctrl} />
       <ReleaseModal ctrl={ctrl} />
       <LossModal ctrl={ctrl} />
     </section>

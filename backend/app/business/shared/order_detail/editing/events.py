@@ -17,7 +17,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.users import User
 from app.shared.order_access import get_order
-from app.shared.option_status import validate_enabled_options
+from app.business.shared.option_status import validate_enabled_options
 from app.business.shared.listing_state import active_listings, validate_unique_platforms
 
 from .schemas import ExecutionEditItem, ExecutionEditRequest

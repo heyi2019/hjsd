@@ -13,7 +13,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
-from app.shared.option_status import validate_enabled_options
+from app.business.shared.option_status import validate_enabled_options
 from ...shared.listing_state import active_listings, validate_unique_platforms
 def _assert_consignment_listing(
     session: Session, order: Order, *, event_type: str, operation_type: str | None,

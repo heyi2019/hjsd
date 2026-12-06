@@ -95,9 +95,11 @@ it.each([
   ["金额", { amount: "无效金额" }],
   ["负金额", { amount: "-1.00" }],
   ["收支方向", { direction: "INVALID" }],
+  ["流水类型", { kind: undefined }],
+  ["创建时间", { created_at: "无效时间" }],
 ] as const)("资金明细%s异常时提示并可重试", async (_label, invalid) => {
   const valid = { id: 1, flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValueOnce([{ ...valid, ...invalid }]).mockResolvedValueOnce([valid]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValueOnce([{ ...valid, ...invalid }] as never).mockResolvedValueOnce([valid]);
   renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
   expect(await screen.findByRole("alert")).toHaveTextContent("资金明细数据不可用");
   expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");

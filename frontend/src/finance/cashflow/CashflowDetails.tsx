@@ -25,8 +25,8 @@ function hasValidAmountAndDirection(item: OrderCashflowDetail | null | undefined
     && (item.direction === "IN" || item.direction === "OUT"));
 }
 
-function isCompleteUpdatedDetail(item: OrderCashflowDetail | null | undefined, expectedId: number): item is OrderCashflowDetail {
-  return hasValidAmountAndDirection(item) && item.id === expectedId && typeof item.flow_no === "string"
+function isCompleteDetail(item: OrderCashflowDetail | null | undefined): item is OrderCashflowDetail {
+  return hasValidAmountAndDirection(item) && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.flow_no === "string"
     && ["MANUAL", "REBATE", "OTHER"].includes(item.kind) && typeof item.note === "string"
     && typeof item.created_at === "string" && dayjs(item.created_at).isValid()
     && Array.isArray(item.operator_user_ids) && typeof item.operator === "string"
@@ -72,7 +72,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     setRows([]);
     setTarget(null);
     void orderCashflowsApi.listDetails(orderId, scope).then((items) => {
-      if (!Array.isArray(items) || !items.every(hasValidAmountAndDirection)) {
+      if (!Array.isArray(items) || !items.every(isCompleteDetail)) {
         throw new Error("资金明细数据不可用");
       }
       if (request.isCurrent(token)) setRows(items);
@@ -102,7 +102,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
           amount: values.amount, created_at: values.created_at, operator_user_ids: values.operator_user_ids ?? [],
           ...(target.kind === "MANUAL" ? { note: values.note } : {}), expected: snapshot(target),
         });
-        const valid = isCompleteUpdatedDetail(updated, target.id);
+        const valid = isCompleteDetail(updated) && updated.id === target.id;
         if (request.isCurrent(token)) {
           setTarget(null);
           if (valid) setRows((current) => current.map((row) => row.id === target.id ? updated : row));

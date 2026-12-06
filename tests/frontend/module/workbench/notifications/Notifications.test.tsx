@@ -182,6 +182,21 @@ it("未读消息逐页滚动加载且不自动标已读", async () => {
     clientHeight.mockRestore();
   });
 
+it("消息分页缺少游标时保留已加载消息并允许重试", async () => {
+    const item = (id: number) => ({ id, notification_type: "OTHER", title: "提醒", message: `通知 ${id}`, entity_type: "other", entity_id: String(id), created_at: "2026-11-21T09:30:00", read_at: null });
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce({ items: [item(1)], next_cursor: "page-2" })
+      .mockResolvedValueOnce({ items: [item(2)] } as never)
+      .mockResolvedValueOnce({ items: [item(2)], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("消息加载失败，请重试。")).toBeVisible();
+    expect(screen.getByRole("button", { name: /通知 1/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /通知 2/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: /通知 2/ })).toBeVisible();
+    expect(screen.queryByText("消息加载失败，请重试。")).toBeNull();
+  });
+
 it("消息分页游标循环时停止追加并允许重试", async () => {
     const item = (id: number) => ({ id, notification_type: "OTHER", title: "提醒", message: `通知 ${id}`, entity_type: "other", entity_id: String(id), created_at: "2026-11-21T09:30:00", read_at: null });
     vi.mocked(notificationsApi.list)

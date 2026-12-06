@@ -38,6 +38,9 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
     try {
       const page = await notificationsApi.list({ limit: preview ? LATEST_PREVIEW_SIZE : PAGE_SIZE, category, ...(state.next ? { cursor: state.next } : {}) });
       if (cursor.current.generation !== generation) return;
+      if (!page || !Array.isArray(page.items) || !(page.next_cursor === null || (typeof page.next_cursor === "string" && page.next_cursor.length > 0))) {
+        throw new Error("消息分页数据不完整");
+      }
       const ids = page.items.filter(isProfitNotification).map((item) => item.id);
       if (page.next_cursor && state.seen.has(page.next_cursor)) throw new Error("消息分页游标异常");
       if (page.next_cursor) state.seen.add(page.next_cursor);

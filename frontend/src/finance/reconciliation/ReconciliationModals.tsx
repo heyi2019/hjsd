@@ -29,7 +29,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   }, [poolName, reconciliationOpen, reconciliationForm]);
   const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
   const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
-  const { key, preview, balance, difference, showReason, session, refreshPreview } = useReconciliationPreview({
+  const { balance, difference, showReason, loadingMessage, hasError, retry, onSubmitReasonError } = useReconciliationPreview({
     open: reconciliationOpen, poolId, date, statement, clearError: write.clearError,
   });
   return (
@@ -37,10 +37,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       title="新增资金对账" fieldCount={7} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {
-        const token = session.current();
-        void submitReconciliation(values, () => {
-          if (session.isCurrent(token)) refreshPreview(true);
-        });
+        void submitReconciliation(values, onSubmitReasonError());
       }}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ reconciled_on: today() }}
@@ -48,10 +45,10 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-      <Form.Item label="系统余额"><span aria-live="polite">{balance !== undefined ? money(balance) : !key ? "请选择资金账户和日期" : preview.error && preview.key === key ? "加载失败" : "加载中…"}</span></Form.Item>
+      <Form.Item label="系统余额"><span aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
       <div className="reconciliation-modal__difference" aria-live="polite">差异（账面余额 − 系统余额）：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span></div>
-      {preview.error && preview.key === key ? <Alert className="reconciliation-modal__message" type="error" showIcon message="系统余额加载失败" action={<Button size="small" onClick={() => refreshPreview(preview.reasonRequested)}>重试</Button>} /> : null}
+      {hasError ? <Alert className="reconciliation-modal__message" type="error" showIcon message="系统余额加载失败" action={<Button size="small" onClick={retry}>重试</Button>} /> : null}
       <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>

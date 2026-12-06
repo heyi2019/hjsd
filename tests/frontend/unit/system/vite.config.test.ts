@@ -58,6 +58,7 @@ describe("只读按钮守卫", () => {
         "src/operations/reports/OrderProfitReport.tsx",
         "src/settings/business_dictionary/BusinessDictionaryPanel.tsx",
         "src/finance/reconciliation/ReconciliationModal.tsx",
+        "src/business/orders/ledger/OrdersLedgerExpandedRow.tsx",
         "src/finance/shared/FundsActionModal.tsx",
       ];
       const runGuard = () => {

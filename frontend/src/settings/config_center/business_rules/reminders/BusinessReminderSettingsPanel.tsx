@@ -90,7 +90,7 @@ export function BusinessReminderSettingsPanel() {
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
               <Form.Item name="profitNotificationsEnabled" noStyle>
-                <Checkbox.Group options={[...profitReminderOptions]} style={{ display: "none" }} />
+                <Checkbox.Group options={[...profitReminderOptions]} className="reminder-hidden-group" />
               </Form.Item>
               {profitReminderOptions.map((option, index) => {
                 const group = (["profit_pending", "profit_allocated", "profit_modified"] as const)[index];

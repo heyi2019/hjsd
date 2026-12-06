@@ -67,3 +67,7 @@
     gap: 8px 16px;
   }
 }
+
+.business-reminder-settings .reminder-hidden-group {
+  display: none;
+}

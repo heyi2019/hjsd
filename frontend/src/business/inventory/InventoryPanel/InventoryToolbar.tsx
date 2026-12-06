@@ -93,7 +93,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
         options={[{ value: "all", label: "全部库龄" }, { value: 7, label: "超过 7 天" }, { value: 30, label: "超过 30 天" }]}
         onChange={(value) => { setAgeGtDays(value === "all" ? undefined : Number(value)); setPage(1); }}
       />
-      <div className={mobile ? "inventory-type-filter" : undefined} style={mobile ? undefined : { display: "contents" }}>
+      <div className={mobile ? "inventory-type-filter" : "inventory-type-filter--desktop"}>
       <Segmented
         aria-label="库存类型筛选"
         value={inventoryType ?? "all"}

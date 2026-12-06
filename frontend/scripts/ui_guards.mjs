@@ -80,6 +80,9 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
+  ["src/business/orders/ledger/OrdersLedgerExpandedRow.tsx", [
+    '<Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button>',
+  ]],
   ["src/finance/reconciliation/ReconciliationModal.tsx", [
     '<Button size="small" onClick={retry}>重试</Button>',
   ]],

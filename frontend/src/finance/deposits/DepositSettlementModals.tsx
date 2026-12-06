@@ -15,6 +15,17 @@ function actionDateRules(paidOn?: string) {
   ];
 }
 
+function settlementAmountRules(label: string, remaining: string | undefined, remainingLabel: string) {
+  return [
+    ...requiredMoneyRules(label),
+    { validator: async (_rule: unknown, value: unknown) => {
+      if (remaining === undefined || value === undefined || value === null || value === "") return;
+      const comparison = compareMoney(String(value), remaining);
+      if (comparison !== null && comparison > 0) throw new Error(`${label}不得超过${remainingLabel} ¥${remaining}`);
+    } },
+  ];
+}
+
 export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
@@ -40,20 +51,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
       <CfgItem
         name="amount"
         label="释放金额"
-        rules={[
-          ...requiredMoneyRules("释放金额"),
-          () => ({
-            validator(_rule: unknown, value: unknown) {
-              if (!returnTarget || !value) return Promise.resolve();
-              // 上限取后端下发的剩余可释放额（口径同押金「剩余」列），不在前端重算。
-              const comparison = compareMoney(String(value), returnTarget.remaining_amount);
-              if (comparison !== null && comparison > 0) {
-                return Promise.reject(new Error(`释放金额不得超过剩余可释放额 ¥${returnTarget.remaining_amount}`));
-              }
-              return Promise.resolve();
-            },
-          }),
-        ]}
+        rules={settlementAmountRules("释放金额", returnTarget?.remaining_amount, "剩余可释放额")}
       >
         <MoneyInput />
       </CfgItem>
@@ -74,12 +72,15 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTar
       write={write} permission="deposit.post" submitLabel="确认损失"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={
-        <Typography.Paragraph type="warning">
-          登记损失后该押金占用相应扣减，操作不可撤销，请核对金额与费用分类。
-        </Typography.Paragraph>
+        <>
+          {lossTarget && <Typography.Paragraph type="secondary">剩余可处理 <MoneyText value={lossTarget.remaining_amount} strong />。</Typography.Paragraph>}
+          <Typography.Paragraph type="warning">
+            登记损失后该押金占用相应扣减，操作不可撤销，请核对金额与费用分类。
+          </Typography.Paragraph>
+        </>
       }
     >
-      <CfgItem name="amount" label="损失金额" rules={requiredMoneyRules("损失金额")}><MoneyInput /></CfgItem>
+      <CfgItem name="amount" label="损失金额" rules={settlementAmountRules("损失金额", lossTarget?.remaining_amount, "剩余可处理额")}><MoneyInput /></CfgItem>
       <CfgItem name="lost_on" label="损失日期" rules={actionDateRules(lossTarget?.paid_on)} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
       <CfgItem name="category" label="费用分类" rules={[{ required: true }]}><Input /></CfgItem>
       <CfgItem name="reason" label="损失原因" rules={[{ required: true }]}><Input.TextArea rows={3} /></CfgItem>

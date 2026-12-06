@@ -488,6 +488,22 @@ describe("FinancePage：押金操作", () => {
     expect(depositsApi.release).not.toHaveBeenCalled();
   });
 
+  it("押金损失超过大额剩余一分时在弹窗提示并阻止提交", async () => {
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], paid_amount: "9999999999999999.98", returned_amount: "0.00", remaining_amount: "9999999999999999.98", available_actions: ["LOSS"] }] as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: "登记损失" }));
+    const modal = within(screen.getByRole("dialog", { name: "登记押金损失" }));
+    fireEvent.change(modal.getByLabelText("损失金额"), { target: { value: "9999999999999999.99" } });
+    await ui.type(modal.getByLabelText("费用分类"), "违约损失");
+    await ui.type(modal.getByLabelText("损失原因"), "对手方未返还");
+    await ui.click(modal.getByRole("button", { name: "确认损失" }));
+    expect(await modal.findByText("损失金额不得超过剩余可处理额 ¥9999999999999999.98")).toBeVisible();
+    expect(modal.getByText("9,999,999,999,999,999.98")).toBeVisible();
+    expect(depositsApi.loss).not.toHaveBeenCalled();
+  });
+
   it("未发生释放或损失的押金可编辑并回填", async () => {
     resolveMockOnce(vi.mocked(ordersApi.ledgerRow), { id: 7, order_no: "TH1021" });
     vi.mocked(counterpartiesApi.options).mockResolvedValue([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moneyRules } from "@/shared/lib/validators";
+import { moneyRules, requiredPositiveMoneyRules } from "@/shared/lib/validators";
 import {
   compareMoney,
   isDecimalString,
@@ -9,6 +9,16 @@ import {
 } from "@/shared/lib/money";
 
 describe("shared/lib/money：前端金额一律按整数分运算", () => {
+  it("正金额规则拒绝负零并允许最小正金额", async () => {
+    const rule = requiredPositiveMoneyRules("金额").at(-1)!;
+    if (!("validator" in rule) || !rule.validator) throw new Error("缺少正金额校验");
+    const validate = (value: string) => rule.validator!(rule as never, value, () => undefined);
+    for (const value of ["-0", "-0.00", "-000.0", "0.00"]) {
+      await expect(validate(value)).rejects.toThrow("金额必须大于 0");
+    }
+    await expect(validate("0.01")).resolves.toBeUndefined();
+    await expect(validate("9999999999999999.99")).resolves.toBeUndefined();
+  });
   it("校验服务端小数字符串并按需限制金额精度", () => {
     for (const value of ["0", "-1.23", "9999999999999999.99"]) {
       expect(isDecimalString(value)).toBe(true);

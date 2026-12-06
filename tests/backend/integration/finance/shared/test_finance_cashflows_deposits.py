@@ -236,20 +236,18 @@ def test_return_deposit_rejects_exceeds(seeded_db):
         )
 
 def test_cancel_paid_deposit_writes_one_reversal(seeded_db):
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("300"), paid_on=TODAY, actor="pytest"
-    )
-    cancelled = cancel_deposit(
-        seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest"
-    )
-    rows = seeded_db.scalars(
-        select(Cashflow).where(
-                Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-                Cashflow.source_id == str(deposit.id),
-            Cashflow.category == "DEPOSIT_CANCEL",
-        )
-    ).all()
-    assert cancelled.status == "CANCELLED"
+    from _historical_reversal import historical_deposit_cancel
+
+    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1,
+                             amount=Decimal("300"), paid_on=TODAY, actor="pytest")
+    with pytest.raises(Validation):
+        cancel_deposit(seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest")
+    historical_deposit_cancel(seeded_db, deposit, cancelled_on=TODAY, actor="pytest")
+    rows = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
+        Cashflow.source_id == str(deposit.id), Cashflow.category == "DEPOSIT_CANCEL",
+    )).all()
+    assert deposit.status == "CANCELLED"
     assert len(rows) == 1
     assert rows[0].amount == deposit.paid_amount
 

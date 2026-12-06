@@ -13,7 +13,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
+from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
@@ -413,7 +413,8 @@ def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, header
     cancelled = create_deposit(
         seeded_db, pool_id=pool.id, amount=Decimal("40"), paid_on=day, ledger_type="STUDIO", actor="pytest", counterparty_id=deposit_counterparty(seeded_db),
     )
-    cancel_deposit(seeded_db, cancelled.id, cancelled_on=day, reason="已取消", actor="pytest")
+    from _historical_reversal import historical_deposit_cancel
+    historical_deposit_cancel(seeded_db, cancelled, cancelled_on=day, actor="pytest")
     cash_ids = seeded_db.scalars(select(Cashflow.id).where(
         Cashflow.pool_id == pool.id, Cashflow.category.in_(["DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL"]),
     ).order_by(Cashflow.id)).all()

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 from datetime import date, timedelta
 from decimal import Decimal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -63,7 +63,39 @@ class SettingsIn(BaseModel):
     payday: int = Field(ge=1, le=31)
 
 
-@router.get("/payroll/period")
+class PeriodOut(BaseModel):
+    start: str
+    end: str
+
+
+class SettingsOut(BaseModel):
+    payday: int | None
+
+
+class ProjectOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    active: bool | None = None
+
+
+class PayrollRowOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    user_id: int
+    user_name: str
+    result: str
+    payable: str
+
+
+class PayrollMonthOut(BaseModel):
+    month: str
+    period_start: str
+    period_end: str
+    items: list[PayrollRowOut]
+    unidentified_pending_orders: list[dict]
+
+
+@router.get("/payroll/period", response_model=PeriodOut)
 def get_payroll_period(on: date | None = None, previous: bool = False,
                        db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     start, end = payroll_period(db, on or date.today())
@@ -72,18 +104,18 @@ def get_payroll_period(on: date | None = None, previous: bool = False,
     return {"start": start.isoformat(), "end": end.isoformat()}
 
 
-@router.get("/payroll/periods/{month}")
+@router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
 def get_payroll_month(month: str, db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     return period_commissions(db, month)
 
 
-@router.get("/payroll/settings")
+@router.get("/payroll/settings", response_model=SettingsOut)
 def get_payroll_settings(db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     settings = db.get(PayrollSettings, 1)
     return {"payday": settings.payday if settings else None}
 
 
-@router.put("/payroll/settings")
+@router.put("/payroll/settings", response_model=SettingsOut)
 def set_payroll_settings(payload: SettingsIn, db: Session = Depends(get_db), user: CurrentUser = payroll_manage):
     settings = db.get(PayrollSettings, 1, with_for_update=True)
     before = {"payday": settings.payday} if settings else None
@@ -97,19 +129,19 @@ def set_payroll_settings(payload: SettingsIn, db: Session = Depends(get_db), use
     return {"payday": payload.payday}
 
 
-@router.post("/payroll/projects", status_code=201)
+@router.post("/payroll/projects", status_code=201, response_model=ProjectOut, response_model_exclude_unset=True)
 def add_project(payload: ProjectIn, db: Session = Depends(get_db), user: CurrentUser = payroll_manage):
     project = create_project(db, **payload.model_dump(), actor=user.username)
     return {"id": project.id, "name": project.name, "kind": project.kind}
 
 
-@router.get("/payroll/projects")
+@router.get("/payroll/projects", response_model=list[ProjectOut])
 def list_projects(db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     return [{"id": item.id, "name": item.name, "kind": item.kind, "active": item.active}
             for item in db.scalars(select(PayrollProject).order_by(PayrollProject.id))]
 
 
-@router.patch("/payroll/projects/{project_id}")
+@router.patch("/payroll/projects/{project_id}", response_model=ProjectOut)
 def edit_project(project_id: int, payload: ProjectEdit, db: Session = Depends(get_db),
                  user: CurrentUser = payroll_manage):
     item = update_project(db, project_id=project_id, **payload.model_dump(), actor=user.username)
@@ -121,7 +153,7 @@ def remove_item(item_id: int, db: Session = Depends(get_db), user: CurrentUser =
     delete_item(db, item_id=item_id, actor=user.username)
 
 
-@router.post("/payroll/periods/{month}/employees/{user_id}/items", status_code=201)
+@router.post("/payroll/periods/{month}/employees/{user_id}/items", status_code=201, response_model=ItemOut)
 def add_payroll_item(month: str, user_id: int, payload: ItemIn,
                      idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                      db: Session = Depends(get_db), user: CurrentUser = payroll_manage):
@@ -143,7 +175,7 @@ def add_payroll_item(month: str, user_id: int, payload: ItemIn,
     return result
 
 
-@router.post("/payroll/periods/{month}/employees/{user_id}/settle")
+@router.post("/payroll/periods/{month}/employees/{user_id}/settle", response_model=PayrollRowOut)
 def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
                    user: CurrentUser = payroll_manage):
     return settle_nonpositive(db, month=month, user_id=user_id, actor=user.username)

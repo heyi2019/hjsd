@@ -16,7 +16,6 @@ from app.business.shared.form_config.form_field_admin_ops.writes import create_o
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
-from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.reads.list import list_cashflows
@@ -206,7 +205,6 @@ class TestFinanceApi:
         ("resolve", "FUNDCLEAR", "reason"),
         ("return", "FUNDRELEASE", "released_on"),
         ("loss", "FUNDLOSS", "category"),
-        ("cancel", "FUNDCANCEL", "reason"),
     ])
     def test_finance_conditional_custom_fields_follow_form_values(
         self, seeded_client, seeded_db, headers, action, scope, dependency,
@@ -287,7 +285,7 @@ class TestFinanceApi:
 
 
     @pytest.mark.parametrize(("action", "scope"), [
-        ("return", "FUNDRELEASE"), ("cancel", "FUNDCANCEL"), ("resolve", "FUNDCLEAR"),
+        ("return", "FUNDRELEASE"), ("resolve", "FUNDCLEAR"),
     ])
     def test_finance_action_requires_its_custom_fields(self, seeded_client, seeded_db, headers, action, scope):
         pool = _pool(seeded_db, "pool_01")
@@ -343,9 +341,8 @@ class TestFinanceApi:
             json={"reversed_on": TODAY.isoformat(), "reason": "接口冲销"},
             headers=headers,
         )
-        assert reversed_flow.status_code == 200, reversed_flow.text
-        assert reversed_flow.json()["source_type"] == CashflowSourceType.REVERSAL.value
-        assert reversed_flow.json()["source_id"] == flow["flow_no"]
+        assert reversed_flow.status_code == 404, reversed_flow.text
+        assert seeded_db.get(Cashflow, flow["id"]) is not None
 
 
 

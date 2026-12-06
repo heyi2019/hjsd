@@ -17,3 +17,19 @@ def historical_reversal(session, cashflow_id, *, reversed_on, actor, reason, **_
     session.add(row)
     session.flush()
     return row
+
+
+def historical_deposit_cancel(session, deposit, *, cancelled_on, actor):
+    """构造旧版已取消押金及其流水，用于验证历史账务读取。"""
+    from app.finance.deposits.flows import new_deposit_flow
+
+    deposit.status = "CANCELLED"
+    deposit.returned_amount = deposit.paid_amount
+    deposit.released_on = cancelled_on
+    deposit.updated_by = actor
+    flow = new_deposit_flow(session, deposit, direction="IN", category="DEPOSIT_CANCEL",
+                            amount=deposit.paid_amount, occurred_on=cancelled_on,
+                            note="历史押金取消", actor=actor)
+    session.add(flow)
+    session.flush()
+    return deposit

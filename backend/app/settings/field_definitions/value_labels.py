@@ -99,6 +99,16 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # 审计动作（前端 labels.ts AUDIT_ACTION_LABEL，随枚举增补同步）
     "action": {
+        "PAYROLL_PROJECT_CREATE": "新建工资项目",
+        "PAYROLL_PROJECT_UPDATE": "修改工资项目",
+        "PAYROLL_ITEM_CREATE": "登记奖金扣款",
+        "PAYROLL_ITEM_DELETE": "删除工资草稿明细",
+        "PAYROLL_ADJUSTMENT": "登记工资调整",
+        "PAYROLL_ADJUSTMENT_DELETE": "删除工资草稿调整",
+        "PAYROLL_SETTLE": "确认工资结算",
+        "PAYROLL_PAYMENT": "登记工资发放",
+        "PAYROLL_PAYMENT_VOID": "撤销工资发放",
+        "PAYROLL_SETTINGS_UPDATE": "修改发薪日",
         "DEV_NOTE_NORMALIZE": "开发数据备注规范",
         "DEV_LABEL_NORMALIZE": "开发数据名称规范",
         "ROUTE_UPDATE": "更新资金路由",

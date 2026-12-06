@@ -221,7 +221,8 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
 def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client, seeded_db, headers):
     from _deposit_test_data import deposit_counterparty
     from app.business.inventory.account_create import create_account
-    from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
+    from app.finance.deposits.lifecycle import lose_deposit, return_deposit
+    from _historical_reversal import historical_deposit_cancel
     from app.finance.deposits.writes import create_deposit
 
     today = date.today()
@@ -247,7 +248,7 @@ def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client,
     return_deposit(seeded_db, studio.id, amount="30", released_on=tomorrow, actor="pytest")
     lose_deposit(seeded_db, studio.id, amount="5", lost_on=tomorrow, category="服务费", reason="扣费", actor="pytest")
     cancelled = studio_deposit("70", today)
-    cancel_deposit(seeded_db, cancelled.id, cancelled_on=tomorrow, reason="取消", actor="pytest")
+    historical_deposit_cancel(seeded_db, cancelled, cancelled_on=tomorrow, actor="pytest")
     studio_deposit("80", tomorrow)
     seeded_db.flush()
 

@@ -408,22 +408,17 @@ def test_cashflow_create_and_reverse_form_extra(seeded_client, seeded_db, header
     assert created.status_code == 201, created.text
     flow_id = created.json()["id"]
     row = seeded_db.get(Cashflow, flow_id)
-    flow_no = row.flow_no
     assert row.form_extra == {"landlord": "李某"}
 
-    # 流水创建即已入账，直接冲销，冲销流水携带 form_extra
+    # 误登记冲销入口已下线，原流水的扩展字段仍须保留。
     reversed_flow = seeded_client.post(
         f"/api/cashflows/{flow_id}/reverse",
         json={"reversed_on": D, "reason": "录错", "form_extra": {"ticket": "RV-1"}},
         headers=headers,
     )
-    assert reversed_flow.status_code == 200, reversed_flow.text
-    reversal = (
-        seeded_db.query(Cashflow)
-        .filter(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no)
-        .one()
-    )
-    assert reversal.form_extra == {"ticket": "RV-1"}
+    assert reversed_flow.status_code == 404, reversed_flow.text
+    assert seeded_db.get(Cashflow, flow_id).form_extra == {"landlord": "李某"}
+
 
 
 def test_account_profile_merges_form_extra(seeded_client, seeded_db, headers):

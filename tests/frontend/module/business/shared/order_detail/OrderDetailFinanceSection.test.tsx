@@ -65,6 +65,22 @@ it("资金明细加载失败时合计显示不可用", async () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
   });
 
+it.each([
+  ["金额", { amount: "无效金额" }],
+  ["负金额", { amount: "-1.00" }],
+  ["收支方向", { direction: "INVALID" }],
+] as const)("资金明细%s异常时提示并可重试", async (_label, invalid) => {
+  const valid = { id: 1, flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValueOnce([{ ...valid, ...invalid }]).mockResolvedValueOnce([valid]);
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  expect(await screen.findByRole("alert")).toHaveTextContent("资金明细数据不可用");
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
+  expect(screen.queryByText("测试流水")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+  expect(await screen.findByText("测试流水")).toBeVisible();
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("20.00");
+});
+
 it("资金明细合计按收入支出分别汇总", async () => {
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
       { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, note: "买号返点", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },

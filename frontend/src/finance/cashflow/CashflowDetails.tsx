@@ -9,6 +9,7 @@ import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSel
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
+import { isMoneyString } from "../../shared/lib/money";
 import { CASHFLOW_CATEGORY_LABEL } from "../../shared/lib/labels";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -58,7 +59,10 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     setRows([]);
     setTarget(null);
     void orderCashflowsApi.listDetails(orderId, scope).then((items) => {
-      if (!Array.isArray(items)) throw new Error("资金明细数据不可用");
+      if (!Array.isArray(items) || !items.every((item) => item && isMoneyString(item.amount)
+        && !item.amount.startsWith("-") && (item.direction === "IN" || item.direction === "OUT"))) {
+        throw new Error("资金明细数据不可用");
+      }
       if (request.isCurrent(token)) setRows(items);
     }).catch((cause) => {
       if (request.isCurrent(token)) setError(normalizeError(cause));

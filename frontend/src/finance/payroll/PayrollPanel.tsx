@@ -123,7 +123,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   useEffect(() => { void selectPeriod(dayjs().format("YYYY-MM-DD"), true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
 
   function open(next: Action, row: PayrollRow | null = null) {
-    if (periodChangingRef.current || loading || error) return;
+    if (periodChangingRef.current || loading || error || write.isPending()) return false;
     draft.reset();
     write.clearError();
     form.resetFields();
@@ -132,6 +132,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
     setAction(next);
     if (next === "payment") form.setFieldsValue({ amount: row?.remaining, occurred_on: dayjs() });
     if (next === "settings") form.setFieldsValue({ payday });
+    return true;
   }
   function close() {
     if (write.isPending()) return;
@@ -157,7 +158,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   const isHistorical = Boolean(periodEnd && periodEnd <= "2026-10-15");
   const paymentAmount = cents(enteredAmount ?? "");
   const available = selectedPool && balances[selectedPool] ? cents(balances[selectedPool].available) : null;
-  const actionsBlocked = periodChanging || loading || Boolean(error);
+  const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
   const columns: ColumnsType<PayrollDisplayRow> = [
     { title: "员工", dataIndex: "user_name", fixed: "left" as const },
@@ -204,7 +205,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
         {row.locked_at && <div>锁定时间：{row.locked_at}</div>}
       </div> }} />
     <Typography.Title level={5}>工资项目</Typography.Title>
-    <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" onClick={() => { open("project"); setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
+    <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
     <Modal title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
       <InlineError error={write.error} />

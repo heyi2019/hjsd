@@ -1,7 +1,7 @@
 import { Alert, DatePicker, Form, Input, InputNumber, Modal, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { payrollApi, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
 import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -47,6 +47,7 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
   const [projects, setProjects] = useState<PayrollProject[]>([]);
   const [payday, setPayday] = useState<number | null>(null);
   const [error, setError] = useState<NormalizedError | null>(null);
+  const salaryLoadFailed = useRef(false);
   const [loading, setLoading] = useState(false);
   const [action, setAction] = useState<Action>(null);
   const [target, setTarget] = useState<PayrollRow | null>(null);
@@ -81,16 +82,22 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
       const [salary, projectList, settings] = await Promise.all([payrollApi.month(month), payrollApi.projects(), payrollApi.settings()]);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList, settings);
+      salaryLoadFailed.current = false;
       setRows(salary.items);
       setUnknownOrders(salary.unidentified_pending_orders);
       setProjects(projectList);
       setPayday(settings.payday);
     } catch (err) {
-      if (request.isCurrent(token)) setError(normalizeError(err));
+      if (request.isCurrent(token)) {
+        salaryLoadFailed.current = true;
+        setError(normalizeError(err));
+      }
     } finally {
       if (request.isCurrent(token)) setLoading(false);
     }
   }, [month, request]);
+  const reloadRef = useRef(reload);
+  useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
   useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);
   const selectPeriod = useCallback(async (on: string, previous = false) => {
     const token = periodRequest.start();
@@ -102,10 +109,13 @@ export function PayrollPanel({ pools, balances = {}, reloadFunds }: { pools: Poo
       if (!periodRequest.isCurrent(token)) return;
       if (monthRef.current !== selected.start) {
         request.invalidate();
+        salaryLoadFailed.current = false;
         setRows([]);
         setUnknownOrders([]);
         setLoading(true);
         monthRef.current = selected.start;
+      } else if (salaryLoadFailed.current) {
+        void reloadRef.current();
       }
       setMonth(selected.start);
       setPeriodEnd(selected.end);

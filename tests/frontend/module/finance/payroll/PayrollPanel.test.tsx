@@ -50,6 +50,26 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
   });
 
+  it("工资读取失败后重新选择同一期会重新加载", async () => {
+    vi.mocked(payrollApi.month).mockRejectedValueOnce(new Error("工资读取失败"))
+      .mockRejectedValueOnce(new Error("工资再次读取失败"))
+      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("工资读取失败")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "本期" }));
+    await vi.waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("工资再次读取失败")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await vi.waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("工资再次读取失败")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
+  });
+
   it("待处理订单含无效条目时提示错误并可重新加载", async () => {
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [null] } as never)
       .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });

@@ -8,6 +8,7 @@ import { CounterpartyPanel } from "@/customers/counterparty/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyList";
 import { useCustomerLeadList } from "@/customers/leads/useCustomerLeadList";
 import { useCustomerList } from "@/customers/profiles/useCustomerList";
+import { useLeadCustomerSearch } from "@/customers/leads/useLeadCustomerSearch";
 import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -239,6 +240,27 @@ describe("客户中心工具栏搜索", () => {
     await waitFor(() => expect([customer.result.current.error?.message, counterparty.result.current.error?.message, lead.result.current.error?.message]).toEqual(Array(3).fill("列表数据不完整，请重新加载")));
     await act(async () => { await Promise.all([customer.result.current.load(), counterparty.result.current.load(), lead.result.current.load()]); });
     expect([customer.result.current.error, counterparty.result.current.error, lead.result.current.error]).toEqual([null, null, null]);
+  });
+
+  it("需求客户搜索数据异常时提示并可重试", async () => {
+    vi.mocked(customersApi.options).mockResolvedValueOnce(null as never).mockResolvedValueOnce([{ id: 1, display_name: "张三", customer_no: "C-1" }] as never);
+    const { result } = renderHook(() => useLeadCustomerSearch());
+    act(() => { result.current.open(); });
+    await waitFor(() => expect(result.current.error?.message).toBe("客户选项数据不完整，请重新加载"));
+    expect(result.current.customers).toEqual([]);
+    act(() => { result.current.retry(); });
+    await waitFor(() => expect(result.current.customers[0]?.display_name).toBe("张三"));
+    expect(result.current.error).toBeNull();
+  });
+
+  it("需求客户搜索卸载后旧回调不再请求", async () => {
+    vi.mocked(customersApi.options).mockClear();
+    const { result, unmount } = renderHook(() => useLeadCustomerSearch());
+    const { open, retry, schedule } = result.current;
+    unmount();
+    act(() => { open(); retry(); schedule("张三"); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    expect(customersApi.options).not.toHaveBeenCalled();
   });
 
   it("合作方按关键词查询，并将日历放在搜索之后", async () => {

@@ -40,6 +40,22 @@ it("返点行清空金额时不提交", async () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+it.each(["MANUAL", "REBATE"] as const)("编辑 %s 资金明细为零时提示并阻止保存", async (kind) => {
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
+    { id: 7, flow_no: "SR7", kind, rebate_id: kind === "REBATE" ? 1 : null, note: "测试流水", direction: "IN", amount: "67.50", created_at: "2026-10-15T10:20:00", operator_user_ids: [], operator: "admin" },
+  ]);
+  const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockResolvedValue({} as never);
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const row = (await screen.findByText("测试流水")).closest("tr")!;
+  await userEvent.click(within(row).getByRole("button", { name: "编辑" }));
+  const input = within(row).getByLabelText("编辑金额");
+  await userEvent.clear(input);
+  await userEvent.type(input, "0.00");
+  await userEvent.click(within(row).getByRole("button", { name: "保存" }));
+  expect(await within(row).findByText("金额必须大于 0")).toBeVisible();
+  expect(update).not.toHaveBeenCalled();
+});
+
 it("资金明细加载失败时合计显示不可用", async () => {
     vi.mocked(orderCashflowsApi.listDetails).mockRejectedValue(new Error("明细加载失败"));
     renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });

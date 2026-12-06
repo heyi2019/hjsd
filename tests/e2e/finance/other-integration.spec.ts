@@ -109,9 +109,9 @@ test("资金对账页面提交差异并核销", async ({ page, request }) => {
   await page.getByRole("tab", { name: "对账" }).click();
   await page.getByRole("button", { name: "新增对账" }).click();
   const dialog = page.getByRole("dialog", { name: "新增资金对账" });
-  await dialog.getByRole("combobox", { name: "资金账户" }).click();
+  await dialog.getByRole("combobox", { name: "资金账户" }).locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
   const preview = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/reconciliations/preview"));
-  await page.getByTitle(poolName, { exact: true }).last().click();
+  await page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").filter({ hasText: poolName }).click();
   const previewResponse = await preview;
   expect(previewResponse.status()).toBe(200);
   await expect(dialog.getByLabel("对账账户")).toHaveCount(0);
@@ -165,8 +165,8 @@ test("空资金池填零直接对平", async ({ page, request }) => {
   await page.getByRole("tab", { name: "对账", exact: true }).click();
   await page.getByRole("button", { name: "新增对账" }).click();
   const dialog = page.getByRole("dialog", { name: "新增资金对账" });
-  await dialog.getByRole("combobox", { name: "资金账户" }).click();
-  await page.getByTitle(poolName, { exact: true }).last().click();
+  await dialog.getByRole("combobox", { name: "资金账户" }).locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").filter({ hasText: poolName }).click();
   await dialog.getByLabel("账面余额").fill("0");
   await dialog.getByRole("button", { name: "提交对账" }).click();
   const row = page.getByRole("row").filter({ hasText: poolName });

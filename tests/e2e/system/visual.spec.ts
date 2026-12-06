@@ -167,7 +167,7 @@ test.describe("UI visual baseline", () => {
 
     test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page }) => {
       await page.goto("/#/customers");
-      await page.getByRole("button", { name: "新建客户" }).tap();
+      await page.getByRole("tabpanel", { name: "客户档案" }).getByRole("button", { name: "新建", exact: true }).tap();
       const modal = page.getByRole("dialog", { name: "新建客户" });
       const submit = modal.getByRole("button", { name: "建档" });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -488,12 +488,12 @@ test.describe("UI visual baseline", () => {
     test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
       const business = page.locator(".orders-page");
       for (const [entry, tab, belowStats, action, exportLabel] of [
-        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建订单", "导出"],
-        [null, "订单台账", ".orders-mobile-list", "新建订单", "导出"],
+        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建", "导出"],
+        [null, "订单台账", ".orders-mobile-list", "新建", "导出"],
         [null, "分期与回款", '[aria-label="分期合约列表"]', "标记逾期", "导出分期与回款数据"],
-        ["/#/customers", "客户档案", "table", "新建客户", "导出客户数据"],
-        [null, "合作方", null, "新建合作方", null],
-        [null, "客户需求池", "table", "新增需求", null],
+        ["/#/customers", "客户档案", ".mobile-party-list", "新建", "导出客户数据"],
+        [null, "合作方", null, "新建", null],
+        [null, "客户需求池", ".mobile-party-list", "新建", null],
       ] as const) {
         if (entry) await page.goto(entry);
         await page.getByRole("tab", { name: tab, exact: true }).click();

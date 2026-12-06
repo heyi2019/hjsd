@@ -71,7 +71,7 @@ test("三类业务建单并按业务规则取消", async ({ request }) => {
   }
 });
 
-test("资金闭环：独立流水冲销、资金账户划转与日对账", async ({ request }) => {
+test("资金闭环：停用流水冲销入口、资金账户划转与日对账", async ({ request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
   const poolsResponse = await request.get(`${apiBase}/pools`, { headers });
@@ -103,8 +103,7 @@ test("资金闭环：独立流水冲销、资金账户划转与日对账", async
     headers,
     data: { reversed_on: "2026-10-17", reason: "E2E 冲销" },
   });
-  expect(reversal.status()).toBe(200);
-  expect((await reversal.json()).category).toBe("REVERSAL");
+  expect(reversal.status()).toBe(404);
 
   const transfer = await request.post(`${apiBase}/transfers`, {
     headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },

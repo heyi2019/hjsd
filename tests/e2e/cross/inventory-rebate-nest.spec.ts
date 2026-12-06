@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// 使用隔离测试库，验证库存和台账共用的返点行内编辑及误登记撤销。
+// 使用隔离测试库，验证库存和台账共用的返点行内编辑及历史收入保留。
 const API_BASE = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
 const ADMIN = { "X-Dev-User": "admin" };
 test.use({ actionTimeout: 8_000, hasTouch: true });
 
-test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({ page, request }) => {
+test("返点行内编辑保留登记草稿及关联收入", async ({ page, request }) => {
   test.setTimeout(90_000);
   const gameAccount = `e2e-rebate-inline-${Date.now()}`;
   const orderRes = await request.post(`${API_BASE}/orders`, {
@@ -46,10 +46,7 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   await expect(table.getByText("125.50")).toBeVisible();
   await expect(table.getByText("2026-11-02 14:32")).toBeVisible();
   await expect(draft).toHaveValue("77.00");
-  await table.getByRole("button", { name: "删除" }).click();
-  await expect(page.getByRole("button", { name: "确认删除" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "确认删除" })).toBeHidden();
+  await expect(table.getByRole("button", { name: "删除" })).toHaveCount(0);
   await expect(modal).toBeVisible();
   await expect(draft).toHaveValue("77.00");
   const detail = await (await request.get(`${API_BASE}/orders/${order.id}/execution-detail`, { headers: ADMIN })).json();
@@ -118,13 +115,9 @@ test("返点行内编辑保留登记草稿，删除撤销关联收入", async ({
   }
   await table.getByRole("button", { name: "保存" }).click();
   await expect(table.getByText("135.00")).toBeVisible();
-  await table.getByRole("button", { name: "删除" }).click();
-  await expect(page.getByText("删除后将同步撤销对应收入。")).toBeVisible();
-  await page.getByRole("button", { name: "确认删除" }).click();
-  await expect(table.getByText("135.00")).toHaveCount(0);
+  await expect(table.getByRole("button", { name: "删除" })).toHaveCount(0);
   const remaining = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
-  expect(remaining).toEqual([]);
+  expect(remaining).toHaveLength(1);
   const final = await (await request.get(`${API_BASE}/orders/${order.id}/execution-detail`, { headers: ADMIN })).json();
-  expect(final.orders[0].rebates).toEqual([]);
-  expect(final.orders[0].cashflows.some((flow: { amount: string; direction: string }) => flow.direction === "OUT" && flow.amount === "135.00")).toBe(true);
+  expect(final.orders[0].rebates).toHaveLength(1);
 });

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { Reconciliation } from "../../shared/api/types/finance";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useDepositActions } from "../deposits/useDepositActions";
+import { useDepositSettlementActions } from "../deposits/useDepositSettlementActions";
 import { useReconciliationActions } from "../reconciliation/useReconciliationActions";
 import { useTransferActions } from "../overview/useTransferActions";
 
@@ -16,6 +17,7 @@ interface FinanceFormActionsDeps {
 
 export function useFinanceFormActions({ load, reconciliations, write }: FinanceFormActionsDeps) {
   const deposit = useDepositActions({ load, write });
+  const settlement = useDepositSettlementActions({ load, write });
   const reconciliation = useReconciliationActions({ load, reconciliations, write });
   const transfer = useTransferActions({ load, write });
 
@@ -29,13 +31,14 @@ export function useFinanceFormActions({ load, reconciliations, write }: FinanceF
     transfer.transferOpen,
     reconciliation.reconciliationOpen,
     reconciliation.resolveTarget,
-    deposit.returnTarget,
-    deposit.lossTarget,
+    settlement.returnTarget,
+    settlement.lossTarget,
     write.clearError,
   ]);
 
   return {
     ...deposit,
+    ...settlement,
     ...reconciliation,
     ...transfer,
   };

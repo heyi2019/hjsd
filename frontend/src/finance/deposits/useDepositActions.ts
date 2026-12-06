@@ -16,19 +16,13 @@ interface DepositActionsDeps {
   write: ReturnType<typeof useAsyncAction>;
 }
 
-/** 押金占用写路径：登记、编辑、删除、释放、损失和取消。 */
+/** 押金占用写路径：登记和编辑。 */
 export function useDepositActions({ load, write }: DepositActionsDeps) {
   const createDraft = useIdempotencyDraft();
-  const returnDraft = useIdempotencyDraft();
-  const lossDraft = useIdempotencyDraft();
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositEditTarget, setDepositEditTarget] = useState<Deposit | null>(null);
   const depositSession = useRequestSession(depositOpen ? depositEditTarget?.id ?? "create" : null);
-  const [returnTarget, setReturnTarget] = useState<Deposit | null>(null);
-  const [lossTarget, setLossTarget] = useState<Deposit | null>(null);
   const [depositForm] = Form.useForm();
-  const [returnForm] = Form.useForm();
-  const [lossForm] = Form.useForm();
 
   const openDepositCreate = () => {
     createDraft.reset();
@@ -64,19 +58,6 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     setDepositEditTarget(null);
     depositForm.resetFields();
   };
-
-  const openReturn = (target: Deposit) => {
-    returnDraft.reset();
-    setReturnTarget(target);
-    returnForm.setFieldsValue({ released_on: today() });
-  };
-
-  const openLoss = (target: Deposit) => {
-    lossDraft.reset();
-    setLossTarget(target);
-    lossForm.setFieldsValue({ lost_on: today() });
-  };
-
 
   const submitDeposit = async (values: Record<string, unknown>, choice: ReturnType<typeof useParticipantChoice>, customerChoice: ReturnType<typeof useParticipantChoice>) => {
     if (choice.needsChoice || customerChoice.needsChoice) return;
@@ -131,61 +112,13 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     });
   };
 
-  const submitReturn = async (values: Record<string, unknown>) => {
-    if (!returnTarget) return;
-    const targetId = returnTarget.id;
-    await write.run(async () => {
-      const formExtra = mergeFormExtra(values.form_extra);
-      await depositsApi.release(targetId, {
-        amount: values.amount as string,
-        released_on: values.released_on as string,
-        ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
-        operator_user_ids: values.operator_user_ids as number[] | undefined,
-      }, returnDraft.get().key);
-      appMessage.success("押金释放已登记");
-      setReturnTarget(null);
-      returnForm.resetFields();
-      await load();
-    });
-  };
-
-  const submitLoss = async (values: Record<string, unknown>) => {
-    if (!lossTarget) return;
-    const targetId = lossTarget.id;
-    await write.run(async () => {
-      const formExtra = mergeFormExtra(values.form_extra);
-      await depositsApi.loss(targetId, {
-        amount: values.amount as string,
-        lost_on: values.lost_on as string,
-        category: values.category as string,
-        reason: values.reason as string,
-        ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
-        operator_user_ids: values.operator_user_ids as number[] | undefined,
-      }, lossDraft.get().key);
-      appMessage.success("押金损失已登记");
-      setLossTarget(null);
-      lossForm.resetFields();
-      await load();
-    });
-  };
-
   return {
     depositOpen,
     depositEditTarget,
     openDepositCreate,
     openDepositEdit,
     closeDeposit,
-    openReturn,
-    openLoss,
-    returnTarget,
-    setReturnTarget,
-    lossTarget,
-    setLossTarget,
     depositForm,
-    returnForm,
-    lossForm,
     submitDeposit,
-    submitReturn,
-    submitLoss,
   };
 }

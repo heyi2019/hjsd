@@ -26,7 +26,8 @@ export function toCents(value: unknown): number {
   if (!Number.isFinite(numeric)) return Number.NaN;
   // 先 `×100` 再去掉浮点尾巴再取整：直接 Math.round(1.005 * 100) 会因
   // 100.49999999999999 退到 100（少 1 分）。toFixed(4) 只用来抹掉尾数噪声。
-  return Math.round(Number((numeric * 100).toFixed(4)));
+  const absoluteCents = Math.round(Number((Math.abs(numeric) * 100).toFixed(4)));
+  return numeric < 0 && absoluteCents !== 0 ? -absoluteCents : absoluteCents;
 }
 
 /** 多笔金额（元）求和，返回 2 位小数字符串；字符串金额不经过浮点数。 */
@@ -40,9 +41,7 @@ export function sumMoney(values: Array<unknown>): string {
     }
     const fraction = match[3] ?? match[4] ?? "";
     let cents = BigInt(match[2] ?? "0") * 100n + BigInt((fraction + "00").slice(0, 2));
-    const roundUp = match[1] === "-"
-      ? fraction[2] > "5" || (fraction[2] === "5" && /[1-9]/.test(fraction.slice(3)))
-      : fraction[2] >= "5";
+    const roundUp = fraction[2] >= "5";
     if (roundUp) cents += 1n;
     return sum + (match[1] === "-" ? -cents : cents);
   }, 0n);

@@ -161,6 +161,7 @@ export function useOrderCancellation(params: {
           if (cancelScope === "INVREFUND" && order.account_id != null) {
             const amount = values.amount ?? selected?.remaining ?? "0.00";
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
+            if (!actionRequest.isCurrent(session)) return;
             const draft = idempotency.get(session);
             await ordersApi.inventoryOffsale(order.id, {
               amount,
@@ -183,6 +184,7 @@ export function useOrderCancellation(params: {
             }
             const amount = resolved.amount;
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
+            if (!actionRequest.isCurrent(session)) return;
             const result = await ordersApi.postEvent(order.id, {
               event_type: "CANCEL",
               finalize_sale_cancel: ["HS", "TH", "DG"].includes(order.order_type),

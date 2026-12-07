@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { Form } from "antd";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,8 @@ import { MobileOrdersList } from "@h5/business/orders/ledger/MobileOrdersList";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";
+import { useOrderCancellation } from "@/business/orders/actions/useOrderCancellation";
+import { createLatestRequest } from "@/shared/hooks/useLatestRequest";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
@@ -311,6 +314,28 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it.each(["BUY", "SELL"] as const)("取消 %s 等待操作人期间关闭弹窗不会写入旧订单", async (eventType) => {
+    let finish!: (value: Awaited<ReturnType<typeof client.currentUser>>) => void;
+    vi.mocked(client.currentUser).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 31, username: "first", display_name: "员工甲", is_active: true },
+      { id: 32, username: "second", display_name: "员工乙", is_active: true },
+    ]);
+    const order = { ...order1, status: eventType === "BUY" ? "ACTIVE" : "COMPLETED", events: [
+      { id: 101, event_no: "EV-101", order_id: 1, event_type: eventType, amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" },
+    ] } as Order;
+    const request = createLatestRequest();
+    const { result } = renderHook(() => useOrderCancellation({ selectedOrder: order, setSelectedOrder: vi.fn(), load: vi.fn(), refreshCachedLedgerDetail: vi.fn(), actionRequest: request }));
+    renderLight(<Form form={result.current.cancelForm} />);
+    await act(async () => result.current.openCancelTransaction());
+    let submission!: Promise<void>;
+    act(() => { submission = result.current.submitCancelTransaction({ cancelled_on: "2026-10-15", reason: "取消", amount: "100.00", cancel_amount: "100.00", pool_id: 7 }); });
+    await waitFor(() => expect(client.currentUser).toHaveBeenCalled());
+    act(() => result.current.closeCancelTransaction());
+    await act(async () => { finish({ id: 31, username: "first" } as never); await submission; });
+    expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
   it("手机订单列表显示实时合约状态，保留尚未手工标记的逾期", async () => {
     renderLight(<MobileOrdersList
       rows={[{ ...order3, status: "INSTALLMENT", installment_status: "PENDING", installment_display_status: "OVERDUE" }]}

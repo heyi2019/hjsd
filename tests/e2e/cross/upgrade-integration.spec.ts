@@ -354,7 +354,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   const order = await created.json();
   const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
   expect(buyEvent.status()).toBe(201);
-  const installment = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
+  const installment = await request.post(`${base}/installments/stock-sale`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_id: order.id, principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17", paid_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);
   const contract = await installment.json();
   const desktop = page.viewportSize()!;
@@ -473,5 +473,11 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("searchbox", { name: "流水搜索" }).fill(detail.order_no);
     await page.getByRole("searchbox", { name: "流水搜索" }).press("Enter");
     await expect(page.getByRole("row").filter({ hasText: detail.order_no }).filter({ hasText: "返点" })).toBeVisible({ timeout: 10000 });
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "订单利润" }).click();
+    const reportRow = page.getByRole("row").filter({ hasText: detail.order_no });
+    await expect(reportRow).toBeVisible();
+    await expect(reportRow).toContainText("300.00");
+    await expect(reportRow).toContainText("100.00");
   });
 });

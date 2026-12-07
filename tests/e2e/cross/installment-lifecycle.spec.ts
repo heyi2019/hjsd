@@ -46,8 +46,8 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
   const orderId = await createBoughtHsOrder(request);
 
   // 建分期：首付 0 + 每期 400 × 3 期 = 总应收 1200
-  const instRes = await request.post(`${base}/installments`, {
-    headers: ADMIN,
+  const instRes = await request.post(`${base}/installments/stock-sale`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_id: orderId,
       contract_type: "STOCK_SALE",
@@ -56,6 +56,7 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
       periods: 3,
       per_period: "400.00",
       first_due_on: TRADE_DATE,
+      paid_on: TRADE_DATE,
     },
   });
   expect(instRes.status(), "建分期失败").toBe(201);
@@ -123,8 +124,8 @@ test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({
   expect(orderRes.status()).toBe(201);
   const orderId = (await orderRes.json()).id as number;
 
-  const instRes = await request.post(`${base}/installments`, {
-    headers: ADMIN,
+  const instRes = await request.post(`${base}/installments/stock-sale`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_id: orderId,
       contract_type: "STOCK_SALE",
@@ -133,6 +134,7 @@ test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({
       periods: 3,
       per_period: "400.00",
       first_due_on: TRADE_DATE,
+      paid_on: TRADE_DATE,
     },
   });
   // 代挂仅全款，建分期应被拒（4xx）
@@ -145,8 +147,8 @@ test("分期独有动作：提前结清（剩余应收归零）", async ({ reque
   const base = apiBase();
   const orderId = await createBoughtHsOrder(request);
 
-  const instRes = await request.post(`${base}/installments`, {
-    headers: ADMIN,
+  const instRes = await request.post(`${base}/installments/stock-sale`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_id: orderId,
       contract_type: "STOCK_SALE",
@@ -155,6 +157,7 @@ test("分期独有动作：提前结清（剩余应收归零）", async ({ reque
       periods: 3,
       per_period: "400.00",
       first_due_on: TRADE_DATE,
+      paid_on: TRADE_DATE,
     },
   });
   expect(instRes.status()).toBe(201);
@@ -182,8 +185,8 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
   const base = apiBase();
   const orderId = await createBoughtHsOrder(request);
 
-  const instRes = await request.post(`${base}/installments`, {
-    headers: ADMIN,
+  const instRes = await request.post(`${base}/installments/stock-sale`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_id: orderId,
       contract_type: "STOCK_SALE",
@@ -192,6 +195,7 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
       periods: 3,
       per_period: "400.00",
       first_due_on: TRADE_DATE,
+      paid_on: TRADE_DATE,
     },
   });
   expect(instRes.status()).toBe(201);
@@ -220,8 +224,8 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
   const base = apiBase();
   const orderId = await createBoughtHsOrder(request);
 
-  const instRes = await request.post(`${base}/installments`, {
-    headers: ADMIN,
+  const instRes = await request.post(`${base}/installments/stock-sale`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
       order_id: orderId,
       contract_type: "STOCK_SALE",
@@ -230,6 +234,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
       periods: 3,
       per_period: "400.00",
       first_due_on: TRADE_DATE,
+      paid_on: TRADE_DATE,
     },
   });
   expect(instRes.status()).toBe(201);

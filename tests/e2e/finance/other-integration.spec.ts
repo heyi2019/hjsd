@@ -40,7 +40,7 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   const order = await created.json();
   const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
   expect(buyEvent.status()).toBe(201);
-  const response = await request.post(`${base}/installments`, { headers, data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17" } });
+  const response = await request.post(`${base}/installments/stock-sale`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_id: order.id, principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17", paid_on: "2026-10-17" } });
   expect(response.status()).toBe(201);
   const installment = await response.json();
   await page.goto("/#/business/collections");
@@ -69,6 +69,23 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   const flowsAfter = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   expect(flowsAfter.items.length).toBe(flowsBefore.items.length);
   await expect(delivery).toBeHidden();
+  await page.goto("/#/funds");
+  await page.getByRole("tab", { name: "资金明细" }).click();
+  await page.getByRole("button", { name: "全部" }).click();
+  const search = page.getByRole("searchbox", { name: "流水搜索" });
+  await search.fill(order.order_no);
+  await search.press("Enter");
+  const financeRows = page.getByRole("row").filter({ hasText: order.order_no });
+  await expect(financeRows).toHaveCount(2);
+  await expect(financeRows.nth(0)).toContainText("100.00");
+  await expect(financeRows.nth(1)).toContainText("100.00");
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "订单利润" }).click();
+  await page.getByRole("button", { name: "全部", exact: true }).click();
+  const reportRow = page.getByRole("row").filter({ hasText: order.order_no });
+  await expect(reportRow).toBeVisible();
+  await expect(reportRow).toContainText("100.00");
+  await expect(reportRow).toContainText("0.00");
 });
 
 test("资金明细展示接口登记的真实流水", async ({ page, request }) => {

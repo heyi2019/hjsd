@@ -371,6 +371,7 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const supplier = `核对同行-${suffix}`;
+  const buyer = `链路买家-${suffix}`;
   const game = `建单游戏-${suffix}`;
   const gameAccount = `retry-${suffix}`;
   const createdParty = await request.post(`${apiBase}/counterparties`, {
@@ -378,6 +379,8 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   });
   expect(createdParty.status()).toBe(201);
   const party = await createdParty.json();
+  const createdBuyer = await request.post(`${apiBase}/customers`, { headers, data: { display_name: buyer } });
+  expect(createdBuyer.status()).toBe(201);
   const configured = await request.post(`${apiBase}/game-types`, {
     headers, data: { name: game, channel_regions: [{ label: "测试区" }] },
   });
@@ -433,4 +436,67 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   expect(flows.items.filter((row: { order_id: number }) => row.order_id === order!.id)).toMatchObject([
     { direction: "OUT", amount: "100.00" },
   ]);
+
+  // 延续同一笔页面建单，检查库存售出、资金明细和订单利润。
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  const stockRow = page.getByRole("row").filter({ has: page.getByText(gameAccount, { exact: true }) });
+  await expect(stockRow).toBeVisible();
+  await stockRow.getByRole("button", { name: "售出" }).click();
+  const sale = page.getByRole("dialog", { name: "售出提号账号" });
+  await sale.getByLabel("客户昵称").fill(buyer);
+  await sale.getByLabel("售出金额").fill("160");
+  await expect(sale.locator(".ant-select:has(#pool_id)")).toContainText("投资款荷包");
+  const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
+  await sale.getByRole("button", { name: "确认售出" }).click();
+  expect((await saleResponse).status()).toBe(201);
+  await expect(sale).toBeHidden();
+  await expect(stockRow).toHaveCount(0);
+
+  await page.goto("/#/funds");
+  await page.getByRole("tab", { name: "资金明细" }).click();
+  await page.getByRole("button", { name: "全部" }).click();
+  const search = page.getByRole("searchbox", { name: "流水搜索" });
+  await search.fill(order!.order_no);
+  await search.press("Enter");
+  const financeRows = page.getByRole("row").filter({ hasText: order!.order_no });
+  await expect(financeRows).toHaveCount(2);
+  await expect(financeRows.filter({ hasText: "100.00" })).toBeVisible();
+  await expect(financeRows.filter({ hasText: "160.00" })).toBeVisible();
+
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "订单利润" }).click();
+  const profitRow = page.getByRole("row").filter({ hasText: order!.order_no });
+  await expect(profitRow).toBeVisible();
+  await expect(profitRow).toContainText("160.00");
+  await expect(profitRow).toContainText("100.00");
+  await expect(profitRow).toContainText("60.00");
+
+  // 全额退回客户后回库，重新售出仍沿用原订单和历史资金流水。
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order!.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const ledgerRow = page.getByRole("row").filter({ hasText: order!.order_no }).first();
+  await ledgerRow.getByRole("button", { name: "取消", exact: true }).click();
+  const cancellation = page.getByRole("dialog", { name: `取消 · ${order!.order_no}` });
+  await cancellation.getByLabel("取消原因").fill("客户退款回库");
+  const canceled = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/events`) && r.request().method() === "POST", { timeout: 15000 });
+  await cancellation.getByRole("button", { name: "确认取消" }).click();
+  expect((await canceled).status()).toBe(201);
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await expect(stockRow).toBeVisible();
+  await stockRow.getByRole("button", { name: "售出" }).click();
+  const resale = page.getByRole("dialog", { name: "售出提号账号" });
+  await resale.getByLabel("客户昵称").fill(buyer);
+  await resale.getByPlaceholder("请输入金额").fill("200");
+  const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
+  await resale.getByRole("button", { name: "确认售出" }).click();
+  expect((await resold).status()).toBe(201);
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "订单利润" }).click();
+  await expect(profitRow).toBeVisible();
+  await expect(profitRow).toContainText("360.00");
+  await expect(profitRow).toContainText("260.00");
+  await expect(profitRow).toContainText("100.00");
 });

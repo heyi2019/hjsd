@@ -11,7 +11,7 @@ from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.order_access import get_order
 from app.core.database import get_db
 from app.core.schemas import PageOut
-from app.core.errors import NotFound, PermissionDenied
+from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
     PERM_ORDER_CREATE,
@@ -118,6 +118,8 @@ def create_installment(
     db: Session = Depends(get_db),
     user: CurrentUser = manage,
 ) -> InstallmentOut:
+    if payload.contract_type == "STOCK_SALE":
+        raise Validation("库存分期请通过分期售出入口办理，确保售出及合约同步登记")
     item = inst_create.create_installment(
         db,
         order_id=payload.order_id,

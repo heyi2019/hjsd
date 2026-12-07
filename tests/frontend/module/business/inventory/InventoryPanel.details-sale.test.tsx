@@ -245,6 +245,7 @@ it("售出进行中关闭并重新打开同一账号仍防止重复提交", asyn
 });
 
 it("上一单售出完成后，不清空或关闭新订单的表单", async () => {
+  const success = vi.spyOn(appMessage, "success");
   let finish!: (value: Awaited<ReturnType<typeof ordersApi.stockSale>>) => void;
   vi.mocked(ordersApi.stockSale).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   const onClose = vi.fn();
@@ -265,9 +266,37 @@ it("上一单售出完成后，不清空或关闭新订单的表单", async () =
   await screen.findByText("acc-2");
   fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "200" } });
   await act(async () => finish({} as never));
+  expect(success).toHaveBeenCalledWith("HS-2026-0001：账号已售出");
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByLabelText("售出金额")).toHaveValue("200");
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 1, source_order_id: 21 }));
+});
+
+it("上一单分期售出完成后提示原订单并保留新表单", async () => {
+  const success = vi.spyOn(appMessage, "success");
+  let finish!: (value: Awaited<ReturnType<typeof installmentsApi.stockSale>>) => void;
+  vi.mocked(installmentsApi.stockSale).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const onClose = vi.fn();
+  const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByText("分期付款"));
+  await ui.clear(screen.getByLabelText("首付金额"));
+  await ui.type(screen.getByLabelText("首付金额"), "50");
+  await ui.clear(screen.getByLabelText("分期期数"));
+  await ui.type(screen.getByLabelText("分期期数"), "2");
+  await ui.clear(screen.getByLabelText("每期金额"));
+  await ui.type(screen.getByLabelText("每期金额"), "150");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(installmentsApi.stockSale).toHaveBeenCalledTimes(1));
+  rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={onClose} onCreated={vi.fn()} />);
+  await screen.findByText("acc-2");
+  fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "200" } });
+  await act(async () => finish({} as never));
+  expect(success).toHaveBeenCalledWith("HS-2026-0001：分期售出已创建，账号已进入分期中");
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("售出金额")).toHaveValue("200");
 });
 
 it("切换账号后旧资金账户加载失败不污染新表单", async () => {

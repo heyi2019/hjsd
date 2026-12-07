@@ -130,6 +130,8 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       return;
     }
     const submittedSession = session.current();
+    const success = (message: string) => appMessage.success(session.isCurrent(submittedSession)
+      ? message : `${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：${message}`);
     const customerSourceIsOther = optionHasBehavior("CUSTOMER_SOURCE", values.customer_source, "OTHER");
     const platformIsOther = optionHasBehavior("INTERMEDIARY_PLATFORM", values.intermediary_platform, "OTHER");
     const customerInput = customerNickname ? {
@@ -187,10 +189,10 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           const periodServiceFee = await resolvePeriodServiceFee(values);
           if (!session.isCurrent(submittedSession)) return;
           await collectInstallmentPayment({ sourceOrderId, values: { ...values, per_period_service_fee: periodServiceFee }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
-          appMessage.success("分期售出已创建，账号已进入分期中");
+          success("分期售出已创建，账号已进入分期中");
         } else {
           await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
-          appMessage.success("账号已售出");
+          success("账号已售出");
         }
         if (session.isCurrent(submittedSession)) {
           form.resetFields();

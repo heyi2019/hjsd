@@ -23,6 +23,7 @@ export function useContractActions(params: {
   const settleDraft = useIdempotencyDraft();
   const recoverDraft = useIdempotencyDraft();
   const waiveDraft = useIdempotencyDraft();
+  const extendDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -210,7 +211,7 @@ export function useContractActions(params: {
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, extendDraft.get(actionSession.current()).key);
         appMessage.success("期次展期已登记");
         if (isCurrent()) {
           setExtendTarget(null);

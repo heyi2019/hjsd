@@ -180,7 +180,7 @@ class TestInstallmentsApi:
         extended = seeded_client.post(
             f"/api/installments/{contract.id}/schedules/1/extend",
             json={"new_due_on": "2026-12-31", "reason": "客户申请展期"},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert extended.status_code == 200, extended.text
         assert extended.json()["due_on"] == "2026-12-31"
@@ -234,3 +234,35 @@ def test_partial_waiver_retry_does_not_reduce_receivable_twice(seeded_client, se
     with pytest.raises(NotFound):
         waive_schedule(contract.id, 1, ScheduleWaiveIn(**payload), seeded_db, revoked,
                        idempotency_key=request_headers["Idempotency-Key"])
+
+
+def test_extension_retry_returns_original_without_duplicate_audit(seeded_client, seeded_db, headers):
+    from app.domain.foundation import AuditLog
+
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300", first_due_on=TODAY)
+    url = f"/api/installments/{contract.id}/schedules/1/extend"
+    payload = {"new_due_on": "2027-01-01", "reason": "客户申请"}
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    first = seeded_client.post(url, json=payload, headers=request_headers)
+    replay = seeded_client.post(url, json=payload, headers=request_headers)
+    assert first.status_code == replay.status_code == 200, (first.text, replay.text)
+    assert first.json() == replay.json()
+    assert first.json()["due_on"] == "2027-01-01"
+    audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == contract.inst_no, AuditLog.action == "INSTALLMENT_EXTEND")).all()
+    assert len(audit) == 1
+    assert seeded_client.post(url, json={**payload, "new_due_on": "2027-02-01"}, headers=request_headers).status_code == 409
+    assert seeded_client.post(url, json=payload, headers=headers).status_code == 422
+    from app.business.installments.operation_schema import ScheduleExtendIn
+    from app.business.installments.routers.schedules_router import extend_schedule
+    from app.core.errors import NotFound
+    from app.core.security import DEV_USERS
+    admin = DEV_USERS["admin"]
+    seeded_db.refresh(order)
+    order.owner_id = None
+    seeded_db.flush()
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    import pytest
+    with pytest.raises(NotFound):
+        extend_schedule(contract.id, 1, ScheduleExtendIn(**payload), seeded_db, revoked,
+                        idempotency_key=request_headers["Idempotency-Key"])

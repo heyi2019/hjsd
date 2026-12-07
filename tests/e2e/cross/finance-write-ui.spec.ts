@@ -964,7 +964,15 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await extend.getByRole("button", { name: "确认展期" }).click();
   const extension = await extended;
   expect(extension.status()).toBe(200);
-  expect((await extension.json()).due_on).toBe("2099-01-01");
+  const extensionResult = await extension.json();
+  expect(extensionResult.due_on).toBe("2099-01-01");
+  const extensionRequest = extension.request();
+  const replay = await request.post(`${base}/installments/${installment.id}/schedules/1/extend`, {
+    headers: { ...headers, "Idempotency-Key": extensionRequest.headers()["idempotency-key"] },
+    data: extensionRequest.postDataJSON(),
+  });
+  expect(replay.status()).toBe(200);
+  expect(await replay.json()).toEqual(extensionResult);
   await expect(extend).toBeHidden();
   await expect(row).toContainText("还款中");
   const after = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();

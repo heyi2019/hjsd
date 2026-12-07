@@ -160,7 +160,15 @@ def extend_schedule(
     payload: ScheduleExtendIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
+    inst__shared.get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/extend",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        return ScheduleOut.model_validate(replay)
     item = inst_extend(
         db,
         installment_id,
@@ -173,6 +181,8 @@ def extend_schedule(
         user=user,
     )
     installment = inst__shared.get_installment(db, installment_id, user)
-    return _schedule_output(item, installment.status)
+    output = _schedule_output(item, installment.status)
+    complete_idempotency(record, output)
+    return output
 
 __all__ = ["router"]

@@ -332,6 +332,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
         1,
         0,
         expect.objectContaining({ new_due_on: "2026-11-30", reason: "客户申请" }),
+        expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("期次展期已登记");
     });

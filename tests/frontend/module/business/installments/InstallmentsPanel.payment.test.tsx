@@ -427,7 +427,7 @@ describe("InstallmentsPanel：动作与减免", () => {
         expect(document.querySelectorAll(".ant-modal-content").length).toBeGreaterThan(0),
       );
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
-      await ui.type(modal.querySelector("#amount") as Element, "50.00");
+      await ui.type(within(modal).getByLabelText("本次实收"), "50.00");
       await ui.click(screen.getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalled());
       const [id, payload] = vi.mocked(installmentsApi.pay).mock.calls[0];

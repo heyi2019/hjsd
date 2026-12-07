@@ -109,6 +109,7 @@ export function InstallmentActionModal({
         {fieldConfig.ready && (
         <BusinessRegistrationForm
           id={formId}
+          name={formId}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}

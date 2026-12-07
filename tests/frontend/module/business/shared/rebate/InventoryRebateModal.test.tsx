@@ -285,10 +285,21 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(rebatesApi.update).toHaveBeenCalledWith(41, expect.objectContaining({ amount: "1001", operator_user_ids: undefined })));
   });
 
-  it("操作人接口失败时显示错误，不伪造空操作人列表", async () => {
-    vi.mocked(employeesApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" } as unknown as never);
+  it("员工和返点明细分别失败时可独立重试，保留登记草稿", async () => {
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工加载失败"));
+    vi.mocked(rebatesApi.list).mockRejectedValueOnce(new Error("返点加载失败"));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    await waitFor(() => expect(document.querySelector(".ui-error-banner")).toBeTruthy());
+    expect(await screen.findByText("员工加载失败")).toBeInTheDocument();
+    expect(await screen.findByText("返点加载失败")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重试加载" }));
+    expect(await screen.findByLabelText("返点金额")).toBeEnabled();
+    expect(screen.getByText("员工加载失败")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("返点金额"), { target: { value: "88" } });
+    const employeeAlert = screen.getByText("员工加载失败").closest('[role="alert"]')!;
+    await ui.click(within(employeeAlert as HTMLElement).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByText("员工加载失败")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    expect(screen.getByLabelText("返点金额")).toHaveValue("88");
   });
 
   it("提号分销已登记 BUY 后可登记买号返点", async () => {

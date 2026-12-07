@@ -49,6 +49,9 @@ export function useInventoryRebate(props: {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [rebates, setRebates] = useState<Rebate[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [employeesError, setEmployeesError] = useState<{ message: string; code?: string } | null>(null);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
+  const [employeesAttempt, setEmployeesAttempt] = useState(0);
   const [editTarget, setEditTarget] = useState<Rebate | null>(null);
   const currentEditTarget = useRef(editTarget);
   currentEditTarget.current = editTarget;
@@ -110,11 +113,17 @@ export function useInventoryRebate(props: {
     const request = employeesRequest.start();
     const token = session.current();
     setEmployees([]);
-    void employeesApi.list()
-      .then((items) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployees(items); })
-      .catch((cause) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setError(normalizeError(cause)); });
+    setEmployeesError(null);
+    setEmployeesLoading(true);
+    void employeesApi.list(employeesAttempt ? { fresh: true } : undefined)
+      .then((items) => {
+        if (!Array.isArray(items)) throw new Error("员工列表数据不可用");
+        if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployees(items);
+      })
+      .catch((cause) => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeesError(normalizeError(cause)); })
+      .finally(() => { if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeesLoading(false); });
     return employeesRequest.invalidate;
-  }, [accountKey, employeesRequest, open, session]);
+  }, [accountKey, employeesAttempt, employeesRequest, open, session]);
 
   const availableKinds = useMemo(
     () => (["BUY", "SELL"] as RebateKind[]).filter((kind) => sourceOrder(detail, props.account?.source_order_id, kind)),
@@ -230,7 +239,9 @@ export function useInventoryRebate(props: {
 
   return {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, detailsError, retryDetails: () => setDetailsAttempt((attempt) => attempt + 1), form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
+    loading, error, detailsError, retryDetails: () => setDetailsAttempt((attempt) => attempt + 1),
+    employeesError, employeesLoading, retryEmployees: () => setEmployeesAttempt((attempt) => attempt + 1),
+    form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   };

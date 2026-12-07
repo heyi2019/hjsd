@@ -14,7 +14,8 @@ export function InventoryRebateModal(props: {
 }) {
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, detailsError, retryDetails, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
+    loading, error, detailsError, retryDetails, employeesError, employeesLoading, retryEmployees,
+    form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
@@ -38,6 +39,7 @@ export function InventoryRebateModal(props: {
     >
       <ErrorBanner error={error} />
       <ErrorBanner error={detailsError} />
+      <ErrorBanner error={employeesError} onRetry={retryEmployees} retrying={employeesLoading} />
       <InventoryAccountSummary account={props.account} />
       {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm

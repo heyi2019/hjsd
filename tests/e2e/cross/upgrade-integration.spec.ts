@@ -504,6 +504,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await expect(page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")).toHaveCount(0);
 
     const commission = saleModal.getByPlaceholder("请输入利润（代挂佣金）");
+    await saleModal.getByLabel("售出金额（仅记录）").fill("1000");
     await commission.fill("-1");
 
     await saleModal
@@ -547,6 +548,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     expect(detail.order_type).toBe("DG");
     const sell = detail.events.find((e: { event_type: string }) => e.event_type === "SELL");
     expect(sell.operator_user_ids).toContain(admin.id);
+    expect(Number(sell.form_extra.sale_amount)).toBe(1000);
     expect(detail.events.filter((e: { event_type: string }) => e.event_type === "SELL")).toHaveLength(1);
     const saleFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
     expect(saleFlows.items.map((flow: { direction: string; amount: string }) => [flow.direction, flow.amount])).toEqual([["IN", "200.00"]]);
@@ -554,7 +556,9 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.goto("/#/business/ledger");
     await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
     await page.getByRole("button", { name: "执行订单搜索" }).click();
-    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+    const ledgerRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
+    await expect(ledgerRow).toContainText("1,000.00");
+    await ledgerRow.getByRole("button", { name: "返点", exact: true }).click();
     const rebate = page.getByRole("dialog", { name: "登记返点" });
     await rebate.getByLabel("返点金额").fill("100");
     const rebateKeys: Array<string | null> = [];
@@ -630,10 +634,15 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await targetRow.getByRole("button", { name: "售出" }).click();
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
     await resale.getByLabel("委托方昵称").fill(buyerName);
+    await resale.getByLabel("售出金额（仅记录）").fill("1500");
     await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).click();
     expect((await resold).status()).toBe(201);
+    await page.goto("/#/business/ledger");
+    await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+    await page.getByRole("button", { name: "执行订单搜索" }).click();
+    await expect(ledgerRow).toContainText("1,500.00");
     await page.goto("/#/funds");
     await page.getByRole("tab", { name: "资金明细" }).click();
     await page.getByRole("button", { name: "全部" }).click();

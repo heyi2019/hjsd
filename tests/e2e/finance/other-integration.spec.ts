@@ -28,7 +28,7 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   await expect(total).toHaveText(before!);
 });
 
-async function verifyRecoveryInstallment(page: Page, request: APIRequestContext, finish: "pay" | "waive" | "settle") {
+async function verifyRecoveryInstallment(page: Page, request: APIRequestContext, finish: "pay" | "waive" | "partialWaive" | "settle") {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
   const gameAccount = `e2e-instal-ui-${Date.now()}`;
@@ -144,13 +144,36 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await waiver.getByRole("button", { name: "确认减免" }).click();
     expect((await rejected).status()).toBe(422);
     await expect(waiver.getByText("减免金额超过未收金额")).toBeVisible();
-    await waiver.getByLabel("减免金额").fill("85");
+    await waiver.getByLabel("减免金额").fill(finish === "partialWaive" ? "35" : "85");
     const waived = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/2/waive`) && r.request().method() === "POST");
     await waiver.getByRole("button", { name: "确认减免" }).click();
     const waivedResponse = await waived;
     expect(waivedResponse.status()).toBe(200);
-    expect(Number((await waivedResponse.json()).waived_amount)).toBe(85);
+    expect(Number((await waivedResponse.json()).waived_amount)).toBe(finish === "partialWaive" ? 35 : 85);
     await expect(waiver).toBeHidden();
+    if (finish === "partialWaive") {
+      await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+      const beforeRemainder = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
+      expect(beforeRemainder.items).toHaveLength(3);
+      await row.getByRole("button", { name: "登记收款" }).click();
+      await dialog.getByLabel("本次实收").fill("51");
+      const rejectedPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
+      await dialog.getByRole("button", { name: "确认收款" }).click();
+      expect((await rejectedPayment).status()).toBe(422);
+      await expect(dialog.getByText(/收款金额超过剩余应收/)).toBeVisible();
+      const afterRejection = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
+      expect(afterRejection.items).toEqual(beforeRemainder.items);
+      await dialog.getByLabel("本次实收").fill("50");
+      const remainingPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
+      await dialog.getByRole("button", { name: "确认收款" }).click();
+      const remainingResponse = await remainingPayment;
+      expect(remainingResponse.status()).toBe(200);
+      const remainingDetail = await remainingResponse.json();
+      expect(remainingDetail.installment.status).toBe("SETTLED");
+      expect(Number(remainingDetail.installment.paid_amount)).toBe(185);
+      expect(Number(remainingDetail.schedule.received_amount)).toBe(50);
+      await expect(dialog).toBeHidden();
+    }
     await expect(row.getByRole("button", { name: "换绑交付" })).toBeEnabled();
   }
   const flowsBefore = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
@@ -163,7 +186,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   expect(deliveryResponse.status()).toBe(200);
   const deliveredInstallment = await deliveryResponse.json();
   expect(deliveredInstallment.status).toBe("DELIVERED");
-  expect(Number(deliveredInstallment.paid_amount)).toBe(finish === "waive" ? 135 : 220);
+  expect(Number(deliveredInstallment.paid_amount)).toBe(finish === "waive" ? 135 : finish === "partialWaive" ? 185 : 220);
   const flowsAfter = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   expect(flowsAfter.items.length).toBe(flowsBefore.items.length);
   await expect(delivery).toBeHidden();
@@ -174,9 +197,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await search.fill(order.order_no);
   await search.press("Enter");
   const financeRows = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(financeRows).toHaveCount(finish === "settle" ? 5 : finish === "pay" ? 4 : 3);
+  await expect(financeRows).toHaveCount(finish === "settle" ? 5 : finish === "waive" ? 3 : 4);
   await expect(financeRows.getByRole("cell", { name: "85.00", exact: true })).toHaveCount(finish === "pay" ? 2 : 1);
-  await expect(financeRows.getByRole("cell", { name: "50.00", exact: true })).toHaveCount(finish === "settle" ? 2 : 1);
+  await expect(financeRows.getByRole("cell", { name: "50.00", exact: true })).toHaveCount(finish === "settle" || finish === "partialWaive" ? 2 : 1);
   await expect(financeRows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
   if (finish === "settle") await expect(financeRows.getByRole("cell", { name: "35.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
@@ -184,7 +207,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const reportRow = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(reportRow).toBeVisible();
-  for (const amount of [finish === "waive" ? "135.00" : "220.00", "100.00", finish === "waive" ? "35.00" : "120.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  for (const amount of [finish === "waive" ? "135.00" : finish === "partialWaive" ? "185.00" : "220.00", "100.00", finish === "waive" ? "35.00" : finish === "partialWaive" ? "85.00" : "120.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   return reportRow;
 }
 
@@ -196,6 +219,11 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
 test("分期未收期次减免后交付，利润仅统计实收", async ({ page, request }) => {
   const profit = await verifyRecoveryInstallment(page, request, "waive");
   await expect(profit.getByRole("cell", { name: "35.00", exact: true })).toBeVisible();
+});
+
+test("分期部分减免后收清余额，资金和利润只统计实收", async ({ page, request }) => {
+  const profit = await verifyRecoveryInstallment(page, request, "partialWaive");
+  await expect(profit.getByRole("cell", { name: "85.00", exact: true })).toBeVisible();
 });
 
 test("回收分期部分收款后提前结清，各期实收与利润一致", async ({ page, request }) => {

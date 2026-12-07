@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -19,6 +20,8 @@ from app.business.installments.operation_schema import DeliverIn, RecoverIn
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, MarkOverdueOut
 from app.business.installments import delivery as inst_delivery, overdue as inst_overdue, recovery as inst_recovery
 from app.core.actor import actor_name as _actor
+from app.business.installments._shared import get_installment
+from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -38,7 +41,15 @@ def recover_installment_account(
     payload: RecoverIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DispositionOut:
+    get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/recover",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        return DispositionOut.model_validate(replay)
     item = inst_recovery.recover_account(
         db,
         installment_id,
@@ -50,7 +61,9 @@ def recover_installment_account(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return DispositionOut.model_validate(item)
+    output = DispositionOut.model_validate(item)
+    complete_idempotency(record, output)
+    return output
 
 @router.get(
     "/installments/{installment_id}/dispositions",

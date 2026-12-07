@@ -43,14 +43,35 @@ class TestInstallmentsApi:
             headers=headers,
         )
 
-        response = seeded_client.post(
-            f"/api/installments/{contract.id}/recover",
-            json={"occurred_on": TODAY.isoformat(), "note": "客户逾期回收", "recovery_cost": "0"},
-            headers=headers,
-        )
+        url = f"/api/installments/{contract.id}/recover"
+        payload = {"occurred_on": TODAY.isoformat(), "note": "客户逾期回收", "recovery_cost": "0"}
+        request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+        assert seeded_client.post(url, json=payload, headers=headers).status_code == 422
+        response = seeded_client.post(url, json=payload, headers=request_headers)
 
         assert response.status_code == 200, response.text
         assert response.json()["action"] == "RECOVER"
+        replay = seeded_client.post(url, json=payload, headers=request_headers)
+        assert replay.status_code == 200, replay.text
+        assert replay.json() == response.json()
+        assert seeded_db.scalar(select(Order).where(Order.id == response.json()["related_order_id"])) is not None
+        assert len(seeded_db.scalars(select(Account).where(Account.game_account == account.game_account)).all()) == 2
+        dispositions = seeded_client.get(f"/api/installments/{contract.id}/dispositions", headers=headers)
+        assert len(dispositions.json()) == 1
+        conflict = seeded_client.post(url, json={**payload, "recovery_cost": "1"}, headers=request_headers)
+        assert conflict.status_code == 409
+        from app.business.installments.operation_schema import RecoverIn
+        from app.business.installments.routers.dispositions_router import recover_installment_account
+        from app.core.errors import NotFound
+        from app.core.security import CurrentUser, DEV_USERS
+        admin = DEV_USERS["admin"]
+        seeded_db.refresh(order)
+        order.owner_id = None
+        seeded_db.flush()
+        revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+        with pytest.raises(NotFound):
+            recover_installment_account(contract.id, RecoverIn(**payload), seeded_db, revoked,
+                                        idempotency_key=request_headers["Idempotency-Key"])
 
     def test_overdue_account_can_be_recovered_without_rewriting_contract(self, seeded_db):
         account = _account(seeded_db, "overdue-recovery-account")
@@ -89,7 +110,7 @@ class TestInstallmentsApi:
         seeded_db.add(allocation)
         inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
-        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
+        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
         })
         assert response.status_code == 200, response.text
@@ -162,7 +183,7 @@ class TestInstallmentsApi:
                              principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
         inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
-        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers=headers, json={
+        response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
         })
         assert response.status_code == 200, response.text

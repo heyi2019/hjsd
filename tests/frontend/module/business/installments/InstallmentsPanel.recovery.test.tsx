@@ -234,6 +234,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.recover)).toHaveBeenCalledWith(
         1,
         { occurred_on: "2026-10-15", recovery_cost: "200", note: "逾期未付", form_extra: undefined, operator_user_ids: [1] },
+        expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("逾期账号已登记回收");
     });

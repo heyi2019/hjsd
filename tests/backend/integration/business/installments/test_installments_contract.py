@@ -433,7 +433,7 @@ def test_list_dispositions_endpoint_returns_records(seeded_client, seeded_db, he
     seeded_client.post(
         f"/api/installments/{contract.id}/recover",
         json={"occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "0"},
-        headers=headers,
+        headers={**headers, "Idempotency-Key": "list-disposition-recover"},
     )
     response = seeded_client.get(
         f"/api/installments/{contract.id}/dispositions", headers=headers

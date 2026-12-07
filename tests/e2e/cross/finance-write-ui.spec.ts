@@ -838,6 +838,14 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect(recoverResponse.status()).toBe(200);
   const disposition = await recoverResponse.json();
   expect(disposition.related_order_id).not.toBe(original.id);
+  const recoverRequest = recoverResponse.request();
+  const replay = await request.post(`${base}/installments/${installment.id}/recover`, {
+    headers: { ...headers, "Idempotency-Key": recoverRequest.headers()["idempotency-key"] },
+    data: recoverRequest.postDataJSON(),
+  });
+  expect(replay.status()).toBe(200);
+  expect(await replay.json()).toEqual(disposition);
+  expect(await (await request.get(`${base}/installments/${installment.id}/dispositions`, { headers })).json()).toHaveLength(1);
   await expect(row.getByRole("cell", { name: "110.00", exact: true })).toBeVisible();
   const contracts = await (await request.get(`${base}/installments`, { headers })).json();
   const closed = contracts.items.find((item: { id: number }) => item.id === installment.id);

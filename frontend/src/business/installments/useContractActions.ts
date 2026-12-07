@@ -21,6 +21,7 @@ export function useContractActions(params: {
   const payDraft = useIdempotencyDraft();
   const cancelDraft = useIdempotencyDraft();
   const settleDraft = useIdempotencyDraft();
+  const recoverDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -121,7 +122,7 @@ export function useContractActions(params: {
           note: values.note as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, recoverDraft.get(actionSession.current()).key);
         appMessage.success("逾期账号已登记回收");
         if (isCurrent()) {
           setRecoverTarget(null);

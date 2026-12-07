@@ -17,7 +17,7 @@ export interface InstallmentListParams {
 export const installmentsApi = {
   previewSalePlan: (payload: { sale_amount: string; down_payment: string; service_fee: string; periods: number; per_period?: string }) =>
     api.post<SaleInstallmentPlan>("/installments/plan", payload).then((r) => r.data),
-  recover: (id: number, data: {occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data).then(r => r.data),
+  recover: (id: number, data: {occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}, key: string) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data, idempotencyConfig(key)).then(r => r.data),
   page: (params: InstallmentListParams & { limit: number; offset: number; sort_desc: boolean }) =>
     api.get<PageResponse<Installment>>("/installments", { params }).then((r) => r.data),
   updateOperationOperators: (id: number, operationKey: string, operator_user_ids: number[]) =>

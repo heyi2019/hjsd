@@ -166,16 +166,23 @@ export function AuditPanel() {
   ].map((value) => ({ value, label: entityTypeLabel(value) }));
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
-    { title: "时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
-    { title: "配置项", key: "config_item", render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
-    { title: "动作", dataIndex: "action", render: (_value, row) => auditActionLabel(row) },
-    { title: "对象类型", dataIndex: "entity_type", render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
-    { title: "对象编号", dataIndex: "entity_id"},
-    { title: "原因", dataIndex: "reason", render: (v: string | null) => v || "-" },
+    { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+    { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: operatorDisplayName },
+    { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
+    { title: "动作", dataIndex: "action", width: 120, render: (_value, row) => auditActionLabel(row) },
+    { title: "对象类型", dataIndex: "entity_type", width: 110, render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
+    { title: "对象编号", dataIndex: "entity_id", width: 140, ellipsis: true },
+    {
+      title: "原因",
+      dataIndex: "reason",
+      width: 140,
+      ellipsis: true,
+      render: (v: string | null) => v || "-",
+    },
     {
       title: "处理",
       key: "recovery",
+      width: 88,
       render: (_v, row) => {
         const target = recoveryTarget(row);
         return target
@@ -247,7 +254,7 @@ export function AuditPanel() {
             onChange={(value) => setToDate(value?.format("YYYY-MM-DD") ?? "")}
           />
         </>}>
-        <DataTable<AuditLogRow> className="settings-summary-records" mobileSummary={["action", "occurred_at", "actor"]}
+        <DataTable<AuditLogRow> className="settings-summary-records" mobileSummary={["action", "occurred_at", "actor"]} scroll={{ x: 900 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>

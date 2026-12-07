@@ -500,18 +500,25 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
 });
 
 test("回收分期部分收款后退款回库，再售按实际流水核算", async ({ page, request }) => {
+  page.setDefaultTimeout(10000);
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const gameAccount = `recovery-cancel-${suffix}`;
   const game = `回收分期-${suffix}`;
   const buyer = `分期买家-${suffix}`;
+  const pools = await (await request.get(`${base}/pools`, { headers })).json() as Array<{ id: number; name: string }>;
+  const downPaymentPool = pools.find(pool => pool.name === "投资款荷包");
+  const paymentPool = pools.find(pool => pool.name === "利润荷包");
+  expect(downPaymentPool).toBeTruthy();
+  expect(paymentPool).toBeTruthy();
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   expect((await request.post(`${base}/customers`, { headers, data: { display_name: buyer } })).status()).toBe(201);
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const create = page.getByRole("dialog");
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
   await create.getByLabel("游戏账号").fill(gameAccount);
   await create.getByLabel("账号密码").fill("E2E-pass");
@@ -538,6 +545,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
+  await expect(sale.locator(".ant-select:has(#pool_id)")).toContainText("投资款荷包");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
@@ -551,6 +559,8 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
   await payment.getByLabel("本次实收").fill("50");
+  await payment.locator('.ant-form-item:has(.ant-form-item-label:has-text("本次收款账户")) .ant-select-selector').click();
+  await page.getByTitle("利润荷包", { exact: true }).last().click();
   const paid = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
   await payment.getByRole("button", { name: "确认收款" }).click();
   expect((await paid).status()).toBe(200);
@@ -564,6 +574,15 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   const cancelResponse = await cancelled;
   expect(cancelResponse.status()).toBe(200);
   expect(Number((await cancelResponse.json()).refund_amount)).toBe(100);
+  const cancelledFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  const paymentAndRefunds = cancelledFlows.items
+    .filter((flow: { category: string }) => ["INSTALLMENT_PAYMENT", "REFUND"].includes(flow.category))
+    .map((flow: { direction: string; pool_id: number; amount: string }) => `${flow.direction}:${flow.pool_id}:${flow.amount}`)
+    .sort();
+  expect(paymentAndRefunds).toEqual([
+    `IN:${downPaymentPool!.id}:50.00`, `IN:${paymentPool!.id}:50.00`,
+    `OUT:${downPaymentPool!.id}:50.00`, `OUT:${paymentPool!.id}:50.00`,
+  ].sort());
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await expect(stock).toBeVisible();
@@ -591,6 +610,12 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   const flows = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(flows).toHaveCount(6);
   await expect(flows.getByRole("cell", { name: "50.00", exact: true })).toHaveCount(4);
+  for (const name of ["投资款荷包", "利润荷包"]) {
+    const poolFlows = flows.filter({ hasText: name }).filter({ has: page.getByRole("cell", { name: "50.00", exact: true }) });
+    await expect(poolFlows).toHaveCount(2);
+    await expect(poolFlows.filter({ has: page.getByRole("cell", { name: "收入", exact: true }) })).toHaveCount(1);
+    await expect(poolFlows.filter({ has: page.getByRole("cell", { name: "支出", exact: true }) })).toHaveCount(1);
+  }
   await expect(flows.getByRole("cell", { name: "250.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();

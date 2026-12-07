@@ -519,4 +519,28 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.getByText("审计经办人")).toBeInTheDocument();
     expect(screen.queryByText("财务经办人")).toBeNull();
   });
+
+  it("处理列：取消入库跳工作台重新入库，订单跳台账按编号筛选，未知类型显示占位", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], id: 1, entity_type: "inventory_cancel", entity_id: "TH0090", action: "ORDER_CANCEL" },
+      { ...rows[0], id: 2, entity_type: "order", entity_id: "HS0011-EV", action: "ORDER_UPDATE" },
+      { ...rows[0], id: 3, entity_type: "future_entity", entity_id: "X1", action: "ORDER_UPDATE" },
+    ]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText("TH0090")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "处理" })).toBeInTheDocument();
+
+    const cancelRow = screen.getByText("TH0090").closest("tr") as HTMLElement;
+    const relink = within(cancelRow).getByRole("link", { name: "重新入库" });
+    expect(relink).toHaveAttribute("href", "/#/workbench");
+
+    const orderRow = screen.getByText("HS0011-EV").closest("tr") as HTMLElement;
+    expect(within(orderRow).getByRole("link", { name: "去处理" }))
+      .toHaveAttribute("href", "/#/business/ledger?keyword=HS0011");
+
+    const unknownRow = screen.getByText("X1").closest("tr") as HTMLElement;
+    const cells = unknownRow.querySelectorAll("td");
+    const recoveryCell = cells[cells.length - 1] as HTMLElement;
+    expect(recoveryCell.querySelector("a")).toBeNull();
+  });
 });

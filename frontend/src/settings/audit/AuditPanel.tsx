@@ -39,6 +39,36 @@ function actionFilterLabel(value: string): string {
   return label;
 }
 
+/**
+ * 审计「处理」落点：跳到对应业务页，用页面内已有的正规操作处理。
+ * 审计记录本身只读（BAS-05-03），此处只生成导航链接，绝不改数据。
+ * 取消类操作在系统里没有反向回退（终态），唯一合规路径是重新建单入库，
+ * 故文案用「重新入库」而非「撤销」，避免误解为回退历史。
+ * 无明确业务落点的类型返回 null，显示为「—」。
+ */
+function recoveryTarget(row: AuditLogRow): { href: string; label: string } | null {
+  const entityType = row.entity_type ?? "";
+  const id = (row.entity_id ?? "").trim();
+  if (!id) return null;
+  if (["inventory_cancel", "sale_cancel"].includes(entityType)) {
+    return { href: "/#/workbench", label: "重新入库" };
+  }
+  const orderNo = id.split("-")[0];
+  if (["order", "order_event", "order_participant"].includes(entityType)) {
+    return { href: `/#/business/ledger?keyword=${encodeURIComponent(orderNo)}`, label: "去处理" };
+  }
+  if (entityType === "account") {
+    return { href: `/#/business/inventory?keyword=${encodeURIComponent(id)}`, label: "去处理" };
+  }
+  if (["cashflow", "pool", "transfer", "deposit", "reconciliation", "rebate_record"].includes(entityType)) {
+    return { href: "/#/funds", label: "去处理" };
+  }
+  if (["customer", "counterparty", "lead"].includes(entityType)) {
+    return { href: "/#/customers", label: "去处理" };
+  }
+  return null;
+}
+
 function auditActionLabel(row: AuditLogRow): string {
   const action = row.action ?? "";
   const after = row.after && typeof row.after === "object" ? row.after as Record<string, unknown> : {};
@@ -143,6 +173,16 @@ export function AuditPanel() {
     { title: "对象类型", dataIndex: "entity_type", render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
     { title: "对象编号", dataIndex: "entity_id"},
     { title: "原因", dataIndex: "reason", render: (v: string | null) => v || "-" },
+    {
+      title: "处理",
+      key: "recovery",
+      render: (_v, row) => {
+        const target = recoveryTarget(row);
+        return target
+          ? <a href={target.href} title="跳转到业务页处理（审计记录只读）">{target.label}</a>
+          : <span>—</span>;
+      },
+    },
   ];
   return (
     <section className="ui-stack">

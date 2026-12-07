@@ -4,8 +4,8 @@ import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
 
 const dictionaries = [
   { code: "INTERMEDIARY_PLATFORM", title: "经手平台" },
-  { code: "INTERMEDIARY_TYPE", title: "中介类型", description: "维护中介费的业务类型选项。" },
-  { code: "COMPENSATION_TYPE", title: "包赔类型", description: "维护包赔相关的保障类型选项。" },
+  { code: "INTERMEDIARY_TYPE", title: "中介类型" },
+  { code: "COMPENSATION_TYPE", title: "包赔类型" },
 ];
 
 export function IntermediaryPlatformSettingsPanel() {

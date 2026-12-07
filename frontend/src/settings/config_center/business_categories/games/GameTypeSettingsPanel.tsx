@@ -199,7 +199,7 @@ export function GameTypeSettingsPanel() {
       <Typography.Paragraph type="secondary">
         新建订单和账号时使用这里的标准选项，支持模糊搜索；每个游戏类型可配置对应的渠道／区服。勾选默认后，新建表单会自动带出该类型。默认项不能停用。
       </Typography.Paragraph>
-      <Card className="glass game-type-settings__container" title="已配置游戏类型" extra={
+      <Card className="glass game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
               aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>

@@ -95,10 +95,15 @@ describe("OrderDetail", () => {
     const onEventEdit = vi.fn();
     const listing = { id: 7, event_type: "OPERATE", operation_type: "CONSIGNMENT", amount: "0", occurred_at: "2026-10-01T10:00:00", form_extra: { consignment_platforms: ["平台甲"], consignment_price: "9999999999999999.99" } } as never;
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="HS" operationEvents={{ consignment: [listing] }} onEventEdit={onEventEdit} />);
-    const price = screen.getByRole("spinbutton", { name: "编辑寄售价格" });
+    const price = screen.getByRole("textbox", { name: "编辑寄售价格" });
     expect(price).toHaveDisplayValue("9999999999999999.99");
     fireEvent.change(price, { target: { value: "9999999999999999.98" } });
     expect(onEventEdit).toHaveBeenCalledWith(listing, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_price: "9999999999999999.98" }) }));
+    onEventEdit.mockClear();
+    fireEvent.change(price, { target: { value: "-1" } });
+    expect(onEventEdit).not.toHaveBeenCalled();
+    fireEvent.change(price, { target: { value: "1.234" } });
+    expect(onEventEdit).not.toHaveBeenCalled();
   });
   it("下架候选保留原顺序和同编号首条匹配", () => {
     const first = { eventId: 7, platform: "甲", listedAt: "10:00" };

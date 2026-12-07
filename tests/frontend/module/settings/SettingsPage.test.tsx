@@ -102,6 +102,24 @@ it("业务字典编辑说明后保存并更新页面", async () => {
   expect(await screen.findByText("自营业务说明")).toBeInTheDocument();
 });
 
+it("业务字典按主题分组编辑并保留跨组草稿", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setUpTextareaLayout();
+  vi.mocked(api.get).mockImplementation((path) => Promise.resolve({ data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
+  vi.mocked(api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const initial = await screen.findByDisplayValue("本方承担资金、库存和利润。");
+  await ui.clear(initial);
+  await ui.type(initial, "自营新说明");
+  await ui.click(screen.getByRole("tab", { name: "返点规则" }));
+  const rebate = screen.getByLabelText("返点规则 · 买号返点");
+  await ui.clear(rebate);
+  await ui.type(rebate, "返点新说明");
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/business-dictionary", expect.objectContaining({ overrides: expect.objectContaining({ "business_mode.self": "自营新说明", "rebate.buy": "返点新说明" }) })));
+});
+
 it("业务字典保存期间锁定说明输入", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();

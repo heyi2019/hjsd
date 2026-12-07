@@ -128,7 +128,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (
-    <Card className="glass" title="库存中心" extra={createAction}>
+    <Card className="glass" title={<h2 className="ui-card-heading">库存中心</h2>} extra={createAction}>
       {toolbar}
       {stats}
       <DataTable

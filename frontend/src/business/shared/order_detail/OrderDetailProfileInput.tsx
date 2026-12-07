@@ -1,4 +1,5 @@
 import { Input } from "antd";
+import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { GameTypeOption } from "../../../shared/api/types/org";
 import { Select } from "../../../shared/ui";
@@ -81,5 +82,10 @@ export function EditableProfileField({
           : field.key === "password"
             ? "game_password"
             : "note";
+  if (field.key === "password") {
+    return <Input.Password aria-label={`编辑${field.fallback}`} value={value} autoComplete="off"
+      iconRender={(visible) => <button type="button" aria-label={visible ? "隐藏账号密码" : "显示账号密码"} className="ant-input-password-icon">{visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}</button>}
+      onChange={(event) => onChange?.({ game_password: event.target.value })} />;
+  }
   return <Input aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
 }

@@ -6,6 +6,7 @@ import { UsersPanel } from "./UsersPanel";
 export function OrganizationSettingsPanel() {
   return (
     <Space direction="vertical" size={16} className="ui-control-full">
+      <h2 className="ui-card-heading">人员与团队</h2>
       <UsersPanel />
       <TeamsPanel />
     </Space>

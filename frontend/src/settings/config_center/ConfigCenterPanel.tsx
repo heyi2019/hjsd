@@ -27,7 +27,7 @@ export function ConfigCenterPanel() {
         ))}
       </nav>
       <section className="config-center__content" data-testid="center-content">
-        <Card className="glass" title={SETTINGS_ITEMS.find((item) => item.key === selected)?.label ?? "配置"}>
+        <Card className="glass" title={<h2 className="ui-card-heading">{SETTINGS_ITEMS.find((item) => item.key === selected)?.label ?? "配置"}</h2>}>
           {PANEL_REGISTRY[selected]?.(setSelected)}
         </Card>
       </section>

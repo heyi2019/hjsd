@@ -10,7 +10,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -189,7 +189,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   ];
 
   return <section className="payroll-panel">
-    <Space wrap className="payroll-toolbar">
+    <h2 className="ui-card-heading">工资发放</h2>
+    <Space wrap className="ui-filter-bar payroll-toolbar">
       <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
       <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
@@ -213,15 +214,15 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} mobileSummary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
-        <Typography.Title level={5}>订单分润</Typography.Title>
+        <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>
         {row.orders.map(item => <div key={item.order_id}>订单 {item.order_no} · {item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二"} · <MoneyText value={item.amount} /></div>)}
-        <Typography.Title level={5}>奖金和扣款</Typography.Title>
-        {row.items.map(item => <div key={item.id}>{item.name} · {item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /> · {item.note || "无备注"} {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.removeItem(item.id))}>删除</PermissionButton>}</div>)}
-        <Typography.Title level={5}>发放记录</Typography.Title>
+        <Typography.Title level={3} className="ui-section-heading">奖金和扣款</Typography.Title>
+        {row.items.map(item => <div key={item.id}>{item.name} · {item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /> · {item.note || "无备注"} {!row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>}</div>)}
+        <Typography.Title level={3} className="ui-section-heading">发放记录</Typography.Title>
         {row.payments.map(item => <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div>)}
         {row.locked_at && <div>锁定时间：{row.locked_at}</div>}
       </div> }} />
-    <Typography.Title level={5}>工资项目</Typography.Title>
+    <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
     <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
     <Modal title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>

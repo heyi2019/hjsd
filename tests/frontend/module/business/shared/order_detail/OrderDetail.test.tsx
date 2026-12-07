@@ -21,6 +21,7 @@ import { optionSetList } from "@fixtures/api-responses";
 import { renderApp, renderLight } from "@fixtures/render";
 import { Descriptions } from "antd";
 import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
+import { EditableProfileField } from "@/business/shared/order_detail/OrderDetailProfileInput";
 
 const account = {
   id: 1,
@@ -278,6 +279,17 @@ describe("OrderDetail", () => {
     expect(within(panel).getByText("secret-password")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "复制账号密码" })).toBeInTheDocument();
     await settleFieldConfig();
+  });
+
+  it("编辑账号密码时默认隐藏并允许切换显示", async () => {
+    const onChange = vi.fn();
+    renderLight(<EditableProfileField field={{ key: "password", fallback: "账号密码", value: "secret" }} account={{ game_password: "secret" } as Account} gameTypes={[]} gameTypesUnavailable={false} onChange={onChange} />);
+    const input = screen.getByLabelText("编辑账号密码");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "显示账号密码" }));
+    expect(input).toHaveAttribute("type", "text");
+    fireEvent.change(input, { target: { value: "changed" } });
+    expect(onChange).toHaveBeenCalledWith({ game_password: "changed" });
   });
 
   it("参与方按角色与名称展示，并可打开客户中心卡片", async () => {

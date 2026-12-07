@@ -21,7 +21,7 @@ export function OrderImportPanel() {
     changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
   } = useOrderImport();
   return (
-    <Card className="glass order-import-panel" title="订单导入">
+    <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入</h2>}>
       <div className="ui-stack">
         <Typography.Text type="secondary">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。</Typography.Text>
         <Typography.Text type="secondary">代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</Typography.Text>
@@ -66,7 +66,7 @@ export function OrderImportPanel() {
           ]} />
         </>}
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
-        <Typography.Title level={5}>导入记录</Typography.Title>
+        <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
         <DataTable<ImportHistory> className="settings-summary-records" mobileSummary={["file_name", "imported_at", "status", "actions"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}

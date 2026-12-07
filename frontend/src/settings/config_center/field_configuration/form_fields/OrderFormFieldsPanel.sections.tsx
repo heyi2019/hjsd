@@ -24,7 +24,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
   } = controller;
 
   return (
-      <Card className="glass order-form-section-management" title="已配置板块" extra={
+      <Card className="glass order-form-section-management" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
         <PermissionGate permission="field-definition.manage">
           <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
         </PermissionGate>

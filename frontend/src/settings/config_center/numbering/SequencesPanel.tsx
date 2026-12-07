@@ -113,7 +113,7 @@ export function SequencesPanel() {
           <Typography.Paragraph type="secondary" className="ui-card-hint">
             库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。
           </Typography.Paragraph>
-          <Typography.Title level={5}>按订单派生的编号</Typography.Title>
+          <Typography.Title level={3} className="ui-section-heading">按订单派生的编号</Typography.Title>
           <Descriptions column={1} size="small" bordered>
             <Descriptions.Item label="分期合约号">首次为 HS0001-FQ；取消后重新创建可为 HS0001-FQ-02、HS0001-FQ-03。</Descriptions.Item>
             <Descriptions.Item label="返点单号">按订单递增，例如 HS0001-RB01、HS0001-RB02。</Descriptions.Item>

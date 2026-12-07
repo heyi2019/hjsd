@@ -8,7 +8,7 @@ import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
 import { collectFullPayment, collectInstallmentPayment } from "@/business/shared/sale/receiver";
 import * as format from "@/shared/lib/format";
-import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
+import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
 import { OrderDetailDeliverySection } from "@/business/shared/order_detail/OrderDetailDeliverySection";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { appMessage } from "@/shared/ui/appFeedback";

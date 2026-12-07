@@ -39,7 +39,7 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
   };
 
   return (
-    <Card className="glass report-data-center" title="数据中心">
+    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">数据中心</h2>}>
     <section className="ui-stack">
       <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
 

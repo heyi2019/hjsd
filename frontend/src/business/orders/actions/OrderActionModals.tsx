@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { OrderConsignmentModal } from "../../shared/operations/consignment-modal";
+import { OrderConsignmentModal } from "../../shared/operations/OrderConsignmentModal";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 

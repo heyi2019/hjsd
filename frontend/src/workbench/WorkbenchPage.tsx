@@ -96,7 +96,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
 
       <div className="workbench-summary">
         {mobile && messages}
-        <Card className="glass" title="我的业务总览">
+        <Card className="glass" title={<h3 className="ui-card-heading">我的业务总览</h3>}>
         <div className="ui-filter-bar ui-filter-bar--spaced"><BusinessPeriodPicker state={periodState} showAll /></div>
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />

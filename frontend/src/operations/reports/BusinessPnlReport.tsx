@@ -44,6 +44,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   return (
     <ListPanelCard
       title="业务级损益"
+      headingLevel={3}
       showMobileTitle
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       primaryControl={showPicker && picker}

@@ -41,6 +41,8 @@ h1, h2, h3, h4, h5, h6, p, figure, blockquote, ul, ol, dl, dd {
   font-weight: 600 !important;
   letter-spacing: 0;
 }
+.ui-card-heading { font: var(--font-card-title); letter-spacing: inherit; }
+.ant-typography.ui-section-heading { font: var(--font-card-title); }
 
 table,
 .ant-table {

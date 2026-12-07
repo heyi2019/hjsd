@@ -32,7 +32,7 @@ export function TeamsPanel() {
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
-  return <Card className="glass" title="团队管理">
+  return <Card className="glass" title={<h3 className="ui-card-heading">团队管理</h3>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team>
       mobileSummary={["name", "is_active"]}

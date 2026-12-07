@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OrderConsignmentModal } from "@/business/shared/operations/consignment-modal";
+import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import type { Account } from "@/shared/api/types/accounts";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
@@ -120,7 +120,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await waitFor(() => expect(platform).toBeEnabled());
     await ui.click(platform);
     await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByRole("spinbutton", { name: "寄售价格" }), "9999999999999999.99");
+    await ui.type(screen.getByRole("textbox", { name: "寄售价格" }), "9999999999999999.99");
     const listedAt = await selectDifferentDay("上架时间");
     await ui.click(screen.getByRole("button", { name: "确认上架" }));
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(21, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_price: "9999999999999999.99", listed_at: listedAt }) }), expect.stringMatching(/^[0-9a-f]{32}$/)));
@@ -165,7 +165,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
     fireEvent.change(screen.getByLabelText("寄售价格"), { target: { value: "500" } });
     rerender(<OrderConsignmentModal account={{ ...accounts[0] } as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByLabelText("寄售价格")).toHaveValue("500.00");
+    expect(screen.getByLabelText("寄售价格")).toHaveValue("500");
     expect(platform.closest(".ant-select")).toHaveTextContent("盼之");
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
   });

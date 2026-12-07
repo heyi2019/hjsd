@@ -99,7 +99,7 @@ export function UsersPanel() {
     if (!resetting) return;
     await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
-  return <Card className="glass" title="用户管理">
+  return <Card className="glass" title={<h3 className="ui-card-heading">用户管理</h3>}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     {import.meta.env.DEV ? (
       <Typography.Paragraph type="secondary">

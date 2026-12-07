@@ -39,8 +39,9 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   </>;
 }
 
-export function ListPanelCard({ title, showMobileTitle = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
+export function ListPanelCard({ title, headingLevel = 2, showMobileTitle = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
   title: string;
+  headingLevel?: 2 | 3;
   createAction?: ReactNode;
   showMobileTitle?: boolean;
   className?: string;
@@ -51,7 +52,8 @@ export function ListPanelCard({ title, showMobileTitle = false, className = "", 
   const mobile = useMobileViewport();
   const [expanded, setExpanded] = useState(false);
   const showHeader = !mobile || showMobileTitle || Boolean(createAction);
-  return <Card className={`glass ${className}${mobile ? " ui-list-card--mobile" : ""}`} title={showHeader ? title : undefined} extra={createAction}>
+  const heading = headingLevel === 3 ? <h3 className="ui-card-heading">{title}</h3> : <h2 className="ui-card-heading">{title}</h2>;
+  return <Card className={`glass ${className}${mobile ? " ui-list-card--mobile" : ""}`} title={showHeader ? heading : undefined} extra={createAction}>
     {notices}
     <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
     {stats}

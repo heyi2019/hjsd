@@ -155,6 +155,7 @@ function SignedInShell() {
           </div>}
           <div className="topbar__title">
             <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
+            {!mobile && <h1 className="topbar__page-title">{item?.label ?? "工作台"}</h1>}
           </div>
           <Space size="small" className="topbar-actions">
             <div className="theme-switch" role="radiogroup" aria-label="主题切换">

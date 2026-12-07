@@ -36,6 +36,24 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
+  it("删除奖金须先确认，取消不会删除", async () => {
+    const row = { user_id: 1, user_name: "测试员工", profit: "0", bonus: "10", deduction: "0", carry: "0", result: "10", gross: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10", status: "DRAFT", locked_at: null, pending_orders: [], items: [{ id: 31, name: "奖金", kind: "BONUS", amount: "10.00", note: "" }], orders: [], payments: [] } as PayrollRow;
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    await screen.findByText("测试员工");
+    await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
+    await userEvent.click(screen.getByRole("button", { name: "删除" }));
+    expect(payrollApi.removeItem).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(payrollApi.removeItem).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "删除" }));
+    await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    await vi.waitFor(() => expect(payrollApi.removeItem).toHaveBeenCalledWith(31));
+  });
+
   it("工资数据响应不完整时显示错误并可重试", async () => {
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ items: null, unidentified_pending_orders: [] } as never)
       .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });

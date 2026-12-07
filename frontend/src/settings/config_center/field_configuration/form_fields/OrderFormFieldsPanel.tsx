@@ -139,7 +139,7 @@ export function OrderFormFieldsPanel({
       </div>
       {createOpen && editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
         <div className="settings-subpanel order-form-fields__container order-form-fields__create-container">
-          <Typography.Title level={5}>新增自定义字段</Typography.Title>
+          <Typography.Title level={3} className="ui-section-heading">新增自定义字段</Typography.Title>
           {editorForm}
           <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>
         </div>

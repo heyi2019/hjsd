@@ -27,6 +27,7 @@ export function buildTheme(mode: ResolvedThemeMode): ThemeConfig {
       components: COMPONENTS,
       token: {
         ...BRAND,
+        colorPrimary: "#6aaeff",
         colorBorder: "rgba(255,255,255,0.12)",
         colorBgContainer: "#14263e",
         colorBgElevated: "#14263e",
@@ -37,9 +38,7 @@ export function buildTheme(mode: ResolvedThemeMode): ThemeConfig {
         colorTextQuaternary: "rgba(219,234,250,0.65)",
         colorTextDescription: "rgba(219,234,250,0.85)",
         colorTextSecondary: "rgba(219,234,250,0.85)",
-        // 链接蓝：默认 colorLink 取 info 蓝（#0a84ff≈3.63，未达 AA）；压深到品牌主蓝
-        // （#0a63d8≈5.54）覆盖表格行内动作链接（售出/寄售/返点/编辑）与 Typography.Link。
-        colorLink: "#0a63d8",
+        colorLink: "#6aaeff",
       },
     };
   }

@@ -1,6 +1,6 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
-import { Form, InputNumber } from "antd";
+import { Form } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -9,7 +9,8 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyText, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
+import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -239,14 +240,9 @@ export function OrderConsignmentModal(props: {
               <span className="muted">暂无可用寄售平台，请先在中介业务配置中维护经手平台</span>
             )}
           </CfgItem>
-          <CfgItem name="consignment_price" label="寄售价格">
-            <InputNumber<string>
-              stringMode
+          <CfgItem name="consignment_price" label="寄售价格" rules={moneyRules("寄售价格")}>
+            <MoneyInput
               aria-label="寄售价格"
-              className="money-input"
-              min="0"
-              precision={2}
-              suffix="元"
               placeholder="本次挂牌价，选填"
             />
           </CfgItem>

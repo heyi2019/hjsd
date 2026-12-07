@@ -38,6 +38,7 @@ describe("BusinessReminderSettingsPanel", () => {
     const input = await screen.findByLabelText("分润起算日期");
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: "2026-10-16" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
     fireEvent.submit(input.closest("form")!);
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
       options: expect.arrayContaining([{ value: "profit_start_date", label: "2026-10-16" }, { value: "inventory_aging_days", label: "7" }]),
@@ -149,12 +150,14 @@ describe("CompanyProfitSettingsPanel", () => {
     expect(profit).toHaveValue("40.00");
     expect(loss).toHaveValue("50.00");
     fireEvent.change(screen.getByLabelText("结束日期"), { target: { value: "2026-12-31" } });
+    fireEvent.keyDown(screen.getByLabelText("结束日期"), { key: "Enter", code: "Enter" });
     await act(async () => { fireEvent.submit(profit.closest("form")!); });
     await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(2, {
       rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: "2026-12-31", profit_rate: "40", loss_rate: "50",
     }));
     fireEvent.click(screen.getByRole("button", { name: "新增有效期" }));
     fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2027-01-01" } });
+    fireEvent.keyDown(screen.getByLabelText("开始日期"), { key: "Enter", code: "Enter" });
     fireEvent.change(screen.getByRole("spinbutton", { name: "盈利时公司比例" }), { target: { value: "25" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "亏损时公司比例" }), { target: { value: "50" } });
     await act(async () => { fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!); });

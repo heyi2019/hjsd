@@ -18,7 +18,8 @@ export function AppearancePanel() {
 
   return (
     <div className="ui-stack">
-      <Card className="glass" title="界面主题">
+      <h2 className="ui-card-heading">外观</h2>
+      <Card className="glass" title={<h3 className="ui-card-heading">界面主题</h3>}>
         <div role="radiogroup" aria-label="界面主题">
           <Radio.Group value={mode} onChange={(event) => setMode(event.target.value)}>
             <Radio value="light">浅色</Radio>
@@ -27,7 +28,7 @@ export function AppearancePanel() {
           </Radio.Group>
         </div>
       </Card>
-      <Card className="glass" title="玻璃材质透明度">
+      <Card className="glass" title={<h3 className="ui-card-heading">玻璃材质透明度</h3>}>
         <div className="ui-stack">
           <Slider
             min={GLASS_MIN}

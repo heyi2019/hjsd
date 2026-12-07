@@ -15,5 +15,7 @@ describe("antdTheme.buildTheme：暗色/亮色令牌切换", () => {
     expect(theme.algorithm).toBeDefined();
     expect((theme.token as { colorBgContainer: string }).colorBgContainer).toBe("#14263e");
     expect((theme.token as { colorTextSecondary: string }).colorTextSecondary).toBe("rgba(219,234,250,0.85)");
+    expect((theme.token as { colorLink: string }).colorLink).toBe("#6aaeff");
+    expect((theme.token as { colorPrimary: string }).colorPrimary).toBe("#6aaeff");
   });
 });

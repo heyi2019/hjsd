@@ -187,7 +187,7 @@ export function PoolsPanel() {
             </ConfirmButton></Space> },
   ];
   return (
-    <Card className="glass" title="已配置资金账户" extra={!creatingOpen && <PermissionGate permission="pool.manage">
+    <Card className="glass" title={<h3 className="ui-card-heading">已配置资金账户</h3>} extra={!creatingOpen && <PermissionGate permission="pool.manage">
       <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
         aria-label="新增资金账户" onClick={() => {
           form.resetFields();

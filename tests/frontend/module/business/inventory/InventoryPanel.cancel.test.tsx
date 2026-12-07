@@ -74,6 +74,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
     const modal = await screen.findByRole("dialog", { name: /取消入库登记/ });
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "返回" })).toHaveFocus());
     fireEvent.change(within(modal).getByLabelText("退回金额"), { target: { value: "1.234" } });
     await ui.type(within(modal).getByLabelText("取消原因"), "测试退款");
     await ui.click(within(modal).getByRole("button", { name: "确认退款" }));

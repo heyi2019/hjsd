@@ -1,9 +1,9 @@
-import { Input, InputNumber, Space, Typography } from "antd";
+import { Input, Space, Typography } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
-import { DataTable, DateField, PermissionButton, Select } from "../../../shared/ui";
+import { DataTable, DateField, MoneyInput, PermissionButton, Select } from "../../../shared/ui";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -218,7 +218,7 @@ function editableOperationColumns(
           const choices = platformOptionValues(selectedPlatforms).filter((option) => {
             return !isPlatformTaken(option.value, row.event?.id, row.key);
           });
-          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><InputNumber<string> stringMode className="money-input" aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} min="0" precision={2} suffix="元" value={currentPrice || null} placeholder="寄售价" onChange={(next) => { const nextExtra = { ...extra }; if (next == null) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} /></div>;
+          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
         }
         const currentPlatforms = platformValues(extra.consignment_platforms);
         if (!row.event) {

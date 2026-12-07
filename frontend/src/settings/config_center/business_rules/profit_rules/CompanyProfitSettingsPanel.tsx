@@ -1,10 +1,10 @@
-import { Form, Input, InputNumber, List, Space } from "antd";
+import { Form, InputNumber, List, Space } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { profitAllocationApi } from "../../../../shared/api/profitAllocation.api";
 import type { ProfitRule, ProfitRuleInput } from "../../../../shared/api/types/profitAllocation";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
-import { BusinessRegistrationForm, ErrorBanner, PermissionButton, PermissionGate, Select } from "../../../../shared/ui";
+import { BusinessRegistrationForm, DateField, dateValueFromEvent, dateValueProps, ErrorBanner, PermissionButton, PermissionGate, Select } from "../../../../shared/ui";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import "./CompanyProfitSettingsPanel.css";
 
@@ -80,8 +80,8 @@ export function CompanyProfitSettingsPanel() {
           <Form.Item name="rule_type" label="分润规则" rules={[{ required: true, message: "请选择分润规则" }]}>
             <Select options={[{ value: "profit_allocation_rule_01", label: "规则一" }, { value: "profit_allocation_rule_02", label: "规则二" }]} />
           </Form.Item>
-          <Form.Item name="starts_on" label="开始日期"><Input type="date" /></Form.Item>
-          <Form.Item name="ends_on" label="结束日期"><Input type="date" /></Form.Item>
+          <Form.Item name="starts_on" label="开始日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}><DateField /></Form.Item>
+          <Form.Item name="ends_on" label="结束日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}><DateField /></Form.Item>
           {ruleType === "profit_allocation_rule_02" ? <>
             <Form.Item name="profit_rate" label="盈利时公司比例" rules={[{ required: true, message: "请输入盈利时公司比例" }, { type: "number", min: 0, max: 100, message: "请输入 0 至 100 的比例" }]}>
               <InputNumber min={0} max={100} precision={2} suffix="%" />

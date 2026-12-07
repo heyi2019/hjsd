@@ -100,7 +100,7 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
-      <Card className="glass" title="已配置业务类型">
+      <Card className="glass" title={<h3 className="ui-card-heading">已配置业务类型</h3>}>
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
         className="master-data-records"

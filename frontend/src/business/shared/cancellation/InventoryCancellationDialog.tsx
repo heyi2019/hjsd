@@ -1,5 +1,5 @@
 import type { FormInstance } from "antd/es/form";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Form, Input } from "antd";
 import type { Pool } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -72,6 +72,13 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   onCancel: () => void;
   onFinish: (values: T) => void | Promise<void>;
 }) {
+  const noteRef = useRef<HTMLDivElement>(null);
+  const focusCancel = () => noteRef.current?.closest(".ant-modal")?.querySelector<HTMLButtonElement>(".ant-modal-footer .ant-btn-default")?.focus();
+  useEffect(() => {
+    if (!props.open) return undefined;
+    const timer = window.setTimeout(focusCancel, 0);
+    return () => window.clearTimeout(timer);
+  }, [props.open]);
   const refundAmount = Form.useWatch("amount", props.form);
   const amountLabel = props.amountLabel ?? "退回金额";
   const accountLabel = props.accountLabel ?? "收款账户";
@@ -89,6 +96,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       open={props.open}
       okText={props.okText}
       cancelText="返回"
+      afterOpenChange={(open) => { if (open) focusCancel(); }}
       confirmLoading={props.submitting}
       okButtonProps={{ danger: true }}
       onOk={() => props.form.submit()}
@@ -100,7 +108,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope={props.scope} form={props.form} onFinish={props.onFinish} disabled={props.submitting}>
-        <div className="inventory-cancellation-note">{props.description}</div>
+        <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>
         <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
           <FieldConfigStatus scope={props.scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
           <AdaptiveFormGrid className="inventory-void-fields">

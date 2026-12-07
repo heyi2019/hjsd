@@ -118,8 +118,8 @@ def create_installment(
     db: Session = Depends(get_db),
     user: CurrentUser = manage,
 ) -> InstallmentOut:
-    if payload.contract_type == "STOCK_SALE":
-        raise Validation("库存分期请通过分期售出入口办理，确保售出及合约同步登记")
+    if payload.contract_type in {"STOCK_SALE", "PICKUP_SALE"}:
+        raise Validation("分期请通过分期售出入口办理，确保售出及合约同步登记")
     item = inst_create.create_installment(
         db,
         order_id=payload.order_id,

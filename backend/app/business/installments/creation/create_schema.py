@@ -38,7 +38,7 @@ class SaleInstallmentPlanOut(BaseModel):
 class InstallmentCreate(RequestModel):
     order_id: int
     contract_type: str = Field(
-        description="STOCK_SALE / PICKUP_SALE（CONSIGNMENT_SALE 仅供历史读取）"
+        description="新分期请通过分期售出入口办理；PICKUP_SALE 和 CONSIGNMENT_SALE 仅供历史读取"
     )
     principal: Decimal = Decimal("0")
     down_payment: Decimal = Decimal("0")

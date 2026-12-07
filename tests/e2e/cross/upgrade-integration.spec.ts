@@ -408,12 +408,24 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
 test.describe.serial("重写入用例（串行隔离）", () => {
   test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
     const gameAccount = `e2e-sale-rebate-${Date.now()}`;
-    const sourceOrder = await request.post(`${base}/orders`, {
-      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-      data: { order_type: "DG", trade_date: "2026-10-17",
-        account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
-        form_extra: { business_responsible_ids: [1] } },
+    const game = `代挂游戏-${Date.now()}`;
+    const configured = await request.post(`${base}/game-types`, {
+      headers, data: { name: game, channel_regions: [{ label: "测试区" }] },
     });
+    expect(configured.status()).toBe(201);
+    await page.goto("/");
+    await page.getByRole("button", { name: /^代挂/ }).click();
+    const createModal = page.getByRole("dialog");
+    await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
+    await createModal.getByLabel("游戏账号").fill(gameAccount);
+    await createModal.getByLabel("账号密码").fill("E2E-pass");
+    await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+    await createModal.getByLabel("客户昵称").fill(`委托客户-${Date.now()}`);
+    const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
+    await createModal.getByRole("button", { name: "创建订单" }).click();
+    const sourceOrder = await created;
     expect(sourceOrder.status(), await sourceOrder.text()).toBe(201);
     const order = await sourceOrder.json();
     const users = await (await request.get(`${base}/users`, { headers })).json();

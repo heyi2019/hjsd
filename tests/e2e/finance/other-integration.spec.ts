@@ -31,16 +31,44 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
 test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
-  const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: "2026-10-17",
-    account_snapshot: { game_account: `e2e-instal-ui-${Date.now()}`, game_type: "王者荣耀" },
-    form_extra: { business_responsible_ids: [1] },
-  } });
+  const gameAccount = `e2e-instal-ui-${Date.now()}`;
+  const game = `回收游戏-${Date.now()}`;
+  const configured = await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } });
+  expect(configured.status()).toBe(201);
+  const buyer = `分期买家-${Date.now()}`;
+  expect((await request.post(`${base}/customers`, { headers, data: { display_name: buyer } })).status()).toBe(201);
+  await page.goto("/");
+  await page.getByText("自营·回收").first().click();
+  const createModal = page.getByRole("dialog");
+  await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
+  await createModal.getByLabel("游戏账号").fill(gameAccount);
+  await createModal.getByLabel("账号密码").fill("E2E-pass");
+  await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+  await createModal.getByLabel("有无二次").click();
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
+  await createModal.getByLabel("客户昵称").fill(`回收客户-${Date.now()}`);
+  await createModal.locator("#recovery_price").fill("100");
+  await createModal.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
+  await page.locator("#payment_pool_id_list [role=option]").first().click();
+  const createResponse = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
+  await createModal.getByRole("button", { name: "创建订单" }).click();
+  const created = await createResponse;
   expect(created.status()).toBe(201);
   const order = await created.json();
-  const buyEvent = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { event_type: "BUY", amount: "100", occurred_on: "2026-10-17" } });
-  expect(buyEvent.status()).toBe(201);
-  const response = await request.post(`${base}/installments/stock-sale`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_id: order.id, principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17", paid_on: "2026-10-17" } });
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await page.getByRole("row").filter({ has: page.getByText(gameAccount, { exact: true }) }).getByRole("button", { name: "售出" }).click();
+  const sale = page.getByRole("dialog", { name: "售出回收账号" });
+  await sale.getByLabel("客户昵称").fill(buyer);
+  await sale.getByLabel("售出金额").fill("100");
+  await sale.getByText("分期付款").click();
+  await sale.getByLabel("分期期数").fill("1");
+  await sale.getByLabel("每期金额").fill("100");
+  const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
+  await sale.getByRole("button", { name: "确认售出" }).click();
+  const response = await sold;
   expect(response.status()).toBe(201);
   const installment = await response.json();
   await page.goto("/#/business/collections");

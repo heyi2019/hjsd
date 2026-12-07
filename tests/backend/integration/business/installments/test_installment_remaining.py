@@ -154,9 +154,6 @@ def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded
     stock_sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
                                    json={**payload, "contract_type": "STOCK_SALE", "paid_on": TODAY.isoformat(), "extra_values": {}})
     assert stock_sale.status_code == 422, stock_sale.text
-    saved = seeded_client.post("/api/installments", headers=headers, json=payload)
-    assert saved.status_code == 201, saved.text
-    assert "extra_values" not in saved.json()
 
 
 def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):

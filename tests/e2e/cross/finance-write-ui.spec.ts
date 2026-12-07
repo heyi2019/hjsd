@@ -453,8 +453,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
       data: { event_type: "BUY", amount: "1200.00", occurred_on: "2026-10-21" },
     });
     expect(buy.status()).toBe(201);
-    const inst = await request.post(`${API_BASE}/installments`, {
-      headers: ADMIN,
+    const inst = await request.post(`${API_BASE}/installments/stock-sale`, {
+      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: {
         order_id: orderId,
         contract_type: "STOCK_SALE",
@@ -463,6 +463,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
         periods: 3,
         per_period: "400.00",
         first_due_on: "2026-10-21",
+        paid_on: "2026-10-21",
       },
     });
     expect(inst.status()).toBe(201);

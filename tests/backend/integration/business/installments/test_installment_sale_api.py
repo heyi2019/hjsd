@@ -28,6 +28,19 @@ PAST = date(2026, 9, 1)
 
 
 class TestInstallmentsApi:
+    def test_direct_pickup_contract_cannot_skip_sale_event(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db, order_type="TH")
+        seeded_db.commit()
+        response = seeded_client.post("/api/installments", headers=headers, json={
+            "order_id": order.id, "contract_type": "PICKUP_SALE", "principal": "200",
+            "down_payment": "0", "periods": 1, "per_period": "200", "first_due_on": TODAY.isoformat(),
+        })
+        assert response.status_code == 422, response.text
+        assert "分期售出" in response.json()["message"]
+        seeded_db.expire_all()
+        assert seeded_db.get(Order, order.id).status == "ACTIVE"
+        assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
+
     def test_direct_stock_sale_contract_cannot_skip_sale_event(self, seeded_client, seeded_db, headers):
         account = _account(seeded_db, "direct-contract-no-sale")
         order = _order(seeded_db, order_type="HS", account_id=account.id)

@@ -7,7 +7,7 @@ import { test, expect } from "@playwright/test";
  * 而非逐字段断言。本文件覆盖 business-write.spec.ts 未触及的分期合约特有规则：
  *   1) 分期金额口径（total_receivable / remaining_receivable 唯一来源）与状态机；
  *   2) 业务规则：DG/代挂不允许分期（仅全款）；
- *   3) 提前结清与取消分期（冲销 refund/reversed）两个分期独有动作。
+ *   3) 提前结清与取消分期退款两个分期独有动作。
  *
  * 约定与 orders-lifecycle.spec.ts 一致：直连 /api，X-Dev-User 模拟用户，
  * 默认 8123，由 ERP_E2E_API_BASE 覆盖（Playwright 跑时指向独立 e2e 库 8124）。
@@ -172,7 +172,7 @@ test("分期独有动作：提前结清（剩余应收归零）", async ({ reque
 
   // 提前结清：剩余应收应归零
   const settle = await request.post(`${base}/installments/${instId}/settle-early`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { paid_on: TRADE_DATE },
   });
   expect(settle.status(), "提前结清失败").toBe(200);
@@ -209,13 +209,13 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
   expect(p1.status()).toBe(200);
 
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { cancelled_on: TRADE_DATE, reason: "E2E 取消冲销验证" },
   });
   expect(cancel.status(), "取消分期失败").toBe(200);
   const cancelBody = await cancel.json();
-  expect(typeof money(cancelBody.refund_amount)).toBe("number");
-  expect(typeof money(cancelBody.reversed_amount)).toBe("number");
+  expect(money(cancelBody.refund_amount)).toBe(400);
+  expect(cancelBody).not.toHaveProperty("reversed_amount");
   expect(cancelBody.order_status, "取消后订单状态应回退").not.toBe("COMPLETED");
 
 });
@@ -254,7 +254,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
 
   // 已结清（终态）→ 取消应被拒
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
-    headers: ADMIN,
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: { cancelled_on: TRADE_DATE, reason: "E2E 终态校验" },
   });
   expect(cancel.status(), "已结清分期取消应被拒").toBe(409);

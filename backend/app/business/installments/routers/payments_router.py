@@ -149,7 +149,17 @@ def settle_early_installment(
     payload: EarlySettlementIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_payment,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
+    get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/settle-early",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        if not user.can_see_pool(replay["last_payment_pool_id"]):
+            raise NotFound("收款账户不存在")
+        return InstallmentOut.model_validate(replay)
     item = inst_settlement.settle_early(
         db,
         installment_id,
@@ -161,7 +171,10 @@ def settle_early_installment(
         actor=_actor(user),
         user=user,
     )
-    return _installment_output(db, item)
+    output = _installment_output(db, item)
+    output.last_payment_pool_id = last_payment_pools(db, [item.inst_no])[item.inst_no]
+    complete_idempotency(record, output)
+    return output
 
 @router.post(
     "/installments/{installment_id}/default", response_model=InstallmentOut

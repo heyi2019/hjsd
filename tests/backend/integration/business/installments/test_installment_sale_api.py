@@ -517,7 +517,7 @@ class TestInstallmentsApi:
         assert installment_order["bound_phone"] is None
         assert installment_order["bound_phone_owner"] is None
 
-        settled = seeded_client.post(f"/api/installments/{contract.id}/settle-early", headers=headers, json={"paid_on": TODAY.isoformat()})
+        settled = seeded_client.post(f"/api/installments/{contract.id}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
         assert settled.status_code == 200, settled.text
         delivered = seeded_client.post(f"/api/installments/{contract.id}/deliver", headers=headers, json={
             "delivered_on": TODAY.isoformat(), "note": "分期结清后换绑",

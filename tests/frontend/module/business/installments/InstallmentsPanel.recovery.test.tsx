@@ -253,6 +253,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.settleEarly)).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ paid_on: "2026-10-20", pool_id: 1 }),
+        expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("已提前结清，剩余应收一次性收清");
     });

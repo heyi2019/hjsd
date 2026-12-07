@@ -142,7 +142,14 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await expect(settle).toBeHidden();
     await expect(row.getByRole("button", { name: "提前结清" })).toBeDisabled();
     const beforeRetry = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
-    const retry = await request.post(`${base}/installments/${installment.id}/settle-early`, { headers, data: { paid_on: "2026-01-01" } });
+    const original = settledResponse.request();
+    const replay = await request.post(`${base}/installments/${installment.id}/settle-early`, {
+      headers: { ...headers, "Idempotency-Key": original.headers()["idempotency-key"] },
+      data: original.postDataJSON(),
+    });
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toEqual(result);
+    const retry = await request.post(`${base}/installments/${installment.id}/settle-early`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { paid_on: "2026-01-01" } });
     expect(retry.status()).toBe(409);
     const afterRetry = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     expect(afterRetry.items).toEqual(beforeRetry.items);

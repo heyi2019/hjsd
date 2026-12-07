@@ -132,7 +132,7 @@ class TestInstallmentsApi:
         early = seeded_client.post(
             f"/api/installments/{contract.id}/settle-early",
             json={"paid_on": TODAY.isoformat(), "note": "一次性结清"},
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert early.status_code == 200, early.text
         assert early.json()["status"] == InstallmentStatus.SETTLED.value

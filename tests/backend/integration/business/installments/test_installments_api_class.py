@@ -76,7 +76,7 @@ class TestInstallmentsApi:
         if action in {"default", "recover"}:
             contract.status = "OVERDUE"
         elif action == "deliver":
-            settled = seeded_client.post(f"{base}/settle-early", headers=headers, json={"paid_on": TODAY.isoformat()})
+            settled = seeded_client.post(f"{base}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
             assert settled.status_code == 200, settled.text
         seeded_db.flush()
 
@@ -496,3 +496,46 @@ def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_cl
         _cancel_installment(created.json()["id"], CancelIn(**payload), seeded_db, revoked,
                             "INSTCANCEL" if action == "cancel" else "INVCANCEL",
                             request_headers["Idempotency-Key"], action)
+
+
+@pytest.mark.parametrize("explicit_pool", [False, True])
+def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client, seeded_db, headers, explicit_pool):
+    from app.business.installments.operation_schema import EarlySettlementIn
+    from app.business.installments.routers.payments_router import settle_early_installment
+    from app.core.errors import NotFound
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.cashflow import Cashflow
+
+    account = _account(seeded_db, "settlement-retry")
+    order = _order(seeded_db, order_type="HS", account_id=account.id)
+    _buy(seeded_db, order.id, "100")
+    pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
+    created = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 2,
+        "per_period": "75", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+        "pool_id": pool.id, "operator_user_ids": [1],
+    })
+    assert created.status_code == 201, created.text
+    url = f"/api/installments/{created.json()['id']}/settle-early"
+    payload = {"paid_on": TODAY.isoformat()}
+    if explicit_pool:
+        payload["pool_id"] = pool.id
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
+    first = seeded_client.post(url, headers=request_headers, json=payload)
+    retry = seeded_client.post(url, headers=request_headers, json=payload)
+    assert first.status_code == retry.status_code == 200, (first.text, retry.text)
+    assert first.json() == retry.json()
+    assert first.json()["status"] == "SETTLED"
+    receipts = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "INSTALLMENT_PAYMENT")).all()
+    assert sorted(Decimal(flow.amount) for flow in receipts) == [Decimal("50"), Decimal("75"), Decimal("75")]
+    conflict = seeded_client.post(url, headers=request_headers, json={**payload, "note": "不同内容"})
+    assert conflict.status_code == 409
+    admin = DEV_USERS["admin"]
+    seeded_db.refresh(order)
+    order.owner_id = admin.id
+    seeded_db.flush()
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    with pytest.raises(NotFound, match="收款账户"):
+        settle_early_installment(created.json()["id"], EarlySettlementIn(**payload), seeded_db, revoked,
+                                 idempotency_key=request_headers["Idempotency-Key"])

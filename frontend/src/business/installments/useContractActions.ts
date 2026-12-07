@@ -20,6 +20,7 @@ export function useContractActions(params: {
   const { modal, load, setExporting, filters } = params;
   const payDraft = useIdempotencyDraft();
   const cancelDraft = useIdempotencyDraft();
+  const settleDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -157,7 +158,7 @@ export function useContractActions(params: {
           note: values.note as string | undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, settleDraft.get(actionSession.current()).key);
         appMessage.success("已提前结清，剩余应收一次性收清");
         if (isCurrent()) {
           setSettleTarget(null);

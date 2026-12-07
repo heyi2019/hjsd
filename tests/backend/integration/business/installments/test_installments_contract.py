@@ -630,7 +630,7 @@ def test_payment_retry_and_settlement_use_confirmed_pool(seeded_db, seeded_clien
     assert repeat.json() == first.json()
     page = seeded_client.get("/api/installments", headers=headers).json()
     assert page["items"][0]["last_payment_pool_id"] == 2
-    settled = seeded_client.post(f"{url}/settle-early", headers=headers, json={"paid_on": TODAY.isoformat()})
+    settled = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": "settle-contract"}, json={"paid_on": TODAY.isoformat()})
     assert settled.status_code == 200, settled.text
     payments = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no,

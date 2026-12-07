@@ -25,7 +25,7 @@ def detail_import_warnings(sections: set[str], action: str) -> list[str]:
         if "events" in sections:
             warnings.append("请确认文件包含全部相关账户的流水；受权限限制的导出可能不完整")
     if "events" in sections:
-        warnings.append("操作人按员工名称唯一匹配；买入、售出及取消会同步生成对应资金流水")
+        warnings.append("操作人按员工名称唯一匹配；有金额的买入、售出及取消会同步生成对应资金流水，零金额不生成流水")
     if "details" in sections:
         if action == "update":
             warnings.append("已有订单的图片、附件、审计等只读详情仅核对并保留，不会通过导入更改")

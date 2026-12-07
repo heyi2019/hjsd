@@ -678,9 +678,67 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0983"))
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
     assert len(events) == 2 and events[1].offset_event_id == events[0].id
-    assert order.account_id is None and order.status == "CANCELLED"
+    assert order.account_id is None and order.status == "ACTIVE"
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
     assert order_cashflow_profit(seeded_db, order.id) == Decimal("0.00")
+
+
+def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_client, seeded_db, headers):
+    from datetime import date
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.event_processing.events import post_event
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.shared.order_amounts import order_cashflow_profit
+
+    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+                            account_snapshot={"game_account": "zero-refund-source"})
+    sale, _ = post_event(seeded_db, original.id, event_type="SELL", amount="200",
+                         occurred_on=date(2026, 10, 18), actor="pytest")
+    seeded_db.commit()
+    cancelled = seeded_client.post(f"/api/orders/{original.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "0", "occurred_on": "2026-10-19", "offset_event_id": sale.id,
+        "reason": "客户不退款", "finalize_sale_cancel": True,
+    })
+    assert cancelled.status_code == 201, cancelled.text
+    export = seeded_client.get("/api/orders/export.xlsx", headers=headers,
+                               params={"mode": "full", "keyword": original.order_no})
+    assert export.status_code == 200, export.text
+    repeated = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "update", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", export.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["events_matched"] == 2
+    source = load_workbook(BytesIO(export.content))
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0982", "2026-10-17", "代挂"])
+    for title in ("操作明细", "资金明细"):
+        sheet = book.create_sheet(title)
+        for cells in source[title].values:
+            row = [cell.replace(original.order_no, "DG0982") if isinstance(cell, str) else cell for cell in cells]
+            if title == "资金明细" and row[0] == "DG0982":
+                row[1] = "SR09820"
+            sheet.append(row)
+    output = BytesIO()
+    book.save(output)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": ["events", "cashflows"]},
+        files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert result.status_code == 200, result.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0982"))
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
+    assert len(events) == 2 and events[1].offset_event_id == events[0].id
+    assert events[1].amount == Decimal("0") and events[1].pool_id is None
+    assert order.status == "ACTIVE"
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert len(flows) == 1 and flows[0].amount == Decimal("200")
+    post_event(seeded_db, original.id, event_type="SELL", amount="300", occurred_on=date(2026, 10, 20),
+               actor="pytest")
+    assert order_cashflow_profit(seeded_db, original.id) == Decimal("500")
 
 
 def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers):

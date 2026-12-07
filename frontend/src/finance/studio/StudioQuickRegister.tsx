@@ -3,7 +3,7 @@ import { poolsApi } from "../../shared/api/pools.api";
 import { normalizeError } from "../../shared/api/client";
 import { useReferenceList } from "../../shared/hooks/useReferenceList";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
+import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { BusinessActionModal, ErrorBanner } from "../../shared/ui";
 import { useStudioActions } from "./useStudioActions";
 import { StudioRegisterModal } from "./StudioRegisterModal";
@@ -11,6 +11,7 @@ import { StudioRegisterModal } from "./StudioRegisterModal";
 export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void | Promise<void> }) {
   const pools = useReferenceList("pools", poolsApi.list);
   const categories = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET);
+  const income = useOptionSetResource(STUDIO_INCOME_ITEM_SET);
   const actions = useStudioActions({
     pools: pools.items,
     onSaved: () => {
@@ -18,7 +19,7 @@ export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => voi
     },
   });
   const started = useRef(false);
-  const ready = pools.settled && !pools.loading && !pools.error && categories.options !== null && !categories.error;
+  const ready = pools.settled && !pools.loading && !pools.error && categories.options !== null && !categories.error && income.options !== null && !income.error;
   useEffect(() => {
     if (!ready || started.current) return;
     started.current = true;
@@ -29,8 +30,9 @@ export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => voi
     return <BusinessActionModal open title="工作室收支登记" footer={null} onCancel={onClose}>
       {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
       {categories.error && <ErrorBanner error={categories.error} onRetry={categories.retry} />}
-      {!pools.error && !categories.error && <div role="status">正在加载登记资料…</div>}
+      {income.error && <ErrorBanner error={income.error} onRetry={income.retry} />}
+      {!pools.error && !categories.error && !income.error && <div role="status">正在加载登记资料…</div>}
     </BusinessActionModal>;
   }
-  return <StudioRegisterModal pools={pools.items} expenseItems={categories.options ?? []} actions={actions} onClose={onClose} />;
+  return <StudioRegisterModal pools={pools.items} expenseItems={categories.options ?? []} incomeItems={income.options ?? []} actions={actions} onClose={onClose} />;
 }

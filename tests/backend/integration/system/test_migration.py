@@ -37,6 +37,27 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
 
 EXPECTED_HEAD = "0012"
 
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_income_options_upgrade_preserves_existing_configuration(migration_db, existing):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM option_sets WHERE code = 'STUDIO_INCOME_ITEM'"))
+        if existing:
+            connection.execute(text("""
+                INSERT INTO option_sets (code, label, "group", editable, options, created_by, updated_by)
+                VALUES ('STUDIO_INCOME_ITEM', '收入科目', 'FUND', true,
+                        '[{"value":"custom_01","label":"自定义"}]'::json, 'test', 'test')
+            """))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        options = connection.execute(text("SELECT options FROM option_sets WHERE code = 'STUDIO_INCOME_ITEM'")).scalar_one()
+    assert options == ([{"value": "custom_01", "label": "自定义"}] if existing else [
+        {"value": "studio_income_item_01", "label": "货款"}, {"value": "studio_income_item_02", "label": "其他"},
+    ])
+
 EXPECTED_TABLES = {
     "pools",
     "order_type_defs",

@@ -10,6 +10,7 @@
 
  * 注：账期锁定（period-locks）已由 dev 彻底移除，本注册表不含该项。 */
 import type { ReactElement } from "react";
+import { Tabs } from "antd";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
 import { GameTypeSettingsPanel } from "../config_center/business_categories/games/GameTypeSettingsPanel";
 import { IntermediaryPlatformSettingsPanel } from "../config_center/business_categories/intermediary/IntermediaryPlatformSettingsPanel";
@@ -54,7 +55,10 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
   "customer-profile": () => <CustomerProfileSettingsPanel />,
   "counterparty-profile": () => <CounterpartyProfileSettingsPanel />,
-  "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" allowDisable allowDefault />,
+  "studio-expense-items": () => <Tabs className="dictionary-tabs" destroyOnHidden items={[
+    { key: "expense", label: "支出", children: <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="支出科目" allowDisable allowDefault /> },
+    { key: "income", label: "收入", children: <OptionDictionarySection code="STUDIO_INCOME_ITEM" title="收入科目" allowDisable allowDefault /> },
+  ]} />,
   "organization": () => <OrganizationSettingsPanel />,
   "roles": () => <RolesPanel />,
   "audit": () => <AuditPanel />,

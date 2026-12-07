@@ -12,10 +12,10 @@ import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
  */
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { OptionItem } from "../../shared/api/types/common";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { FUND_FLOW_SOURCE_LABEL, STUDIO_INCOME_ITEMS } from "../../shared/lib/labels";
+import { FUND_FLOW_SOURCE_LABEL, STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
+import { useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { DataTable,
   ErrorBanner,
   InlineError,
@@ -34,11 +34,10 @@ import { useStudioDeleteActions } from "./useStudioDeleteActions";
 import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
-/** 费用科目词典与收入科目已抽到 shared/lib/labels.ts（资金明细类别筛选共用同一事实源）。 */
-const INCOME_ITEMS: OptionItem[] = [...STUDIO_INCOME_ITEMS];
-
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
+  const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
   const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
   const deleteActions = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
@@ -51,7 +50,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const flowCount = summary?.count ?? 0;
   const summaryUnavailable = loading || Boolean(error) || !summary;
   const categoryOptions = Array.from(
-    new Map([...expenseItems, ...INCOME_ITEMS].map((item) => [item.value, { value: item.value, label: item.label }])).values(),
+    new Map([...(expenseHistory ?? expenseItems), ...(incomeHistory ?? incomeItems)].map((item) => [item.value, { value: item.value, label: item.label }])).values(),
   );
 
   const { can } = useSession();
@@ -71,7 +70,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     },
     { title: "科目", dataIndex: "category", render: (value: string, row) => {
       if (row.source === "REVERSAL" && value === "REVERSAL") return "冲销";
-      return [...expenseItems, ...INCOME_ITEMS].find((item) => item.value === value)?.label ?? value;
+      return [...(expenseHistory ?? expenseItems), ...(incomeHistory ?? incomeItems)].find((item) => item.value === value)?.label ?? value;
     } },
     {
       title: "金额",
@@ -168,7 +167,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       </ListPanelCard>
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}
-      <StudioRegisterModal pools={pools} expenseItems={expenseItems} actions={actions} fundsReady={ctrl?.fundsReady} />
+      <StudioRegisterModal pools={pools} expenseItems={expenseHistory ?? expenseItems} incomeItems={incomeHistory ?? incomeItems} actions={actions} fundsReady={ctrl?.fundsReady} />
 
       <StudioDeleteModal pools={pools} actions={deleteActions} write={write} />
 

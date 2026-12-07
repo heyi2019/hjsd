@@ -31,21 +31,22 @@ export function OptionDictionarySection({ code, title, description, linkedField,
       const fields = await orderFormFieldsApi.list(linkedScope, true);
       const field = fields.find((item) => item.id === linkedFieldId);
       if (!field) throw new Error("关联的自定义字段不存在");
-      return field.options ?? [];
+      return { rows: field.options ?? [], usedValues: null };
     }
     const set = await optionSetsApi.get(code);
-    return set.options ?? [];
+    return { rows: set.options ?? [], usedValues: set.used_values ?? null };
   }, [code, linkedFieldId, linkedScope]);
-  const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
+  const { data: loaded, loading, error: loadError, reload } = useSettingsResource(load);
   const refreshFromOtherPage = useCallback(async () => {
     if (editingValue !== null) setEditorStale(true);
     await reload();
   }, [editingValue, reload]);
   useReferenceRefresh("optionSets", refreshFromOtherPage, true);
   useReferenceRefresh("formFields", refreshFromOtherPage, true);
-  const rows: OptionItem[] = loadedRows ?? [];
+  const rows: OptionItem[] = loaded?.rows ?? [];
+  const usageRequired = code === "STUDIO_EXPENSE_ITEM" || code === "STUDIO_INCOME_ITEM";
   const error = mutationError ?? loadError;
-  const canEdit = !loading && !saving && !error && loadedRows !== null;
+  const canEdit = !loading && !saving && !error && loaded !== null;
   const reloadSection = useCallback(async () => {
     setMutationError(null);
     if (editingValue !== null) setEditorStale(true);
@@ -132,7 +133,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
           permission={permission}
           size="small"
           danger
-          disabled={!canEdit || (editorOpen && editingValue === row.value)}
+          disabled={!canEdit || (usageRequired && (loaded?.usedValues == null || loaded.usedValues.includes(row.value))) || (editorOpen && editingValue === row.value)}
           title={`删除${title}「${row.label}」？`}
           description="删除后不可恢复。"
           okText="删除"

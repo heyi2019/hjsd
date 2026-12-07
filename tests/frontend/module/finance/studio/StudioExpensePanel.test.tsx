@@ -225,7 +225,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalled());
     } finally {
       await act(async () => {
-        finishOptions({ items: [{ id: 92, code: "STUDIO_EXPENSE_ITEM", label: "工作室支出费用科目", group: "FUND", editable: true, options: [{ value: "房租", label: "房租" }] }] } as never);
+        finishOptions({ items: [{ id: 92, code: "STUDIO_EXPENSE_ITEM", label: "工作室支出费用科目", group: "FUND", editable: true, options: [{ value: "房租", label: "房租" }] }, { id: 93, code: "STUDIO_INCOME_ITEM", label: "收入科目", group: "FUND", editable: true, options: [] }] } as never);
         await pending;
       });
     }
@@ -268,6 +268,18 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText("CF-IN")).toBeInTheDocument();
     expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "studio_income_item_01" }));
     expect(screen.queryByText("CF-001")).toBeNull();
+  });
+  it("历史支出科目删除后仍显示归档名称", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      ...OPTION_SET_SEED.map((set) => set.code === "STUDIO_EXPENSE_ITEM" ? { ...set, options: [] } : set),
+      { code: "OPTION_ITEM_ARCHIVE", options: [{ value: "STUDIO_EXPENSE_ITEM:expense_01", label: "原房租" }] },
+    ] } as never);
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
+      { ...expenseFlows[0], category: "expense_01" },
+    ] as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    const row = (await screen.findByText("CF-001")).closest("tr")!;
+    expect(within(row).getByText("原房租")).toBeInTheDocument();
   });
   it("翻页时加载后端对应页的流水", async () => {
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>

@@ -53,6 +53,7 @@ def get_value_labels(session: Session, scope_code: str) -> dict[str, dict[str, s
             **option_labels_by_code(session, {"STUDIO_EXPENSE_ITEM"}).get("STUDIO_EXPENSE_ITEM", {}),
             "studio_income_item_01": "货款",
             "studio_income_item_02": "其他",
+            **option_labels_by_code(session, {"STUDIO_INCOME_ITEM"}).get("STUDIO_INCOME_ITEM", {}),
         }
     customs = _custom_rows_for_scope(session, scope_code)
     current_labels = _current_field_option_labels(session, customs.values())

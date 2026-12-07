@@ -29,11 +29,27 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("业务提醒编辑取消后恢复原配置", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "inventory_aging_days", label: "7" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ field_key: "inventoryAgingDays", label: "提醒天数", is_active: true, required: true, field_type: "NUMBER" }] as never);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    const input = await screen.findByRole("spinbutton");
+    expect(input).toBeDisabled();
+    fireEvent.click(edit);
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(input).toHaveValue("7");
+    expect(input).toBeDisabled();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+  });
+
   it("业务提醒不再显示分润起算日期", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
-    await screen.findByRole("button", { name: "保存配置" });
+    await screen.findByRole("button", { name: "编辑" });
     expect(screen.queryByLabelText("分润起算日期")).not.toBeInTheDocument();
   });
 
@@ -43,6 +59,9 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
     const button = await screen.findByRole("button", { name: "保存配置" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
@@ -85,6 +104,9 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(optionSetsApi.update).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "提醒配置已被修改，请刷新后重试" } } });
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
     const button = await screen.findByRole("button", { name: "保存配置" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
@@ -109,7 +131,7 @@ describe("BusinessReminderSettingsPanel", () => {
     consoleError.mockRestore();
     await act(async () => { resolveFields([]); });
     // 读取失败时保存按钮被禁用，避免用默认值覆盖真实配置
-    expect(screen.getByRole("button", { name: /保存配置/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
     // 保留重试入口，重试成功后恢复可编辑
     expect(screen.getByRole("button", { name: /重新加载/ })).toBeInTheDocument();
   });
@@ -125,9 +147,9 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(optionSetsApi).update.mockResolvedValue(undefined as never);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /保存配置/ })).toBeEnabled(),
-    );
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
     expect(await screen.findByText("库存提醒")).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "待配置提醒" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /保存配置/ }));
@@ -145,6 +167,9 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(optionSetsApi.update).mockReturnValueOnce(new Promise((resolve) => { finishUpdate = () => resolve(undefined as never); }));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
     const button = await screen.findByRole("button", { name: "保存配置" });
     await waitFor(() => expect(button).toBeEnabled());
     const form = button.closest("form")!;
@@ -157,7 +182,7 @@ describe("BusinessReminderSettingsPanel", () => {
     await act(async () => { fireEvent.submit(form); });
     expect(optionSetsApi.update).toHaveBeenCalledTimes(1);
     await act(async () => finishReload(config));
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
   });
 });
 

@@ -246,6 +246,19 @@ def test_new_customer_source_can_be_default(seeded_client, seeded_db, headers):
     assert defaults == ["新渠道"]
 
 
+def test_studio_income_dictionary_creates_and_disables_configured_items(seeded_client, seeded_db, headers):
+    seed_catalog(seeded_db, actor="pytest")
+    url = f"{OPTION_SETS}/STUDIO_INCOME_ITEM"
+    created = seeded_client.post(f"{url}/items", json={"label": "服务收入", "is_default": True}, headers=headers)
+    assert created.status_code == 201, created.text
+    options = created.json()["options"]
+    assert options == [{"value": "studio_income_item_01", "label": "服务收入", "is_default": True}]
+    changed = [{"value": options[0]["value"], "label": "服务收入", "disabled": True}]
+    updated = _put_options(seeded_client, url, json={"options": changed}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["options"][0]["disabled"] is True
+
+
 @pytest.mark.parametrize("code", ["INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
 def test_business_dictionary_can_configure_one_enabled_default(seeded_client, seeded_db, headers, code):
     from scripts.test_example_seed import seed_example_catalog

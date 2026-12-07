@@ -8,14 +8,14 @@ import type { ColumnsType } from "antd/es/table";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, StatRow } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,
   ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
   CASHFLOW_CATEGORY_LABEL,
   FUND_FLOW_SOURCE_LABEL,
   STUDIO_EXPENSE_ITEM_SET,
-  STUDIO_INCOME_ITEMS,
+  STUDIO_INCOME_ITEM_SET,
 } from "../../shared/lib/labels";
 import type { useCashflowResources } from "./useCashflowResources";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
@@ -73,9 +73,10 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
   const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
   const { arrange: arrangeCashflowColumns } = useListViewColumns("CASHFLOW");
-  // 类别筛选下拉：业务类别=系统固定枚举；工作室类别=支出科目词典（可配置）+ 固定收入科目。
+  // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
-  const studioExpenseItems = useOptionSet(STUDIO_EXPENSE_ITEM_SET);
+  const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
+  const studioIncomeItems = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
   const cashflowCategoryOptions = [
     {
       label: "业务类别",
@@ -85,7 +86,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       label: "工作室类别",
       options: [
         ...(studioExpenseItems ?? []).map((item) => ({ value: item.value, label: item.label })),
-        ...STUDIO_INCOME_ITEMS.map((item) => ({ value: item.value, label: item.label })),
+        ...(studioIncomeItems ?? []).map((item) => ({ value: item.value, label: item.label })),
       ],
     },
   ];
@@ -96,7 +97,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "类别", dataIndex: "category", render: (v: string) => CASHFLOW_CATEGORY_LABEL[v] ?? studioExpenseItems?.find((item) => item.value === v)?.label ?? STUDIO_INCOME_ITEMS.find((item) => item.value === v)?.label ?? v },
+    { title: "类别", dataIndex: "category", render: (v: string) => CASHFLOW_CATEGORY_LABEL[v] ?? studioExpenseItems?.find((item) => item.value === v)?.label ?? studioIncomeItems?.find((item) => item.value === v)?.label ?? v },
     {
       title: "核算属性",
       dataIndex: "accounting_attribute",

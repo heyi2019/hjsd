@@ -30,6 +30,24 @@ describe("SequencesPanel", () => {
     expect(screen.queryByRole("button", { name: /新建|编辑|重置|保存/ })).toBeNull();
   });
 
+  it("游戏渠道使用实际序列显示名称、分组和下一编号", async () => {
+    vi.mocked(sequencesApi.list).mockResolvedValue([
+      { sequence_key: "GAME_CHANNEL", prefix: "channel_", padding: 2, current_value: 3, next_number: "channel_04" },
+    ]);
+    renderLight(<SequencesPanel />, { user: "admin" });
+    const row = await screen.findByRole("row", { name: /游戏渠道/ });
+    expect(within(row).getByText("业务主数据")).toBeInTheDocument();
+    expect(within(row).getByText("channel_04")).toBeInTheDocument();
+  });
+
+  it("员工和订单事件说明编号来源，不虚构独立序列", async () => {
+    vi.mocked(sequencesApi.list).mockResolvedValue([]);
+    renderLight(<SequencesPanel />, { user: "admin" });
+    expect(await screen.findByText(/HS0001-EV-BUY-01/)).toBeInTheDocument();
+    expect(screen.getByText(/yy001/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("编号序列")).queryByRole("row", { name: /员工编号|订单事件/ })).not.toBeInTheDocument();
+  });
+
   it("通知编号接近上限时显示剩余数量和影响", async () => {
     vi.mocked(sequencesApi.list).mockResolvedValue([
       { sequence_key: "NOTIFICATION", prefix: "NTF", padding: 4, current_value: 9900, next_number: "NTF9901", remaining: 99, near_exhaustion: true },
@@ -61,7 +79,7 @@ describe("SequencesPanel", () => {
     ]);
     renderLight(<SequencesPanel />, { user: "admin" });
 
-    const knownRow = await screen.findByRole("row", { name: /包赔类型/ });
+    const knownRow = await screen.findByRole("row", { name: /中介业务配置 · 包赔类型/ });
     expect(within(knownRow).getByText("业务主数据")).toBeInTheDocument();
     expect(within(knownRow).getByText("compensation_type_ + 至少 2 位")).toBeInTheDocument();
     expect(within(knownRow).getByText("compensation_type_04")).toBeInTheDocument();
@@ -71,6 +89,18 @@ describe("SequencesPanel", () => {
     expect(within(unknownRow).getByText("业务主数据")).toBeInTheDocument();
     expect(within(unknownRow).getAllByText("无法识别")).toHaveLength(2);
     expect(within(unknownRow).queryByText("D02")).toBeNull();
+  });
+
+  it("业务主数据根据配置所属页面显示来源，并保留自定义字段来源", async () => {
+    vi.mocked(sequencesApi.list).mockResolvedValue([
+      { sequence_key: "OPTION_11111111111111111111111111111111", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户来源", display_prefix: "customer_source_" },
+      { sequence_key: "OPTION_22222222222222222222222222222222", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户建档 · 常玩品类", display_prefix: "game_preference_" },
+      { sequence_key: "OPTION_33333333333333333333333333333333", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "供货方来源", display_prefix: "supplier_source_" },
+    ]);
+    renderLight(<SequencesPanel />, { user: "admin" });
+    expect(await screen.findByRole("row", { name: /客户建档 · 客户来源/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /客户建档 · 常玩品类/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /合作方建档 · 供货方来源/ })).toBeInTheDocument();
   });
 
   it("保留后端返回的未识别序列", async () => {

@@ -43,6 +43,23 @@
   margin-bottom: 8px;
 }
 
+.business-reminder-settings .reminder-inline-row .ant-form-item-control-input-content {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  overflow-x: auto;
+}
+
+.business-reminder-settings .reminder-inline-row .reminder-row-primary {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.business-reminder-settings .reminder-inline-row .reminder-controls {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
 .business-reminder-settings .reminder-profit-row .reminder-row-primary {
   margin-bottom: 0;
 }

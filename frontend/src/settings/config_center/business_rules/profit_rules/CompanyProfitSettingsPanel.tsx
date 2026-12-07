@@ -1,4 +1,4 @@
-import { Alert, Form, InputNumber, List, Space } from "antd";
+import { Alert, Card, Form, InputNumber, List, Space } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { profitAllocationApi } from "../../../../shared/api/profitAllocation.api";
 import type { ProfitRule, ProfitRuleInput } from "../../../../shared/api/types/profitAllocation";
@@ -64,7 +64,7 @@ export function CompanyProfitSettingsPanel() {
     } catch (cause) { const normalized = normalizeError(cause); setMutationError(normalized); if (normalized.code === "VERSION_CONFLICT") setEditorStale(true); }
     finally { inFlight.current = false; setSaving(false); }
   };
-  return <section>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置分润规则</h3>} extra={<PermissionButton permission="policy.manage" type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving || needsReload}>新增</PermissionButton>}>
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
     <PermissionGate permission="policy.manage">
       <ProfitStartDateSettings />
@@ -81,7 +81,6 @@ export function CompanyProfitSettingsPanel() {
           </List.Item>;
         }}
       />
-      <PermissionButton permission="policy.manage" aria-label="新增有效期" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving || needsReload}>新增</PermissionButton>
       {editing !== null ? <BusinessRegistrationForm className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || Boolean(loadError) || saving}>
         {editorStale && <Alert type="warning" showIcon message="请重新加载并选择规则；当前输入暂时保留。" />}
         <div className="company-profit-settings__fields">
@@ -105,5 +104,5 @@ export function CompanyProfitSettingsPanel() {
         </Space>
       </BusinessRegistrationForm> : null}
     </PermissionGate>
-  </section>;
+  </Card>;
 }

@@ -29,6 +29,7 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.options.output import option_set_output
+from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_studio_categories
 from app.shared.reminder_config import REMINDER_SWITCH_KEYS, validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
@@ -42,7 +43,7 @@ SPECIAL_OPTION_BEHAVIORS = {
 }
 MANAGED_OPTION_CODES = frozenset({
     "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE",
-    "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM",
+    "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM",
 })
 OPTION_CAPABILITIES = {
     "LEAD_TYPE": frozenset({"disable", "default"}),
@@ -54,6 +55,7 @@ OPTION_CAPABILITIES = {
     "INTERMEDIARY_TYPE": frozenset({"disable", "default"}),
     "COMPENSATION_TYPE": frozenset({"disable", "default"}),
     "STUDIO_EXPENSE_ITEM": frozenset({"disable", "default"}),
+    "STUDIO_INCOME_ITEM": frozenset({"disable", "default"}),
 }
 
 
@@ -212,6 +214,10 @@ def update_option_set(
             # 可编辑字典：允许增删选项，移除项归档留痕。
             kept = {item["value"] for item in incoming}
             removed = [item for item in previous_options if item.get("value") not in kept]
+            if removed and code in STUDIO_CATEGORY_DIRECTIONS:
+                used = used_studio_categories(db, code)
+                if any(item.get("value") in used for item in removed):
+                    raise Validation("科目已有流水使用，不能删除；可选择停用")
             archive_option_items(db, code, removed, actor=user.username)
         else:
             # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，

@@ -125,10 +125,10 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "studio-expense-items",
     label: "工作室费用科目",
-    summary: "维护工作室支出使用的费用科目",
+    summary: "维护工作室收入和支出的科目",
     group: "MASTER",
     entityTypes: [],
-    optionSetCodes: ["STUDIO_EXPENSE_ITEM"],
+    optionSetCodes: ["STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM"],
   },
   {
     key: "business-reminders",

@@ -5,7 +5,6 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { STUDIO_INCOME_ITEMS } from "../../shared/lib/labels";
 import { BusinessActionModal, BusinessRegistrationForm, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -14,7 +13,6 @@ import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
 import "./StudioExpensePanel.css";
 
-const INCOME_ITEMS: OptionItem[] = [...STUDIO_INCOME_ITEMS];
 /** 登记弹窗标题节点：图标砖 + 主副标题。
  * BusinessActionModal 只对字符串标题包拖拽 handle，传节点则由本节点自行承担（见 .studio-ledger-head 的 grab 光标）。 */
 const REGISTER_TITLE = (
@@ -45,8 +43,8 @@ const DIRECTION_OPTIONS = [
   { value: "IN", label: "收入" },
 ];
 
-export function StudioRegisterModal({ pools, expenseItems, actions, fundsReady = true, onClose }: {
-  pools: Pool[]; expenseItems: OptionItem[]; actions: ReturnType<typeof useStudioActions>;
+export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions, fundsReady = true, onClose }: {
+  pools: Pool[]; expenseItems: OptionItem[]; incomeItems: OptionItem[]; actions: ReturnType<typeof useStudioActions>;
   fundsReady?: boolean; onClose?: () => void;
 }) {
   const { registerOpen, editTarget, registerDirection, setRegisterDirection, registerForm, write, submitRegister, closeRegister } = actions;
@@ -101,13 +99,14 @@ export function StudioRegisterModal({ pools, expenseItems, actions, fundsReady =
               options={DIRECTION_OPTIONS}
               onChange={(value) => {
                 setRegisterDirection(String(value));
-                registerForm.setFieldValue("category", undefined);
+                const options = value === "OUT" ? expenseItems : incomeItems;
+                registerForm.setFieldValue("category", options.find((item) => item.is_default && !item.disabled)?.value);
               }}
             />
           </CfgItem>
           <CfgItem name="category" label="科目" rules={[{ required: true, message: "请选择科目" }]}>
             <Select
-              options={registerDirection === "OUT" ? expenseItems : INCOME_ITEMS}
+              options={registerDirection === "OUT" ? expenseItems : incomeItems}
               placeholder="请选择科目"
             />
           </CfgItem>

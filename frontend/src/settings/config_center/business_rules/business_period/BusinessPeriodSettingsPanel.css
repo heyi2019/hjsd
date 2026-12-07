@@ -47,6 +47,22 @@
   margin-bottom: 0;
 }
 
+.business-period-settings__field .ant-form-item-row {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.business-period-settings__field .ant-form-item-label {
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.business-period-settings__field .ant-form-item-control {
+  flex: 0 1 140px;
+}
+
 .business-period-settings__field .ant-input-number-affix-wrapper {
   width: 140px;
   max-width: 100%;
@@ -62,6 +78,7 @@
   background: var(--brand-surface-1);
   color: var(--color-text-secondary);
   font-size: var(--fs-footnote);
+  margin-top: -64px;
 }
 
 .business-period-settings__preview strong {
@@ -82,5 +99,9 @@
   .business-period-settings__content {
     grid-template-columns: 1fr;
     gap: var(--space-4);
+  }
+
+  .business-period-settings__preview {
+    margin-top: 0;
   }
 }

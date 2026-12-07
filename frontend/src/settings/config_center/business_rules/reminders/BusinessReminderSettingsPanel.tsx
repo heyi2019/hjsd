@@ -1,7 +1,7 @@
 import { isFieldActive } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
-import { Checkbox, Form, InputNumber, Switch } from "antd";
-import { useCallback, useEffect, type ReactNode } from "react";
+import { Card, Checkbox, Form, InputNumber, Space, Switch } from "antd";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { optionSetsApi } from "../../../../shared/api/options.api";
 import {
   buildBusinessReminderOptions,
@@ -35,7 +35,7 @@ function ReminderRow({ group, label, field, children }: {
   const config = useFieldConfig();
   const form = Form.useFormInstance<BusinessReminderConfig>();
   if (!isFieldActive(config, field)) return null;
-  return <Form.Item label={label} htmlFor={field} tooltip={group === "inventory" ? "在库天数超过设置值时提醒" : undefined}>
+  return <Form.Item className={group === "profit_pending" ? undefined : "reminder-inline-row"} label={label} htmlFor={field} tooltip={group === "inventory" ? "在库天数超过设置值时提醒" : undefined}>
     <div className="reminder-row-primary">{children}</div>
     {group !== "profit_pending" && <LatestSwitches form={form} group={group} label={label} />}
   </Form.Item>;
@@ -43,6 +43,7 @@ function ReminderRow({ group, label, field, children }: {
 
 export function BusinessReminderSettingsPanel() {
   const [form] = Form.useForm<BusinessReminderConfig>();
+  const [editing, setEditing] = useState(false);
   const write = useAsyncAction();
 
   const load = useCallback(async () => {
@@ -65,7 +66,7 @@ export function BusinessReminderSettingsPanel() {
   }, [reload, write.clearError]);
 
   const save = async (values: BusinessReminderConfig) => {
-    if (!loadedConfig || loading || loadError) return;
+    if (!editing || !loadedConfig || loading || loadError) return;
     await write.run(async () => {
       await optionSetsApi.update(BUSINESS_REMINDER_CONFIG_CODE, {
         options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig.values, ...values,
@@ -74,18 +75,19 @@ export function BusinessReminderSettingsPanel() {
       });
       appMessage.success("业务提醒配置已保存");
       await reload();
+      setEditing(false);
     });
   };
 
   return (
-    <section className="business-reminder-settings">
+    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">已配置业务提醒</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
       <ErrorBanner error={error} onRetry={() => void reloadSection()} retrying={loading} />
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
         labelWrap
         labelCol={{ flex: "90px" }}
-        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={loading || write.pending || Boolean(error)}>
+        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || Boolean(error)}>
         <PermissionGate permission="option-set.manage">
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
@@ -114,10 +116,10 @@ export function BusinessReminderSettingsPanel() {
                 <Switch checkedChildren="开启" unCheckedChildren="关闭" />
               </Form.Item>
             </ReminderRow>
-            <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton>
+            {editing && <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
           </FieldConfigScope>
         </PermissionGate>
       </BusinessRegistrationForm>
-    </section>
+    </Card>
   );
 }

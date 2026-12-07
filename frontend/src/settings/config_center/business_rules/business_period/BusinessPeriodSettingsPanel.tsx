@@ -1,6 +1,6 @@
 import { CalendarOutlined } from "@ant-design/icons";
-import { Form, InputNumber } from "antd";
-import { useCallback, useEffect } from "react";
+import { Card, Form, InputNumber, Space } from "antd";
+import { useCallback, useEffect, useState } from "react";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { currentReportPeriod } from "../../../../shared/lib/reportPeriod";
@@ -15,6 +15,7 @@ import "./BusinessPeriodSettingsPanel.css";
 
 export function BusinessPeriodSettingsPanel() {
   const [form] = Form.useForm<{ start_day: number }>();
+  const [editing, setEditing] = useState(false);
   const startDay = Form.useWatch("start_day", form);
   const write = useAsyncAction();
   const load = useCallback(async () => {
@@ -28,15 +29,16 @@ export function BusinessPeriodSettingsPanel() {
   const preview = Number.isInteger(startDay) && startDay >= 1 && startDay <= 31 ? currentReportPeriod(undefined, startDay) : null;
   useEffect(() => { if (data != null) form.setFieldsValue({ start_day: data.start }); }, [data, form]);
   const save = async ({ start_day }: { start_day: number }) => {
-    if (!data || loading || loadError || needsReload) return;
+    if (!editing || !data || loading || loadError || needsReload) return;
     await write.run(async () => {
       await optionSetsApi.update(BUSINESS_PERIOD_CODE, { options: [{ value: "start_day", label: String(start_day) }], expected_options: data.options });
       announceBusinessPeriodChange(start_day);
       appMessage.success("当期设置已保存");
       await reload();
+      setEditing(false);
     });
   };
-  return <section className="business-period-settings">
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section className="business-period-settings">
     <ErrorBanner error={error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>
@@ -47,7 +49,7 @@ export function BusinessPeriodSettingsPanel() {
     </div>
     <PermissionGate permission="option-set.manage">
       <FieldConfigScope scope="SYSPERIOD" active>
-        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={loading || write.pending || Boolean(loadError) || needsReload}>
+        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={!editing || loading || write.pending || Boolean(loadError) || needsReload}>
           <div className="business-period-settings__content">
             <div className="business-period-settings__field">
               <CfgItem alwaysActive name="start_day" label="每月起始日" rules={[
@@ -63,11 +65,12 @@ export function BusinessPeriodSettingsPanel() {
               {preview ? <><strong>{`每月 ${startDay} 日开始`}</strong><p>本期：{preview.from} 至 {preview.to}</p></> : <p>输入有效起始日后查看周期</p>}
             </div>
           </div>
-          <div className="business-period-settings__actions">
+          {editing && <Space className="business-period-settings__actions">
             <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存当期设置</PermissionButton>
-          </div>
+            <PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue({ start_day: data!.start }); write.clearError(); setEditing(false); }}>取消</PermissionButton>
+          </Space>}
         </BusinessRegistrationForm>
       </FieldConfigScope>
     </PermissionGate>
-  </section>;
+  </section></Card>;
 }

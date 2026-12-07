@@ -26,6 +26,7 @@ from app.finance.attributes import (
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.shared.operation_operators import validate_optional_operator_ids
+from app.shared.option_archive import archived_option_values
 from app.finance._common import _text
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
@@ -62,12 +63,16 @@ def _assert_editable_studio_cashflow(
     return flow
 
 
-def _validate_studio_expense_enabled(session: Session, direction: str, category: str) -> None:
-    if direction != Direction.OUT.value:
+def _validate_studio_category_enabled(session: Session, direction: str, category: str) -> None:
+    code = "STUDIO_EXPENSE_ITEM" if direction == Direction.OUT.value else "STUDIO_INCOME_ITEM"
+    row = session.scalar(select(OptionSet).where(OptionSet.code == code).with_for_update().execution_options(populate_existing=True))
+    item = next((item for item in (row.options or []) if item.get("value") == category), None) if row else None
+    if item:
+        if item.get("disabled"):
+            raise Validation("费用科目已停用，请重新选择", details={"field": "category"})
         return
-    row = session.scalar(select(OptionSet).where(OptionSet.code == "STUDIO_EXPENSE_ITEM"))
-    if row and any(item.get("value") == category and item.get("disabled") for item in (row.options or [])):
-        raise Validation("费用科目已停用，请重新选择", details={"field": "category"})
+    if category in archived_option_values(session, code):
+        raise Validation("费用科目已删除，请重新选择", details={"field": "category"})
 
 
 def _normalize_studio_cashflow_fields(
@@ -153,7 +158,7 @@ def update_cashflow(
         amount=amount,
     )
     if normalized_direction != flow.direction or label != flow.category:
-        _validate_studio_expense_enabled(session, normalized_direction, label)
+        _validate_studio_category_enabled(session, normalized_direction, label)
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
     effective_extra = merge_form_extra_for_edit(
         session, order_type_code="STUDIOEXP", existing=flow.form_extra, values=form_extra,

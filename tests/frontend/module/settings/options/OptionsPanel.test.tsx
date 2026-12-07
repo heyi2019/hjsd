@@ -24,6 +24,15 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it.each(["STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM"])("%s 已使用科目不能删除，未使用科目可删除", async (code) => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "used", label: "已使用" }, { value: "free", label: "未使用" }], used_values: ["used"] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<OptionDictionarySection code={code} title="科目" allowDisable />, { user: "admin" });
+    const used = (await screen.findByText("已使用")).closest("tr")!;
+    const free = screen.getByText("未使用").closest("tr")!;
+    expect(within(used).getByRole("button", { name: "删除" })).toBeDisabled();
+    expect(within(free).getByRole("button", { name: "删除" })).toBeEnabled();
+  });
   it("编辑字典项时不能删除该项，取消后恢复", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "one", label: "选项甲" }, { value: "two", label: "选项乙" }] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
@@ -296,6 +305,23 @@ describe("OptionDictionarySection", () => {
 });
 
 describe("BusinessPeriodSettingsPanel", () => {
+  it("当期设置编辑取消后恢复原起始日", async () => {
+    vi.clearAllMocks();
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    const input = screen.getByRole("spinbutton", { name: "每月起始日" });
+    expect(input).toBeDisabled();
+    fireEvent.click(edit);
+    fireEvent.change(input, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(input).toHaveValue("16");
+    expect(input).toBeDisabled();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+  });
   it("普通保存失败后保留输入并允许再次保存", async () => {
     vi.clearAllMocks();
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
@@ -305,6 +331,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
     await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     fireEvent.change(input, { target: { value: "10" } });
     fireEvent.blur(input);
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
@@ -325,6 +352,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
     await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     fireEvent.click(screen.getByRole("button", { name: "保存当期设置" }));
     expect(await screen.findByText("配置已被修改，请刷新")).toBeInTheDocument();
     expect(input).toBeDisabled();
@@ -338,10 +366,10 @@ describe("BusinessPeriodSettingsPanel", () => {
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     expect(await screen.findByText("当期起始日配置无效")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存当期设置" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
     await waitFor(() => expect(screen.getByRole("spinbutton", { name: "每月起始日" })).toHaveValue("16"));
-    expect(screen.getByRole("button", { name: "保存当期设置" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled();
   });
   it("保存当期设置时显示进度并阻止重复提交", async () => {
     vi.clearAllMocks();
@@ -352,6 +380,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
     await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     const form = input.closest("form")!;
     await act(async () => { fireEvent.submit(form); });
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledTimes(1));
@@ -370,6 +399,7 @@ describe("BusinessPeriodSettingsPanel", () => {
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     const input = await screen.findByRole("spinbutton", { name: "每月起始日" });
     await waitFor(() => expect(input).toHaveValue("16"));
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
     expect(screen.getByText("每月 16 日开始")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "10" } });
     fireEvent.blur(input);

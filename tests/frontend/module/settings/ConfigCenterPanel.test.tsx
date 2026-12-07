@@ -188,12 +188,20 @@ describe("ConfigCenterPanel", () => {
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("SUPPLIER_SOURCE", "供货渠道甲"));
 
     await ui.click(screen.getByTestId("center-nav-studio-expense-items"));
+    expect(screen.getByRole("tab", { name: "支出" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "收入" })).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: "新增" }));
-    const expenseForm = (await screen.findByRole("button", { name: "保存工作室支出费用科目" })).closest("form")!;
+    const expenseForm = (await screen.findByRole("button", { name: "保存支出科目" })).closest("form")!;
     const expenseInput = within(expenseForm).getByPlaceholderText("请输入名称");
     await ui.type(expenseInput, "办公室用品");
-    await ui.click(screen.getByRole("button", { name: "保存工作室支出费用科目" }));
+    await ui.click(screen.getByRole("button", { name: "保存支出科目" }));
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("STUDIO_EXPENSE_ITEM", "办公室用品"));
+    await ui.click(screen.getByRole("tab", { name: "收入" }));
+    await ui.click(await screen.findByRole("button", { name: "新增" }));
+    const incomeForm = (await screen.findByRole("button", { name: "保存收入科目" })).closest("form")!;
+    await ui.type(within(incomeForm).getByPlaceholderText("请输入名称"), "服务收入");
+    await ui.click(screen.getByRole("button", { name: "保存收入科目" }));
+    await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("STUDIO_INCOME_ITEM", "服务收入"));
   });
 
   it("顶部渲染字段配置、业务分类与编号管理，默认显示业务类型页面", async () => {
@@ -257,7 +265,8 @@ describe("ConfigCenterPanel", () => {
 
     const content = screen.getByTestId("center-content");
     expect(await within(content).findByText("KU_00021")).toBeInTheDocument();
-    expect(content.querySelectorAll(".ant-card")).toHaveLength(0);
+    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
+    expect(within(content).getByRole("heading", { name: "已配置编号序列" })).toBeInTheDocument();
     expect(within(content).queryByRole("heading", { name: "编号序列" })).not.toBeInTheDocument();
   });
 
@@ -280,7 +289,8 @@ describe("ConfigCenterPanel", () => {
     await ui.click(screen.getByTestId("center-nav-business-reminders"));
 
     const content = screen.getByTestId("center-content");
-    expect(content.querySelectorAll(".ant-card")).toHaveLength(0);
+    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
+    expect(within(content).getByRole("heading", { name: "已配置业务提醒" })).toBeInTheDocument();
     expect(within(content).queryByRole("heading", { name: "业务提醒" })).not.toBeInTheDocument();
   });
 

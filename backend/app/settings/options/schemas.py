@@ -77,6 +77,7 @@ class OptionSetOut(BaseModel):
     editable: bool
     options: List[OptionItem] | None = None
     description: str | None = None
+    used_values: List[str] | None = None
 
 class OptionSetListOut(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -238,7 +238,7 @@ _ORDER_EVENT_OPTIONS = [
 def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
     """系统词典不可删除；后端固定取值的词典不受历史 editable 标记影响。"""
     data = json.loads(zlib.decompress(base64.b64decode(_CATALOG_BLOB)))
-    builtins = frozenset(row["code"] for row in data["option_sets"]) | {"BUSINESS_PERIOD", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY}
+    builtins = frozenset(row["code"] for row in data["option_sets"]) | {"BUSINESS_PERIOD", "STUDIO_INCOME_ITEM", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY}
     fixed = frozenset(row["code"] for row in data["option_sets"] if not row.get("editable")) | {
         "ALLOCATION_TYPE", "BUSINESS_PERIOD", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY,
     }
@@ -290,6 +290,11 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
     session.flush()
     existing_options = {row.code: row for row in session.scalars(select(OptionSet)).all()}
     existing_fields = {(row.order_type_code, row.field_key): row for row in session.scalars(select(OrderFormField)).all()}
+    if "STUDIO_INCOME_ITEM" not in existing_options:
+        income = OptionSet(code="STUDIO_INCOME_ITEM", label="收入科目", group="FUND", editable=True,
+                           options=[], created_by=actor, updated_by=actor)
+        session.add(income)
+        existing_options[income.code] = income
     if "BUSINESS_PERIOD" not in existing_options:
         period = OptionSet(code="BUSINESS_PERIOD", label="当期设置", group="BUSINESS", editable=False,
             options=[{"value": "start_day", "label": "16"}], description="每月周期起始日",

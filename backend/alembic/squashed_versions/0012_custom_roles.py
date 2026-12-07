@@ -1,4 +1,4 @@
-"""保存自定义角色并允许账号引用其编码。"""
+"""保存自定义角色，并为已有库补充工作室收入科目。"""
 from alembic import op
 from sqlalchemy import Boolean, Column, inspect, text
 
@@ -12,6 +12,13 @@ def upgrade() -> None:
     from app.domain.users import CustomRole
 
     bind = op.get_bind()
+    bind.execute(text("""
+        INSERT INTO option_sets (code, label, "group", editable, options, created_by, updated_by)
+        VALUES ('STUDIO_INCOME_ITEM', '收入科目', 'FUND', true,
+                '[{"value":"studio_income_item_01","label":"货款"},{"value":"studio_income_item_02","label":"其他"}]'::json,
+                'system', 'system')
+        ON CONFLICT (code) DO NOTHING
+    """))
     CustomRole.__table__.create(bind, checkfirst=True)
     columns = {item["name"] for item in inspect(bind).get_columns("custom_roles")}
     if "is_active" not in columns:

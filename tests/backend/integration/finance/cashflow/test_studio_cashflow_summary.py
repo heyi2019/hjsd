@@ -630,3 +630,86 @@ def test_disabled_studio_expense_item_cannot_create_but_history_remains(seeded_d
     with pytest.raises(Validation, match="已停用"):
         _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="12", category="expense_01")
     assert seeded_db.get(Cashflow, historical.id).category == "expense_01"
+
+
+def test_disabled_studio_income_item_cannot_create_but_history_remains(seeded_db):
+    from app.core.errors import Validation
+    from app.domain.options import OptionSet
+    historical = _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="12", category="studio_income_item_01")
+    row = OptionSet(code="STUDIO_INCOME_ITEM", label="收入科目", group="FUND", editable=True,
+                    options=[{"value": "studio_income_item_01", "label": "货款", "disabled": True}],
+                    created_by="pytest", updated_by="pytest")
+    seeded_db.add(row)
+    seeded_db.flush()
+    with pytest.raises(Validation, match="已停用"):
+        _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="12", category="studio_income_item_01")
+    assert seeded_db.get(Cashflow, historical.id).category == "studio_income_item_01"
+
+
+def test_configured_income_item_label_used_in_cashflow_export(seeded_db):
+    from app.domain.options import OptionSet
+    from app.settings.lists.services.labels import get_value_labels
+    seeded_db.add(OptionSet(code="STUDIO_INCOME_ITEM", label="收入科目", group="FUND", editable=True,
+                            options=[{"value": "studio_income_item_03", "label": "服务收入"}],
+                            created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    assert get_value_labels(seeded_db, "CASHFLOW")["category"]["studio_income_item_03"] == "服务收入"
+
+
+@pytest.mark.parametrize(("direction", "attribute", "code"), [
+    ("IN", "SELF_REVENUE", "STUDIO_INCOME_ITEM"),
+    ("OUT", "OPERATING_EXPENSE", "STUDIO_EXPENSE_ITEM"),
+])
+def test_used_studio_category_cannot_be_deleted(seeded_db, seeded_client, headers, direction, attribute, code):
+    from app.domain.options import OptionSet
+    options = [{"value": "used_01", "label": "已使用"}, {"value": "unused_01", "label": "未使用"}]
+    seeded_db.add(OptionSet(code=code, label="科目", group="FUND", editable=True, options=options, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    _flow(seeded_db, direction=direction, attribute=attribute, amount="12", category="used_01")
+    seeded_db.commit()
+    url = f"/api/option-sets/{code}"
+    loaded = seeded_client.get(url, headers=headers)
+    assert loaded.status_code == 200
+    assert loaded.json()["used_values"] == ["used_01"]
+    rejected = seeded_client.put(url, headers=headers, json={"options": [options[1]], "expected_options": options})
+    assert rejected.status_code in (400, 409, 422)
+    assert "使用" in rejected.text
+    allowed = seeded_client.put(url, headers=headers, json={"options": [options[0]], "expected_options": options})
+    assert allowed.status_code == 200, allowed.text
+
+
+def test_category_used_after_page_load_cannot_be_deleted(seeded_db, seeded_client, headers):
+    from app.domain.options import OptionSet
+    options = [{"value": "income_01", "label": "收入"}]
+    seeded_db.add(OptionSet(code="STUDIO_INCOME_ITEM", label="收入科目", group="FUND", editable=True,
+                            options=options, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    url = "/api/option-sets/STUDIO_INCOME_ITEM"
+    assert seeded_client.get(url, headers=headers).json()["used_values"] == []
+    _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="12", category="income_01")
+    seeded_db.commit()
+    result = seeded_client.put(url, headers=headers, json={"options": [], "expected_options": options})
+    assert result.status_code in (400, 409, 422)
+    assert "使用" in result.text
+
+
+@pytest.mark.parametrize(("direction", "attribute", "code"), [
+    ("IN", "SELF_REVENUE", "STUDIO_INCOME_ITEM"),
+    ("OUT", "OPERATING_EXPENSE", "STUDIO_EXPENSE_ITEM"),
+])
+def test_deleted_studio_category_rejects_new_flows_but_keeps_history(seeded_db, direction, attribute, code):
+    from app.core.errors import Validation
+    from app.domain.options import OptionSet
+    from app.shared.option_archive import archive_option_items
+    from app.finance.cashflow.writes.studio import update_cashflow
+    historical = _flow(seeded_db, direction=direction, attribute=attribute, amount="12", category="old_item_01")
+    seeded_db.add(OptionSet(code=code, label="科目", group="FUND", editable=True, options=[], created_by="pytest", updated_by="pytest"))
+    archive_option_items(seeded_db, code, [{"value": "old_item_01", "label": "旧科目"}], actor="pytest")
+    seeded_db.flush()
+    with pytest.raises(Validation, match="已删除"):
+        _flow(seeded_db, direction=direction, attribute=attribute, amount="12", category="old_item_01")
+    updated = update_cashflow(seeded_db, historical.id, pool_id=historical.pool_id, occurred_on=TODAY,
+                              direction=direction, accounting_attribute=attribute, category="old_item_01",
+                              amount="15", actor="pytest")
+    assert updated.category == "old_item_01"
+    assert updated.amount == Decimal("15")

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { STUDIO_EXPENSE_ITEM_SET } from "../../shared/lib/labels";
+import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
@@ -18,6 +18,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     items: Cashflow[];
   } | null>(null);
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
+  const incomeResource = useOptionSetResource(STUDIO_INCOME_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -97,16 +98,17 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     const request = ++retrySequence.current;
     setRetrying(true);
     if (expenseResource.error) expenseResource.retry();
+    if (incomeResource.error) incomeResource.retry();
     void load().finally(() => {
       if (request !== retrySequence.current) return;
       retryInFlight.current = false;
       setRetrying(false);
     });
-  }, [expenseResource.error, expenseResource.retry, load]);
+  }, [expenseResource.error, expenseResource.retry, incomeResource.error, incomeResource.retry, load]);
 
-  const combinedError = error ?? expenseResource.error;
-  const waitingForOptions = periodState.ready && active && expenseResource.options === null;
-  return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [],
-    loading: !combinedError && (loading || expenseResource.loading || waitingForOptions), error: combinedError,
+  const combinedError = error ?? expenseResource.error ?? incomeResource.error;
+  const waitingForOptions = periodState.ready && active && (expenseResource.options === null || incomeResource.options === null);
+  return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [], incomeItems: incomeResource.options ?? [],
+    loading: !combinedError && (loading || expenseResource.loading || incomeResource.loading || waitingForOptions), error: combinedError,
     category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef };
 }

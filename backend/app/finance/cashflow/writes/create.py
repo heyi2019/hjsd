@@ -31,7 +31,7 @@ from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.order_access import get_order
 from app.shared.form_field_rules import validate_form_extra
 from app.finance._common import _text
-from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields, _validate_studio_expense_enabled
+from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields, _validate_studio_category_enabled
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
 
 
@@ -131,7 +131,7 @@ def create_cashflow(
             category=label, amount=amount,
         )
         if not payroll_generated:
-            _validate_studio_expense_enabled(session, direction, label)
+            _validate_studio_category_enabled(session, direction, label)
     else:
         money = positive_amount(amount, field="amount")
     operator_ids = _validate_operator_user_ids(session, operator_user_ids)

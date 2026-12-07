@@ -26,6 +26,7 @@ export interface OptionSet {
   editable: boolean;
   options: OptionItem[] | null;
   description?: string | null;
+  used_values?: string[] | null;
 }
 
 export interface OptionSetList {

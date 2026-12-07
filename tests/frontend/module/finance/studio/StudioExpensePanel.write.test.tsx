@@ -385,5 +385,20 @@ describe("StudioExpensePanel：工作室支出", () => {
     });
   });
 
+  it("登记收入使用配置的收入科目", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "STUDIO_INCOME_ITEM"
+      ? { ...set, options: [{ value: "studio_income_item_03", label: "服务收入" }] } : set) } as never);
+    resolveMockOnce(vi.mocked(cashflowsApi.create), { id: 800 });
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
+    const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+    await pickSelect(modal, 0, /经营主池/);
+    await pickDirection(modal, "收入");
+    await pickSelect(modal, 1, /服务收入/);
+    await ui.type(modal.querySelector("#amount") ?? modal, "800.00");
+    await ui.click(screen.getByRole("button", { name: /登记入账/ }));
+    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ direction: "IN", category: "studio_income_item_03" }), expect.anything()));
+  });
+
 
 });

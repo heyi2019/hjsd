@@ -142,7 +142,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          登记后合约进入违约状态，仅可继续收款或关闭，不可再交付。
+          登记后合约进入违约状态，可继续收款或登记回收，不可再交付。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-default"

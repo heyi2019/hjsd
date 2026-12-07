@@ -75,7 +75,7 @@ class CustomerDraftInput(ParticipantDraft):
 
 class CounterpartyIdentityInput(ParticipantDraft):
     display_name: str = Field(min_length=1, max_length=128)
-    type: str = Field(min_length=1, max_length=32)
+    type: str = Field(min_length=1, max_length=64)
 
 
 class CounterpartyDraftInput(CounterpartyIdentityInput):

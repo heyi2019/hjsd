@@ -12,7 +12,7 @@ type CounterpartyRow = Awaited<ReturnType<typeof counterpartiesApi.options>>[num
 const counterpartyLabel = (row: CounterpartyRow) => `${row.counterparty_no} · ${row.display_name}`;
 
 export function CounterpartyField({ required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction }: { required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void }) {
-  const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(fixedType, keyword), [fixedType]);
+  const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(undefined, keyword), []);
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("counterparty", findCounterparties, counterpartyLabel, false);
   const types = useOptionSetResource("COUNTERPARTY_TYPE", creating);
@@ -23,7 +23,8 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
     if (!creating) { initialized.current = false; return; }
     if (initialized.current || !types.options) return;
     initialized.current = true;
-    const defaultType = types.options.find((item) => (fixedType ? item.value === fixedType : item.is_default) && !item.disabled);
+    const allowed = types.options.filter((item) => !item.disabled);
+    const defaultType = allowed.find((item) => item.is_default) ?? allowed[0];
     if (defaultType && !form.isFieldTouched(["counterparty_input", "type"]) && !form.getFieldValue(["counterparty_input", "type"])) {
       form.setFieldValue(["counterparty_input", "type"], defaultType.value);
     }
@@ -51,7 +52,7 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
             ? Promise.resolve() : Promise.reject(new Error("请选择可用的合作方分类"));
         } }]}
         extra={types.error && <ErrorBanner error={types.error} onRetry={types.retry} />}>
-        <Select placeholder="请选择类型" loading={types.loading} disabled={Boolean(fixedType)} options={fixedType ? (types.options ?? []).filter((item) => item.value === fixedType) : types.options ?? []} />
+        <Select placeholder="请选择类型" loading={types.loading} disabled={types.options === null} options={types.options ?? []} />
       </Form.Item>
       <Form.Item name={["counterparty_input", "source"]} label="合作方来源" preserve={false}
         rules={[{ required: true, message: "请选择合作方来源" }, { validator: (_rule, value) => {

@@ -17,7 +17,6 @@ from app.shared.numbering import allocate_number
 from app.domain.enums import (
     AuditAction,
     CounterpartyStatus,
-    CounterpartyType,
     EntityType,
     SequenceKey,
 )
@@ -53,13 +52,10 @@ def create_counterparty(
     name = required_text(
         display_name, message="合作方名称必填", field="display_name"
     )
-    try:
-        CounterpartyType(type)
-    except ValueError as exc:
-        raise Validation(
-            f"合作方类型必须为 {CounterpartyType.values()}",
-            details={"field": "type", "value": type},
-        ) from exc
+    types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE").with_for_update().execution_options(populate_existing=True))
+    allowed = {item.get("value") for item in types.options or []} if types is not None else {"PEER", "SUPPLIER", "PLATFORM"}
+    if type not in allowed:
+        raise Validation("合作方类型无效，请重新选择", details={"field": "type", "value": type})
 
     _validate_option_enabled(session, "COUNTERPARTY_TYPE", type, "合作方类型")
     _validate_option_enabled(session, "SUPPLIER_SOURCE", source, "供货方来源")
@@ -199,9 +195,7 @@ def set_counterparty_status(
     return item
 
 
-def assert_counterparty_usable(
-    session: Session, counterparty_id: int, *, expected_type: str | None = None
-) -> Counterparty:
+def assert_counterparty_usable(session: Session, counterparty_id: int) -> Counterparty:
     item = get_counterparty(session, counterparty_id, for_share=True)
     if item.status != CounterpartyStatus.ACTIVE.value:
         raise Validation(
@@ -209,10 +203,7 @@ def assert_counterparty_usable(
             code=ErrorCode.COUNTERPARTY_DISABLED,
             details={"counterparty_no": item.counterparty_no, "status": item.status},
         )
-    if expected_type and item.type != expected_type:
-        raise Validation(
-            f"合作方类型应为 {expected_type}，实际为 {item.type}",
-            code=ErrorCode.PARTICIPANT_ROLE_INVALID,
-            details={"counterparty_no": item.counterparty_no, "type": item.type},
-        )
+    types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE").execution_options(populate_existing=True))
+    if types is not None and not any(option.get("value") == item.type and not option.get("disabled") for option in types.options or []):
+        raise Validation("合作方类型已停用，请重新选择", details={"field": "type", "value": item.type})
     return item

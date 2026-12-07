@@ -232,6 +232,20 @@ def test_seeded_customer_and_yes_no_options_use_codes(seeded_db):
     assert by_key["has_secondary"] == [{"value": "Y", "label": "有"}, {"value": "N", "label": "无"}]
     assert by_key["wallet_realname"] == [{"value": "N", "label": "未注销"}, {"value": "Y", "label": "已注销"}]
 
+@pytest.mark.parametrize(("first", "second"), [("是", "有"), ("否", "无")])
+def test_deleted_fixed_boolean_code_is_not_reused(client, headers, first, second):
+    created = client.post(OPTION_SETS, json={"code": "TEST_BOOLEAN_ARCHIVE", "label": "测试词典"}, headers=headers)
+    assert created.status_code == 201, created.text
+    url = f"{OPTION_SETS}/TEST_BOOLEAN_ARCHIVE"
+    added = client.post(f"{url}/items", json={"label": first}, headers=headers)
+    assert added.status_code == 201, added.text
+    assert _put_options(client, url, json={"options": []}, headers=headers).status_code == 200
+    reused = client.post(f"{url}/items", json={"label": second}, headers=headers)
+    assert reused.status_code in (400, 409, 422)
+    assert "已删除" in reused.text
+    assert client.get(url, headers=headers).json()["options"] == []
+
+
 def test_new_customer_source_can_be_default(seeded_client, seeded_db, headers):
     from scripts.test_example_seed import seed_example_catalog
     seed_catalog(seeded_db, actor="pytest")

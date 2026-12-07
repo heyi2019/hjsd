@@ -112,7 +112,7 @@ def create_counterparty(
     item = parties_create_counterparty(
         db,
         display_name=payload.display_name,
-        type=payload.type.value,
+        type=payload.type,
         actor=_actor(user),
         contact_name=payload.contact_name,
         phone=payload.phone,

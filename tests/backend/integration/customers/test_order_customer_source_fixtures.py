@@ -172,6 +172,34 @@ def test_pickup_selected_supplier_source_triggers_order_conditional_fields(seede
     assert response.status_code == 201, response.text
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_pickup_accepts_custom_peer_type(seeded_client, seeded_db, headers, existing):
+    from app.domain.parties import OrderCounterpartyRole
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+
+    seed_catalog(seeded_db, actor="pytest")
+    seeded_db.commit()
+    created = seeded_client.post("/api/option-sets/COUNTERPARTY_TYPE/items", headers=headers,
+                                 json={"label": "合作商"})
+    assert created.status_code == 201, created.text
+    type_code = next(item["value"] for item in created.json()["options"] if item["label"] == "合作商")
+    assert type_code.startswith("counterparty_type_")
+    payload = _base_payload("TH")
+    payload["form_extra"] = {"business_responsible_ids": [1]}
+    if existing:
+        party = create_counterparty(seeded_db, display_name="合作商甲", type=type_code, actor="pytest")
+        seeded_db.commit()
+        payload["counterparty_input"] = {"display_name": "合作商甲", "type": "PEER", "role": "PEER",
+                                         "resolution": {"action": "USE", "record_id": party.id}}
+    else:
+        payload["counterparty_input"] = {"display_name": "合作商甲", "type": type_code, "role": "PEER"}
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+    link = seeded_db.scalar(select(OrderCounterpartyRole).where(OrderCounterpartyRole.order_id == response.json()["id"]))
+    assert link is not None and link.role == "PEER"
+    assert seeded_db.get(Counterparty, link.counterparty_id).type == type_code
+
+
 
 # ------------------------------------------------------------------ 三类建单：落库级断言
 @pytest.mark.parametrize(

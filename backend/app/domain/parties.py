@@ -28,7 +28,6 @@ from app.domain.base import AuditMixin, TimestampMixin
 from app.core.money import Amount
 from app.domain.enums import (
     CounterpartyStatus,
-    CounterpartyType,
     CustomerRole,
     CustomerStatus,
     LeadStatus,
@@ -124,10 +123,6 @@ class Counterparty(Base, AuditMixin):
     __tablename__ = "counterparties"
     __table_args__ = (
         CheckConstraint(
-            f"type IN {CounterpartyType.values()!r}".replace("[", "(").replace("]", ")"),
-            name="counterparty_type_valid",
-        ),
-        CheckConstraint(
             f"status IN {CounterpartyStatus.values()!r}"
             .replace("[", "(").replace("]", ")"),
             name="counterparty_status_valid",
@@ -139,7 +134,7 @@ class Counterparty(Base, AuditMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     counterparty_no: Mapped[str] = mapped_column(String(32), nullable=False)
     display_name: Mapped[str] = mapped_column(String(128), nullable=False)
-    type: Mapped[str] = mapped_column(String(16), nullable=False)
+    type: Mapped[str] = mapped_column(String(64), nullable=False)
     contact_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     wechat: Mapped[str | None] = mapped_column(String(128), nullable=True)

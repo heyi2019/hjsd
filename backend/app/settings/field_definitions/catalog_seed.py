@@ -242,7 +242,7 @@ def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
     fixed = frozenset(row["code"] for row in data["option_sets"] if not row.get("editable")) | {
         "ALLOCATION_TYPE", "BUSINESS_PERIOD", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY,
     }
-    return builtins, fixed - {"LEAD_TYPE", "POOL_TYPE"}
+    return builtins, fixed - {"LEAD_TYPE", "POOL_TYPE", "COUNTERPARTY_TYPE"}
 
 
 def accounting_attribute_options() -> list[dict[str, str]]:
@@ -255,7 +255,7 @@ def accounting_attribute_options() -> list[dict[str, str]]:
 
 def _normalized_option_set(values: dict) -> dict:
     """Return the current option dictionary without retired business concepts."""
-    if values.get("code") in {"LEAD_TYPE", "POOL_TYPE"}:
+    if values.get("code") in {"LEAD_TYPE", "POOL_TYPE", "COUNTERPARTY_TYPE"}:
         return {**values, "editable": True}
     if values.get("code") == "POOL_STATUS":
         labels = {"ACTIVE": "启用", "DISABLED": "停用"}
@@ -321,6 +321,8 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
         item = OptionSet(**values)
         session.add(item)
         existing_options[item.code] = item
+    from app.settings.field_definitions.sequences import initialize_editable_option_sequences
+    initialize_editable_option_sequences(session)
     for values in data["order_form_fields"]:
         # 已下线配置不再由新库种子创建。
         if values["order_type_code"] in RETIRED_FORM_SCOPES:

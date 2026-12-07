@@ -95,7 +95,6 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             columns={[
               { title: "订单", dataIndex: "order_no" },
               { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
-              { title: "角色", render: (_value, row) => row.roles.map((role) => configurableLabel("COUNTERPARTY_TYPE", role)).join("、") || "-" },
               { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
               { title: "日期", dataIndex: "trade_date" },
               { title: "利润", dataIndex: "profit", render: (_value, row) => money(row.profit) },

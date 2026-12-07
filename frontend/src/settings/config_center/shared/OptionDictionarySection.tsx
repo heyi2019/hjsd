@@ -44,7 +44,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   useReferenceRefresh("optionSets", refreshFromOtherPage, true);
   useReferenceRefresh("formFields", refreshFromOtherPage, true);
   const rows: OptionItem[] = loaded?.rows ?? [];
-  const usageRequired = code === "STUDIO_EXPENSE_ITEM" || code === "STUDIO_INCOME_ITEM";
+  const usageRequired = code === "STUDIO_EXPENSE_ITEM" || code === "STUDIO_INCOME_ITEM" || code === "COUNTERPARTY_TYPE";
   const error = mutationError ?? loadError;
   const canEdit = !loading && !saving && !error && loaded !== null;
   const reloadSection = useCallback(async () => {

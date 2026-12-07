@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, model_seriali
 from app.business.orders.participant_schema import CounterpartyIdentityInput, CustomerDraftInput, ParticipantResolution
 from app.core.money import to_money
 from app.core.schemas import DatabaseId, RequestModel
-from app.domain.enums import CashflowLedgerType, CounterpartyType
+from app.domain.enums import CashflowLedgerType
 from app.finance.deposits._shared import deposit_available_actions
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
@@ -17,7 +17,7 @@ class DepositCounterpartyResolution(ParticipantResolution):
 
 
 class DepositCounterpartyInput(CounterpartyIdentityInput):
-    type: CounterpartyType
+    type: str = Field(min_length=1, max_length=64)
     source: str | None = Field(default=None, max_length=64)
     extra_values: dict[str, Any] | None = None
     resolution: DepositCounterpartyResolution | None = None

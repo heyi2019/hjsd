@@ -117,7 +117,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "counterparty-profile",
     label: "合作方建档",
-    summary: "维护供货方来源选项和合作方类型名称",
+    summary: "维护供货方来源和合作方类型",
     group: "MASTER",
     entityTypes: [],
     optionSetCodes: ["SUPPLIER_SOURCE", "COUNTERPARTY_TYPE"],

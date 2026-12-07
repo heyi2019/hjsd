@@ -46,7 +46,7 @@ def add_counterparty_role(
     """向已有订单追加合作方角色（详情编辑使用）。"""
     order = get_order(session, order_id, user)
     _validate_participant_roles(order.order_type, [], [(counterparty_id, role)])
-    assert_counterparty_usable(session, counterparty_id, expected_type=role)
+    assert_counterparty_usable(session, counterparty_id)
     session.flush()
 
     inserted = session.scalar(

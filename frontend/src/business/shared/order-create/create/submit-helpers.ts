@@ -113,9 +113,9 @@ export function buildCounterpartyInput(args: {
 }) {
   const { values, isTh } = args;
   if (!isTh) return undefined;
-  const draft = values.counterparty_input as { display_name?: string; source?: string; extra_values?: Record<string, unknown> } | undefined;
+  const draft = values.counterparty_input as { display_name?: string; type?: string; source?: string; extra_values?: Record<string, unknown> } | undefined;
   if (values.counterparty_mode === "new" && draft?.display_name?.trim()) {
-    return { ...draft, display_name: draft.display_name.trim(), type: "PEER", role: "PEER",
+    return { ...draft, display_name: draft.display_name.trim(), type: draft.type ?? "PEER", role: "PEER",
       contact_name: values.supplier_contact_name as string | undefined, phone: values.supplier_phone as string | undefined,
       wechat: values.supplier_wechat as string | undefined, qq: values.supplier_qq as string | undefined,
       note: values.supplier_note as string | undefined };

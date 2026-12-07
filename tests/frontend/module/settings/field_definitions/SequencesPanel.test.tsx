@@ -96,11 +96,44 @@ describe("SequencesPanel", () => {
       { sequence_key: "OPTION_11111111111111111111111111111111", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户来源", display_prefix: "customer_source_" },
       { sequence_key: "OPTION_22222222222222222222222222222222", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户建档 · 常玩品类", display_prefix: "game_preference_" },
       { sequence_key: "OPTION_33333333333333333333333333333333", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "供货方来源", display_prefix: "supplier_source_" },
+      { sequence_key: "OPTION_44444444444444444444444444444444", prefix: "D", padding: 2, current_value: 0, next_number: "D01", display_label: "合作方类型", display_prefix: "counterparty_type_" },
     ]);
     renderLight(<SequencesPanel />, { user: "admin" });
     expect(await screen.findByRole("row", { name: /客户建档 · 客户来源/ })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /客户建档 · 常玩品类/ })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /合作方建档 · 供货方来源/ })).toBeInTheDocument();
+    const typeRow = screen.getByRole("row", { name: /合作方建档 · 合作方类型/ });
+    expect(within(typeRow).getByText("counterparty_type_01")).toBeInTheDocument();
+  });
+
+  it("资金账户类型序列展示账户类型名称和预计编码", async () => {
+    vi.mocked(sequencesApi.list).mockResolvedValue([
+      { sequence_key: "OPTION_11111111111111111111111111111111", prefix: "D", padding: 2,
+        current_value: 0, next_number: "D01", display_label: "资金池用途类型", display_prefix: "pool_type_" },
+    ]);
+    renderLight(<SequencesPanel />, { user: "admin" });
+    const row = await screen.findByRole("row", { name: /资金账户 · 账户类型/ });
+    expect(within(row).getByText("pool_type_01")).toBeInTheDocument();
+  });
+
+  it("业务主数据按配置来源归拢，保留无法识别的序列", async () => {
+    vi.mocked(sequencesApi.list).mockResolvedValue([
+      { sequence_key: "OPTION_11111111111111111111111111111111", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户建档 · 常玩品类", display_prefix: "game_category_" },
+      { sequence_key: "OPTION_22222222222222222222222222222222", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "包赔类型", display_prefix: "compensation_type_" },
+      { sequence_key: "OPTION_33333333333333333333333333333333", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "客户来源", display_prefix: "customer_source_" },
+      { sequence_key: "OPTION_44444444444444444444444444444444", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: "经手平台", display_prefix: "intermediary_platform_" },
+      { sequence_key: "OPTION_00000000000000000000000000000000", prefix: "D", padding: 2, current_value: 1, next_number: "D02", display_label: null, display_prefix: null },
+    ]);
+    renderLight(<SequencesPanel />, { user: "admin" });
+    await screen.findByText("客户建档 · 常玩品类");
+    const table = screen.getByLabelText("编号序列");
+    const labels = within(table).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent);
+    const indexes = (prefix: string) => labels.flatMap((label, index) => label?.startsWith(prefix) ? [index] : []);
+    expect(indexes("客户建档")).toHaveLength(2);
+    expect(indexes("中介业务配置")).toHaveLength(2);
+    expect(indexes("客户建档")[1] - indexes("客户建档")[0]).toBe(1);
+    expect(indexes("中介业务配置")[1] - indexes("中介业务配置")[0]).toBe(1);
+    expect(labels[labels.length - 1]).toBe("OPTION_00000000000000000000000000000000");
   });
 
   it("保留后端返回的未识别序列", async () => {

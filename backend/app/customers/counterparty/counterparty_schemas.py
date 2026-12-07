@@ -6,7 +6,6 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.schemas import PageOut, RequestModel
-from app.domain.enums import CounterpartyType
 
 
 class CounterpartyOptionOut(BaseModel):
@@ -21,7 +20,7 @@ class CounterpartyCreate(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     display_name: str = Field(min_length=1, max_length=128)
-    type: CounterpartyType
+    type: str = Field(min_length=1, max_length=64)
     contact_name: str | None = None
     phone: str | None = None
     wechat: str | None = None

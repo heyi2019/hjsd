@@ -24,6 +24,17 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it("新增合作方类型只需填写名称", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [], used_values: [] } as never);
+    vi.mocked(optionSetsApi.addItem).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<OptionDictionarySection code="COUNTERPARTY_TYPE" title="合作方类型" allowDisable allowDefault />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "新增" }));
+    fireEvent.change(screen.getByPlaceholderText("请输入名称"), { target: { value: "合作商" } });
+    expect(screen.queryAllByText("业务角色")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "保存合作方类型" }));
+    await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("COUNTERPARTY_TYPE", "合作商"));
+  });
   it.each(["STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM"])("%s 已使用科目不能删除，未使用科目可删除", async (code) => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "used", label: "已使用" }, { value: "free", label: "未使用" }], used_values: ["used"] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);

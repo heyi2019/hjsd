@@ -52,7 +52,9 @@ beforeEach(() => {
   vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue([]);
   vi.spyOn(orderFormFieldsApi, "list").mockResolvedValue([]);
   vi.spyOn(orderFormFieldsApi, "listSectionLabels").mockResolvedValue({});
-  vi.spyOn(optionSetsApi, "list").mockResolvedValue(optionSetList());
+  vi.spyOn(optionSetsApi, "list").mockResolvedValue(optionSetList([
+    { id: 1, code: "COUNTERPARTY_TYPE", label: "合作方类型", group: "CUSTOMER", editable: true, options: [{ value: "PEER", label: "同行" }] },
+  ]));
   vi.spyOn(gameTypesApi, "list").mockResolvedValue([]);
   vi.spyOn(customersApi, "options").mockResolvedValue([]);
   vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
@@ -436,7 +438,7 @@ describe("OrderDetail", () => {
     await userEvent.type(select, "末尾同行");
     await userEvent.click(screen.getByRole("button", { name: /新建合作方/ }));
     await waitFor(() => expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "counterparty", entity_id: 99, role: "PEER", display_name: "末尾同行" }));
-    expect(options).toHaveBeenCalledWith("PEER", "末尾同行", true);
+    expect(options).toHaveBeenCalledWith(undefined, "末尾同行", true);
     expect(create).not.toHaveBeenCalled();
     expect(screen.getByText("历史合作方", { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
@@ -450,7 +452,7 @@ describe("OrderDetail", () => {
     const select = await screen.findByRole("combobox", { name: "选择合作方" });
     await waitFor(() => expect(select).toBeEnabled());
     await userEvent.type(select, "旧");
-    await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", "旧"));
+    await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, "旧"));
     await userEvent.clear(select);
     await userEvent.type(select, "新");
     expect(await screen.findByRole("option", { name: /新渠道/ })).toBeInTheDocument();
@@ -458,7 +460,7 @@ describe("OrderDetail", () => {
     expect(screen.queryByRole("option", { name: /旧渠道/ })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: /新渠道/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("option", { name: /新渠道/ }));
-    await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", ""));
+    await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, ""));
     expect(screen.getByText(/新渠道/, { selector: ".ant-select-selection-item-content" })).toBeInTheDocument();
   });
 

@@ -12,6 +12,7 @@ from app.core.like_pattern import like_contains
 from app.domain.enums import CounterpartyStatus
 from app.domain.parties import Counterparty
 from app.shared.user_identity import actor_names
+from app.domain.options import OptionSet
 from .._common import apply_created_range
 
 
@@ -66,6 +67,10 @@ def list_counterparty_options(session: Session, *, type: str | None = None, keyw
     stmt = select(Counterparty.id, Counterparty.counterparty_no, Counterparty.display_name).where(
         Counterparty.status == CounterpartyStatus.ACTIVE.value,
     )
+    types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE"))
+    if types is not None:
+        enabled = [item["value"] for item in types.options or [] if isinstance(item, dict) and not item.get("disabled") and "value" in item]
+        stmt = stmt.where(Counterparty.type.in_(enabled))
     if type:
         stmt = stmt.where(Counterparty.type == type)
     if exact:

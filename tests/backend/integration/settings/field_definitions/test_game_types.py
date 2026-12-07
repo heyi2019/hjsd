@@ -83,6 +83,21 @@ def test_update_game_type_writes_channel_regions(seeded_db):
     assert audit.after_json["channel_regions"] == expected
 
 
+@pytest.mark.parametrize("sequence_exists", [False, True])
+def test_new_channel_skips_existing_and_archived_codes_when_sequence_is_stale(seeded_db, sequence_exists):
+    from app.shared.numbering import ensure_sequence
+    from app.shared.game_references import archive_game_references
+    game = list_game_types(seeded_db)[0]
+    game.channel_regions = [{"value": "channel_14", "label": "旧渠道"}]
+    archive_game_references(seeded_db, [{"value": "channel_21", "label": "已删除渠道"}], actor="pytest")
+    if sequence_exists:
+        sequence = ensure_sequence(seeded_db, "GAME_CHANNEL", "channel_", 2)
+        sequence.current_value = 1
+    seeded_db.flush()
+    created = create_game_type(seeded_db, name="新增游戏", actor="pytest", channel_regions=[{"label": "新渠道"}])
+    assert created.channel_regions == [{"value": "channel_22", "label": "新渠道"}]
+
+
 def test_game_type_delete_is_an_enumerated_audited_action(seeded_db):
     from app.domain.enums import AuditAction
     from app.domain.options import OptionSet

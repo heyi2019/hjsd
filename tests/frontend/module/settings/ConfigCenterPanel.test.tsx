@@ -128,21 +128,19 @@ describe("ConfigCenterPanel", () => {
       options: [{ value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }, { value: "PLATFORM", label: "平台" }] },
     { code: "LEAD_TYPE", group: "客户建档", title: "需求类型", renamed: "定向找号",
       options: [{ value: "FIND_ACCOUNT", label: "找号" }, { value: "SELL_ACCOUNT", label: "卖号" }, { value: "SPECIFIC_SEARCH", label: "指定搜索" }] },
-  ])("$title只允许修改显示名称，保留原编码和顺序", async ({ code, group, title, renamed, options }) => {
+  ])("$title可以修改显示名称，保留原编码和顺序", async ({ code, group, title, renamed, options }) => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
-    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, editable: false, options }));
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, editable: code === "COUNTERPARTY_TYPE", options }));
     const ui = userEvent.setup();
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     expect(screen.queryByRole("button", { name: title })).toBeNull();
     await ui.click(screen.getByRole("button", { name: group }));
     await ui.click(screen.getByRole("tab", { name: title }));
     const panel = within(screen.getByTestId("center-content"));
-    const firstRow = (await panel.findByText(options[0].label)).closest("tr")!;
-    if (code === "LEAD_TYPE") expect(panel.getByRole("button", { name: "新增" })).toBeEnabled();
-    else expect(panel.queryByRole("button", { name: "新增" })).toBeNull();
+    const firstRow = (await panel.findAllByText(options[0].label))[0].closest("tr")!;
+    expect(panel.getByRole("button", { name: "新增" })).toBeEnabled();
     await ui.click(within(firstRow).getByText("编辑"));
-    if (code === "COUNTERPARTY_TYPE") expect(panel.queryByRole("button", { name: "删除" })).toBeNull();
     const input = panel.getByDisplayValue(options[0].label);
     await ui.clear(input);
     await ui.type(input, renamed);
@@ -164,7 +162,7 @@ describe("ConfigCenterPanel", () => {
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByRole("button", { name: "合作方建档" }));
     await ui.click(screen.getByRole("tab", { name: tab }));
-    const row = (await screen.findByText(label)).closest("tr")!;
+    const row = (await screen.findAllByText(label))[0].closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "停用" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
       options: [{ value, label, disabled: true }], expected_options: options,

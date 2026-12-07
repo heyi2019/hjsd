@@ -39,6 +39,9 @@ const isOptionSequence = (key: string) => /^OPTION_[a-f0-9]{32}$/.test(key);
 function sequenceLabel(row: DocumentSequence): string {
   if (!row.display_label) return configurableLabel("SEQUENCE_KEY", row.sequence_key, SEQUENCE_KEY_LABEL);
   if (row.display_label.includes(" · ")) return row.display_label;
+  if (row.display_prefix === "studio_expense_item_") return "工作室费用科目 · 支出科目";
+  if (row.display_prefix === "studio_income_item_") return "工作室费用科目 · 收入科目";
+  if (row.display_prefix === "pool_type_") return "资金账户 · 账户类型";
   if (row.display_prefix === "team_") return `人员与团队 · ${row.display_label}`;
   const item = SETTINGS_ITEMS.find((entry) => entry.group === "MASTER" && entry.optionSetCodes?.some(
     (code) => `${code.toLowerCase()}_` === row.display_prefix,
@@ -95,6 +98,21 @@ export function SequencesPanel() {
   sequenceRows.push(...rows
     .filter((row) => !coveredKeys.has(row.sequence_key))
     .map((row) => makeRow(row, isOptionSequence(row.sequence_key) ? "业务主数据" : "其他／待核对")));
+  const masterRows = sequenceRows.filter((row) => row.group === "业务主数据");
+  const sourceOrder = SETTINGS_ITEMS.filter((item) => item.group === "MASTER" || item.group === "ORG")
+    .map((item) => item.label);
+  const sourceIndex = (row: SequenceRow) => {
+    const index = sourceOrder.indexOf(row.label.split(" · ")[0]);
+    return index < 0 ? sourceOrder.length : index;
+  };
+  masterRows.sort((a, b) => sourceIndex(a) - sourceIndex(b)
+    || Number(isOptionSequence(a.sequence_key) && !a.display_label) - Number(isOptionSequence(b.sequence_key) && !b.display_label)
+    || a.label.localeCompare(b.label, "zh-CN"));
+  const arrangedRows = [
+    ...sequenceRows.filter((row) => row.group !== "业务主数据" && row.group !== "其他／待核对"),
+    ...masterRows,
+    ...sequenceRows.filter((row) => row.group === "其他／待核对"),
+  ];
 
   return (
     <Card className="glass sequences-panel" title={<h3 className="ui-card-heading">已配置编号序列</h3>}>
@@ -111,7 +129,7 @@ export function SequencesPanel() {
             className="settings-summary-records" mobileSummary={["label", "current_value", "next_number"]}
             ariaLabel="编号序列"
             columns={columns}
-            rows={sequenceRows}
+            rows={arrangedRows}
             rowKey="sequence_key"
             loading={loading}
             page={1}

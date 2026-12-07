@@ -1,16 +1,19 @@
 """游戏类型标准主数据服务。"""
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
-from app.shared.numbering import allocate_number, ensure_sequence
-from app.shared.game_references import archive_game_references
+from app.shared.numbering import MAX_SEQUENCE_VALUE, allocate_number, ensure_sequence
+from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
-from app.domain.foundation import GameTypeOption
+from app.domain.foundation import DocumentSequence, GameTypeOption
+from app.domain.options import OptionSet
 from ._common import _non_negative_int, _required_name, _snapshot
 
 
@@ -56,6 +59,18 @@ def _channel_regions(session: Session, regions: list[dict[str, str]], existing: 
     result: list[dict[str, str]] = []
     labels: set[str] = set()
     values: set[str] = set()
+    if any(not region.get("value") for region in regions):
+        session.flush()
+        all_regions = session.scalars(select(GameTypeOption.channel_regions)).all()
+        archive = session.scalar(select(OptionSet.options).where(OptionSet.code == GAME_REFERENCE_ARCHIVE)) or []
+        old_values = [item.get("value") for group in [*all_regions, archive] for item in (group or []) if isinstance(item, dict)]
+        highest = max((int(match.group(1)) for value in old_values if isinstance(value, str)
+                       and (match := re.fullmatch(r"channel_([0-9]+)", value))), default=0)
+        if highest >= MAX_SEQUENCE_VALUE:
+            raise Validation("渠道编号已达上限，请联系管理员处理")
+        ensure_sequence(session, "GAME_CHANNEL", "channel_", 2)
+        session.execute(update(DocumentSequence).where(DocumentSequence.sequence_key == "GAME_CHANNEL",
+                                                      DocumentSequence.current_value < highest).values(current_value=highest))
     for region in regions:
         label = _required_name(region.get("label"), field="channel_regions.label")
         if label in labels:
@@ -66,7 +81,6 @@ def _channel_regions(session: Session, regions: list[dict[str, str]], existing: 
             if value not in previous or value in values:
                 raise Validation("渠道／区服编码无效或重复", details={"value": value})
         else:
-            ensure_sequence(session, "GAME_CHANNEL", "channel_", 2)
             value = allocate_number(session, "GAME_CHANNEL")
         values.add(value)
         result.append({"value": value, "label": label})

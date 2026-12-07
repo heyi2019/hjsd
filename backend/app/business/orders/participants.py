@@ -29,7 +29,8 @@ def _choose[T: (Customer, Counterparty)](
     session.execute(select(func.pg_advisory_xact_lock(lock_key)))
     stmt = select(model).where(model.display_name == draft.display_name)
     if isinstance(draft, CounterpartyIdentityInput):
-        stmt = stmt.where(Counterparty.type == draft.type)
+        if not (getattr(draft, "role", None) and draft.resolution and draft.resolution.action == "USE"):
+            stmt = stmt.where(Counterparty.type == draft.type)
     else:
         scope = owner_scope_filter(Customer.owner_id, user, session)
         if scope is not None:

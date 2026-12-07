@@ -40,6 +40,7 @@ EXPECTED_HEAD = "0012"
 
 @pytest.mark.parametrize("existing", [False, True])
 def test_income_options_upgrade_preserves_existing_configuration(migration_db, existing):
+    from app.shared.option_codes import option_sequence_key
     engine, _target, env = migration_db
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM option_sets WHERE code = 'STUDIO_INCOME_ITEM'"))
@@ -54,9 +55,63 @@ def test_income_options_upgrade_preserves_existing_configuration(migration_db, e
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         options = connection.execute(text("SELECT options FROM option_sets WHERE code = 'STUDIO_INCOME_ITEM'")).scalar_one()
+        sequence = connection.execute(text("SELECT current_value FROM document_sequences WHERE sequence_key = :key"),
+                                      {"key": option_sequence_key("option-set:STUDIO_INCOME_ITEM")}).scalar_one()
     assert options == ([{"value": "custom_01", "label": "自定义"}] if existing else [
         {"value": "studio_income_item_01", "label": "货款"}, {"value": "studio_income_item_02", "label": "其他"},
     ])
+    assert sequence == (0 if existing else 2)
+
+
+def test_income_sequence_upgrade_covers_archived_codes_without_decreasing(migration_db):
+    from app.shared.option_codes import option_sequence_key
+    engine, _target, env = migration_db
+    key = option_sequence_key("option-set:STUDIO_INCOME_ITEM")
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE document_sequences SET current_value = 17 WHERE sequence_key = :key"), {"key": key})
+        connection.execute(text("""
+            INSERT INTO option_sets (code, label, "group", editable, options, created_by, updated_by)
+            VALUES ('OPTION_ITEM_ARCHIVE', '历史字典选项', 'SYSTEM', false,
+                    '[{"value":"STUDIO_INCOME_ITEM:studio_income_item_21","label":"旧科目"}]'::json, 'test', 'test')
+            ON CONFLICT (code) DO UPDATE SET options = EXCLUDED.options
+        """))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT current_value FROM document_sequences WHERE sequence_key = :key"), {"key": key}).scalar_one() == 21
+
+
+def test_counterparty_type_upgrade_preserves_existing_options(migration_db):
+    from app.shared.option_codes import option_sequence_key
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        options = connection.execute(text("SELECT options FROM option_sets WHERE code = 'COUNTERPARTY_TYPE'")).scalar_one()
+        connection.execute(text("UPDATE option_sets SET editable = false WHERE code = 'COUNTERPARTY_TYPE'"))
+        connection.execute(text("ALTER TABLE counterparties ALTER COLUMN type TYPE varchar(16)"))
+        connection.execute(text("ALTER TABLE counterparties ADD CONSTRAINT ck_counterparties_counterparty_type_valid CHECK (type IN ('PEER', 'SUPPLIER', 'PLATFORM'))"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT editable, options FROM option_sets WHERE code = 'COUNTERPARTY_TYPE'")).one()
+        assert row.editable and row.options == options
+        assert connection.execute(text("SELECT current_value FROM document_sequences WHERE sequence_key = :key"),
+                                  {"key": option_sequence_key("option-set:COUNTERPARTY_TYPE")}).scalar_one() == 0
+    column = next(item for item in inspect(engine).get_columns("counterparties") if item["name"] == "type")
+    assert column["type"].length == 64
+    assert not any("counterparty_type_valid" in (item["name"] or "") for item in inspect(engine).get_check_constraints("counterparties"))
+
+
+@pytest.mark.parametrize("code", ["POOL_TYPE", "LEAD_TYPE", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE",
+                                  "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
+def test_editable_dictionary_sequence_exists_before_first_custom_item(migration_db, code):
+    from app.shared.option_codes import option_sequence_key
+    engine, _target, _env = migration_db
+    with engine.connect() as connection:
+        current = connection.execute(text("SELECT current_value FROM document_sequences WHERE sequence_key = :key"),
+                                     {"key": option_sequence_key(f"option-set:{code}")}).scalar_one()
+    assert current == 0
 
 EXPECTED_TABLES = {
     "pools",

@@ -114,9 +114,7 @@ def create_order(
         (
             counterparty_id,
             role,
-            assert_counterparty_usable(
-                session, counterparty_id, expected_type=role
-            ),
+            assert_counterparty_usable(session, counterparty_id),
         )
         for counterparty_id, role in counterparty_roles
     ]

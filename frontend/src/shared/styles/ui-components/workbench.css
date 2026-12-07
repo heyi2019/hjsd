@@ -77,7 +77,7 @@
   font-size: clamp(30px, 3vw, 42px);
   letter-spacing: -0.05em;
 }
-.workbench-page .ui-entry-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.workbench-page .ui-entry-row { grid-template-columns: repeat(3, minmax(0, 2fr)) repeat(2, minmax(0, 1fr)); }
 .workbench-page .ui-entry-card {
   border-radius: var(--radius-20);
 }
@@ -171,10 +171,10 @@
   gap: var(--space-2);
 }
 
-.workbench-entry-group--distribution .workbench-entry-group__items,
-.workbench-entry-group--studio .workbench-entry-group__items {
+.workbench-entry-group--distribution .workbench-entry-group__items {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.workbench-entry-group--studio .workbench-entry-group__items { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 
 .workbench-page .ui-entry-card {
   position: relative;
@@ -262,6 +262,14 @@
     color-mix(in srgb, var(--workbench-accent) 3.5%, var(--glass))
   );
 }
+
+.workbench-entry-group--studio .ui-entry-card {
+  height: 100%;
+  min-height: 0;
+  justify-content: center;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-2);
+}
+.workbench-entry-group--studio .ui-entry-card__title { font-size: 12px; }
 
 .workbench-entry-group .ui-entry-card__title {
   color: color-mix(in srgb, var(--workbench-accent) 50%, var(--color-text-primary));

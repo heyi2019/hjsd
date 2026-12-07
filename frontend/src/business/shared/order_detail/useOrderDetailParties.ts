@@ -6,6 +6,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useOptionSet } from "../../../shared/lib/optionSets";
 import { usePartyOptions } from "./usePartyOptions";
 import { buildCustomerOptions, resolvePartySelection } from "./party-selection";
 import type { OrderDetailMeta } from "./OrderDetail.shared";
@@ -20,6 +21,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
 }) {
   const order = detail?.orders.find((item) => item.order_id === meta.orderId);
+  const counterpartyTypes = useOptionSet("COUNTERPARTY_TYPE");
   const customerRoles = order?.order_type === "DG"
     ? [{ role: "CONSIGNOR", label: "委托方" }]
     : order?.order_type === "TH"
@@ -134,7 +136,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
       setCounterpartyCreateError(null);
       try {
         if (!counterpartyRole) return;
-        const candidates = await counterpartiesApi.options(counterpartyRole, name, true);
+        const candidates = await counterpartiesApi.options(undefined, name, true);
         if (!session.isCurrent(submittedSession)) return;
         if (candidates.length > 1) {
           setSameNameMatches({ name, role: counterpartyRole, options: candidates.map((item) => ({
@@ -143,8 +145,11 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
           return;
         }
         const [existing] = candidates;
+        const availableTypes = (counterpartyTypes ?? []).filter((item) => !item.disabled);
+        const defaultType = availableTypes.find((item) => item.is_default) ?? availableTypes[0];
+        if (!existing && !defaultType) throw new Error("没有可用的合作方类型，请先在配置中心设置");
         const counterparty = existing
-          ?? (await counterpartiesApi.create({ display_name: name, type: counterpartyRole }));
+          ?? (await counterpartiesApi.create({ display_name: name, type: defaultType!.value }));
         if (!session.isCurrent(submittedSession)) {
           if (!existing) appMessage.warning("合作方已创建，订单已切换，请重新选择");
           return;

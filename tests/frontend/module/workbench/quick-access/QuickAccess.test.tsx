@@ -36,6 +36,11 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("员工可打开 AI 找号入口并看到接入状态", async () => {
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    expect(await screen.findByText("AI 找号功能尚未接入，敬请期待。" )).toBeInTheDocument();
+  });
   it("押金入口直接登记业务押金", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { Modal } from "antd";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
@@ -23,6 +24,7 @@ export function QuickAccess({ onNavigate, onCreated }: {
   const [createOpen, setCreateOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
+  const [aiSearchOpen, setAiSearchOpen] = useState(false);
   const [createType, setCreateType] = useState<BusinessOrderType>("HS");
   const openCreate = (orderType: BusinessOrderType) => {
     setCreateType(orderType);
@@ -59,7 +61,16 @@ export function QuickAccess({ onNavigate, onCreated }: {
             <div className="workbench-entry-group__items"><EntryCard title="工作室收支" onClick={() => setStudioOpen(true)} /><EntryCard title="押金" onClick={() => setDepositOpen(true)} /></div>
           </section>
         </PermissionGate>
+        <PermissionGate permission="order.create">
+          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--tools" aria-labelledby="workbench-tools-title">
+            <div className="workbench-entry-group__heading"><h3 id="workbench-tools-title">工具</h3></div>
+            <div className="workbench-entry-group__items"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></div>
+          </section>
+        </PermissionGate>
       </EntryRow>
+      <Modal title="AI 找号" open={aiSearchOpen} onCancel={() => setAiSearchOpen(false)} footer={null}>
+        <p>AI 找号功能尚未接入，敬请期待。</p>
+      </Modal>
       {depositOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} /></Suspense>}
       {studioOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} /></Suspense>}
       {createOpen ? (

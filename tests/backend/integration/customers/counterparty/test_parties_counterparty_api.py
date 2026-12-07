@@ -54,6 +54,43 @@ def _audit_actions(seeded_db, action: AuditAction) -> list[str]:
     return [row.entity_id for row in rows]
 
 class TestCounterpartyGuards:
+    def test_custom_counterparty_type_is_available_to_orders(self, seeded_client, seeded_db, headers):
+        from app.settings.field_definitions.catalog_seed import seed_catalog
+        from app.customers.counterparty.counterparties import assert_counterparty_usable
+        seed_catalog(seeded_db, actor="pytest")
+        seeded_db.commit()
+        created = seeded_client.post("/api/option-sets/COUNTERPARTY_TYPE/items", headers=headers,
+                                     json={"label": "合作商"})
+        assert created.status_code == 201, created.text
+        option = next(item for item in created.json()["options"] if item["label"] == "合作商")
+        party = seeded_client.post(COUNTERPARTIES, headers=headers, json={"display_name": "新合作商", "type": option["value"]})
+        assert party.status_code == 201, party.text
+        party_id = party.json()["id"]
+        assert assert_counterparty_usable(seeded_db, party_id).id == party_id
+        choices = seeded_client.get(f"{COUNTERPARTIES}/options", headers=headers)
+        assert any(item["id"] == party_id for item in choices.json())
+        from app.business.orders.participant_schema import CounterpartyDraftInput
+        from app.business.orders.participants import resolve_counterparty
+        admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+        selected = CounterpartyDraftInput(display_name="新合作商", type="PEER", role="PEER",
+                                          resolution={"action": "USE", "record_id": party_id})
+        assert resolve_counterparty(seeded_db, selected, admin, update_contacts=True) == party_id
+        order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest",
+                             counterparty_roles=[(party_id, "PEER")], form_extra={"business_responsible_ids": [1]})
+        assert order.id > 0
+        seeded_db.commit()
+        url = "/api/option-sets/COUNTERPARTY_TYPE"
+        snapshot = seeded_client.get(url, headers=headers).json()
+        assert option["value"] in snapshot["used_values"]
+        removed = [item for item in snapshot["options"] if item["value"] != option["value"]]
+        result = seeded_client.put(url, headers=headers, json={"options": removed, "expected_options": snapshot["options"]})
+        assert result.status_code in (400, 409, 422)
+        disabled = [{**item, "disabled": True} if item["value"] == option["value"] else item for item in snapshot["options"]]
+        assert seeded_client.put(url, headers=headers, json={"options": disabled, "expected_options": snapshot["options"]}).status_code == 200
+        choices = seeded_client.get(f"{COUNTERPARTIES}/options", headers=headers)
+        assert all(item["id"] != party_id for item in choices.json())
+        with pytest.raises(Validation):
+            assert_counterparty_usable(seeded_db, party_id)
     def test_order_counterparty_role_is_constrained_in_database(self, seeded_db):
         order = create_order(
             seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest"

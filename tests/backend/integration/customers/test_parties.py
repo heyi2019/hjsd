@@ -188,14 +188,12 @@ class TestCounterparty:
             assert_counterparty_usable(seeded_db, peer.id)
         assert exc.value.code == ErrorCode.COUNTERPARTY_DISABLED
 
-    def test_role_type_mismatch_rejected(self, seeded_db):
+    def test_active_counterparty_type_is_usable(self, seeded_db):
         peer = create_counterparty(
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
         )
         seeded_db.commit()
-        with pytest.raises(Exception) as exc:
-            assert_counterparty_usable(seeded_db, peer.id, expected_type="SUPPLIER")
-        assert exc.value.code == ErrorCode.PARTICIPANT_ROLE_INVALID
+        assert assert_counterparty_usable(seeded_db, peer.id).id == peer.id
 
 
 class TestFieldDefinitions:

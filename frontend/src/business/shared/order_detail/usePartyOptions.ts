@@ -59,7 +59,7 @@ export function usePartyOptions(
     setCounterpartiesReady(false);
     setCounterpartiesError(null);
     setCounterparties([]);
-    void counterpartiesApi.options(counterpartyRole).then((rows) => {
+    void counterpartiesApi.options().then((rows) => {
       if (request === counterpartySearchToken.current) { setCounterparties(rows); setCounterpartiesReady(true); }
     }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
     return () => { counterpartySearchToken.current += 1; if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
@@ -70,7 +70,7 @@ export function usePartyOptions(
     if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current);
     if (!counterpartyRole) return;
     counterpartySearchTimer.current = setTimeout(() => {
-      void counterpartiesApi.options(counterpartyRole, keyword).then((rows) => {
+      void counterpartiesApi.options(undefined, keyword).then((rows) => {
         if (request !== counterpartySearchToken.current) return;
         const selected = new Set(selectedCounterpartyRef.current);
         setCounterparties((current) => mergePartySearch(current, rows, selected));

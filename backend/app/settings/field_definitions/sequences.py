@@ -11,6 +11,29 @@ from app.domain.foundation import DocumentSequence, OrderTypeDef
 
 RETIRED_SEQUENCE_KEYS = frozenset({"ATTACHMENT", "QUALITY_ISSUE", "IMPORT", "INSTALLMENT"})
 
+
+def initialize_editable_option_sequences(session: Session) -> None:
+    """为可新增的选项词典建立序列，并覆盖现有及归档编码。"""
+    from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
+    from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
+    from app.shared.business_period import PERIOD_CONFIG_CODE
+    from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
+    from app.shared.option_archive import archived_option_values
+    from app.shared.option_codes import sync_option_sequence
+
+    session.flush()
+    _, fixed = builtin_option_set_policy()
+    excluded = fixed | {BUSINESS_DICTIONARY_TEXT, PERIOD_CONFIG_CODE, COMPANY_PROFIT_CODE, REMINDER_CODE}
+    for row in session.scalars(select(OptionSet).where(OptionSet.editable.is_(True))).all():
+        if row.code in excluded:
+            continue
+        try:
+            normalize_option_prefix(row.code)
+        except ValueError:
+            continue
+        values = [item["value"] for item in row.options or [] if isinstance(item, dict) and isinstance(item.get("value"), str)]
+        sync_option_sequence(session, f"option-set:{row.code}", row.code, values + archived_option_values(session, row.code))
+
 # ----------------------------------------------------------------------- 编号
 def next_order_no(session: Session, order_type: OrderTypeDef) -> str:
     """按业务独立递增分配 `HS0001` / `TH0001` 之类编号。"""

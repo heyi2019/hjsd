@@ -29,7 +29,7 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.options.output import option_set_output
-from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_studio_categories
+from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
 from app.shared.reminder_config import REMINDER_SWITCH_KEYS, validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
@@ -43,7 +43,7 @@ SPECIAL_OPTION_BEHAVIORS = {
 }
 MANAGED_OPTION_CODES = frozenset({
     "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE",
-    "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM",
+    "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM", "COUNTERPARTY_TYPE",
 })
 OPTION_CAPABILITIES = {
     "LEAD_TYPE": frozenset({"disable", "default"}),
@@ -218,6 +218,10 @@ def update_option_set(
                 used = used_studio_categories(db, code)
                 if any(item.get("value") in used for item in removed):
                     raise Validation("科目已有流水使用，不能删除；可选择停用")
+            if removed and code == "COUNTERPARTY_TYPE":
+                used = used_counterparty_types(db)
+                if any(item.get("value") in used for item in removed):
+                    raise Validation("合作方类型已有档案使用，不能删除；可选择停用")
             archive_option_items(db, code, removed, actor=user.username)
         else:
             # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
@@ -232,7 +236,7 @@ def update_option_set(
             if code == REMINDER_CODE:
                 incoming_values = [value for value in incoming_values if value != "profit_start_date"]
                 current_values = [value for value in current_values if value != "profit_start_date"]
-            if (set(incoming_values) != set(current_values) if code == "COUNTERPARTY_TYPE" else incoming_values != current_values):
+            if incoming_values != current_values:
                 raise AppError(
                     "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
                     code=ErrorCode.VALIDATION_ERROR,
@@ -273,18 +277,21 @@ def create_option_item(
         raise Validation("该字典不支持默认选项")
     if any(str(item.get("label", "")).strip() == payload.label for item in options):
         raise Validation("字典项名称已存在", code=ErrorCode.DUPLICATE_CODE, details={"label": payload.label})
-    if payload.label in {"有", "对", "是"}:
+    archived_values = archived_option_values(db, code)
+    if code != "COUNTERPARTY_TYPE" and payload.label in {"有", "对", "是"}:
         value = "Y"
-    elif payload.label in {"无", "否", "不"}:
+    elif code != "COUNTERPARTY_TYPE" and payload.label in {"无", "否", "不"}:
         value = "N"
     else:
         try:
-            used_values = [str(item.get("value", "")) for item in options] + archived_option_values(db, code)
+            used_values = [str(item.get("value", "")) for item in options] + archived_values
             value = allocate_option_code(db, f"option-set:{code}", code, used_values)
         except ValueError as exc:
             raise Validation("字典编码无法生成选项编码", details={"code": code}) from exc
     if any(item.get("value") == value for item in options):
         raise Validation("该字典已有相同含义的选项", code=ErrorCode.DUPLICATE_CODE, details={"value": value})
+    if value in archived_values:
+        raise Validation("该选项的固定编码已删除，不能重新使用", details={"value": value})
     before = [dict(item) for item in options]
     new_option = {"value": value, "label": payload.label}
     if payload.is_default:

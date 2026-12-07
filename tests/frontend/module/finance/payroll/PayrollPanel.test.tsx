@@ -256,7 +256,9 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
-    expect(await screen.findByRole("button", { name: "登记历史工资" })).toBeEnabled();
+    // 历史期次切换是异步的，等期间切换与加载结束后按钮才可用。
+    const button = await screen.findByRole("button", { name: "登记历史工资" });
+    await vi.waitFor(() => expect(button).toBeEnabled());
     expect(screen.getByText(/发放后才生成资金流水/)).toBeInTheDocument();
   });
 

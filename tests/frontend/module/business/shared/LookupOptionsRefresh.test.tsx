@@ -182,7 +182,8 @@ describe("基础资料变更后的选项", () => {
     await act(async () => { await teamsApi.create({ name: "新团队" }); });
     await waitFor(() => expect(userList).toHaveBeenCalledTimes(2));
     await act(async () => { resolveOld([]); });
-    // 新建用户表单默认隐藏，先打开编辑器再操作团队选择器。
+    // 团队资料变更后页面会重载一次，等加载结束再打开编辑器，否则表单处于 disabled。
+    await waitFor(() => expect(screen.queryByLabelText("正在加载数据")).not.toBeInTheDocument());
     await user.click(await screen.findByRole("button", { name: "新增" }));
     await user.click(await screen.findByRole("combobox", { name: "所属团队" }));
     expect(await screen.findByText("新团队", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();

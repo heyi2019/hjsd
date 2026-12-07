@@ -25,6 +25,16 @@ ROLE_VIEWER = "VIEWER"
 ROLE_EMPLOYEE = "EMPLOYEE"
 
 ALL_ROLES: tuple[str, ...] = (ROLE_ADMIN, ROLE_OPERATOR, ROLE_FINANCE, ROLE_AUDITOR, ROLE_VIEWER, ROLE_EMPLOYEE)
+SYSTEM_ROLE_LABELS: dict[str, str] = {
+    ROLE_ADMIN: "系统管理员", ROLE_OPERATOR: "业务经办人", ROLE_FINANCE: "财务",
+    ROLE_AUDITOR: "审核人", ROLE_VIEWER: "查看人", ROLE_EMPLOYEE: "普通员工",
+}
+
+
+def configured_role_name(code: str, name: str) -> str:
+    """系统角色仅有状态记录时仍使用其默认显示名称。"""
+    return SYSTEM_ROLE_LABELS.get(code, name) if name == code else name
+
 # 有序版本供 CHECK 约束生成使用：保证生成的 SQL 字符串稳定、与迁移基线逐字一致。
 OWNER_SCOPE_ORDER: tuple[str, ...] = ("SELF", "TEAM", "ALL")
 OWNER_SCOPES: frozenset[str] = frozenset(OWNER_SCOPE_ORDER)
@@ -42,6 +52,8 @@ PERM_ORDER_UPDATE = "order.update"
 PERM_ORDER_EVENT_POST = "order.event.post"
 PERM_FINANCE_ORDER_EVENT_POST = "finance.order.event.post"
 PERM_FINANCE_READ = "finance.read"
+PERM_CASHFLOW_EXPORT = "cashflow.export"
+PERM_INSTALLMENT_EXPORT = "installment.export"
 PERM_DEPOSIT_POST = "deposit.post"
 PERM_TRANSFER_POST = "finance.transfer"
 PERM_POLICY_MANAGE = "policy.manage"
@@ -72,6 +84,8 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_ORDER_EVENT_POST,
         PERM_FINANCE_ORDER_EVENT_POST,
         PERM_FINANCE_READ,
+        PERM_CASHFLOW_EXPORT,
+        PERM_INSTALLMENT_EXPORT,
         PERM_DEPOSIT_POST,
         PERM_TRANSFER_POST,
         PERM_POLICY_MANAGE,
@@ -103,6 +117,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_ORDER_UPDATE,
             PERM_ORDER_EVENT_POST,
             PERM_FINANCE_READ,
+            PERM_CASHFLOW_EXPORT,
+            PERM_INSTALLMENT_EXPORT,
             PERM_REPORT_READ,
             PERM_REPORT_EXPORT,
         }
@@ -113,6 +129,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_CUSTOMER_EXPORT,
             PERM_COUNTERPARTY_READ,
             PERM_FINANCE_READ,
+            PERM_CASHFLOW_EXPORT,
+            PERM_INSTALLMENT_EXPORT,
             PERM_DEPOSIT_POST,
             PERM_TRANSFER_POST,
             PERM_FINANCE_ORDER_EVENT_POST,
@@ -127,18 +145,21 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_CUSTOMER_EXPORT,
             PERM_COUNTERPARTY_READ,
             PERM_FINANCE_READ,
+            PERM_CASHFLOW_EXPORT,
+            PERM_INSTALLMENT_EXPORT,
             PERM_POLICY_MANAGE,
             PERM_AUDIT_READ,
             PERM_REPORT_READ,
             PERM_REPORT_EXPORT,
         }
     ),
-    ROLE_VIEWER: frozenset({PERM_FINANCE_READ, PERM_REPORT_READ}),
-    # 普通员工：仅业务录入（建单 + 读客户/合作方），不含 finance.read / report.read
-    # 及任何管理类权限——经营中心、资金中心对其隐藏（前端导航按权限收口）。
+    ROLE_VIEWER: frozenset({PERM_FINANCE_READ, PERM_REPORT_READ, PERM_CASHFLOW_EXPORT, PERM_INSTALLMENT_EXPORT}),
+    # 普通员工保留原有业务录入与可见数据导出能力，不含资金、报表查看及管理权限。
     ROLE_EMPLOYEE: frozenset(
         {
             PERM_ORDER_CREATE,
+            PERM_CASHFLOW_EXPORT,
+            PERM_INSTALLMENT_EXPORT,
             PERM_CUSTOMER_READ,
             PERM_COUNTERPARTY_READ,
         }
@@ -160,16 +181,18 @@ class CurrentUser:
     owner_scope: str = "SELF"  # SELF / TEAM / ALL
 
     @classmethod
-    def build(cls, *, id: int, username: str, roles: Iterable[str], **kwargs: Any) -> "CurrentUser":
+    def build(cls, *, id: int, username: str, roles: Iterable[str], custom_permissions: frozenset[str] | None = None, **kwargs: Any) -> "CurrentUser":
         # 未知角色必须 fail-fast：静默丢弃会让调用方以为自己有某个角色，
         # 实际却是零权限用户，鉴权失败时极难定位（2026-11-29 审查模式 4）。
         role_tuple = tuple(roles)
-        invalid = [role for role in role_tuple if role not in ALL_ROLES]
+        invalid = [role for role in role_tuple if role not in ALL_ROLES and not (custom_permissions is not None and role.startswith("CUSTOM_"))]
         if invalid:
             raise ValueError(f"未知角色：{invalid}，合法角色为 {ALL_ROLES}")
         permissions: frozenset[str] = frozenset()
         for role in role_tuple:
             permissions |= ROLE_PERMISSIONS.get(role, frozenset())
+        if custom_permissions is not None:
+            permissions |= custom_permissions & ALL_PERMISSIONS
         return cls(id=id, username=username, roles=role_tuple, permissions=permissions, **kwargs)
 
     @property

@@ -1,9 +1,10 @@
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input, Space, Typography } from "antd";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { teamsApi, usersApi } from "../../shared/api/org.api";
 import { poolsApi } from "../../shared/api/pools.api";
+import { rolesApi } from "../../shared/api/roles.api";
 import type { ManagedUser } from "../../shared/api/types/org";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
@@ -43,7 +44,7 @@ const PHONE_RULES = [
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
 export function UsersPanel() {
   const { role } = useSession();
-  const roleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
+  const builtinRoleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
   const scopeOptions = useOptionSet("OWNER_SCOPE") ?? OWNER_SCOPE_FALLBACK;
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
@@ -53,8 +54,8 @@ export function UsersPanel() {
   const editAction = useAsyncAction();
   const resetAction = useAsyncAction();
   const load = useCallback(async () => {
-    const [rows, teams, pools] = await Promise.all([usersApi.list(), teamsApi.list(), poolsApi.list()]);
-    return { rows, teams, pools };
+    const [rows, teams, pools, roles] = await Promise.all([usersApi.list(), teamsApi.list(), poolsApi.list(), rolesApi.list()]);
+    return { rows, teams, pools, roles };
   }, []);
   const handleLoadError = useCallback((cause: { message: string }) => {
     appMessage.error(cause.message);
@@ -63,12 +64,13 @@ export function UsersPanel() {
   useReferenceRefresh("employees", reload, true);
   useReferenceRefresh("teams", reload);
   useReferenceRefresh("pools", reload);
-  const optionsRequest = useKeyedLatestRequest<"teams" | "pools">();
-  const refreshOptions = async (resource: "teams" | "pools") => {
+  const optionsRequest = useKeyedLatestRequest<"teams" | "pools" | "roles">();
+  const refreshOptions = async (resource: "teams" | "pools" | "roles") => {
     const request = optionsRequest.start(resource);
     try {
       if (resource === "teams") await teamsApi.list({ fresh: true });
-      else await poolsApi.list({ fresh: true });
+      else if (resource === "pools") await poolsApi.list({ fresh: true });
+      else await rolesApi.list();
       if (optionsRequest.isCurrent(resource, request)) await reload();
     } catch {
       if (optionsRequest.isCurrent(resource, request)) appMessage.warning("选项刷新失败，请稍后重试");
@@ -77,6 +79,18 @@ export function UsersPanel() {
   const rows = loaded?.rows ?? [];
   const teams = loaded?.teams ?? [];
   const pools = loaded?.pools ?? [];
+  const managedRoles = loaded?.roles ?? [];
+  const systemRoles = managedRoles.filter((role) => role.system);
+  const roleOptions: { value: string; label: string; disabled?: boolean }[] = systemRoles.length > 0
+    ? managedRoles.map((role) => ({ value: role.code, label: role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name, disabled: role.is_active === false }))
+    : [...builtinRoleOptions, ...managedRoles.filter((role) => !role.system).map((role) => ({ value: role.code, label: role.name, disabled: role.is_active === false }))];
+  useEffect(() => {
+    if (!loaded) return;
+    const selected = form.getFieldValue("role");
+    if (selected && !roleOptions.some((option) => option.value === selected && !option.disabled)) {
+      form.setFieldValue("role", undefined);
+    }
+  }, [form, loaded, roleOptions]);
   const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
   const submit = async (values: Record<string, string>) => {
@@ -121,7 +135,7 @@ export function UsersPanel() {
         { title: "用户名", dataIndex: "username" },
         { title: "姓名", dataIndex: "display_name" },
         { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
-        { title: "角色", dataIndex: "role", render: (v: string) => USER_ROLE_LABEL[v] ?? v },
+        { title: "角色", dataIndex: "role", render: (v: string) => { const role = managedRoles.find((item) => item.code === v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
         { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
         { title: "团队", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
         { title: "资金账户", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || "-" },
@@ -145,7 +159,7 @@ export function UsersPanel() {
       <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input placeholder="姓名" /></Form.Item>
       <Form.Item name="phone" label="手机号" rules={PHONE_RULES}><Input placeholder="手机号（用于免密登录）" autoComplete="tel" /></Form.Item>
       <Form.Item name="password" label="初始密码" rules={[{ required: true, min: 8 }]}><Input.Password placeholder="初始密码（至少 8 位）" /></Form.Item>
-      <Form.Item name="role" initialValue="VIEWER"><Select options={roleOptions} aria-label="角色" className="ui-control-width-140" /></Form.Item>
+      <Form.Item name="role" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
       <Form.Item name="owner_scope" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
       <Form.Item name="pool_ids"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
@@ -162,7 +176,7 @@ export function UsersPanel() {
         <Form.Item name="phone" label="手机号" rules={PHONE_RULES} extra="留空表示不启用免密登录">
           <Input placeholder="11 位手机号" autoComplete="tel" />
         </Form.Item>
-        <Form.Item name="role" label="角色" rules={[{ required: true }]}><Select options={roleOptions} aria-label="角色" /></Form.Item>
+        <Form.Item name="role" label="角色" rules={[{ required: true }]}><Select options={roleOptions} aria-label="角色" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
         <Form.Item name="owner_scope" label="数据范围" rules={[{ required: true }]}><Select options={scopeOptions} aria-label="数据范围" /></Form.Item>
         <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
         <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>

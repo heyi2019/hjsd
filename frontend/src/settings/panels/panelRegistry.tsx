@@ -22,6 +22,7 @@ import { CustomerProfileSettingsPanel } from "../config_center/business_categori
 import { PoolsAndRoutesPanel } from "../config_center/business_categories/fund_accounts/PoolsAndRoutesPanel";
 import { SequencesPanel } from "../config_center/numbering/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
+import { RolesPanel } from "../users/RolesPanel";
 import { AppearancePanel } from "../../app/AppearancePanel";
 import { BusinessReminderSettingsPanel } from "../config_center/business_rules/reminders/BusinessReminderSettingsPanel";
 import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
@@ -55,6 +56,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "counterparty-profile": () => <CounterpartyProfileSettingsPanel />,
   "studio-expense-items": () => <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="工作室支出费用科目" allowDisable allowDefault description="维护工作室支出使用的费用科目。" />,
   "organization": () => <OrganizationSettingsPanel />,
+  "roles": () => <RolesPanel />,
   "audit": () => <AuditPanel />,
   "appearance": () => <AppearancePanel />,
 };

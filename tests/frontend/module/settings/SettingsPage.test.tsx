@@ -40,10 +40,35 @@ it.each(["admin", "operator", "finance", "auditor", "viewer", "employee"])("%s �
   const desktopItems = screen.getAllByRole("tab").map((item) => item.textContent);
   expect(mobileItems).toEqual(desktopItems);
   expect(mobileItems.includes("人员与团队")).toBe(user === "admin");
+  expect(mobileItems.includes("角色与权限")).toBe(user === "admin");
   expect(mobileItems.includes("审计记录")).toBe(["admin", "finance", "auditor"].includes(user));
   expect(mobileItems.includes("订单导入")).toBe(["admin", "operator", "employee"].includes(user));
   desktop.unmount();
   matchMedia.mockRestore();
+});
+
+it("手机端可从设置进入角色管理并返回", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...base, media: query, matches: query.includes("max-width: 640px") || query.includes("max-width: 960px") }));
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/roles" ? [] : { overrides: {}, revision: "v1" } }) as never);
+  try {
+    renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "admin" });
+    await ui.click(screen.getByRole("link", { name: "角色与权限" }));
+    expect(await screen.findByRole("button", { name: "新建角色" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "返回设置" }));
+    expect(await screen.findByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
+  } finally { media.mockRestore(); }
+});
+
+it("手机端无管理权限时直达角色管理会返回设置", async () => {
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...base, media: query, matches: query.includes("max-width: 640px") || query.includes("max-width: 960px") }));
+  try {
+    renderLight(<MemoryRouter initialEntries={["/settings/roles"]}><SettingsPage /></MemoryRouter>, { user: "viewer" });
+    expect(await screen.findByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建角色" })).not.toBeInTheDocument();
+  } finally { media.mockRestore(); }
 });
 
 it("业务字典读取失败时不显示未经确认的默认说明，重试后显示保存内容", async () => {

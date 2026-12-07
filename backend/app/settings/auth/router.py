@@ -7,12 +7,12 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import AuthError, RateLimited
 from app.core.ratelimit import login_limiter
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
-from app.domain.users import User
+from app.domain.users import CustomRole, User
 from app.settings.auth.schemas import LoginOut, LoginRequest, PasswordChange, PasswordChangeOut, UsernameChange
-from app.settings.auth.session import get_current_user
+from app.settings.auth.session import current_for_account, get_current_user
 from app.settings.users import credentials
 from app.settings.users.presentation import _public
 from app.settings.users.schemas import OkOut, PublicUserOut
@@ -40,13 +40,13 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _login_result(user: User) -> LoginOut:
-    current = CurrentUser.build(
-        id=user.id, username=user.username, display_name=user.display_name,
-        roles=[user.role], owner_scope=user.owner_scope,
-        pool_ids=frozenset(user.pool_ids or []), team_ids=frozenset(user.team_ids or []),
-    )
-    return {"access_token": build_access_token(current, password_hash=user.password_hash), "token_type": "bearer", "user": _public(user)}
+def _login_result(user: User, db: Session) -> LoginOut:
+    current = current_for_account(user, db)
+    public = _public(user)
+    public["permissions"] = sorted(current.permissions)
+    role = db.get(CustomRole, user.role)
+    public["role_name"] = configured_role_name(role.code, role.name) if role else None
+    return {"access_token": build_access_token(current, password_hash=user.password_hash), "token_type": "bearer", "user": public}
 
 
 @router.post("/login", response_model=LoginOut)
@@ -62,7 +62,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     user = db.scalar(select(User).where(User.username == payload.username.strip()))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise AuthError("用户名或密码错误")
-    return _login_result(user)
+    return _login_result(user, db)
 
 
 @router.get("/me", response_model=PublicUserOut)
@@ -72,6 +72,9 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
         "id": user.id, "username": user.username, "display_name": user.display_name,
         "role": user.roles[0] if user.roles else "VIEWER", "is_active": True,
     }
+    payload["permissions"] = sorted(user.permissions)
+    custom_role = db.get(CustomRole, user.roles[0]) if user.roles else None
+    payload["role_name"] = configured_role_name(custom_role.code, custom_role.name) if custom_role else None
     return payload
 
 
@@ -97,7 +100,7 @@ def change_username(
     account = credentials.change_username(
         db, user.id, username=payload.username, current_password=payload.current_password,
     )
-    return _login_result(account)
+    return _login_result(account, db)
 
 
 @router.post("/logout", response_model=OkOut)

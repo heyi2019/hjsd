@@ -44,6 +44,7 @@ export const USER_ROLE_LABEL: Record<string, string> = {
   FINANCE: "财务",
   AUDITOR: "审核人",
   VIEWER: "查看人",
+  EMPLOYEE: "普通员工",
 };
 
 /** 用户中心展示用权限名称：权限编码只保留在鉴权和接口层，不直接展示给用户。 */
@@ -60,6 +61,8 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "order.update": "编辑订单",
   "order.event.post": "登记订单事件",
   "finance.read": "查看资金",
+  "cashflow.export": "导出资金流水",
+  "installment.export": "导出分期与回款",
   "deposit.post": "登记押金",
   "finance.transfer": "资金划转",
   "finance.order.event.post": "过账订单资金事件",
@@ -72,6 +75,9 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "report.read": "查看报表",
   "report.export": "导出报表",
   "user.manage": "管理用户",
+  "payroll.read": "查看工资",
+  "payroll.manage": "管理工资",
+  "payroll.pay": "发放工资",
 };
 
 export const OWNER_SCOPE_LABEL: Record<string, string> = {
@@ -81,6 +87,7 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  role: "角色",
   payroll_project: "工资项目",
   payroll_item: "工资项目明细",
   payroll_adjustment: "工资调整",
@@ -279,6 +286,10 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   TRANSFER_REPAIR: "修复单边划转",
   USER_CREATE: "新建用户",
   USER_UPDATE: "编辑用户",
+  ROLE_CREATE: "新建角色",
+  ROLE_UPDATE: "编辑角色",
+  ROLE_STATUS_CHANGE: "启用或停用角色",
+  ROLE_DELETE: "删除角色",
   USER_DEACTIVATE: "停用用户",
   USER_HANDOVER: "交接用户权限",
   PASSWORD_CHANGE: "修改密码",

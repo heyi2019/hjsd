@@ -5,6 +5,8 @@ import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
 import { ALL_PERMISSIONS, ROLE_PERMISSIONS, type Permission, useSession } from "@/shared/state/session";
+import { MyPage } from "@h5/app/MyPage";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
@@ -53,6 +55,13 @@ beforeEach(() => {
 });
 
 describe("SessionProvider：角色 → 权限", () => {
+  it("登录后使用服务器返回的自定义角色权限", async () => {
+    vi.mocked(client.login).mockResolvedValue({ id: 9, username: "xiaoxuan", role: "CUSTOM_123", display_name: "测试", permissions: ["order.create"] } as never);
+    renderLight(<Probe />, { user: "viewer" });
+    await ui.click(screen.getByRole("button", { name: "真实登录" }));
+    await waitFor(() => expect(screen.getByTestId("can-create")).toHaveTextContent("true"));
+    expect(screen.getByTestId("can-update")).toHaveTextContent("false");
+  });
   it("admin 拥有全部权限点", () => {
     renderLight(<Probe />, { user: "admin" });
     expect(screen.getByTestId("perm-count").textContent).toBe(String(ALL_PERMISSIONS.length));
@@ -160,6 +169,35 @@ describe("角色与用户分离", () => {
 });
 
 describe("useSession 边界", () => {
+  it.each([["CUSTOM_123", "客户专员"], ["OPERATOR", "销售专员"]])("手机我的页面显示 %s 的实际角色名称", async (role, roleName) => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "token");
+    vi.mocked(client.currentUser).mockResolvedValue({ id: 9, username: "xiaoxuan", role, role_name: roleName, display_name: "小轩", permissions: ["customer.read"] });
+    try {
+      renderLight(<MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter>, { syncDevUser: true });
+      await waitFor(() => expect(screen.getByLabelText("个人名片")).toHaveTextContent(roleName));
+      expect(screen.getByLabelText("个人名片")).not.toHaveTextContent("未设置角色");
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+  it("生产环境恢复会话时，服务端确认身份前不展示管理员权限", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "existing-token");
+    let resolveUser!: (user: client.SessionUser) => void;
+    vi.mocked(client.currentUser).mockReturnValue(new Promise((resolve) => { resolveUser = resolve; }));
+    try {
+      renderLight(<Probe />, { user: "admin", syncDevUser: true });
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
+      expect(screen.getByTestId("can-create")).toHaveTextContent("false");
+      await act(async () => { resolveUser({ id: 7, username: "viewer", role: "VIEWER", display_name: "查看人", permissions: ["finance.read"] }); });
+      await waitFor(() => expect(screen.getByTestId("perm-count")).toHaveTextContent("1"));
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
   it("会话过期事件回到登录状态并保留提示", () => {
     renderLight(<Probe />, { user: "admin" });
     act(() => window.dispatchEvent(new CustomEvent("erp:session-expired", { detail: { message: "登录已过期，请重新登录" } })));

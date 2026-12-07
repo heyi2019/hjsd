@@ -184,12 +184,12 @@ function ContractTable({
           </>
         }
         exportAction={
-          <Dropdown disabled={exporting} trigger={["click"]} menu={{
+          can("installment.export") ? <Dropdown disabled={exporting} trigger={["click"]} menu={{
             items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
             onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
           }}>
-            <ExportButton aria-label="导出分期与回款数据" loading={exporting} />
-          </Dropdown>
+            <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
+          </Dropdown> : null
         }
         stats={
           <>{status ? <Space size={4}>

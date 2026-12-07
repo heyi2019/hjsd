@@ -10,7 +10,8 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_INSTALLMENT_EXPORT
+from app.settings.auth.session import require_permissions
 from app.domain.enums import AuditAction, OrderType
 from app.domain.trade_models.order import Order
 from app.business.installments import queries as inst_queries
@@ -38,6 +39,7 @@ def export_installments_csv(
     sort_desc: bool = Query(default=False),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
+    _exporter: CurrentUser = require_permissions(PERM_INSTALLMENT_EXPORT),
 ) -> Response:
     """分期与回款按可见列导出 CSV：同 /installments 口径，天然全量。"""
     items = inst_queries.list_installments(

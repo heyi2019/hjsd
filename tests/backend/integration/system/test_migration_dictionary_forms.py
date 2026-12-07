@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0011"
+EXPECTED_HEAD = "0012"
 
 EXPECTED_TABLES = {
     "pools",
@@ -37,6 +37,35 @@ EXPECTED_TABLES = {
     "idempotency_records",
     "alembic_version",
 }
+
+def test_custom_roles_migration_preserves_existing_users(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE custom_roles"))
+        connection.execute(text("ALTER TABLE users DROP CONSTRAINT ck_users_role_valid"))
+        connection.execute(text("ALTER TABLE users ADD CONSTRAINT ck_users_role_valid CHECK (role IN ('ADMIN','OPERATOR','FINANCE','AUDITOR','VIEWER','EMPLOYEE'))"))
+        connection.execute(text("INSERT INTO users (username, display_name, password_hash, role, owner_scope, pool_ids, team_ids, is_active, must_change_password) VALUES ('migration-role-user', '旧用户', 'hash', 'VIEWER', 'SELF', '[]', '[]', true, false)"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT role FROM users WHERE username='migration-role-user'")) == "VIEWER"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT count(*) FROM custom_roles")) == 0
+        assert connection.scalar(text("SELECT is_nullable FROM information_schema.columns WHERE table_name='custom_roles' AND column_name='is_active'")) == "NO"
+
+def test_custom_roles_migration_preserves_existing_role_when_adding_status(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO custom_roles (code, name, permissions) VALUES ('CUSTOM_EXISTING', '既有角色', '[\"customer.read\"]')"))
+        connection.execute(text("ALTER TABLE custom_roles DROP COLUMN is_active"))
+        connection.execute(text("ALTER TABLE custom_roles DROP COLUMN is_deleted"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0011'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT name, permissions, is_active, is_deleted FROM custom_roles WHERE code='CUSTOM_EXISTING'")).one()
+        assert tuple(row) == ("既有角色", ["customer.read"], True, False)
 
 
 def test_custom_column_source_migration_preserves_ambiguous_history(migration_db):

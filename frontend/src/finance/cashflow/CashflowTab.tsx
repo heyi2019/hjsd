@@ -141,7 +141,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         </>
       }
       exportAction={
-        <ExportButton permission="finance.read" disabled={cashflowUnavailable || cashflowLoading} loading={cashflowExporting} onClick={() => void exportCashflows()} />
+        <ExportButton permission="cashflow.export" disabled={cashflowUnavailable || cashflowLoading} loading={cashflowExporting} onClick={() => void exportCashflows()} />
       }
       notices={
         <>

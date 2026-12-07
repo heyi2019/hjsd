@@ -53,6 +53,8 @@ class PublicUserOut(BaseModel):
     employee_code: str | None = None
     display_name: str = ""
     role: str
+    role_name: str | None = None
+    permissions: list[str] | None = None
     owner_scope: str = "SELF"
     phone: str | None = None
     pool_ids: list[int] = Field(default_factory=list)

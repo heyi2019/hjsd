@@ -46,7 +46,7 @@ from app.operations.schemas import (
 
 router = APIRouter(tags=["reporting"])
 read_access = require_permissions(PERM_REPORT_READ)
-export_access = require_permissions(PERM_REPORT_EXPORT)
+export_access = require_permissions(PERM_REPORT_READ, PERM_REPORT_EXPORT)
 
 
 @router.get("/finance/overview", response_model=FinanceOverviewOut)

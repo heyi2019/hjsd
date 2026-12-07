@@ -42,6 +42,210 @@ def _login(client: TestClient, username: str, password: str) -> str:
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
+def test_custom_role_permissions_take_effect_for_assigned_user(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "客户查看", "permissions": ["customer.read"]})
+    assert role.status_code == 201, role.text
+    created = client.post("/api/users", headers=admin, json={
+        "username": "custom-role-user", "display_name": "自定义角色用户",
+        "password": "password123", "role": role.json()["code"],
+    })
+    assert created.status_code == 201, created.text
+    token = _login(client, "custom-role-user", "password123")
+    auth = {"Authorization": f"Bearer {token}"}
+    changed = client.post("/api/auth/change-password", headers=auth, json={
+        "old_password": "password123", "new_password": "password456",
+    })
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["customer.read"]
+    assert client.get("/api/customers", headers=auth).status_code == 200
+    assert client.post("/api/customers", headers=auth, json={"display_name": "无权创建"}).status_code == 403
+    updated = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={"name": "客户查看", "permissions": []})
+    assert updated.status_code == 200, updated.text
+    assert client.get("/api/customers", headers=auth).status_code == 403
+
+def test_custom_roles_reject_unknown_permissions_and_non_admin(client: TestClient):
+    body = {"name": "测试角色", "permissions": ["unknown.permission"]}
+    assert client.post("/api/roles", headers={"X-Dev-User": "admin"}, json=body).status_code == 422
+    assert client.post("/api/roles", headers={"X-Dev-User": "operator"}, json={"name": "越权", "permissions": []}).status_code == 403
+
+def test_empty_custom_role_cannot_read_or_write_business_data(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "空白角色", "permissions": []})
+    assert role.status_code == 201, role.text
+    created = client.post("/api/users", headers=admin, json={
+        "username": "empty-role-user", "display_name": "空白角色用户", "password": "password123",
+        "role": role.json()["code"], "owner_scope": "ALL",
+    })
+    assert created.status_code == 201, created.text
+    token = _login(client, "empty-role-user", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"}, json={
+        "old_password": "password123", "new_password": "password456",
+    })
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    for path in ("/api/orders", "/api/customers", "/api/cashflows", "/api/reports/monthly-pnl", "/api/roles"):
+        assert client.get(path, headers=auth).status_code == 403, path
+    assert client.post("/api/users", headers=auth, json={"username": "denied", "display_name": "无权", "password": "password123"}).status_code == 403
+    summary = client.get("/api/workbench/summary", headers=auth)
+    assert summary.status_code == 200, summary.text
+    assert all(summary.json()[key] is None for key in ("orders", "personal_orders", "personal_customers", "personal_earnings", "inventory", "installments"))
+
+def test_report_export_role_also_requires_report_read(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "仅导出", "permissions": ["report.export"]})
+    assert role.status_code == 201, role.text
+    created = client.post("/api/users", headers=admin, json={
+        "username": "export-only", "display_name": "导出测试", "password": "password123",
+        "role": role.json()["code"], "owner_scope": "ALL",
+    })
+    assert created.status_code == 201, created.text
+    token = _login(client, "export-only", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"}, json={
+        "old_password": "password123", "new_password": "password456",
+    })
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 403
+    for path in ("/api/orders/export.csv?mode=visible", "/api/stocks/export.csv", "/api/stocks/inventory/ledger/export.csv?mode=visible"):
+        assert client.get(path, headers=auth).status_code == 403, path
+    order_export_role = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
+        "name": "订单导出", "permissions": ["report.export", "order.create"],
+    })
+    assert order_export_role.status_code == 200, order_export_role.text
+    assert client.get("/api/orders/export.csv?mode=visible", headers=auth).status_code == 200
+    assert client.get("/api/stocks/inventory/ledger/export.csv?mode=visible", headers=auth).status_code == 200
+    updated = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={
+        "name": "报表导出", "permissions": ["report.export", "report.read"],
+    })
+    assert updated.status_code == 200, updated.text
+    assert client.get("/api/reports/order-profit/export.csv", headers=auth).status_code == 200
+
+def test_custom_role_can_control_installment_and_cashflow_exports_independently(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "查看资金", "permissions": ["finance.read"]})
+    assert role.status_code == 201, role.text
+    created = client.post("/api/users", headers=admin, json={"username": "read-only-export", "display_name": "只读测试", "password": "password123", "role": role.json()["code"], "owner_scope": "ALL"})
+    assert created.status_code == 201, created.text
+    token = _login(client, "read-only-export", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"}, json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.get("/api/installments", headers=auth).status_code == 200
+    assert client.get("/api/cashflows", headers=auth).status_code == 200
+    for path in ("/api/installments/export.csv", "/api/installments/export.xlsx", "/api/cashflows/export.csv"):
+        assert client.get(path, headers=auth).status_code == 403, path
+    export_only = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={"name": "仅导出资金", "permissions": ["installment.export", "cashflow.export"]})
+    assert export_only.status_code == 200, export_only.text
+    for path in ("/api/installments/export.csv", "/api/installments/export.xlsx", "/api/cashflows/export.csv"):
+        assert client.get(path, headers=auth).status_code == 403, path
+    updated = client.put(f"/api/roles/{role.json()['code']}", headers=admin, json={"name": "可导出资金", "permissions": ["finance.read", "installment.export", "cashflow.export"]})
+    assert updated.status_code == 200, updated.text
+    for path in ("/api/installments/export.csv", "/api/installments/export.xlsx", "/api/cashflows/export.csv"):
+        assert client.get(path, headers=auth).status_code == 200, path
+
+def test_builtin_roles_keep_existing_export_capabilities(client: TestClient):
+    response = client.get("/api/roles", headers={"X-Dev-User": "admin"})
+    assert response.status_code == 200
+    roles = {item["code"]: set(item["permissions"]) for item in response.json() if item["system"]}
+    assert set(roles) == {"ADMIN", "OPERATOR", "FINANCE", "AUDITOR", "VIEWER", "EMPLOYEE"}
+    assert all({"installment.export", "cashflow.export"} <= permissions for permissions in roles.values())
+
+def test_system_role_can_be_edited_and_applies_to_existing_session(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    created = _create_user(client, username="system-role-user", role="OPERATOR")
+    assert created["role"] == "OPERATOR"
+    role_list = client.get("/api/roles", headers=admin).json()
+    assert next(item for item in role_list if item["code"] == "OPERATOR")["user_count"] == 1
+    token = _login(client, "system-role-user", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"}, json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.get("/api/customers", headers=auth).status_code == 200
+    updated = client.put("/api/roles/OPERATOR", headers=admin, json={"name": "业务人员", "permissions": []})
+    assert updated.status_code == 200, updated.text
+    assert client.get("/api/customers", headers=auth).status_code == 403
+    assert client.get("/api/auth/me", headers=auth).json()["role_name"] == "业务人员"
+    assert client.get("/api/customers", headers={"X-Dev-User": "operator"}).status_code == 403
+    assert client.put("/api/roles/ADMIN", headers=admin, json={"name": "管理员", "permissions": []}).status_code == 422
+    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": False}).status_code == 200
+    assert client.get("/api/auth/me", headers=auth).status_code == 401
+    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": True}).status_code == 200
+    assert client.get("/api/auth/me", headers=auth).json()["permissions"] == []
+    assert client.delete("/api/roles/OPERATOR", headers=admin).status_code == 422
+
+def test_reenabled_system_role_returns_display_name(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    _create_user(client, username="reenabled-operator", role="OPERATOR")
+    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": False}).status_code == 200
+    assert client.patch("/api/roles/OPERATOR/status", headers=admin, json={"is_active": True}).status_code == 200
+    login = client.post("/api/auth/login", json={"username": "reenabled-operator", "password": "password123"})
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["role_name"] == "业务经办人"
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    assert me.status_code == 200, me.text
+    assert me.json()["role_name"] == "业务经办人"
+
+def test_unused_system_role_can_be_deleted_and_cannot_be_assigned(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    assert client.delete("/api/roles/OPERATOR", headers=admin).status_code == 200
+    assert "OPERATOR" not in [item["code"] for item in client.get("/api/roles", headers=admin).json()]
+    attempt = client.post("/api/users", headers=admin, json={"username": "deleted-role", "display_name": "测试", "password": "password123", "role": "OPERATOR"})
+    assert attempt.status_code == 422
+    assert client.get("/api/customers", headers={"X-Dev-User": "operator"}).status_code == 401
+    assert client.post("/api/roles", headers=admin, json={"name": "业务经办人", "permissions": []}).status_code == 201
+    assert client.delete("/api/roles/ADMIN", headers=admin).status_code == 422
+
+def test_role_names_cannot_duplicate_an_existing_display_name(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    assert next(item for item in client.get("/api/roles", headers=admin).json() if item["code"] == "FINANCE")["name"] == "财务"
+    assert client.post("/api/roles", headers=admin, json={"name": "财务", "permissions": []}).status_code == 422
+    created = client.post("/api/roles", headers=admin, json={"name": "业务助理", "permissions": []})
+    assert created.status_code == 201, created.text
+    assert client.put("/api/roles/OPERATOR", headers=admin, json={"name": "业务助理", "permissions": []}).status_code == 422
+    assert client.post("/api/roles", headers=admin, json={"name": " 业务助理 ", "permissions": []}).status_code == 422
+    assert client.delete(f"/api/roles/{created.json()['code']}", headers=admin).status_code == 200
+    assert client.post("/api/roles", headers=admin, json={"name": "业务助理", "permissions": []}).status_code == 201
+
+def test_role_lifecycle_audit_is_queryable_by_role_and_action(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "审计角色", "permissions": []}).json()
+    code = role["code"]
+    assert client.put(f"/api/roles/{code}", headers=admin, json={"name": "审计角色新名", "permissions": ["customer.read"]}).status_code == 200
+    assert client.patch(f"/api/roles/{code}/status", headers=admin, json={"is_active": False}).status_code == 200
+    assert client.delete(f"/api/roles/{code}", headers=admin).status_code == 200
+    response = client.get("/api/audit-logs", headers=admin, params={"entity_type": "role", "entity_id": code})
+    assert response.status_code == 200, response.text
+    items = response.json()["items"]
+    assert {item["action"] for item in items} == {"ROLE_CREATE", "ROLE_UPDATE", "ROLE_STATUS_CHANGE", "ROLE_DELETE"}
+    update = next(item for item in items if item["action"] == "ROLE_UPDATE")
+    assert update["before"]["name"] == "审计角色"
+    assert update["after"]["name"] == "审计角色新名"
+    filtered = client.get("/api/audit-logs", headers=admin, params={"entity_type": "role", "entity_id": code, "action": "ROLE_DELETE"})
+    assert filtered.status_code == 200
+    assert [item["action"] for item in filtered.json()["items"]] == ["ROLE_DELETE"]
+
+def test_role_disable_blocks_login_assignment_and_delete_until_unassigned(client: TestClient, db):
+    admin = {"X-Dev-User": "admin"}
+    role = client.post("/api/roles", headers=admin, json={"name": "待停用", "permissions": ["customer.read"]}).json()
+    created = client.post("/api/users", headers=admin, json={"username": "disabled-role-user", "display_name": "测试", "password": "password123", "role": role["code"]})
+    assert created.status_code == 201, created.text
+    token = _login(client, "disabled-role-user", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"}, json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.patch(f"/api/roles/{role['code']}/status", headers=admin, json={"is_active": False}).status_code == 200
+    assert client.get("/api/customers", headers=auth).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "disabled-role-user", "password": "password456"}).status_code == 401
+    assert client.post("/api/users", headers=admin, json={"username": "cannot-assign", "display_name": "测试", "password": "password123", "role": role["code"]}).status_code == 422
+    assert client.delete(f"/api/roles/{role['code']}", headers=admin).status_code == 422
+    assert client.patch(f"/api/users/{created.json()['id']}", headers=admin, json={"role": "VIEWER"}).status_code == 200
+    assert client.delete(f"/api/roles/{role['code']}", headers=admin).status_code == 200
+    assert client.patch("/api/roles/ADMIN/status", headers=admin, json={"is_active": False}).status_code == 422
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.entity_type == "role", AuditLog.entity_id == role["code"])))
+    assert {AuditAction.ROLE_CREATE.value, AuditAction.ROLE_STATUS_CHANGE.value, AuditAction.ROLE_DELETE.value} <= actions
+
 def test_create_user_blank_display_name_rejected(client: TestClient):
     response = client.post(
         "/api/users",

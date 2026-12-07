@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.schemas import MAX_DATABASE_ID
-from app.core.security import PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
+from app.core.security import PERM_CASHFLOW_EXPORT, PERM_FINANCE_READ, PERM_ORDER_CREATE, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
@@ -167,6 +167,7 @@ def export_cashflows_csv(
     sort_desc: bool = Query(default=True),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
+    _exporter: CurrentUser = require_permissions(PERM_CASHFLOW_EXPORT),
 ) -> Response:
     can_read = visible_pool_ids(user, pool_id=pool_id) != []
     filters = _cashflow_filters(locals())

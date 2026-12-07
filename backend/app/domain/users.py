@@ -24,6 +24,16 @@ class Team(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
+class CustomRole(Base, TimestampMixin):
+    __tablename__ = "custom_roles"
+
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    permissions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+
+
 class User(Base, TimestampMixin):
     __tablename__ = "users"
     __table_args__ = (
@@ -32,7 +42,7 @@ class User(Base, TimestampMixin):
         UniqueConstraint("phone", name="uq_users_phone"),
         # CHECK 从 core 的角色/范围闭集生成，避免与 security.py 形成双份事实源；
         # tuple 的 repr 天然是 ('A', 'B') 形式，生成的 SQL 字符串与迁移基线逐字一致。
-        CheckConstraint(f"role IN {ALL_ROLES!r}", name="role_valid"),
+        CheckConstraint(f"role IN {ALL_ROLES!r} OR role LIKE 'CUSTOM_%'", name="role_valid"),
         CheckConstraint(f"owner_scope IN {OWNER_SCOPE_ORDER!r}", name="owner_scope_valid"),
     )
 

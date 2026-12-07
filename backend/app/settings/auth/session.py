@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import hmac
+from dataclasses import replace
 
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
@@ -23,11 +24,28 @@ from app.core.errors import AuthError, ErrorCode, PermissionDenied
 from app.core.security import (
     DEV_USERS,
     CurrentUser,
+    ROLE_ADMIN,
+    ALL_PERMISSIONS,
     user_from_payload,
 )
 from app.core.settings import Settings, get_settings
 from app.core.tokens import credential_stamp, decode_token
-from app.domain.users import RevokedToken, User
+from app.domain.users import CustomRole, RevokedToken, User
+
+
+def current_for_account(account: User, db: Session) -> CurrentUser:
+    custom = db.get(CustomRole, account.role) if account.role != ROLE_ADMIN else None
+    if account.role.startswith("CUSTOM_") and custom is None:
+        raise AuthError("角色不存在，请联系管理员")
+    if custom is not None and (custom.is_deleted or not custom.is_active):
+        raise AuthError("角色已停用，请联系管理员")
+    current = CurrentUser.build(
+        id=account.id, username=account.username, display_name=account.display_name,
+        roles=[account.role], pool_ids=frozenset(account.pool_ids or []),
+        team_ids=frozenset(account.team_ids or []), owner_scope=account.owner_scope,
+        custom_permissions=frozenset(custom.permissions) if custom and account.role.startswith("CUSTOM_") else None,
+    )
+    return replace(current, permissions=frozenset(custom.permissions) & ALL_PERMISSIONS) if custom else current
 
 
 def get_current_user(
@@ -66,15 +84,7 @@ def get_current_user(
                 raise PermissionDenied("请先修改初始密码", code=ErrorCode.PASSWORD_CHANGE_REQUIRED)
             # JWT 只证明 token 曾由服务签发；角色、数据范围和池授权以当前
             # 数据库记录为准，使停用/改权在旧 token 未过期时也立即生效。
-            return CurrentUser.build(
-                id=account.id,
-                username=account.username,
-                display_name=account.display_name,
-                roles=[account.role],
-                pool_ids=frozenset(account.pool_ids or []),
-                team_ids=frozenset(account.team_ids or []),
-                owner_scope=account.owner_scope,
-            )
+            return current_for_account(account, db)
         if account is not None and payload.get("credential_stamp") is not None:
             raise AuthError("登录用户名已变更，请重新登录", code=ErrorCode.SESSION_INVALIDATED)
         if settings.is_development:
@@ -86,6 +96,11 @@ def get_current_user(
         user = DEV_USERS.get(x_dev_user.strip().lower())
         if user is None:
             raise AuthError(f"未知的开发态用户 {x_dev_user}")
+        role = db.get(CustomRole, user.roles[0]) if user.roles and not user.is_admin else None
+        if role is not None:
+            if role.is_deleted or not role.is_active:
+                raise AuthError("角色已停用，请联系管理员")
+            return replace(user, permissions=frozenset(role.permissions) & ALL_PERMISSIONS)
         return user
 
     raise AuthError("未登录或凭证已失效")

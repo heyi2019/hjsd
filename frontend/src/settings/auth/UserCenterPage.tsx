@@ -3,7 +3,7 @@ import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { PERMISSION_LABEL } from "../../shared/lib/labels";
-import { DEV_ROLES, ROLE_PERMISSIONS, useSession } from "../../shared/state/session";
+import { DEV_ROLES, useSession } from "../../shared/state/session";
 import { ErrorBanner } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 
@@ -14,9 +14,9 @@ const passwordIcon = (disabled: boolean) => (visible: boolean) => (
 );
 
 function AccountInfo({ standalone }: { standalone: boolean }) {
-  const { username, role } = useSession();
-  const roleLabel = DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
-  const permissions = ROLE_PERMISSIONS[role] ?? [];
+  const { username, role, roleName, permissions: granted } = useSession();
+  const roleLabel = roleName ?? DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
+  const permissions = [...granted];
 
   const permissionList = (
     <ul className="user-center__perms" aria-label="权限点列表">

@@ -53,7 +53,7 @@ api.interceptors.request.use((config) => {
 const { clearApiCache } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
 export { clearApiCache };
 
-export type SessionUser = { id: number; username: string; role: string; display_name: string; team_ids?: number[]; owner_scope?: "SELF" | "TEAM" | "ALL"; must_change_password?: boolean };
+export type SessionUser = { id: number; username: string; role: string; role_name?: string | null; display_name: string; permissions?: string[] | null; team_ids?: number[]; owner_scope?: "SELF" | "TEAM" | "ALL"; must_change_password?: boolean };
 let authGeneration = 0;
 
 export async function login(username: string, password: string) {

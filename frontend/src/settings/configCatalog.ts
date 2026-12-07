@@ -44,6 +44,7 @@ export const SETTINGS_TAB_ORDER = [
   "business-dictionary",
   "order-import",
   "organization",
+  "roles",
   "audit",
   "appearance",
 ] as const;
@@ -161,6 +162,14 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     group: "ORG",
     permission: "user.manage",
     entityTypes: ["user", "team"],
+  },
+  {
+    key: "roles",
+    label: "角色与权限",
+    summary: "创建角色并配置操作权限",
+    group: "ORG",
+    permission: "user.manage",
+    entityTypes: ["role"],
   },
   {
     key: "sequences",

@@ -39,6 +39,18 @@ beforeEach(() => {
 });
 
 describe("AuditPanel：审计记录", () => {
+  it("角色操作显示中文并可在动作筛选中查找", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "role", entity_id: "CUSTOM_AUDIT", action: "ROLE_DELETE" }]));
+    vi.mocked(auditApi.actions).mockResolvedValue(["ROLE_CREATE", "ROLE_UPDATE", "ROLE_STATUS_CHANGE", "ROLE_DELETE"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    const row = (await screen.findByText("CUSTOM_AUDIT")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("角色与权限")).toBeInTheDocument();
+    expect(within(row).getByText("角色")).toBeInTheDocument();
+    expect(within(row).getByText("删除角色")).toBeInTheDocument();
+    const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
+    await ui.click(actionSelect);
+    expect(await screen.findByText("删除角色", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+  });
   it.each([false, true])("手机布局 %s 下动作和对象类型均显示中文", async (mobile) => {
     const media = window.matchMedia("(max-width: 640px)");
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

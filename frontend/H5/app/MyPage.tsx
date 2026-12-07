@@ -7,9 +7,9 @@ import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 
 function ProfileHome() {
-  const { can, displayName, username, role } = useSession();
+  const { can, displayName, username, role, roleName } = useSession();
   const name = displayName?.trim() || username;
-  const roleLabel = DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
+  const roleLabel = roleName ?? DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const shortcuts = navigation.filter((entry) =>
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
   );

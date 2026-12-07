@@ -17,6 +17,8 @@ export const ALL_PERMISSIONS = [
   "order.update",
   "order.event.post",
   "finance.read",
+  "cashflow.export",
+  "installment.export",
   "deposit.post",
   "finance.transfer",
   "finance.order.event.post",
@@ -50,11 +52,15 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "order.update",
     "order.event.post",
     "finance.read",
+    "cashflow.export",
+    "installment.export",
     "report.read",
     "report.export",
   ],
   finance: [
     "finance.read",
+    "cashflow.export",
+    "installment.export",
     "deposit.post",
     "finance.transfer",
     "finance.order.event.post",
@@ -67,6 +73,8 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ],
   auditor: [
     "finance.read",
+    "cashflow.export",
+    "installment.export",
     "customer.read",
     "customer.export",
     "counterparty.read",
@@ -75,9 +83,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.read",
     "report.export",
   ],
-  viewer: ["finance.read", "report.read"],
-  // 普通员工：仅业务录入，不含 finance.read / report.read 及管理类——经营中心、资金中心隐藏。
-  employee: ["order.create", "customer.read", "counterparty.read"],
+  viewer: ["finance.read", "report.read", "cashflow.export", "installment.export"],
+  // 普通员工保留业务录入及原有数据导出能力，不含资金、报表查看及管理权限。
+  employee: ["order.create", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
 };
 
 export const DEV_ROLES: { value: string; label: string }[] = [
@@ -96,6 +104,7 @@ interface SessionValue {
    * 角色是 users.role 这一列。需要按人匹配时用 username 或 /auth/me 的 id，勿用本字段。
    */
   role: string;
+  roleName: string | null;
   /** 当前登录人的用户名（users.username）。与 role 分开保存，避免「拿角色当人比」。 */
   username: string;
   displayName: string | null;
@@ -127,8 +136,10 @@ export function SessionProvider({
 }) {
   // role 与 username 分开存：dev 态直接拿 dev 身份兜底（此时两者同为 dev 用户名，
   // 与 X-Dev-User 直通口径一致）；有 token 时由 /auth/me 分别回填真实角色与用户名。
-  const [role, setRole] = useState<string>(currentDevUser());
-  const [username, setUsername] = useState<string>(currentDevUser());
+  const [role, setRole] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
+  const [roleName, setRoleName] = useState<string | null>(null);
+  const [serverPermissions, setServerPermissions] = useState<string[] | null>(null);
+  const [username, setUsername] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const [ownerScope, setOwnerScope] = useState<"SELF" | "TEAM" | "ALL">(() => import.meta.env.DEV && currentDevUser() === "admin" ? "ALL" : "SELF");
@@ -154,6 +165,8 @@ export function SessionProvider({
     void currentUserApi().then((current) => {
       if (!active || generation !== sessionGeneration.current || refreshVersion !== userRefreshVersion.current) return;
       if (token && !isDev) setRole(current.role.toLowerCase());
+      setRoleName(current.role_name ?? null);
+      setServerPermissions(current.permissions ?? null);
       setUsername(current.username);
       setDisplayName(current.display_name ?? null);
       setTeamIds(current.team_ids ?? []);
@@ -163,7 +176,7 @@ export function SessionProvider({
       // 网络故障保留会话；实际 401 由客户端统一失效通知处理。
     });
     return () => { active = false; };
-  }, [syncDevProfile]);
+  }, [syncDevProfile, role]);
   useEffect(() => {
     const onExpired = (event: Event) => {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
@@ -188,6 +201,8 @@ export function SessionProvider({
         const current = await currentUserApi();
         if (!active || generation !== sessionGeneration.current || version !== userRefreshVersion.current || localStorage.getItem(ACCESS_TOKEN_KEY) !== token) return;
         setRole(current.role.toLowerCase());
+        setRoleName(current.role_name ?? null);
+        setServerPermissions(current.permissions ?? null);
         setUsername(current.username);
         setDisplayName(current.display_name ?? null);
         setTeamIds(current.team_ids ?? []);
@@ -205,6 +220,8 @@ export function SessionProvider({
     persistDevUser(next);
     // dev 直通时「当前身份」本身就是这个 dev 用户名，role 与 username 同步。
     setRole(next);
+    setRoleName(null);
+    setServerPermissions(null);
     setUsername(next);
     setDisplayName(null);
     setTeamIds([]);
@@ -216,6 +233,8 @@ export function SessionProvider({
     if (import.meta.env.DEV && account.trim().toLowerCase() === "admin" && !password) {
       persistDevUser("admin");
       setRole("admin");
+      setRoleName(null);
+      setServerPermissions(null);
       setUsername("admin");
       setDisplayName(null);
       setTeamIds([]);
@@ -227,6 +246,8 @@ export function SessionProvider({
     const loggedIn = await loginApi(account, password);
     if (generation !== sessionGeneration.current) return;
     setRole(loggedIn.role.toLowerCase());
+    setRoleName(loggedIn.role_name ?? null);
+    setServerPermissions(loggedIn.permissions ?? null);
     // 用户名必须单独存：角色来自 users.role，用户名来自 users.username，二者不可互相代替。
     setUsername(loggedIn.username);
     setDisplayName(loggedIn.display_name ?? null);
@@ -266,10 +287,10 @@ export function SessionProvider({
     }
   }, []);
   const value = useMemo<SessionValue>(() => {
-    const permissions = new Set<string>(ROLE_PERMISSIONS[role] ?? []);
+    const permissions = new Set<string>(serverPermissions ?? ROLE_PERMISSIONS[role] ?? []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
-    return { role, username, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
-  }, [role, username, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
+    return { role, roleName, username, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
+  }, [role, roleName, serverPermissions, username, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

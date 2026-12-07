@@ -4,16 +4,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
 from app.core.errors import Validation
-from app.core.security import ALL_ROLES, OWNER_SCOPES
+from app.core.security import ALL_ROLES, OWNER_SCOPES, ROLE_ADMIN
 from app.core.tokens import hash_password
 from app.domain.enums import AuditAction, OrderStatus
 from app.domain.trade_models.order import Order
-from app.domain.users import User
+from app.domain.users import CustomRole, User
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
     _claim_username,
@@ -30,6 +30,16 @@ from app.settings.users._validation import (
 )
 
 
+def _valid_role(session: Session, role: object) -> bool:
+    if not isinstance(role, str):
+        return False
+    if role == ROLE_ADMIN:
+        return True
+    session.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
+    record = session.scalar(select(CustomRole).where(CustomRole.code == role).with_for_update())
+    return (record is None and role in ALL_ROLES) or (record is not None and record.is_active and not record.is_deleted)
+
+
 def create_user(
     session: Session,
     *,
@@ -44,7 +54,7 @@ def create_user(
     note: str | None,
     actor: str,
 ) -> User:
-    if not isinstance(role, str) or role not in ALL_ROLES:
+    if not _valid_role(session, role):
         raise Validation("无效角色")
     if not isinstance(owner_scope, str) or owner_scope not in OWNER_SCOPES:
         raise Validation("无效数据范围")
@@ -107,7 +117,7 @@ def update_user(
     _check_pool_ids(session, changes.get("pool_ids") if "pool_ids" in changes else None)  # type: ignore[arg-type]
     _check_team_ids(session, changes.get("team_ids") if "team_ids" in changes else None)  # type: ignore[arg-type]
     if "role" in changes and (
-        not isinstance(changes["role"], str) or changes["role"] not in ALL_ROLES
+        not _valid_role(session, changes["role"])
     ):
         raise Validation("无效角色")
     if "owner_scope" in changes and (

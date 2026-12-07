@@ -825,6 +825,25 @@ describe("OrdersPage：操作与筛选分支", () => {
       expect.objectContaining({ amount: "0.00", form_extra: { receipt: "凭据A" } }), expect.stringMatching(/^[0-9a-f]{32}$/)));
   });
 
+  it("售出后退款选错原账户时提示并阻止提交", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValue([
+      { id: 7, code: "A", name: "原收款账户", pool_type: "OPERATING", status: "ACTIVE" },
+      { id: 8, code: "B", name: "其他账户", pool_type: "OPERATING", status: "ACTIVE" },
+    ]);
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
+    ] });
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    await ui.click(within(modal).getByLabelText("付款账户"));
+    await ui.click(await screen.findByText("其他账户", { selector: ".ant-select-item-option-content" }));
+    await ui.type(within(modal).getByLabelText("取消原因"), "退款回库");
+    await clickModalOk(modal);
+    expect(await within(modal).findByText("退款必须使用原交易的资金账户")).toBeVisible();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
   it("取消售出跨日重试沿用同一日期与幂等键", async () => {
     let date = "2026-11-30";
     const todaySpy = vi.spyOn(format, "today").mockImplementation(() => date);

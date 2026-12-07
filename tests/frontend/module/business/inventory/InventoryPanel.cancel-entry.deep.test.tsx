@@ -180,10 +180,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
         order_id: 21,
         order_type: "HS",
         status: "ACTIVE",
-        events: [{ id: 31, event_type: "BUY", amount: "100.00", cancellable_amount: "100.00", portion: "PRINCIPAL", is_posted: true }],
+        events: [{ id: 31, event_type: "BUY", amount: "100.00", cancellable_amount: "100.00", portion: "PRINCIPAL", pool_id: 3, is_posted: true }],
       }],
     } as unknown as AccountExecutionDetail);
-    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" }] as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, code: "HJ_PROFIT", name: "利润池", status: "ACTIVE" }, { id: 4, code: "OTHER", name: "其他池", status: "ACTIVE" }] as never);
     await openPanel([inStockRow]);
     const cancelRow = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;
     await clickOperation(cancelRow, "取消");
@@ -196,7 +196,14 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.clear(amount);
     await ui.type(amount, "80");
     await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("其他池", { selector: ".ant-select-item-option-content" }));
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消");
+    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
+    expect(await within(modal).findByText("退款必须使用原交易的资金账户")).toBeVisible();
+    expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
+    await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
+    await ui.clear(within(modal).getByLabelText("取消原因"));
     await ui.type(within(modal).getByLabelText("取消原因"), "   ");
     expect(within(modal).getByText(/按实际退回金额登记退款/)).toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));

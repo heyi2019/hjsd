@@ -128,6 +128,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
         amount={voidTarget?.amount ?? "0.00"}
         allowZeroRefund
         pools={voidPools}
+        originalPoolId={voidTarget?.poolId}
         onCancel={closeVoid}
         onFinish={(values) => void submitVoid(values)}
         description={voidTarget ? <p className="muted">

@@ -41,6 +41,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       amount={sharedCancellationEvent?.remaining ?? "0.00"}
       allowZeroRefund={cancelScope === "INVREFUND"}
       pools={cancelPools}
+      originalPoolId={sharedCancellationEvent?.event.pool_id}
       form={cancelForm}
       scope={cancelScope}
       submitting={cancelSubmitting}

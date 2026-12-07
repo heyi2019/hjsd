@@ -128,7 +128,12 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     await expect(row).toBeVisible();
     await cancel.getByLabel("退回金额").fill(scenario.refund);
     if (scenario.refund !== "0") {
-      await cancel.getByLabel("收款账户").click();
+      await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
+      await page.getByTitle("利润荷包", { exact: true }).last().click();
+      await cancel.getByRole("button", { name: "确认退款" }).click();
+      await expect(cancel.getByText("退款必须使用原交易的资金账户")).toBeVisible();
+      expect((await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(1);
+      await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
       await page.getByTitle("投资款荷包", { exact: true }).last().click();
     }
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");

@@ -19,6 +19,7 @@ type InventoryCancellationTarget = {
   account: Account;
   orderId: number;
   eventId?: number;
+  poolId?: number;
   amount: string;
   portion: string;
 };

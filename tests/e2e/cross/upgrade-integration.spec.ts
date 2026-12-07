@@ -633,6 +633,13 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     expect(flowsAfterRejection.items).toHaveLength(2);
     expect(flowsAfterRejection.items).toEqual(flowsBeforeRejection.items);
     await cancellation.getByLabel("退款金额").fill(refundAmount);
+    await cancellation.getByLabel("付款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
+    await page.getByTitle("利润荷包", { exact: true }).last().click();
+    await cancellation.getByRole("button", { name: "确认取消" }).click();
+    await expect(cancellation.getByText("退款必须使用原交易的资金账户")).toBeVisible();
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toEqual(flowsBeforeRejection.items);
+    await cancellation.getByLabel("付款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
+    await page.getByTitle("投资款荷包", { exact: true }).last().click();
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).click();
     expect((await cancelled).status()).toBe(201);

@@ -83,7 +83,7 @@ export default defineConfig({
       // E2E 后端（8124）。reuseExistingServer:false 确保每次新构建的 preview，不误复用
       // 常驻 dev server（5173）或残留实例。
       command: `ERP_E2E_BACKEND_PORT=${E2E_BACKEND_PORT} VITE_API_BASE=/api npx vite build --mode e2e ${E2E_BUILD_DIR ? '--outDir "$ERP_E2E_BUILD_DIR"' : ""} && npx vite preview ${E2E_BUILD_DIR ? '--outDir "$ERP_E2E_BUILD_DIR"' : ""} --port ${E2E_FRONTEND_PORT} --strictPort`,
-      ...(process.env.NO_COLOR !== undefined ? { env: { FORCE_COLOR: "0" } } : {}),
+      ...(process.env.ERP_E2E_NO_COLOR === "1" ? { env: { FORCE_COLOR: "0" } } : {}),
       url: E2E_FRONTEND_BASE,
       reuseExistingServer: false,
       timeout: 180000,

@@ -537,9 +537,18 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await sale.getByLabel("客户昵称").fill(buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
-  await sale.getByLabel("首付金额").fill("50");
+  await sale.getByLabel("首付金额").fill("250");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");
+  await sale.getByRole("button", { name: "确认售出" }).click();
+  await expect(sale.getByText("首付不能为负数或超过售出金额")).toBeVisible();
+  const rejectedFlows = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  expect(rejectedFlows.items.map((flow: { direction: string; amount: string }) => [flow.direction, flow.amount])).toEqual([["OUT", "100.00"]]);
+  const rejectedOrder = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+  expect(rejectedOrder.status).toBe("ACTIVE");
+  expect(rejectedOrder.events.filter((event: { event_type: string }) => event.event_type === "SELL")).toHaveLength(0);
+  await expect(stockRow).toBeAttached();
+  await sale.getByLabel("首付金额").fill("50");
   const keys: Array<string | null> = [];
   let installment: { id: number; inst_no: string } | undefined;
   await page.route(url => url.pathname === "/api/installments/stock-sale", async route => {
@@ -568,6 +577,13 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   const row = page.getByRole("row").filter({ hasText: installment!.inst_no });
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment!.inst_no}` });
+  await payment.getByLabel("本次实收").fill("200");
+  const rejectedPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment!.id}/payments`) && r.request().method() === "POST");
+  await payment.getByRole("button", { name: "确认收款" }).click();
+  expect((await rejectedPayment).status()).toBe(422);
+  await expect(payment.getByText("收款金额超过剩余应收")).toBeVisible();
+  const flowsAfterReject = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  expect(flowsAfterReject.items).toHaveLength(2);
   await payment.getByLabel("本次实收").fill("150");
   const paid = page.waitForResponse(r => r.url().endsWith(`/installments/${installment!.id}/payments`) && r.request().method() === "POST");
   await payment.getByRole("button", { name: "确认收款" }).click();

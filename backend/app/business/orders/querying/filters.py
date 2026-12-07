@@ -36,11 +36,10 @@ def _order_price_matches(amount: Decimal):
     )
     recorded_amount = OrderEvent.form_extra["sale_amount"].as_string()
     valid_amount = recorded_amount.op("~")(r"^[+]?[0-9]{1,16}(\.[0-9]+)?$")
-    recorded_sum = func.sum(case((valid_amount, func.round(cast(recorded_amount, Numeric), 2)), else_=None))
-    consignment_sale = (
-        select(func.coalesce(recorded_sum, func.sum(OrderEvent.amount)))
+    latest_recorded_sale = (
+        select(case((valid_amount, func.round(cast(recorded_amount, Numeric), 2)), else_=OrderEvent.amount))
         .where(OrderEvent.order_id == Order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True))
-        .correlate(Order).scalar_subquery()
+        .order_by(OrderEvent.id.desc()).limit(1).correlate(Order).scalar_subquery()
     )
     summed_sale = (
         select(func.sum(OrderEvent.amount))
@@ -49,7 +48,7 @@ def _order_price_matches(amount: Decimal):
     )
     sale_amount = case(
         (Order.order_type.in_(IN_STOCK_ORDER_TYPES), last_sale),
-        (Order.order_type == CONSIGNMENT_ORDER_TYPE, consignment_sale),
+        (Order.order_type == CONSIGNMENT_ORDER_TYPE, latest_recorded_sale),
         else_=summed_sale,
     )
     return or_(buy_match, sale_amount == amount)

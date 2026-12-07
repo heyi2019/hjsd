@@ -8,20 +8,20 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
 from app.core.security import CurrentUser
-from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 
 
 def latest_sale_operator_matches(operator_ids: list[int]):
-    """与订单台账展示一致：回收/提号按事件编号，其余按发生日期取最近售出。"""
+    """与订单台账展示一致：库存订单按事件编号取最近售出。"""
     sale = aliased(OrderEvent)
     latest_sale_id = (
         select(sale.id)
         .where(sale.order_id == Order.id, sale.event_type == "SELL", sale.is_posted.is_(True))
         .order_by(
-            case((Order.order_type.in_(IN_STOCK_ORDER_TYPES), None), else_=sale.occurred_on).desc(),
+            case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), None), else_=sale.occurred_on).desc(),
             sale.id.desc(),
         )
         .limit(1)

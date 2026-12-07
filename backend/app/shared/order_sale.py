@@ -6,19 +6,19 @@ from typing import Any
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
-from app.domain.enums import EventType, IN_STOCK_ORDER_TYPES, OrderStatus
+from app.domain.enums import EventType, SALE_RETURN_ORDER_TYPES, OrderStatus
 from app.domain.trade_models.order import Order, OrderEvent
 
 
 def latest_sale_event(order_type: str, events: Iterable[Any]):
     sales = (event for event in events if event.event_type == EventType.SELL.value)
-    if order_type in IN_STOCK_ORDER_TYPES:
+    if order_type in SALE_RETURN_ORDER_TYPES:
         return max(sales, key=lambda event: event.id, default=None)
     return max(sales, key=lambda event: (event.occurred_on, event.id), default=None)
 
 
 def order_sale_date_expression():
-    """回收/提号按最后登记的售出，其余类型按售出日期取最新事件。"""
+    """库存订单按最后登记的售出取日期。"""
     return (
         select(OrderEvent.occurred_on)
         .where(
@@ -27,7 +27,7 @@ def order_sale_date_expression():
             OrderEvent.is_posted.is_(True),
         )
         .order_by(
-            case((Order.order_type.in_(IN_STOCK_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
+            case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
             OrderEvent.occurred_on.desc(),
             OrderEvent.id.desc(),
         )

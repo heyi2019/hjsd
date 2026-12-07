@@ -6,7 +6,7 @@ from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.domain.enums import IN_STOCK_ORDER_TYPES
+from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
@@ -29,7 +29,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
         latest_sell_id = db.scalar(select(OrderEvent.id).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
         ).order_by(OrderEvent.id.desc()).limit(1))
-        if order.order_type not in IN_STOCK_ORDER_TYPES or event_type != "CANCEL" or offset is None or offset.order_id != order.id or offset.event_type != "SELL" or not offset.is_posted or offset.id != latest_sell_id or account is None or account.status != "SOLD" or order.status != "COMPLETED":
+        if order.order_type not in SALE_RETURN_ORDER_TYPES or event_type != "CANCEL" or offset is None or offset.order_id != order.id or offset.event_type != "SELL" or not offset.is_posted or offset.id != latest_sell_id or account is None or account.status != "SOLD" or order.status != "COMPLETED":
             raise Validation("取消售出必须选择该订单已售出的流水")
     operation_type = (payload.operation_type or "").strip().upper()
     if event_type == "OPERATE" and operation_type == "UNLIST" and str((payload.form_extra or {}).get("platform_unlist_scope") or "").strip().upper() == "SYSTEM":

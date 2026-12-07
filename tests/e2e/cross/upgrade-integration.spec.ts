@@ -546,5 +546,47 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await expect(reportRow).toBeVisible();
     await expect(reportRow.getByRole("cell", { name: "300.00", exact: true })).toHaveCount(2);
     await expect(reportRow.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+
+    // 退款回库后保留已确认返点，重新售出按同一订单的全部实际流水计算。
+    await page.goto("/#/business/ledger");
+    await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+    await page.getByRole("button", { name: "执行订单搜索" }).click();
+    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+    const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
+    await cancellation.getByLabel("取消原因").fill("客户退款后回库");
+    const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
+    await cancellation.getByRole("button", { name: "确认取消" }).click();
+    expect((await cancelled).status()).toBe(201);
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+    await expect(targetRow).toBeVisible();
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "订单利润" }).click();
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+    await expect(reportRow).toHaveCount(0);
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+    await targetRow.getByRole("button", { name: "售出" }).click();
+    const resale = page.getByRole("dialog", { name: "售出代挂账号" });
+    await resale.getByLabel("委托方昵称").fill(buyerName);
+    await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
+    const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
+    await resale.getByRole("button", { name: "确认售出" }).click();
+    expect((await resold).status()).toBe(201);
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "资金明细" }).click();
+    await page.getByRole("button", { name: "全部" }).click();
+    const search = page.getByRole("searchbox", { name: "流水搜索" });
+    await search.fill(order.order_no);
+    await search.press("Enter");
+    await expect(financeRows).toHaveCount(4);
+    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(2);
+    await expect(financeRows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+    await expect(financeRows.getByRole("cell", { name: "300.00", exact: true })).toBeVisible();
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "订单利润" }).click();
+    for (const amount of ["600.00", "200.00", "100.00", "400.00"]) {
+      await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+    }
   });
 });

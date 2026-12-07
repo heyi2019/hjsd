@@ -270,6 +270,7 @@ class OrderType(StrEnum):
 # 供类型特化分支共用，避免 HS/TH/DG 字面量散落；集合只读。
 IN_STOCK_ORDER_TYPES = frozenset({OrderType.HS.value, OrderType.TH.value})
 CONSIGNMENT_ORDER_TYPE = OrderType.DG.value
+SALE_RETURN_ORDER_TYPES = IN_STOCK_ORDER_TYPES | frozenset({CONSIGNMENT_ORDER_TYPE})
 
 
 class InstallmentContractType(StrEnum):
@@ -466,6 +467,7 @@ __all__ = [
     "InstallmentDispositionAction",
     "IN_STOCK_ORDER_TYPES",
     "CONSIGNMENT_ORDER_TYPE",
+    "SALE_RETURN_ORDER_TYPES",
     "InstallmentStatus",
     "InventoryAgeLevel",
     "InventoryStatus",

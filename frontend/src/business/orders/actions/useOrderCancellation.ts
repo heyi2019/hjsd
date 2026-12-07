@@ -185,7 +185,7 @@ export function useOrderCancellation(params: {
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
             const result = await ordersApi.postEvent(order.id, {
               event_type: "CANCEL",
-              finalize_sale_cancel: ["HS", "TH"].includes(order.order_type),
+              finalize_sale_cancel: ["HS", "TH", "DG"].includes(order.order_type),
               amount,
               occurred_on: values.cancelled_on,
               offset_event_id: selected.event.id,

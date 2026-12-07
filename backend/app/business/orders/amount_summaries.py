@@ -20,18 +20,14 @@ def sale_amount(order_type: str, events: list[OrderEvent]) -> Decimal | None:
     sell_events = [event for event in events if event.event_type == "SELL"]
     if not sell_events:
         return None
-    # 回收/提号可取消售出后重新售出；补录日期可能早于前次，按事件编号识别本次。
+    # 库存订单可取消售出后重新售出；补录日期可能早于前次，按事件编号识别本次。
     # 历史资金流水仍单独参与利润计算。
     if order_type in IN_STOCK_ORDER_TYPES:
         return to_money(max(sell_events, key=lambda event: event.id).amount)
     if order_type == CONSIGNMENT_ORDER_TYPE:
-        recorded = [
-            to_money_or_zero((event.form_extra or {}).get("sale_amount"))
-            for event in sell_events
-            if (event.form_extra or {}).get("sale_amount") not in (None, "")
-        ]
-        if recorded:
-            return sum(recorded, ZERO)
+        last = max(sell_events, key=lambda event: event.id)
+        recorded = (last.form_extra or {}).get("sale_amount")
+        return to_money_or_zero(recorded) if recorded not in (None, "") else to_money(last.amount)
     return sum((to_money(event.amount) for event in sell_events), ZERO)
 
 

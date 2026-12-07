@@ -320,8 +320,11 @@ class TestGetAndListOrders:
         seeded_db.flush()
         response = seeded_client.get("/api/orders", params={"keyword": "8000"}, headers=headers)
         assert response.status_code == 200, response.text
+        assert response.json()["items"] == []
+        response = seeded_client.get("/api/orders", params={"keyword": "200"}, headers=headers)
+        assert response.status_code == 200, response.text
         assert [item["id"] for item in response.json()["items"]] == [order.id]
-        assert Decimal(str(response.json()["items"][0]["sale_amount"])) == Decimal("8000")
+        assert Decimal(str(response.json()["items"][0]["sale_amount"])) == Decimal("200")
 
     def test_get_order_notfound(self, seeded_db):
         with pytest.raises(NotFound):

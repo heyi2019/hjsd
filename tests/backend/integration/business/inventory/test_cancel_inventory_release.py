@@ -38,6 +38,42 @@ def _inventory_ids(session) -> set[int]:
     return {row.id for row in inventory_service.list_accounts(session, inventory_status="IN_STOCK")}
 
 
+def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_client, seeded_db, headers):
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot=_snapshot("dg-refund-resale"))
+    sell, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 11, 2), actor="pytest")
+    response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "150", "occurred_on": "2026-11-02", "offset_event_id": sell.id,
+        "pool_id": sell.pool_id, "reason": "售出退款回库", "finalize_sale_cancel": True,
+    })
+    assert response.status_code == 201, response.text
+    seeded_db.refresh(order)
+    account = seeded_db.get(Account, order.account_id)
+    seeded_db.refresh(account)
+    assert order.status == "ACTIVE"
+    assert account.status == "WAITING"
+    assert inventory_service.inventory_ledger(seeded_db, keyword="dg-refund-resale")["total"] == 1
+    assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 11, 1), actor="pytest")
+    listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no}).json()["items"][0]
+    assert Decimal(str(listed["sale_amount"])) == Decimal("300")
+    assert listed["sale_at"].startswith("2026-11-01")
+    assert seeded_client.get("/api/orders", headers=headers, params={"keyword": "300"}).json()["total"] == 1
+    assert seeded_client.get("/api/orders", headers=headers, params={"keyword": "200"}).json()["total"] == 0
+    report = next(row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id)
+    assert report["sale_date"] == "2026-11-01"
+    assert report["net_profit"] == Decimal("350")
+    late_refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "50", "occurred_on": "2026-11-03", "offset_event_id": sell.id,
+        "pool_id": sell.pool_id, "reason": "补退原售出余款",
+    })
+    assert late_refund.status_code == 201, late_refund.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    assert (order.status, account.status) == ("COMPLETED", "SOLD")
+
+
 @pytest.fixture
 def cancellation_profit_rule(seeded_db):
     """在隔离测试库中固定本组测试所需的售出日期与公司分润规则。"""

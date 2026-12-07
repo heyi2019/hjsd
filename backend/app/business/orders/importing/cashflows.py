@@ -11,11 +11,13 @@ from sqlalchemy.orm import Session
 from app.business.collaboration import create_cashflow
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
+from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.pools import assert_pool_usable
+from app.business.shared.cancellation_model import cancellation_direction_for_offset_type
 
 from .cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from .date_values import parse_date_only, parse_optional_local_time
@@ -142,6 +144,15 @@ def import_cashflows(
             if event is None:
                 raise Validation("关联业务事件不存在，请先导入来源事件", details=details)
             if source_id in deferred_events:
+                expected_direction = {"BUY": "OUT", "SELL": "IN"}.get(event.event_type)
+                if event.event_type == "CANCEL":
+                    offset = session.get(OrderEvent, event.offset_event_id) if event.offset_event_id else None
+                    if offset is None:
+                        raise Validation("退款事件缺少关联交易", details=details)
+                    expected_direction = cancellation_direction_for_offset_type(offset.event_type)
+                expected_attribute = accounting_attribute_for_order_event(order.order_type, event.event_type)
+                if category != event.event_type or direction != expected_direction or attribute != expected_attribute:
+                    raise Validation("资金明细类别、方向或核算属性与来源事件不一致", details=details)
                 if amount <= 0:
                     raise Validation("拆分资金明细金额必须大于零", details=details)
                 added = create_cashflow(session, pool_id=pool.id, occurred_on=occurred, direction=direction,

@@ -672,6 +672,23 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
             if title == "资金明细" and index:
                 row[1] = f"SR{9800 + index:05d}"
             sheet.append(row)
+    flow_sheet = book["资金明细"]
+    headers_row = [cell.value for cell in flow_sheet[1]]
+    for changes in ({"业务类别编码": "BUY"}, {"核算属性": "OTHER_INCOME"},
+                    {"方向": "支出", "流水号": "ZC09801"}):
+        cells = {name: flow_sheet.cell(2, headers_row.index(name) + 1) for name in changes}
+        previous = {name: cell.value for name, cell in cells.items()}
+        for name, value in changes.items():
+            cells[name].value = value
+        invalid = BytesIO()
+        book.save(invalid)
+        rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": "skip", "sections": ["events", "cashflows"]},
+            files={"file": ("订单.xlsx", invalid.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert rejected.status_code == 422, rejected.text
+        assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0989")) is None
+        for name, value in previous.items():
+            cells[name].value = value
     output = BytesIO()
     book.save(output)
     result = seeded_client.post("/api/order-imports/execute", headers=headers,

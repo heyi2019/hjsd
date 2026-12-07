@@ -884,16 +884,29 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     assert rejected.status_code == 422, rejected.text
     assert seeded_db.scalar(select(Order.id).where(Order.order_no == target)) is None
     buy_row[event_headers.index("金额")].value = original_amount
+    sections = ["events"]
+    if order_type == "HS" and not resell:
+        cashflows = book.create_sheet("资金明细")
+        for cells in source["资金明细"].values:
+            row = [cell.replace(original.order_no, target) if isinstance(cell, str) else cell for cell in cells]
+            if row[0] == target:
+                row[1] = ("SR" if str(row[1]).startswith("SR") else "ZC") + f"{98100 + cashflows.max_row}"
+            cashflows.append(row)
+        sections.append("cashflows")
     output = BytesIO()
     book.save(output)
     result = seeded_client.post("/api/order-imports/execute", headers=headers,
-        data={"existing": "skip", "sections": "events"},
+        data={"existing": "skip", "sections": sections},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert result.status_code == 200, result.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == target))
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
     assert events[2].offset_event_id == events[1].id and order.account_id is None
     assert order.status == ("COMPLETED" if resell else "ACTIVE")
+    if len(sections) == 2:
+        from app.domain.trade_models.cashflow import Cashflow
+        flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+        assert sorted((flow.direction, flow.amount) for flow in flows) == [("IN", 50), ("OUT", 0), ("OUT", 50)]
 
 
 def test_import_extended_order_and_stock_numbers_advances_both_sequences(seeded_client, seeded_db, headers):

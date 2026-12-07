@@ -6,6 +6,7 @@ from app.core.errors import Validation
 from ..cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from ..date_values import parse_date_only, parse_optional_local_time
 from ..detail_records import CSV_DETAIL_FIELDS, detail_records
+from ..event_amounts import parse_event_amount
 from ..event_codes import EVENT_CODES
 from ..parser import ImportTable
 from .details import SECTION_LABELS
@@ -47,10 +48,13 @@ def validate_financial_details(
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{time_column}须与业务日期一致且不能包含时区"})
             if name == "events" and item.get("动作", "").strip().upper() not in EVENT_CODES:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
-            if name == "events" and EVENT_CODES.get(item.get("动作", "").strip().upper()) == "CANCEL" and not item.get("金额", "").strip():
-                detail_errors.append({"sheet": sheet, "row": row_number, "message": "请填写实际退款金额；无退款时填写 0"})
-            if name == "events" and EVENT_CODES.get(item.get("动作", "").strip().upper()) == "BUY" and not item.get("金额", "").strip():
-                detail_errors.append({"sheet": sheet, "row": row_number, "message": "请填写实际买入金额；零成本时填写 0"})
+            if name == "events":
+                event_type = EVENT_CODES.get(item.get("动作", "").strip().upper())
+                if event_type in {"BUY", "SELL", "CANCEL"}:
+                    try:
+                        parse_event_amount(event_type, item.get("金额", ""))
+                    except Validation as exc:
+                        detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})
             if name == "cashflows" and direction_for_cashflow_number(item.get("方向", ""), item.get("流水号", "")) is None:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "流水号须与收入或支出方向对应"})
             if name == "cashflows":

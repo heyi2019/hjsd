@@ -621,6 +621,19 @@ def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client,
     flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
     flows.append(["HS0980", "ZC07890", "BUY", "支出", "100", "2026-10-17", pool.code, "SELF_DIRECT_COST", "ORDER_EVENT", "HS0980-EV-BUY-01"])
     flows.append(["HS0980", "SR07890", "SELL", "收入", "150", "2026-10-18", pool.code, "SELF_REVENUE", "ORDER_EVENT", "HS0980-EV-SELL-01"])
+    for row_index, value in ((2, "-1"), (2, "NaN"), (3, ""), (3, "0"), (3, "abc"), (3, "10000000000000000")):
+        cell = events.cell(row_index, 6)
+        previous = cell.value
+        cell.value = value
+        invalid = BytesIO()
+        book.save(invalid)
+        preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+            data={"existing": "skip", "sections": ["events", "cashflows"]},
+            files={"file": ("订单.xlsx", invalid.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert preview.status_code == 200, preview.text
+        assert any(error["sheet"] == "操作明细" and "金额" in error["message"] for error in preview.json()["detail_errors"])
+        assert seeded_db.scalar(select(Order.id).where(Order.order_no == "HS0980")) is None
+        cell.value = previous
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/execute", headers=headers,

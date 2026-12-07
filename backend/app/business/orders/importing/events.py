@@ -20,6 +20,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 
 from .date_values import parse_date_only
+from .event_amounts import parse_event_amount
 from .event_codes import EVENT_CODES, OPERATION_CODES, PORTION_CODES
 from .operator_reference import resolve_operators
 from .parser import ImportTable
@@ -71,12 +72,11 @@ def import_events(
         if event_no in seen:
             raise Validation("文件中事件号重复", details=details)
         seen.add(event_no)
-        if event_type == "CANCEL" and not row.get("金额", "").strip():
-            raise Validation("请填写实际退款金额；无退款时填写 0", details=details)
-        if event_type == "BUY" and not row.get("金额", "").strip():
-            raise Validation("请填写实际买入金额；零成本时填写 0", details=details)
         try:
-            amount = to_money(row.get("金额", "") or "0")
+            amount = parse_event_amount(event_type, row.get("金额", ""))
+        except Validation as exc:
+            raise Validation(exc.message, details=details) from exc
+        try:
             raw_date = row.get("动作时间", "").strip()
             occurred = parse_date_only(raw_date)
             extra = json.loads(row.get("运营详情(JSON)") or "{}")

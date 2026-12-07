@@ -409,6 +409,8 @@ test.describe.serial("重写入用例（串行隔离）", () => {
   async function verifyConsignmentRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "80" | "200") {
     const gameAccount = `e2e-sale-rebate-${Date.now()}`;
     const game = `代挂游戏-${Date.now()}`;
+    const platform = `寄售平台-${Date.now()}`;
+    expect((await request.post(`${base}/option-sets/INTERMEDIARY_PLATFORM/items`, { headers, data: { label: platform } })).status()).toBe(201);
     const configured = await request.post(`${base}/game-types`, {
       headers, data: { name: game, channel_regions: [{ label: "测试区" }] },
     });
@@ -442,6 +444,38 @@ test.describe.serial("重写入用例（串行隔离）", () => {
       .getByRole("row")
       .filter({ has: page.getByText(gameAccount, { exact: true }) })
       .first();
+    await targetRow.getByRole("button", { name: "运营" }).click();
+    await page.getByRole("menuitem", { name: "寄售（上架）" }).click();
+    const listing = page.getByRole("dialog", { name: "登记寄售" });
+    await listing.getByRole("combobox", { name: "寄售平台" }).click();
+    await page.getByTitle(platform, { exact: true }).last().click();
+    await listing.getByLabel("寄售价格").fill("300");
+    const listed = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
+    await listing.getByRole("button", { name: "确认上架" }).click();
+    expect((await listed).status()).toBe(201);
+    await expect(listing).toBeHidden();
+    await expect(targetRow).toBeVisible();
+    const active = await (await request.get(`${base}/orders/${order.id}/execution-detail`, { headers })).json();
+    expect(active.orders[0].active_consignments).toHaveLength(1);
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(0);
+    await targetRow.getByRole("button", { name: "运营" }).click();
+    await page.getByRole("menuitem", { name: "下架", exact: true }).click();
+    const offsale = page.getByRole("dialog", { name: "下架" });
+    await offsale.getByRole("combobox", { name: "下架平台" }).click();
+    await page.getByTitle(new RegExp(platform)).last().click();
+    await offsale.getByRole("button", { name: "确认下架" }).click();
+    await expect(offsale.getByText("请填写下架原因")).toBeVisible();
+    const unchanged = await (await request.get(`${base}/orders/${order.id}/execution-detail`, { headers })).json();
+    expect(unchanged.orders[0].active_consignments).toHaveLength(1);
+    await offsale.getByLabel("下架原因").fill("平台调整，暂时下架");
+    const unlisted = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
+    await offsale.getByRole("button", { name: "确认下架" }).click();
+    expect((await unlisted).status()).toBe(201);
+    await expect(offsale).toBeHidden();
+    await expect(targetRow).toBeVisible();
+    const inactive = await (await request.get(`${base}/orders/${order.id}/execution-detail`, { headers })).json();
+    expect(inactive.orders[0].active_consignments).toHaveLength(0);
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(0);
     await targetRow.getByRole("button", { name: "售出" }).click();
     // 代挂账号的售出弹窗标题为「售出代挂账号」（非回收/提号的「售出回收/提号账号」），用正则匹配。
     const saleModal = page.getByRole("dialog", { name: /售出.*账号/ });

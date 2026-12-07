@@ -76,6 +76,7 @@ def post_event(
     historical_import: bool = False,
     historical_cashflows_supplied: bool = False,
     historical_sale_at: datetime | None = None,
+    allow_cancelled_system_unlist: bool = False,
 ) -> tuple[OrderEvent, Cashflow | None]:
     """登记：状态校验 → 池路由 → 事件落库 → 现金流派生 → 账号/订单状态，同一事务。
 
@@ -114,6 +115,12 @@ def post_event(
     order = session.execute(
         select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
     ).scalar_one()
+    if allow_cancelled_system_unlist and not (
+        order.order_type == "DG" and order.status == "CANCELLED"
+        and event_type == "OPERATE" and operation_type == "UNLIST"
+        and (form_extra or {}).get("platform_unlist_scope") == "SYSTEM"
+    ):
+        raise Validation("仅已取消代挂订单的本系统下架可使用此入口")
     _assert_consignment_listing(session, order, event_type=event_type, operation_type=operation_type, form_extra=form_extra)
     can_reopen_for_buy = _assert_event_context(
         session,
@@ -122,6 +129,7 @@ def post_event(
         operator_user_ids=operator_user_ids,
         pool_id=pool_id,
         user=user,
+        allow_cancelled_system_unlist=allow_cancelled_system_unlist,
     )
 
     offset = _assert_event_allowed(

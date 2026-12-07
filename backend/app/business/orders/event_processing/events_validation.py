@@ -44,6 +44,7 @@ def _assert_event_context(
     operator_user_ids: list[int] | None,
     pool_id: int | None,
     user: CurrentUser | None,
+    allow_cancelled_system_unlist: bool = False,
 ) -> bool:
     """操作人/资金池可见性与订单状态守卫：只读校验，判定口径与原内联版本一致。
 
@@ -91,6 +92,7 @@ def _assert_event_context(
         or can_validate_completed_sell
         or can_register_delivery
         or can_register_action
+        or allow_cancelled_system_unlist
     ):
         raise Conflict(
             f"订单 {order.order_no} 当前状态 {order.status}，不能登记事件",

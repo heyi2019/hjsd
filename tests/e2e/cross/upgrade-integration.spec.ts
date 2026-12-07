@@ -1055,3 +1055,40 @@ test.describe("手机回收分期退款链路", () => {
     for (const amount of ["350.00", "200.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
   });
 });
+
+test("已取消但仍在库的代挂单可从订单台账办理系统出库", async ({ page, request }) => {
+  const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
+    order_type: "DG", trade_date: "2026-10-17",
+    account_snapshot: { game_account: `cancelled-dg-offsale-${Date.now()}`, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status()).toBe(201);
+  const order = await created.json();
+  const listed = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
+    event_type: "OPERATE", operation_type: "CONSIGNMENT", occurred_on: "2026-10-17",
+    form_extra: { consignment_platforms: ["千寻"], listed_at: "2026-10-17T10:00:00" },
+  } });
+  expect(listed.status()).toBe(201);
+  const cancelled = await request.post(`${base}/orders/${order.id}/cancel`, { headers, data: { reason: "先取消订单" } });
+  expect(cancelled.status()).toBe(200);
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const row = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await expect(row.getByRole("button", { name: "售出", exact: true })).toBeDisabled();
+  await row.getByRole("button", { name: "运营" }).click();
+  await page.getByRole("menuitem", { name: "下架", exact: true }).click();
+  const offsale = page.getByRole("dialog", { name: /^(下架|出库)$/ });
+  await offsale.getByRole("combobox", { name: "下架平台" }).click();
+  await page.getByTitle(/本系统（上架于/).last().click();
+  const outbound = page.getByRole("dialog", { name: "出库" });
+  await outbound.getByLabel("下架原因").fill("已取消账号退出库存");
+  const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");
+  await outbound.getByRole("button", { name: "确认出库" }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(outbound).toBeHidden();
+  const detail = await (await request.get(`${base}/orders/${order.id}/execution-detail`, { headers })).json();
+  expect(detail.account.status).toBe("VOID");
+  expect(detail.orders[0].status).toBe("CANCELLED");
+  expect(detail.orders[0].active_consignments).toHaveLength(0);
+});

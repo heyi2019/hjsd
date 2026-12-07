@@ -39,6 +39,11 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         db, order_type_code=form_scope, values=payload.form_extra, context=field_context,
     )
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all())
+    cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == "CANCELLED"
+    if cancelled_consignment:
+        account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
+        if account is None or account.status != "WAITING":
+            raise Validation("只有在库账号才能办理系统出库")
     if order.order_type != "DG":
         if payload.amount is None:
             raise Validation("请填写退回金额")
@@ -68,11 +73,20 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
             orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
                 occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
                 note="系统下架同步取消寄售平台上架", form_extra_scope=form_scope, form_extra_context=field_context,
-                form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user)
+                form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user,
+                allow_cancelled_system_unlist=cancelled_consignment)
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
-        orders_cancel_order(db, order.id, actor=_actor(user), reason=payload.reason,
-            form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user,
-            allow_recorded_rebate=True)
+        if cancelled_consignment:
+            account.status = transition(ACCOUNT_TRANSITIONS, account.status, "VOID", entity="账号")
+            order.form_extra = {**(order.form_extra or {}), **extra_base}
+            order.updated_by = account.updated_by = _actor(user)
+            record_audit(db, action="ORDER_CANCEL", entity_type="inventory_cancel", entity_id=order.order_no,
+                actor=_actor(user), before={"order_status": order.status, "account_status": "WAITING"},
+                after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)
+        else:
+            orders_cancel_order(db, order.id, actor=_actor(user), reason=payload.reason,
+                form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user,
+                allow_recorded_rebate=True)
     else:
         if payload.amount > 0:
             orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,

@@ -19,7 +19,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-from app.core.errors import PermissionDenied, Validation
+from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.database import get_db
 from app.core.security import DEV_USERS
 from app.domain.trade_models.account import Account
@@ -573,6 +573,39 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
     assert unlisted[0].form_extra["platform_unlisted_at"] == "2026-11-02T12:00"
     assert order.status == "CANCELLED"
     assert seeded_db.get(Account, order.account_id).status == "VOID"
+
+
+@pytest.mark.parametrize("has_listing", [False, True])
+def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_listing):
+    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.listing_state import active_listings
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+        actor="pytest", account_snapshot={"game_account": f"cancelled-stock-{has_listing}"})
+    if has_listing:
+        register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+            form_extra={"consignment_platforms": ["测试平台"]})
+    flow = create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1),
+        actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="25.50")
+    cancel_order(seeded_db, order.id, actor="pytest", reason="普通取消")
+    assert order.status == "CANCELLED"
+    assert seeded_db.get(Account, order.account_id).status == "WAITING"
+    with pytest.raises(Conflict):
+        post_event(seeded_db, order.id, event_type="OPERATE", operation_type="UNLIST",
+            occurred_on=date(2026, 11, 3), actor="pytest", form_extra={"platform_unlist_scope": "SYSTEM"})
+    with pytest.raises(Validation, match="仅已取消代挂订单的本系统下架"):
+        post_event(seeded_db, order.id, event_type="OPERATE", operation_type="DESCRIPTION",
+            occurred_on=date(2026, 11, 3), actor="pytest", allow_cancelled_system_unlist=True)
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
+    assert inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex) == {"ok": True}
+    assert order.status == "CANCELLED"
+    assert seeded_db.get(Account, order.account_id).status == "VOID"
+    assert active_listings(seeded_db, order.id) == set()
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert [(item.id, item.direction, item.amount) for item in flows] == [(flow.id, "OUT", flow.amount)]
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == int(has_listing)
 
 
 def test_system_offsale_ignores_unposted_platform_unlisting(seeded_db):

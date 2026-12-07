@@ -29,22 +29,23 @@ function actionButton({ key, label, permission, disabled, title, danger, run }: 
 export function renderLedgerRowActions(order: Order, context: LedgerActionContext, can: (permission: string) => boolean, mobile: boolean) {
   const hasAccount = order.account_id != null;
   const acceptsEvents = ["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status);
-  const canOperate = hasAccount && order.status !== "CANCELLED";
-  const systemOffsale = order.order_type === "DG" && order.status === "ACTIVE" && order.account_status === "WAITING";
+  const cancelledConsignmentStock = hasAccount && order.order_type === "DG" && order.status === "CANCELLED" && order.account_status === "WAITING";
+  const canOperate = hasAccount && (order.status !== "CANCELLED" || cancelledConsignmentStock);
+  const systemOffsale = order.order_type === "DG" && (order.status === "ACTIVE" || cancelledConsignmentStock) && order.account_status === "WAITING";
   const financeFirst = order.status === "COMPLETED" || order.status === "INSTALLMENT";
   const hasInstallment = order.status === "INSTALLMENT" || Boolean(order.installment_status && order.installment_status !== "CANCELLED");
 
   const sale: OrderRowAction[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.create",
-    disabled: !hasAccount || order.account_status !== "WAITING" || (mobile && (!acceptsEvents || hasInstallment)),
+    disabled: !hasAccount || !acceptsEvents || order.account_status !== "WAITING" || (mobile && hasInstallment),
     run: () => context.openOrderSale(order),
   }] : [];
-  const operationItems = mobile && (!canOperate || order.account_status === "VOID") ? [] : authorizedOrderOperationItems(
+  const operationItems = (mobile && (!canOperate || order.account_status === "VOID") ? [] : authorizedOrderOperationItems(
     orderOperationMenuItems({
       row: { status: canOperate ? order.account_status ?? "VOID" : "VOID", inventory_type: canOperate ? inventoryTypeOfOrder(order) : null },
       detail: order.account_id != null ? context.ledgerDetails[order.account_id] : undefined,
     }, { allowProfileAfterSold: canOperate }), can,
-  );
+  )).filter((item) => !cancelledConsignmentStock || item.key === "offsale");
   const handlers = {
     consignment: () => context.openOrderConsignment(order),
     offsale: () => context.openOrderOffsale(order),

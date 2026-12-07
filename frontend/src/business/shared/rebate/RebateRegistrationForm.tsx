@@ -1,7 +1,7 @@
 import { Radio } from "antd";
 import type { FormInstance } from "antd";
 import type { EmployeeOption } from "../../../shared/api/types/org";
-import { moneyRules } from "../../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import { BusinessRegistrationForm, MoneyInput } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -66,7 +66,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         <CfgItem
           name="amount"
           label="返点金额"
-          rules={[{ required: true, message: "请输入返点金额" }, ...moneyRules("返点金额")]}
+          rules={requiredPositiveMoneyRules("返点金额")}
         >
           <MoneyInput placeholder="请输入返点金额" />
         </CfgItem>

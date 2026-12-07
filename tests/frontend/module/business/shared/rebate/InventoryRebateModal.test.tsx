@@ -40,6 +40,23 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("返点登记金额为零时提示并阻止写入", async () => {
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    fireEvent.change(await screen.findByLabelText("返点金额"), { target: { value: "0.00" } });
+    await ui.click(screen.getByRole("button", { name: "确认登记" }));
+    expect(await screen.findByText("返点金额必须大于 0")).toBeVisible();
+    expect(rebatesApi.create).not.toHaveBeenCalled();
+  });
+
+  it("编辑返点金额为零时提示并阻止写入", async () => {
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await ui.click(await within(table).findByRole("button", { name: "编辑" }));
+    fireEvent.change(within(table).getByLabelText("编辑返点金额"), { target: { value: "0.00" } });
+    await ui.click(within(table).getByRole("button", { name: "保存" }));
+    expect(await within(table).findByText("返点金额必须大于 0")).toBeVisible();
+    expect(rebatesApi.update).not.toHaveBeenCalled();
+  });
   it("返点明细加载失败时不显示空记录，重试后恢复实际数据", async () => {
     vi.mocked(rebatesApi.list).mockRejectedValueOnce(new Error("返点明细加载失败"));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });

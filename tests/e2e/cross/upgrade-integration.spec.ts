@@ -736,6 +736,13 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await expect(employeeError).toHaveCount(0);
   await expect(rebate.getByLabel("返点金额")).toHaveValue("100");
   await expect(rebate.locator(".responsible-employee-select")).toContainText("种子用户1");
+  let createRequests = 0;
+  page.on("request", r => { if (new URL(r.url()).pathname === "/api/rebates" && r.method() === "POST") createRequests += 1; });
+  await rebate.getByLabel("返点金额").fill("0.00");
+  await rebate.getByRole("button", { name: "确认登记" }).click();
+  await expect(rebate.getByText("返点金额必须大于 0").first()).toBeVisible();
+  expect(createRequests).toBe(0);
+  await rebate.getByLabel("返点金额").fill("100");
   const registered = page.waitForResponse(r => r.url().endsWith("/rebates") && r.request().method() === "POST");
   await rebate.getByRole("button", { name: "确认登记" }).click();
   expect((await registered).status()).toBe(201);
@@ -785,6 +792,12 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await expect(historical.getByRole("button", { name: "确认登记" })).toBeDisabled();
   const table = historical.getByRole("table", { name: "返点明细表" });
   await table.getByRole("button", { name: "编辑" }).click();
+  let editRequests = 0;
+  page.on("request", r => { if (/\/rebates\/\d+$/.test(new URL(r.url()).pathname) && r.method() === "PATCH") editRequests += 1; });
+  await table.getByLabel("编辑返点金额").fill("0.00");
+  await table.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(table.getByText("返点金额必须大于 0")).toBeVisible();
+  expect(editRequests).toBe(0);
   await table.getByLabel("编辑返点金额").fill("110");
   const updated = page.waitForResponse(r => /\/rebates\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === "PATCH");
   await table.getByRole("button", { name: "保存", exact: true }).click();

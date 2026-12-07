@@ -18,10 +18,14 @@ def initialize_editable_option_sequences(session: Session) -> None:
     from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
     from app.shared.business_period import PERIOD_CONFIG_CODE
     from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
-    from app.shared.option_archive import archived_option_values
+    from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archived_values_from
     from app.shared.option_codes import sync_option_sequence
 
     session.flush()
+    # 归档字典是所有可编辑词典共用的单行；循环外取一次，避免逐 code 重复查询（N+1）。
+    archived_items = session.scalar(
+        select(OptionSet.options).where(OptionSet.code == OPTION_ITEM_ARCHIVE)
+    ) or []
     _, fixed = builtin_option_set_policy()
     excluded = fixed | {BUSINESS_DICTIONARY_TEXT, PERIOD_CONFIG_CODE, COMPANY_PROFIT_CODE, REMINDER_CODE}
     for row in session.scalars(select(OptionSet).where(OptionSet.editable.is_(True))).all():
@@ -32,7 +36,7 @@ def initialize_editable_option_sequences(session: Session) -> None:
         except ValueError:
             continue
         values = [item["value"] for item in row.options or [] if isinstance(item, dict) and isinstance(item.get("value"), str)]
-        sync_option_sequence(session, f"option-set:{row.code}", row.code, values + archived_option_values(session, row.code))
+        sync_option_sequence(session, f"option-set:{row.code}", row.code, values + archived_values_from(archived_items, row.code))
 
 # ----------------------------------------------------------------------- 编号
 def next_order_no(session: Session, order_type: OrderTypeDef) -> str:

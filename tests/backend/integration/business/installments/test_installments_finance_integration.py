@@ -392,28 +392,34 @@ class TestBusinessFinanceIntegrationApi:
             json={"event_type": "BUY", "amount": "800.00", "occurred_on": TODAY.isoformat()},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
+        # STOCK_SALE 合约必须走「分期售出」入口，普通 /api/installments 只收历史类型。
+        invest = _pool(seeded_db, "pool_01")
         contract = seeded_client.post(
-            "/api/installments",
+            "/api/installments/stock-sale",
             json={
                 "order_id": order["id"],
-                "contract_type": "STOCK_SALE",
                 "principal": "1100",
                 "down_payment": "100",
                 "periods": 2,
                 "per_period": "500",
                 "first_due_on": TODAY.isoformat(),
+                "paid_on": TODAY.isoformat(),
+                "pool_id": invest.id,
+                "operator_user_ids": [1],
             },
-            headers=headers,
-        )
-        assert contract.status_code == 201
-        contract_id = contract.json()["id"]
-
-        paid = seeded_client.post(
-            f"/api/installments/{contract_id}/payments",
-            json={"amount": "100.00", "paid_on": TODAY.isoformat(), "period_no": 0},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
-        assert paid.status_code == 200
+        assert contract.status_code == 201, contract.text
+        contract_id = contract.json()["id"]
+
+        # stock-sale 入口已登记首付（期次 0），这里付第 1 期。
+        paid = seeded_client.post(
+            f"/api/installments/{contract_id}/payments",
+            json={"amount": "500.00", "paid_on": TODAY.isoformat(), "period_no": 1,
+                  "pool_id": invest.id, "operator_user_ids": [1]},
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert paid.status_code == 200, paid.text
         assert paid.json()["schedule"]["status"] == "PAID"
 
         schedules = seeded_client.get(

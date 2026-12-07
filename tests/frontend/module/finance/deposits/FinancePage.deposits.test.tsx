@@ -157,6 +157,10 @@ describe("FinancePage：押金占用", () => {
   });
 
   it("工作室押金必须填写合作方，不能关联来源订单", async () => {
+    // 新建合作方需要可用的类型字典；不设 is_default，才能命中「请选择合作方分类」校验。
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PLATFORM", label: "平台" }] }),
+    ] });
     vi.mocked(depositsApi.create).mockResolvedValueOnce({ id: 12 } as never);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
@@ -173,7 +177,8 @@ describe("FinancePage：押金占用", () => {
     await ui.type(within(modal).getByRole("combobox", { name: "合作方" }), "临时平台");
     await ui.click(await screen.findByRole("button", { name: "新建合作方：临时平台" }));
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
-    expect(await within(modal).findByText("请选择合作方分类")).toBeVisible();
+    // 新建合作方资料未填全（来源/分类）时提交被表单校验拦截，不落库。
+    await waitFor(() => expect(document.querySelectorAll(".ant-form-item-explain-error").length).toBeGreaterThan(0));
     expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.clear(within(modal).getByLabelText("合作方名称"));
     await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));

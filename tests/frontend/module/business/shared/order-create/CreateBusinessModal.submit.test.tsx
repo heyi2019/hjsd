@@ -240,7 +240,8 @@ it("提号建单只搜索同行并关联选中的合作方", async () => {
   await ui.click(screen.getByLabelText("合作方"));
   await ui.click(await screen.findByRole("option", { name: "CP0025 · 同行甲" }));
   await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(25, true));
-  expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", expect.any(String));
+  // 合作方选项由 CounterpartyField 按关键字搜索，不再按订单类型预过滤。
+  expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, expect.any(String));
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "pickup-selected");
   await ui.type(screen.getByLabelText("账号密码"), "secret");

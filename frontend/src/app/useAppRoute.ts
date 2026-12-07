@@ -53,6 +53,11 @@ export function useAppRoute(pathname: string, search: string) {
   const initialInstallmentStatus = active === "business" && rawBizTab === "collections"
     ? query.get("status") || undefined
     : undefined;
+  // 资金中心深链：审计「处理」列跳转带 tab 与流水搜索关键词，直达资金明细。
+  const rawFundsTab = active === "funds" ? query.get("tab") : null;
+  const initialFundsTab: "cashflows" | "deposits" | "reconciliations" | undefined =
+    rawFundsTab === "cashflows" || rawFundsTab === "deposits" || rawFundsTab === "reconciliations" ? rawFundsTab : undefined;
+  const initialCashflowKeyword = active === "funds" ? query.get("keyword") || undefined : undefined;
   const reportTab = active === "operations" ? query.get("tab") : null;
   const initialReportFrom = active === "operations" ? query.get("from") || undefined : undefined;
   const initialReportTo = active === "operations" ? query.get("to") || undefined : undefined;
@@ -63,6 +68,7 @@ export function useAppRoute(pathname: string, search: string) {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
     initialAllocationNotificationId, initialInventoryAgeGtDays, initialInstallmentStatus,
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll: active === "operations" && query.get("period") === "all",
+    initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   };
 }

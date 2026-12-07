@@ -20,12 +20,16 @@ import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
 import { TransferModal } from "./overview/TransferModal";
 import { ReconciliationModal } from "./reconciliation/ReconciliationModal";
 import { ResolveReconciliationModal } from "./reconciliation/ResolveReconciliationModal";
-export function FinancePage({ active = true }: { active?: boolean } = {}) {
+export function FinancePage({ active = true, initialFundsTab, initialCashflowKeyword }: {
+  active?: boolean;
+  initialFundsTab?: "cashflows" | "deposits" | "reconciliations";
+  initialCashflowKeyword?: string;
+} = {}) {
   const mobile = useMobileViewport();
   const { can } = useSession();
   const periodState = useBusinessPeriod();
-  const [activeTab, setActiveTab] = useState("overview");
-  const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows");
+  const [activeTab, setActiveTab] = useState(initialFundsTab ?? "overview");
+  const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows", initialCashflowKeyword);
   const waitingForPeriod = active && !periodState.ready && !periodState.error && ["cashflows", "studio-operations"].includes(activeTab);
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>

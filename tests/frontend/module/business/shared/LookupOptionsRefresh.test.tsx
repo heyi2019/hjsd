@@ -182,7 +182,9 @@ describe("基础资料变更后的选项", () => {
     await act(async () => { await teamsApi.create({ name: "新团队" }); });
     await waitFor(() => expect(userList).toHaveBeenCalledTimes(2));
     await act(async () => { resolveOld([]); });
-    await user.click(screen.getByRole("combobox", { name: "所属团队" }));
+    // 新建用户表单默认隐藏，先打开编辑器再操作团队选择器。
+    await user.click(await screen.findByRole("button", { name: "新增" }));
+    await user.click(await screen.findByRole("combobox", { name: "所属团队" }));
     expect(await screen.findByText("新团队", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
 
@@ -197,7 +199,9 @@ describe("基础资料变更后的选项", () => {
     teams = [{ id: 2, code: "T2", name: "新团队", is_active: true }];
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, name: "新增账户", code: "NEW", pool_type: "OPERATING", status: "ACTIVE" }]);
 
-    await user.click(screen.getByRole("combobox", { name: "所属团队" }));
+    // 新建用户表单默认隐藏，先打开编辑器再操作团队/账户选择器。
+    await user.click(await screen.findByRole("button", { name: "新增" }));
+    await user.click(await screen.findByRole("combobox", { name: "所属团队" }));
     expect(await screen.findByText("新团队", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "可见资金账户" }));

@@ -501,6 +501,12 @@ class TestPolicyAllocationGuards:
         # 现行 resolve_action_actor_ids 优先取 SELL 事件的执行人；事件存在时合同分支
         # （原「售出动作执行人不存在」）不再进入，故改用事件分支的同义校验。
         order = _sold_order(seeded_db)
+        # 目标分支是「SELL 执行人不存在」；补重新买入避免连续 SELL 先命中利润成本守卫。
+        seeded_db.add(OrderEvent(
+            event_no=f"EV-REBUY-{order.id}", order_id=order.id, event_type="BUY",
+            amount=Decimal("100"), occurred_on=date.today(), is_posted=True,
+            created_at=datetime.now(), created_by="seeduser1", updated_by="seeduser1",
+        ))
         seeded_db.add(OrderEvent(
             event_no=f"EV-SOLD-GHOST-{order.id}",
             order_id=order.id, event_type="SELL", amount=Decimal("200"),

@@ -47,6 +47,7 @@ function SignedInShell() {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
     initialAllocationNotificationId, initialInventoryAgeGtDays, initialInstallmentStatus,
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll,
+    initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
   const hideMobileNav = mobile && (active === "operations" || active === "settings"
@@ -244,6 +245,8 @@ function SignedInShell() {
                   initialReportFrom={key === "operations" && active === "operations" ? initialReportFrom : undefined}
                   initialReportTo={key === "operations" && active === "operations" ? initialReportTo : undefined}
                   initialReportAll={key === "operations" && active === "operations" && initialReportAll}
+                  initialFundsTab={key === "funds" && active === "funds" ? initialFundsTab : undefined}
+                  initialCashflowKeyword={key === "funds" && active === "funds" ? initialCashflowKeyword : undefined}
                   focusCustomerId={key === "customers" ? focusCustomerId : undefined}
                   customerOrderFilter={key === "customers" ? customerOrderFilter : undefined}
                   clearCustomerOrderFilter={clearCustomerOrderFilter}

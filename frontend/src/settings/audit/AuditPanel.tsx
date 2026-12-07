@@ -60,8 +60,18 @@ function recoveryTarget(row: AuditLogRow): { href: string; label: string } | nul
   if (entityType === "account") {
     return { href: `/#/business/inventory?keyword=${encodeURIComponent(id)}`, label: "去处理" };
   }
-  if (["cashflow", "pool", "transfer", "deposit", "reconciliation", "rebate_record"].includes(entityType)) {
+  if (["cashflow", "transfer", "rebate_record"].includes(entityType)) {
+    // 直达资金明细并预填订单号/流水号搜索，免去手动切 tab、找流水。
+    return { href: `/#/funds?tab=cashflows&keyword=${encodeURIComponent(orderNo)}`, label: "去处理" };
+  }
+  if (entityType === "pool") {
     return { href: "/#/funds", label: "去处理" };
+  }
+  if (entityType === "deposit") {
+    return { href: "/#/funds?tab=deposits", label: "去处理" };
+  }
+  if (entityType === "reconciliation") {
+    return { href: "/#/funds?tab=reconciliations", label: "去处理" };
   }
   if (["customer", "counterparty", "lead"].includes(entityType)) {
     return { href: "/#/customers", label: "去处理" };

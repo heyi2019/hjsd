@@ -349,6 +349,13 @@ class TestGetAndListOrders:
         assert response.status_code == 200, response.text
         assert [item["id"] for item in response.json()["items"]] == [order.id]
         assert Decimal(str(response.json()["items"][0]["sale_amount"])) == Decimal("7800")
+        # 回库再售必须经重新买入，否则会命中「缺少账号成本」利润守卫；
+        # 本用例只验证关键字匹配金额，补一条 BUY 让事件序列合法。
+        seeded_db.add(OrderEvent(
+            order_id=order.id, event_type="BUY", event_no="EV-AMOUNT-REBUY", is_posted=True,
+            amount=Decimal("10"), portion="GROSS", occurred_on=D,
+            created_by="pytest", updated_by="pytest",
+        ))
         seeded_db.add(OrderEvent(
             order_id=order.id, event_type="SELL", event_no="EV-AMOUNT-SECOND", is_posted=True,
             amount=Decimal("15"), portion="GROSS", occurred_on=D,

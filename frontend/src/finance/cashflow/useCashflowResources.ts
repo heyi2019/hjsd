@@ -18,7 +18,7 @@ const FLOW_DIRECTION_OPTIONS = [
 ];
 
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
-export function useCashflowResources(active: boolean, periodState: PeriodState) {
+export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string) {
   const [cashflowSortDesc, setCashflowSortDesc] = useState(true);
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
@@ -26,7 +26,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState) 
   const [cashflowsReady, setCashflowsReady] = useState(false);
   const [cashflowLoading, setCashflowLoading] = useState(false);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
-  const [cashflowKeyword, setCashflowKeyword] = useState("");
+  const [cashflowKeyword, setCashflowKeyword] = useState(initialKeyword ?? "");
   const [searchRevision, setSearchRevision] = useState(0);
   const submitCashflowSearch = () => setSearchRevision((value) => value + 1);
   const [cashflowPoolId, setCashflowPoolId] = useState<number | undefined>();

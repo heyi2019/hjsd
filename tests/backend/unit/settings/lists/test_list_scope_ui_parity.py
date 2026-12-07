@@ -42,7 +42,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
         "business/installments/useContractTableController.tsx",
         "business/installments/contractColumns.tsx",
     ),
-    "CUSTOMER": "customers/profiles/useCustomerController.tsx",
+    "CUSTOMER": "customers/profiles/useCustomerColumns.tsx",  # 列数组已拆到专用 hook，锚点随列定义走
     "COUNTERPARTY": "customers/counterparty/CounterpartyPanel.tsx",
     "LEAD": "customers/leads/CustomerLeadPanel.tsx",
     "REBATE_DETAIL": "business/shared/rebate/RebateDetails.tsx",

@@ -536,8 +536,12 @@ def test_counterparty_type_can_reorder_without_changing_values(seeded_client, se
     response = seeded_client.put(url, json={"options": list(reversed(before)), "expected_options": before}, headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["options"] == list(reversed(before))
+    # 已有档案使用的类型不允许删除：先建一个使用待删类型的合作方，再尝试删除。
+    from app.customers.counterparty.counterparties import create_counterparty
+    create_counterparty(seeded_db, display_name="类型占用测试", type=before[-1]["value"], actor="pytest")
     removed = seeded_client.put(url, json={"options": before[:-1], "expected_options": list(reversed(before))}, headers=headers)
     assert removed.status_code == 422
+    assert "已有档案使用" in removed.text
 
 
 def test_counterparty_type_can_be_disabled_without_changing_codes(seeded_client, seeded_db, headers):

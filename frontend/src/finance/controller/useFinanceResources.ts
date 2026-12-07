@@ -9,7 +9,7 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 资金中心数据/查询层：资金账户、余额、押金、流水、对账的加载与筛选，以及派生统计。
  *  逐字切片自原 useFinancePageController，仅按职责归位；写操作见 useFinanceFormActions。 */
-export function useFinanceResources(active: boolean, periodState: PeriodState, cashflowsActive: boolean) {
+export function useFinanceResources(active: boolean, periodState: PeriodState, cashflowsActive: boolean, initialCashflowKeyword?: string) {
   const poolResources = usePoolResources();
   const depositResources = useDepositResources();
   const reconciliationResources = useReconciliationResources();
@@ -18,7 +18,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
   const cashflowEnabled = cashflowsActive && periodState.ready;
   const cashflowEnabledRef = useRef(cashflowEnabled);
   cashflowEnabledRef.current = cashflowEnabled;
-  const cashflow = useCashflowResources(cashflowEnabled, periodState);
+  const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword);
 
   const load = useCallback(async (includeCashflow = true) => {
     await Promise.all([

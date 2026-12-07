@@ -245,7 +245,8 @@ describe("AuditPanel：审计记录", () => {
     await screen.findByText("记录0");
     for (const [index, [, label]] of samples.entries()) {
       const row = screen.getByText(`记录${index}`).closest("tr") as HTMLElement;
-      expect(within(row).getByText(label)).toBeInTheDocument();
+      // 同一行的「对象类型」与「配置项」列可能都显示该文案，至少命中一处即可。
+      expect(within(row).getAllByText(label).length).toBeGreaterThan(0);
       expect(within(row).getByText("编辑资金流水")).toBeInTheDocument();
     }
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;

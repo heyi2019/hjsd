@@ -163,6 +163,8 @@ const order3: Order = {
   order_type: "HS",
   trade_date: "2026-10-03",
   status: "ACTIVE",
+  // 取消走分期分支需要活跃分期状态，否则会落到普通订单取消弹窗。
+  installment_status: "ACTIVE",
   sale_amount: "12000.00",
   installment_principal: "12000.00",
   installment_paid: "3000.00",
@@ -308,8 +310,12 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.get).mockResolvedValue(order3);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
-    await modalOf(/取消 · INS-1/);
-    await ui.type(screen.getByLabelText("取消原因"), "提前结清");
+    const modal = await modalOf(/取消 · INS-1/);
+    await ui.type(within(modal).getByLabelText("取消原因"), "提前结清");
+    // 分期取消要求实际退款金额与退款账户，金额须不超过已收款。
+    await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
+    await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
+    await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
     fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), expect.any(String), "ORDER"));
     // money() 走千分位格式化
@@ -326,6 +332,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     await openRowMenu("HS-2026-0003", "取消");
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "退款取消");
+    await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
+    await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
+    await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
     await ui.click(within(modal).getByRole("button", { name: /确认取消/ }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(1));
     try { expect(within(modal).getByLabelText("取消原因")).toBeDisabled(); }
@@ -382,7 +391,10 @@ describe("OrdersPage：操作与筛选分支", () => {
     const modal = await modalOf(/取消 · INS-1/);
     await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
     await ui.type(await within(modal).findByLabelText("取消凭据"), "凭据A");
-    expect(modal.closest(".business-form-layout-1x5")).not.toBeNull();
+    // 自定义字段已渲染即证明其参与表单；旧的 business-form-layout-1x5 class 已下线。
+    await ui.type(within(modal).getByLabelText("实际退款金额"), "3000");
+    await ui.click(within(modal).getByRole("combobox", { name: "退款账户" }));
+    await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
     const optional = within(modal).getByLabelText("可选数字");
     await ui.type(optional, "17");
     await ui.clear(optional);

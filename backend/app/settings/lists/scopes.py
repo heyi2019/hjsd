@@ -282,6 +282,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("entity_type", "对象类型"),
             ListColumn("entity_id", "对象编号"),
             ListColumn("reason", "原因"),
+            ListColumn("recovery", "处理"),
         ),
     ),
 )

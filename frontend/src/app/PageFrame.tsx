@@ -29,6 +29,8 @@ export type PageProps = {
   initialReportFrom?: string;
   initialReportTo?: string;
   initialReportAll?: boolean;
+  initialFundsTab?: "cashflows" | "deposits" | "reconciliations";
+  initialCashflowKeyword?: string;
   /** keep-alive 下当前页是否处于激活态：非激活仅隐藏不卸载，页面可据此在重新激活时重拉数据。 */
   active?: boolean;
   /** Customer Center deep-link focus, passed from the shell so standalone page tests need no Router context. */
@@ -73,6 +75,8 @@ export type PageSlotProps = {
   initialReportFrom?: string;
   initialReportTo?: string;
   initialReportAll?: boolean;
+  initialFundsTab?: "cashflows" | "deposits" | "reconciliations";
+  initialCashflowKeyword?: string;
   focusCustomerId?: number;
   focusCounterpartyId?: number;
   customerOrderFilter?: { from?: string; to?: string };
@@ -98,6 +102,8 @@ export const PageSlot = memo(function PageSlot({
   initialReportFrom,
   initialReportTo,
   initialReportAll,
+  initialFundsTab,
+  initialCashflowKeyword,
   focusCustomerId,
   focusCounterpartyId,
   customerOrderFilter,
@@ -131,6 +137,8 @@ export const PageSlot = memo(function PageSlot({
               initialReportFrom={initialReportFrom}
               initialReportTo={initialReportTo}
               initialReportAll={initialReportAll}
+              initialFundsTab={initialFundsTab}
+              initialCashflowKeyword={initialCashflowKeyword}
               active={isActive}
               focusCustomerId={focusCustomerId}
               customerOrderFilter={customerOrderFilter}

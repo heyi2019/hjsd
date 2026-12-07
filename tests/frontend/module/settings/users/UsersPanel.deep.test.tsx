@@ -54,11 +54,13 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     expect(screen.getByText("yy007")).toBeInTheDocument();
+    // 新建表单默认隐藏，先点「新增」展开，再填字段并点「保存」。
+    await ui.click(screen.getByRole("button", { name: /新增/ }));
     expect(screen.getByText("用户名", { selector: "label" })).toBeVisible();
     await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
     await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
-    await ui.click(screen.getByRole("button", { name: /新增用户/ }));
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() =>
       expect(vi.mocked(client.api).post).toHaveBeenCalledWith(
         "/users",
@@ -73,10 +75,11 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: /新增/ }));
     await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
     await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
-    await ui.click(screen.getByRole("button", { name: /新增用户/ }));
+    await ui.click(screen.getByRole("button", { name: /保存/ }));
     await waitFor(() => expect(message.error).toHaveBeenCalled());
   });
 
@@ -134,7 +137,7 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     vi.mocked(client.api).get.mockRejectedValue(new Error("users unavailable"));
     renderLight(<UsersPanel />, { user: "admin" });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新增用户/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /新增/ })).toBeDisabled();
     expect(screen.getByText("用户数据不可用，请点击重新加载")).toBeInTheDocument();
   });
 });

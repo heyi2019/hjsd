@@ -269,7 +269,8 @@ def test_order_success_time_is_inventory_entry_time(seeded_db):
 def test_backdated_consignment_sale_uses_same_event_in_ledger_and_detail(seeded_client, seeded_db, headers):
     order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
                          account_snapshot={"game_account": "historical-backdated-sales"})
-    for index, day in enumerate([6, 5]):
+    # DG 属回库再售类，按「最后登记」取售出事件；补录的较新日期必须最后登记。
+    for index, day in enumerate([5, 6]):
         ts = datetime(2026, 12, day, 16, 31)
         seeded_db.add(OrderEvent(order_id=order.id, event_no=f"{order.order_no}-S{index}", event_type="SELL",
                                  amount="10", occurred_on=ts.date(), posted_at=ts, is_posted=True,

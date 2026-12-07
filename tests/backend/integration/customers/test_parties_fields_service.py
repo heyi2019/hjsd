@@ -400,10 +400,15 @@ def test_disabled_counterparty_types_and_sources_cannot_create(seeded_db):
     from app.core.errors import Validation
     from app.domain.options import OptionSet
     from app.customers.counterparty.counterparties import create_counterparty
-    for code, value in (("COUNTERPARTY_TYPE", "PEER"), ("SUPPLIER_SOURCE", "source_old")):
-        seeded_db.add(OptionSet(code=code, label=code, group="BUSINESS", editable=code != "COUNTERPARTY_TYPE",
-                               options=[{"value": value, "label": "已停用", "disabled": True}],
-                               created_by="pytest", updated_by="pytest"))
+    # 类型字典须同时含启用的 PLATFORM，否则第二个用例会先被「类型无效」拦住，
+    # 命中不到要验证的「供货方来源已停用」分支。
+    seeded_db.add(OptionSet(code="COUNTERPARTY_TYPE", label="COUNTERPARTY_TYPE", group="BUSINESS", editable=False,
+                            options=[{"value": "PEER", "label": "已停用", "disabled": True},
+                                     {"value": "PLATFORM", "label": "平台"}],
+                            created_by="pytest", updated_by="pytest"))
+    seeded_db.add(OptionSet(code="SUPPLIER_SOURCE", label="SUPPLIER_SOURCE", group="BUSINESS", editable=True,
+                            options=[{"value": "source_old", "label": "已停用", "disabled": True}],
+                            created_by="pytest", updated_by="pytest"))
     seeded_db.flush()
     with pytest.raises(Validation, match="合作方类型已停用"):
         create_counterparty(seeded_db, display_name="同行甲", type="PEER", actor="pytest")

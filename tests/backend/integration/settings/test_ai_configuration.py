@@ -1,10 +1,10 @@
-"""AI 接口配置的访问与密钥保护。"""
+"""MASTER-01 选项字典 / AI 接口配置的访问与密钥保护。
 
-import pytest
+db 标记由 client/db 夹具经 v1_engine 自动派生，不手工声明。
+"""
+
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
-
-pytestmark = pytest.mark.db
 
 
 def test_ai_search_website_configuration(client, headers, viewer_headers):

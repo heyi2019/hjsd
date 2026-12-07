@@ -226,7 +226,7 @@ it("手机端可从设置进入角色管理并返回", async () => {
   try {
     renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "admin" });
     await ui.click(screen.getByRole("link", { name: "角色与权限" }));
-    expect(await screen.findByRole("button", { name: "新建角色" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "新增" })).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "返回设置" }));
     expect(await screen.findByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
   } finally { media.mockRestore(); }

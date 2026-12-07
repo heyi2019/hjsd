@@ -7,6 +7,7 @@ import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { optionSetsApi } from "@/shared/api/options.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
 import { workbenchSummary } from "@fixtures/api-responses";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
@@ -153,6 +154,7 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     seedOptionSets();
     seedOrderFormFields();
     vi.mocked(orderTypesApi.list).mockResolvedValue([{ id: 1, code: "HS", name: "回收", is_active: true }]);
+    vi.mocked(customersApi.options).mockResolvedValue([]);
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, name: "主账户", code: "MAIN", status: "ACTIVE" }] as never);
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 10, is_active: true, is_default: true,
       channel_regions: [{ value: "channel_01", label: "安卓一区" }] }]);
@@ -174,7 +176,11 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await ui.click(screen.getByLabelText("渠道／区服"));
     await ui.click(await screen.findByText("安卓一区", { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByLabelText("客户昵称"), "张三");
+    await ui.type(screen.getByLabelText("客户"), "张三");
+    // 新建客户必须选来源，否则提交被校验拦截；走与建单页一致的新建→选来源流程。
+    await ui.click(await screen.findByRole("button", { name: "新建客户：张三" }));
+    await ui.click(screen.getByLabelText("客户来源"));
+    await ui.click(await screen.findByRole("option", { name: "微博" }));
     await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
     const pool = screen.getByText("请选择资金账户", { exact: true });
     await ui.click(pool.closest(".ant-select")!.querySelector(".ant-select-selector") as Element);

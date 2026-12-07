@@ -21,11 +21,16 @@ def lock_archive(session: Session, *, code: str, label: str, actor: str) -> Opti
     ).one()
 
 
+def archived_values_from(items: list[dict], code: str) -> list[str]:
+    """从已加载的归档项中提取某字典的历史编码；不发查询，供批量初始化复用。"""
+    prefix = f"{code}:"
+    return [item["value"][len(prefix):] for item in items
+            if isinstance(item, dict) and isinstance(item.get("value"), str) and item["value"].startswith(prefix)]
+
+
 def archived_option_values(session: Session, code: str) -> list[str]:
     options = session.scalar(select(OptionSet.options).where(OptionSet.code == OPTION_ITEM_ARCHIVE)) or []
-    prefix = f"{code}:"
-    return [item["value"][len(prefix):] for item in options
-            if isinstance(item, dict) and isinstance(item.get("value"), str) and item["value"].startswith(prefix)]
+    return archived_values_from(options, code)
 
 
 def archive_option_items(session: Session, code: str, items: list[dict], *, actor: str) -> None:

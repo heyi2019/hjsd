@@ -145,8 +145,8 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           try {
             await postSystemOffsale(target.account.source_order_id, payload);
             appMessage.success("寄售记录已下架，账号已出库");
+            removeFromInventory(target.account.id);
             void load();
-            refreshExecution(target.account);
           } catch (cause) {
             void load();
             throw cause;

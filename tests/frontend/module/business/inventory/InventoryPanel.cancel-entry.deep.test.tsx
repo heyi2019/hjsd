@@ -231,10 +231,13 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
     await ui.click(await screen.findByText("利润池", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("取消原因"), "取消入库回归");
+    const listCalls = vi.mocked(stocksApi.inventoryLedger).mock.calls.length;
     await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "100", pool_id: 3 }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("入库已取消，账号已退出库存"));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(listCalls + 1));
+    await waitFor(() => expect(screen.queryByText("acc-1")).not.toBeInTheDocument());
   });
 
   it("未售出账号没有买入流水时可零退款取消", async () => {

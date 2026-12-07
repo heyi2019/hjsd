@@ -112,7 +112,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   // —— 业务动作域：open* / submit* / 取消下架 / 运营动作 ——
   const actions = useInventoryActions({
     load, setError,
-    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, dropExecutionCache,
+    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
     expandTo,
     editorOpenEditor: orderDetailEditor.openEditor,
     editorCancelInlineEdit: orderDetailEditor.cancelInlineEdit,

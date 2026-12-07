@@ -263,6 +263,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await ui.type(screen.getByLabelText("下架原因"), "代挂结束");
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
     const unlistedAt = await selectDifferentDay("下架时间");
+    const listCalls = vi.mocked(stocksApi.inventoryLedger).mock.calls.length;
     await ui.click(screen.getByRole("button", { name: "确认出库" }));
 
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(
@@ -272,6 +273,8 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
         unlisted_at: unlistedAt,
       }),
      expect.stringMatching(/^[0-9a-f]{32}$/)));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(listCalls + 1));
+    await waitFor(() => expect(screen.queryByText("acc-1")).not.toBeInTheDocument());
   });
 
   it("平台下架提交填写的原因", async () => {

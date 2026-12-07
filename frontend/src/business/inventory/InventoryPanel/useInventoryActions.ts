@@ -28,7 +28,7 @@ export function useInventoryActions(params: {
   loadOrderExecution: (orderId: number, accountId: number, force?: boolean) => Promise<AccountExecutionDetail | null>;
   loadActionExecution: (row: Account, isActive: () => boolean, options?: { fresh?: boolean }) => Promise<ActionExecution | null>;
   loadEditorExecution: (row: Account, orderId: number) => Promise<AccountExecutionDetail | null>;
-  dropExecutionCache: (accountId: number) => void;
+  removeFromInventory: (accountId: number) => void;
   expandTo: (ids: Key[]) => void;
   // editor 域注入（本地 openEditor/cancelInlineEdit 会再包装一层）
   editorOpenEditor: (account: Account, isCurrent?: () => boolean) => Promise<boolean>;
@@ -42,7 +42,7 @@ export function useInventoryActions(params: {
 }) {
   const {
     load, setError,
-    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, dropExecutionCache,
+    loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
     expandTo,
     editorOpenEditor, editorCancelInlineEdit, editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId,
     onNavigate,
@@ -137,7 +137,7 @@ export function useInventoryActions(params: {
     if (result?.isCurrent()) onReady(result.detail, values);
   }
   const { voidTarget, voidPools, voidForm, voidError, voiding, openVoid, closeVoid, submitVoid } = useInventoryCancellation({
-    actionRequest, dropExecutionCache, load, setError, withActionDetail,
+    actionRequest, removeFromInventory, load, setError, withActionDetail,
   });
   async function openCashflow(account: Account) {
     const request = actionRequest.start();

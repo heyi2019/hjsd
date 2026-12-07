@@ -25,13 +25,13 @@ type InventoryCancellationTarget = {
 
 export function useInventoryCancellation({
   actionRequest,
-  dropExecutionCache,
+  removeFromInventory,
   load,
   setError,
   withActionDetail,
 }: {
   actionRequest: LatestRequest;
-  dropExecutionCache: (accountId: number) => void;
+  removeFromInventory: (accountId: number) => void;
   load: () => Promise<void>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   withActionDetail: (
@@ -98,7 +98,7 @@ export function useInventoryCancellation({
         await ordersApi.inventoryOffsale(target.orderId, { ...payload, unlisted_at: unlistedAt }, draft.key);
         const success = "入库已取消，账号已退出库存";
         appMessage.success(actionRequest.isCurrent(session) ? success : `${target.account.source_order_no ?? `账号 ${target.account.id}`}：${success}`);
-        dropExecutionCache(target.account.id);
+        removeFromInventory(target.account.id);
         if (actionRequest.isCurrent(session)) {
           actionRequest.invalidate();
           setVoidTarget(null);

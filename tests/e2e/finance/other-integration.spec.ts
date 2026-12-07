@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
@@ -28,7 +28,7 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   await expect(total).toHaveText(before!);
 });
 
-test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {
+async function verifyRecoveryInstallment(page: Page, request: APIRequestContext, finish: "pay" | "waive") {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
   const gameAccount = `e2e-instal-ui-${Date.now()}`;
@@ -41,6 +41,7 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   await page.getByText("自营·回收").first().click();
   const createModal = page.getByRole("dialog");
   await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await createModal.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
   await createModal.getByLabel("游戏账号").fill(gameAccount);
   await createModal.getByLabel("账号密码").fill("E2E-pass");
@@ -98,17 +99,41 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   const interimReport = page.getByRole("row").filter({ hasText: order.order_no });
   for (const amount of ["135.00", "100.00", "35.00"]) await expect(interimReport.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/business/collections");
-  await row.getByRole("button", { name: "登记收款" }).click();
-  await dialog.getByLabel("本次实收").fill("85");
-  const finalPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
-  await dialog.getByRole("button", { name: "确认收款" }).click();
-  const finalResponse = await finalPayment;
-  expect(finalResponse.status()).toBe(200);
-  const finalDetail = await finalResponse.json();
-  expect(Number(finalDetail.installment.paid_amount)).toBe(220);
-  expect(finalDetail.installment.status).toBe("SETTLED");
-  expect(Number(finalDetail.schedule.received_amount)).toBe(85);
-  await expect(dialog).toBeHidden();
+  if (finish === "pay") {
+    await row.getByRole("button", { name: "登记收款" }).click();
+    await dialog.getByLabel("本次实收").fill("85");
+    const finalPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
+    await dialog.getByRole("button", { name: "确认收款" }).click();
+    const finalResponse = await finalPayment;
+    expect(finalResponse.status()).toBe(200);
+    const finalDetail = await finalResponse.json();
+    expect(Number(finalDetail.installment.paid_amount)).toBe(220);
+    expect(finalDetail.installment.status).toBe("SETTLED");
+    expect(Number(finalDetail.schedule.received_amount)).toBe(85);
+    await expect(dialog).toBeHidden();
+  } else {
+    await row.locator(".ant-table-row-expand-icon").click();
+    const firstPeriod = page.locator(".ant-table-expanded-row tr.ant-table-row").filter({ has: page.getByText("第 1 期", { exact: true }) });
+    const secondPeriod = page.locator(".ant-table-expanded-row tr.ant-table-row").filter({ has: page.getByText("第 2 期", { exact: true }) });
+    await expect(firstPeriod.getByRole("button", { name: "减免" })).toBeDisabled();
+    await secondPeriod.getByRole("button", { name: "减免" }).click();
+    const waiver = page.getByRole("dialog", { name: "期次减免 · 第 2 期" });
+    await expect(waiver.getByText("已收款的期次不可减免；减免额不得超过该期未收金额，未减免部分仍需收款。")).toBeVisible();
+    await waiver.getByLabel("减免原因").fill("经审批减免未收期款");
+    await waiver.getByLabel("减免金额").fill("86");
+    const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/2/waive`) && r.request().method() === "POST");
+    await waiver.getByRole("button", { name: "确认减免" }).click();
+    expect((await rejected).status()).toBe(422);
+    await expect(waiver.getByText("减免金额超过未收金额")).toBeVisible();
+    await waiver.getByLabel("减免金额").fill("85");
+    const waived = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/2/waive`) && r.request().method() === "POST");
+    await waiver.getByRole("button", { name: "确认减免" }).click();
+    const waivedResponse = await waived;
+    expect(waivedResponse.status()).toBe(200);
+    expect(Number((await waivedResponse.json()).waived_amount)).toBe(85);
+    await expect(waiver).toBeHidden();
+    await expect(row.getByRole("button", { name: "换绑交付" })).toBeEnabled();
+  }
   const flowsBefore = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   await row.getByRole("button", { name: "换绑交付" }).click();
   const delivery = page.getByRole("dialog", { name: `换绑交付 · ${installment.inst_no}` });
@@ -117,7 +142,9 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   await delivery.getByRole("button", { name: "确认交付" }).click();
   const deliveryResponse = await delivered;
   expect(deliveryResponse.status()).toBe(200);
-  expect((await deliveryResponse.json()).status).toBe("DELIVERED");
+  const deliveredInstallment = await deliveryResponse.json();
+  expect(deliveredInstallment.status).toBe("DELIVERED");
+  expect(Number(deliveredInstallment.paid_amount)).toBe(finish === "pay" ? 220 : 135);
   const flowsAfter = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   expect(flowsAfter.items.length).toBe(flowsBefore.items.length);
   await expect(delivery).toBeHidden();
@@ -128,15 +155,26 @@ test("分期页面收款结清后交付，不重复产生流水", async ({ page,
   await search.fill(order.order_no);
   await search.press("Enter");
   const financeRows = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(financeRows).toHaveCount(4);
-  await expect(financeRows.getByRole("cell", { name: "85.00", exact: true })).toHaveCount(2);
+  await expect(financeRows).toHaveCount(finish === "pay" ? 4 : 3);
+  await expect(financeRows.getByRole("cell", { name: "85.00", exact: true })).toHaveCount(finish === "pay" ? 2 : 1);
   for (const amount of ["50.00", "100.00"]) await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const reportRow = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(reportRow).toBeVisible();
-  for (const amount of ["220.00", "100.00", "120.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  for (const amount of [finish === "pay" ? "220.00" : "135.00", "100.00", finish === "pay" ? "120.00" : "35.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  return reportRow;
+}
+
+test("分期页面收款结清后交付，不重复产生流水", async ({ page, request }) => {
+  const profit = await verifyRecoveryInstallment(page, request, "pay");
+  await expect(profit.getByRole("cell", { name: "120.00", exact: true })).toBeVisible();
+});
+
+test("分期未收期次减免后交付，利润仅统计实收", async ({ page, request }) => {
+  const profit = await verifyRecoveryInstallment(page, request, "waive");
+  await expect(profit.getByRole("cell", { name: "35.00", exact: true })).toBeVisible();
 });
 
 test("资金明细展示接口登记的真实流水", async ({ page, request }) => {

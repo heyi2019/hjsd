@@ -143,7 +143,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
-          已收款部分不可减免，减免额不得超过该期未收金额；减免后该期不再计入催收。
+          已收款的期次不可减免；减免额不得超过该期未收金额，未减免部分仍需收款。
         </Typography.Paragraph>
       }
       testIdSuffix="installment-waive"

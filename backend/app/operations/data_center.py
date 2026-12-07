@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.money import to_money
+from app.core.money import to_money, to_money_or_zero
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
@@ -50,21 +50,20 @@ def data_center_summary(
     )
     sale_date = recognized_sale_date_expression()
     sold_orders_stmt = _apply_order_scope(
-        select(Order.id, Account.status)
+        select(Order.id, Account.status, Account.cost_amount)
         .outerjoin(Account, Account.id == Order.account_id)
         .where(*profit_report_filters(sale_date, from_date, to_date)),
         user,
         session,
     )
     sold_orders = session.execute(sold_orders_stmt).all()
-    sold_order_ids = [order_id for order_id, _ in sold_orders]
-    currently_sold_ids = {order_id for order_id, status in sold_orders if status == AccountStatus.SOLD.value}
+    sold_order_ids = [order_id for order_id, _, _ in sold_orders]
     cashflow_totals = cashflow_totals_by_order(
         session,
         order_ids=sold_order_ids,
     )
     sold_cost = sum(
-        (totals[2] for order_id, totals in cashflow_totals.items() if order_id in currently_sold_ids),
+        (to_money_or_zero(cost) for _, status, cost in sold_orders if status == AccountStatus.SOLD.value),
         ZERO,
     )
     account_sale_profit = sum(

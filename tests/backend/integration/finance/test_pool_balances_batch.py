@@ -305,24 +305,25 @@ def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, see
         return post_event(seeded_db, order.id, event_type=kind, amount=amount,
                           occurred_on=TODAY, actor="pytest", **kwargs)[0]
 
-    def check(in_transit, profit):
+    def check(in_transit, funds, profit):
         seeded_db.flush()
         overview = seeded_client.get("/api/finance/overview", headers=headers).json()
         report = seeded_client.get("/api/reports/data-center", headers=headers).json()
         assert Decimal(overview["in_transit_cost"]) == Decimal(report["in_transit_cost"]) == Decimal(in_transit)
-        assert Decimal(overview["total_funds"]) == Decimal(report["profit"]) == Decimal(profit)
+        assert Decimal(overview["total_funds"]) == Decimal(funds)
+        assert Decimal(report["profit"]) == Decimal(profit)
 
     event("BUY", "9500")
     sale = event("SELL", "9999")
     create_rebate(seeded_db, source_order_id=order.id, amount="499.95", collected_on=TODAY,
                   rebate_type="SELL", actor="pytest", pool_id=sale.pool_id)
     event("CANCEL", "9999", offset_event_id=sale.id, reason="原路退款")
-    check("9000.05", "0")
+    check("9000.05", "0", "0")
     create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=TODAY, actor="pytest",
                     direction="OUT", amount="200", accounting_attribute="TH_DIRECT_COST", category="OTHER")
-    check("9200.05", "0")
+    check("9200.05", "0", "0")
     event("SELL", "10000")
-    check("0", "799.95")
+    check("0", "799.95", "-8700.05")
 
 
 def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, headers):

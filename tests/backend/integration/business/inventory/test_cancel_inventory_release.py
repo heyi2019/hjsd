@@ -354,3 +354,41 @@ def test_partial_sale_refund_resale_profit_uses_current_cost_and_last_sale_month
     seeded_db.flush()
     with pytest.raises(Validation, match="缺少账号成本"):
         order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH"])
+def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_settled(seeded_client, seeded_db, headers, order_type, cancellation_profit_rule):
+    from _installment_service_data import _contract
+    from app.business.installments.repayments.pay import pay
+    from app.business.profit_allocation.write import set_allocations
+    from app.operations.reports.commission import commission_reconciliation, personal_commission_total
+    from app.core.security import CurrentUser
+    from app.shared.profit_allocation import order_allocation_block_reason
+
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"resale-unsettled-{order_type}"))
+    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
+    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    assert commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
+    response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "50", "occurred_on": D.isoformat(), "offset_event_id": sale.id,
+        "pool_id": sale.pool_id, "reason": "售出退款回库", "finalize_sale_cancel": True,
+    })
+    assert response.status_code == 201, response.text
+    assert not commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
+    post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("300"), occurred_on=D, actor="pytest")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="300", down_payment="50", periods=1, per_period="250")
+    pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=D, period_no=0, actor="pytest")
+    assert order_allocation_block_reason(seeded_db, order) is not None
+    assert not commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
+    person = CurrentUser.build(id=1, username="pytest", roles=["OPERATOR"], owner_scope="ALL")
+    assert personal_commission_total(seeded_db, user=person) == Decimal("0")
+    export = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true"}, headers=headers)
+    assert export.status_code == 200 and order.order_no not in export.text
+    pay(seeded_db, contract.id, amount=Decimal("250"), paid_on=D, period_no=1, actor="pytest")
+    assert order_allocation_block_reason(seeded_db, order) is None
+    group, = commission_reconciliation(seeded_db, order_id=order.id)["order_groups"]
+    assert group["profit_base"] == Decimal("250")
+    assert personal_commission_total(seeded_db, user=person) == Decimal("150")
+    export = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true"}, headers=headers)
+    assert export.status_code == 200 and order.order_no in export.text

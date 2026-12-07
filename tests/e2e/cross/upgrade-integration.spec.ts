@@ -619,7 +619,17 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.goto("/#/business/ledger");
     await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
     await page.getByRole("button", { name: "执行订单搜索" }).click();
-    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+    const refundLedgerRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
+    await refundLedgerRow.getByRole("button", { name: "分润配置" }).click();
+    const allocation = page.getByRole("dialog", { name: `分润 · ${order.order_no}` });
+    const allocationView = await (await request.get(`${base}/orders/${order.id}/profit-allocations`, { headers })).json();
+    expect(Number(allocationView.order_profit)).toBe(300);
+    await allocation.getByLabel("比例").nth(1).fill((100 - Number(allocationView.company_rate)).toFixed(2));
+    const allocated = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/profit-allocations`) && r.request().method() === "PUT");
+    await allocation.locator(".ant-modal-footer .ant-btn-primary").click();
+    expect((await allocated).status()).toBe(200);
+    await expect(allocation).toBeHidden();
+    await refundLedgerRow.getByRole("button", { name: "取消", exact: true }).click();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
     const flowsBeforeRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
@@ -650,6 +660,9 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("tab", { name: "订单利润" }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await expect(reportRow).toHaveCount(0);
+    await page.getByRole("tab", { name: "分润对账" }).click();
+    await page.getByText("全员分润", { exact: true }).click();
+    await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
     await targetRow.getByRole("button", { name: "售出" }).click();
@@ -681,6 +694,10 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     for (const amount of ["600.00", "100.00", refundAmount === "80" ? "80.00" : "200.00", refundAmount === "80" ? "520.00" : "400.00"]) {
       await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
+    await page.getByRole("tab", { name: "分润对账" }).click();
+    await page.getByText("全员分润", { exact: true }).click();
+    await expect(page.getByRole("row").filter({ hasText: order.order_no }).first()).toContainText(refundAmount === "80" ? "520.00" : "400.00");
+    await page.getByRole("tab", { name: "订单利润" }).click();
     return reportRow;
   }
 

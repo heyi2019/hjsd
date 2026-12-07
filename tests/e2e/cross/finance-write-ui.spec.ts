@@ -697,6 +697,11 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await expect(monthly).toContainText("350.00");
   await expect(monthly).toContainText("250.00");
   await expect(monthly).toContainText("100.00");
+  await page.getByRole("tab", { name: "数据中心" }).click();
+  const soldCost = page.getByText("售出成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  await expect(soldCost).toContainText("100.00");
+  const saleProfit = page.getByText("账号售出利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  await expect(saleProfit).toContainText("100.00");
 });
 
 test("回收入库登记买号返点后售出，在途成本与利润按流水核算", async ({ page, request }) => {

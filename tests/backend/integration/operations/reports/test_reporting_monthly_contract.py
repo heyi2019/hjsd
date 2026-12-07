@@ -345,15 +345,15 @@ class TestMonthlyPnl:
                    occurred_on=resale_day, actor="pytest")
         monthly = monthly_pnl_report(seeded_db)
         assert [item["month"] for item in monthly["items"]] == ["2026-12"]
-        assert monthly["total"]["operating_profit"] == 400
+        assert monthly["total"]["operating_profit"] == -100
         detail, = order_profit_detail(seeded_db)["items"]
         assert detail["sale_date"] == resale_day.isoformat()
-        assert (detail["income"], detail["cost"], detail["net_profit"]) == (1700, 1300, 400)
+        assert (detail["income"], detail["cost"], detail["net_profit"]) == (1700, 1800, -100)
         summary = data_center_summary(seeded_db)
         assert summary["in_transit_cost"] == 0
         assert summary["sold_cost"] == 500
 
-        for day, expected in ((D, "0.00"), (resale_day, "400.00")):
+        for day, expected in ((D, "0.00"), (resale_day, "-100.00")):
             response = seeded_client.get(
                 "/api/reports/data-center",
                 params={"from": day.isoformat(), "to": day.isoformat()},
@@ -361,6 +361,13 @@ class TestMonthlyPnl:
             )
             assert response.status_code == 200, response.text
             assert response.json()["account_sale_profit"] == expected
+
+        from app.domain.trade_models.account import Account
+        seeded_db.get(Account, order.account_id).cost_amount = Decimal("600")
+        seeded_db.flush()
+        current = data_center_summary(seeded_db)
+        assert current["sold_cost"] == Decimal("600")
+        assert current["account_sale_profit"] == Decimal("-200")
 
 class TestReports:
     def test_monthly_operating_expense_excludes_account_direct_cashflow(self, seeded_db):

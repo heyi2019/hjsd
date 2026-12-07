@@ -554,6 +554,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
+    await cancellation.getByLabel("退款金额").fill("80");
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).click();
     expect((await cancelled).status()).toBe(201);
@@ -580,12 +581,12 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await search.fill(order.order_no);
     await search.press("Enter");
     await expect(financeRows).toHaveCount(4);
-    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(2);
-    await expect(financeRows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
-    await expect(financeRows.getByRole("cell", { name: "300.00", exact: true })).toBeVisible();
+    for (const amount of ["80.00", "100.00", "200.00", "300.00"]) {
+      await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+    }
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).click();
-    for (const amount of ["600.00", "200.00", "100.00", "400.00"]) {
+    for (const amount of ["600.00", "80.00", "100.00", "520.00"]) {
       await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
   });

@@ -472,7 +472,7 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   await expect(profitRow).toContainText("100.00");
   await expect(profitRow).toContainText("60.00");
 
-  // 全额退回客户后回库，重新售出仍沿用原订单和历史资金流水。
+  // 部分退款回库，重新售出仍沿用原订单和历史资金流水。
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order!.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
@@ -480,12 +480,26 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   await ledgerRow.getByRole("button", { name: "取消", exact: true }).click();
   const cancellation = page.getByRole("dialog", { name: `取消 · ${order!.order_no}` });
   await cancellation.getByLabel("取消原因").fill("客户退款回库");
+  await cancellation.getByLabel("退款金额").fill("200");
+  await cancellation.getByRole("button", { name: "确认取消" }).click();
+  await expect(cancellation.getByText("退款金额不能超过 ¥160.00")).toBeVisible();
+  expect((await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order!.id } })).json()).items).toHaveLength(2);
+  expect((await (await request.get(`${apiBase}/orders/${order!.id}`, { headers })).json()).status).toBe("COMPLETED");
+  await cancellation.getByLabel("退款金额").fill("60");
   const canceled = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/events`) && r.request().method() === "POST", { timeout: 15000 });
   await cancellation.getByRole("button", { name: "确认取消" }).click();
-  expect((await canceled).status()).toBe(201);
+  const cancelledResponse = await canceled;
+  expect(cancelledResponse.status()).toBe(201);
+  expect(Number((await cancelledResponse.json()).event.amount)).toBe(60);
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await expect(stockRow).toBeVisible();
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "订单利润" }).click();
+  await page.getByRole("button", { name: "全部", exact: true }).click();
+  await expect(profitRow).toHaveCount(0);
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await stockRow.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出提号账号" });
   await resale.getByLabel("客户昵称").fill(buyer);
@@ -493,12 +507,20 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
   const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
   await resale.getByRole("button", { name: "确认售出" }).click();
   expect((await resold).status()).toBe(201);
+  await page.goto("/#/funds");
+  await page.getByRole("tab", { name: "资金明细" }).click();
+  await page.getByRole("button", { name: "全部" }).click();
+  const resaleSearch = page.getByRole("searchbox", { name: "流水搜索" });
+  await resaleSearch.fill(order!.order_no);
+  await resaleSearch.press("Enter");
+  await expect(financeRows).toHaveCount(4);
+  for (const amount of ["60.00", "100.00", "160.00", "200.00"]) await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
   await expect(profitRow).toContainText("360.00");
-  await expect(profitRow).toContainText("260.00");
-  await expect(profitRow).toContainText("100.00");
+  await expect(profitRow).toContainText("160.00");
+  await expect(profitRow).toContainText("200.00");
 });
 
 test("提号分期售出回执丢失后重试，首付与利润只计一次", async ({ page, request }) => {

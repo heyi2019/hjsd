@@ -18,7 +18,7 @@ export const optionSetsApi = {
   get: (code: string) =>
     api.get<OptionSet>(`/option-sets/${code}`).then((r) => r.data),
   addItem: (code: string, label: string, isDefault = false) =>
-    api.post<OptionSet>(`/option-sets/${code}/items`, isDefault ? { label, is_default: true } : { label }).then((r) => optionSetsChanged(r.data)),
+    api.post<OptionSet>(`/option-sets/${code}/items`, { label, ...(isDefault ? { is_default: true } : {}) }).then((r) => optionSetsChanged(r.data)),
   update: (code: string, payload: OptionSetUpdate) =>
     api.put<OptionSet>(`/option-sets/${code}`, payload).then((r) => optionSetsChanged(r.data)),
 };

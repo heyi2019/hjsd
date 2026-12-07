@@ -555,6 +555,16 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
+    const flowsBeforeRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    await cancellation.getByLabel("退款金额").fill("250");
+    await cancellation.getByRole("button", { name: "确认取消" }).click();
+    await expect(cancellation.getByText("退款金额不能超过 ¥200.00")).toBeVisible();
+    const rejectedCancellation = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();
+    expect(rejectedCancellation.status).toBe("COMPLETED");
+    expect(rejectedCancellation.events.filter((event: { event_type: string }) => event.event_type === "CANCEL")).toHaveLength(0);
+    const flowsAfterRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    expect(flowsAfterRejection.items).toHaveLength(2);
+    expect(flowsAfterRejection.items).toEqual(flowsBeforeRejection.items);
     await cancellation.getByLabel("退款金额").fill(refundAmount);
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).click();

@@ -42,6 +42,17 @@ def _login(client: TestClient, username: str, password: str) -> str:
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
+def test_default_role_name_matches_role_management_after_login(client: TestClient):
+    roles = client.get('/api/roles', headers={'X-Dev-User': 'admin'}).json()
+    viewer_name = next(role['name'] for role in roles if role['code'] == 'VIEWER')
+    _create_user(client, username='default-viewer')
+    login = client.post('/api/auth/login', json={'username': 'default-viewer', 'password': 'password123'})
+    assert login.status_code == 200, login.text
+    assert login.json()['user']['role_name'] == viewer_name
+    me = client.get('/api/auth/me', headers={'Authorization': f"Bearer {login.json()['access_token']}"})
+    assert me.status_code == 200, me.text
+    assert me.json()['role_name'] == viewer_name
+
 def test_custom_role_permissions_take_effect_for_assigned_user(client: TestClient):
     admin = {"X-Dev-User": "admin"}
     role = client.post("/api/roles", headers=admin, json={"name": "客户查看", "permissions": ["customer.read"]})

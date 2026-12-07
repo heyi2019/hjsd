@@ -22,6 +22,8 @@ export function RolesPanel() {
   const [form] = Form.useForm<{ name: string; permissions: string[] }>();
   const permissions = Form.useWatch("permissions", form) ?? [];
   const warnings: string[] = [];
+  if (permissions.some((permission) => ["customer.create", "customer.update", "customer.contact.write", "customer.merge"].includes(permission)) && !permissions.includes("customer.read")) warnings.push("在客户档案页面操作还需要查看客户权限。");
+  if (permissions.includes("counterparty.manage") && !permissions.includes("counterparty.read")) warnings.push("在合作方页面操作还需要查看合作方权限。");
   if (permissions.includes("customer.export") && !permissions.includes("customer.read")) warnings.push("导出客户还需要查看客户权限。");
   if (permissions.includes("report.export") && !permissions.includes("report.read")) warnings.push("导出经营报表还需要查看报表权限。");
   if ((permissions.includes("cashflow.export") || permissions.includes("installment.export")) && !permissions.includes("finance.read") && !permissions.includes("order.create")) warnings.push("导出分期或资金流水还需要查看对应业务数据的权限。");

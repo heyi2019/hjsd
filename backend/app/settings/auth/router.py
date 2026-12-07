@@ -45,7 +45,7 @@ def _login_result(user: User, db: Session) -> LoginOut:
     public = _public(user)
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)
-    public["role_name"] = configured_role_name(role.code, role.name) if role else None
+    public["role_name"] = configured_role_name(user.role, role.name if role else user.role)
     return {"access_token": build_access_token(current, password_hash=user.password_hash), "token_type": "bearer", "user": public}
 
 
@@ -73,8 +73,9 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
         "role": user.roles[0] if user.roles else "VIEWER", "is_active": True,
     }
     payload["permissions"] = sorted(user.permissions)
-    custom_role = db.get(CustomRole, user.roles[0]) if user.roles else None
-    payload["role_name"] = configured_role_name(custom_role.code, custom_role.name) if custom_role else None
+    role_code = user.roles[0] if user.roles else "VIEWER"
+    custom_role = db.get(CustomRole, role_code)
+    payload["role_name"] = configured_role_name(role_code, custom_role.name if custom_role else role_code)
     return payload
 
 

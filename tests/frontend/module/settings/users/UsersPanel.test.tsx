@@ -137,6 +137,20 @@ describe("UsersPanel：用户管理动作", () => {
     expect(installmentExport).toBeChecked();
     expect(cashflowExport).not.toBeChecked();
   });
+  it("客户和合作方操作缺少对应查看权限时提示", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "新建角色" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("checkbox", { name: "新建客户" }));
+    await ui.click(within(dialog).getByRole("checkbox", { name: "管理合作方" }));
+    expect(within(dialog).getByText("在客户档案页面操作还需要查看客户权限。")).toBeInTheDocument();
+    expect(within(dialog).getByText("在合作方页面操作还需要查看合作方权限。")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("checkbox", { name: "查看客户" }));
+    await ui.click(within(dialog).getByRole("checkbox", { name: "查看合作方" }));
+    expect(within(dialog).queryByText("在客户档案页面操作还需要查看客户权限。")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("在合作方页面操作还需要查看合作方权限。")).not.toBeInTheDocument();
+  });
   it("用户编辑时可以选择自定义角色", async () => {
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? [{ code: "CUSTOM_123", name: "客户专员", permissions: ["customer.read"], system: false }] : [] }) as never);
     renderLight(<UsersPanel />, { user: "admin" });

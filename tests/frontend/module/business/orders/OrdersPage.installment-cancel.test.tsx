@@ -311,7 +311,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await modalOf(/取消 · INS-1/);
     await ui.type(screen.getByLabelText("取消原因"), "提前结清");
     fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
-    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), "ORDER"));
+    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), expect.any(String), "ORDER"));
     // money() 走千分位格式化
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
   });
@@ -388,7 +388,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.clear(optional);
     await clickModalOk(modal);
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11,
-      expect.objectContaining({ reason: "客户取消", form_extra: { receipt: "凭据A" } }), "ORDER"));
+      expect.objectContaining({ reason: "客户取消", form_extra: { receipt: "凭据A" } }), expect.any(String), "ORDER"));
   });
 
   it("取消：分期订单无可用合约时提示", async () => {

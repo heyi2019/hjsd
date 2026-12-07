@@ -19,6 +19,7 @@ export function useContractActions(params: {
 }) {
   const { modal, load, setExporting, filters } = params;
   const payDraft = useIdempotencyDraft();
+  const cancelDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -137,7 +138,7 @@ export function useContractActions(params: {
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, cancelDraft.get(actionSession.current()).key);
         appMessage.success(cancelRefundSuccess(result.refund_amount, result.account_status));
         if (isCurrent()) {
           setCancelTarget(null);

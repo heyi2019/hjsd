@@ -151,7 +151,7 @@ export function useOrderCancellation(params: {
     await cancelWrite.run(async () => {
       try {
         if (installment) {
-          const result = await installmentsApi.cancel(installment.id, { ...values, form_extra: formExtra }, "ORDER");
+          const result = await installmentsApi.cancel(installment.id, { ...values, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {

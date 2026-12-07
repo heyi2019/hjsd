@@ -453,3 +453,46 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
         create_stock_sale(StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)
+
+@pytest.mark.parametrize("action", ["cancel", "order-cancel"])
+def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_client, seeded_db, headers, action):
+    from app.business.installments.operation_schema import CancelIn
+    from app.business.installments.routers.payments_router import _cancel_installment
+    from app.core.errors import NotFound
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.cashflow import Cashflow
+
+    account = _account(seeded_db, f"cancel-retry-{action}")
+    order = _order(seeded_db, order_type="HS", account_id=account.id)
+    admin = DEV_USERS["admin"]
+    order.owner_id = admin.id
+    _buy(seeded_db, order.id, "100")
+    pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
+    seeded_db.commit()
+    created = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
+        "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+        "pool_id": pool.id, "operator_user_ids": [1],
+    })
+    assert created.status_code == 201, created.text
+    url = f"/api/installments/{created.json()['id']}/{action}"
+    payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消"}
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
+    first = seeded_client.post(url, headers=request_headers, json=payload)
+    second = seeded_client.post(url, headers=request_headers, json=payload)
+    assert first.status_code == second.status_code == 200, (first.text, second.text)
+    assert first.json() == second.json()
+    assert Decimal(first.json()["refund_amount"]) == Decimal("50")
+    refunds = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "REFUND")).all()
+    assert len(refunds) == 1
+    conflict = seeded_client.post(url, headers=request_headers, json={**payload, "reason": "不同原因"})
+    assert conflict.status_code == 409
+    seeded_db.refresh(order)
+    order.owner_id = admin.id
+    seeded_db.flush()
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    with pytest.raises(NotFound, match="退款账户"):
+        _cancel_installment(created.json()["id"], CancelIn(**payload), seeded_db, revoked,
+                            "INSTCANCEL" if action == "cancel" else "INVCANCEL",
+                            request_headers["Idempotency-Key"], action)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
@@ -27,6 +28,8 @@ from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments import settlement as inst_settlement
 from app.core.actor import actor_name as _actor
+from app.domain.enums import CashflowSourceType
+from app.domain.trade_models.cashflow import Cashflow
 
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -82,7 +85,24 @@ def _cancel_installment(
     db: Session,
     user: CurrentUser,
     form_scope: str,
+    idempotency_key: str,
+    action: str,
 ) -> InstallmentCancelResult:
+    installment = get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/{action}",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        pool_ids = db.scalars(select(Cashflow.pool_id).where(
+            Cashflow.order_id == installment.order_id,
+            Cashflow.source_type == CashflowSourceType.INSTALLMENT.value,
+            Cashflow.source_id == installment.inst_no,
+            Cashflow.category == "REFUND",
+        )).all()
+        if any(not user.can_see_pool(pool_id) for pool_id in pool_ids):
+            raise NotFound("退款账户不存在")
+        return InstallmentCancelResult.model_validate(replay)
     result = inst_cancel(
         db,
         installment_id,
@@ -94,28 +114,32 @@ def _cancel_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return InstallmentCancelResult(
+    output = InstallmentCancelResult(
         installment=_installment_output(db, result["installment"]),
         order_status=result["order_status"],
         account_status=result["account_status"],
         refund_amount=result["refund_amount"],
     )
+    complete_idempotency(record, output)
+    return output
 
 
 @router.post("/installments/{installment_id}/cancel", response_model=InstallmentCancelResult)
 def cancel_installment(
     installment_id: int, payload: CancelIn,
     db: Session = Depends(get_db), user: CurrentUser = post_payment,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentCancelResult:
-    return _cancel_installment(installment_id, payload, db, user, "INSTCANCEL")
+    return _cancel_installment(installment_id, payload, db, user, "INSTCANCEL", idempotency_key, "cancel")
 
 
 @router.post("/installments/{installment_id}/order-cancel", response_model=InstallmentCancelResult)
 def cancel_installment_from_order(
     installment_id: int, payload: CancelIn,
     db: Session = Depends(get_db), user: CurrentUser = post_payment,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentCancelResult:
-    return _cancel_installment(installment_id, payload, db, user, "INVCANCEL")
+    return _cancel_installment(installment_id, payload, db, user, "INVCANCEL", idempotency_key, "order-cancel")
 
 @router.post(
     "/installments/{installment_id}/settle-early", response_model=InstallmentOut

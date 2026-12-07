@@ -483,6 +483,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.cancel)).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ reason: "客户取消", cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+        expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("退款已登记：¥50.00，账号已回到库存");
       successSpy.mockRestore();

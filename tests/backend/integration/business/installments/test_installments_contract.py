@@ -402,7 +402,7 @@ def test_cancel_endpoint_cancels_installment(seeded_client, seeded_db, headers):
     response = seeded_client.post(
         f"/api/installments/{contract.id}/cancel",
         json={"cancelled_on": TODAY.isoformat(), "reason": "测试取消"},
-        headers=headers,
+        headers={**headers, "Idempotency-Key": "cancel-endpoint"},
     )
     assert response.status_code == 200, response.text
     # 路由接线与落库双重断言：接口即便返回 200 但 no-op 也必须判红。

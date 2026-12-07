@@ -1,0 +1,64 @@
+"""AI 找号请求/响应模型。"""
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class FinderSearchIn(BaseModel):
+    requirement: str = Field(min_length=1, max_length=500, description="自然语言找号要求")
+    limit: int = Field(default=20, ge=1, le=100, description="最多返回条数")
+
+
+class FinderFilters(BaseModel):
+    """AI 从自然语言解析出的结构化筛选条件（全部可选，空表示不限）。"""
+
+    game: str | None = None
+    platform: str | None = None
+    region: str | None = None
+    price_min: float | None = None
+    price_max: float | None = None
+    keywords: list[str] = Field(default_factory=list)
+    exclude_keywords: list[str] = Field(default_factory=list)
+
+
+class FinderItem(BaseModel):
+    id: int
+    title: str
+    price: str
+    sub_title: str
+    image: str | None = None
+    source_url: str
+    match_score: int = Field(description="要求命中度百分比：AI 识别出的条件中该账号命中的占比")
+    matched_conditions: list[str] = Field(default_factory=list, description="命中的条件")
+    missed_conditions: list[str] = Field(default_factory=list, description="未命中的条件")
+
+
+class FinderSearchOut(BaseModel):
+    filters: FinderFilters
+    items: list[FinderItem]
+    scanned: int = Field(description="本次扫描的候选商品数")
+    matched: int = Field(description="命中条件的候选总数（不受返回条数 limit 截断）")
+    ai_parsed: bool = Field(description="筛选条件是否由 AI 解析（False 表示降级为关键词匹配）")
+    notice: str | None = None
+
+
+class PropertyPair(BaseModel):
+    name: str
+    value: str
+
+
+class FinderDetailOut(BaseModel):
+    id: int
+    game: str
+    area: str
+    server: str
+    price: str
+    status: str
+    title: str
+    description: str
+    cover: str | None = None
+    screenshots: list[str] = Field(default_factory=list)
+    properties: list[PropertyPair] = Field(default_factory=list)
+    safety: list[PropertyPair] = Field(default_factory=list)
+    listed_at: str | None = None
+    source_url: str

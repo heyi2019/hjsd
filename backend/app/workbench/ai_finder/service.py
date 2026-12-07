@@ -1,0 +1,314 @@
+"""AI 找号编排：自然语言 → 结构化条件 → 拉商品 → 过滤 → 结果。
+
+分层：依赖 settings.ai_configuration 读取 DeepSeek 密钥（workbench → settings 合法），
+依赖本域 client 调外部接口。不写库、不产生审计（纯查询）。
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.domain.options import OptionSet
+from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
+from app.workbench.ai_finder import client
+from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
+
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+MAX_PAGES = 8
+PAGE_SIZE = 20
+SCAN_CAP = MAX_PAGES * PAGE_SIZE
+
+FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要求解析为 JSON，字段：
+- game: 游戏名字符串（保留用户原文，如"王者荣耀"）
+- platform: 平台，取值只能是 安卓QQ/安卓微信/苹果QQ/苹果微信 之一或 null
+- region: 区服名字符串或 null
+- price_min / price_max: 数字（元）或 null
+- keywords: 账号描述中期望出现的关键词数组（如 ["皮肤多","有武则天","实名不可修改"]），最多 6 项
+- exclude_keywords: 账号描述中不希望出现的关键词数组，最多 4 项
+只输出 JSON，不要解释。示例：输入"王者安卓QQ 3000以内 皮肤要多 不要实名可改" → {"game":"王者荣耀","platform":"安卓QQ","region":null,"price_min":null,"price_max":3000,"keywords":["皮肤"],"exclude_keywords":["实名可改"]}"""
+
+
+def _load_llm(db: Session) -> tuple[str, str] | None:
+    """读取已配置的 DeepSeek 密钥与模型；未配置返回 None。"""
+    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_CONFIG_CODE))
+    if row is None or not row.description:
+        return None
+    try:
+        api_key = cipher().decrypt(row.description.encode()).decode()
+    except Exception:
+        return None
+    return api_key, row.label or "deepseek-flash"
+
+
+def parse_with_ai(db: Session, requirement: str) -> FinderFilters | None:
+    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
+    llm = _load_llm(db)
+    if llm is None:
+        return None
+    api_key, model = llm
+    body = json.dumps({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": FILTER_SYSTEM_PROMPT},
+            {"role": "user", "content": requirement},
+        ],
+        "max_tokens": 500,
+        "stream": False,
+        "response_format": {"type": "json_object"},
+    }).encode()
+    request = urllib.request.Request(
+        DEEPSEEK_URL,
+        data=body,
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+    )
+    # 绕过进程继承的代理（详见 client.call_api 注释）。
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=20) as response:
+            payload = json.loads(response.read(65536))
+        content = payload["choices"][0]["message"]["content"]
+        raw = json.loads(content)
+        if not isinstance(raw, dict):
+            return None
+        return FinderFilters.model_validate(raw)
+    except Exception:
+        return None
+
+
+def parse_fallback(requirement: str) -> FinderFilters:
+    """无 AI 时的降级：提取价格上限、平台、游戏名，其余整句作为关键词。"""
+    text = requirement.strip()
+    price_max: float | None = None
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(?:元|块|万)?\s*(?:以内|以下|以内|之内|以内|预算)", text)
+    if match:
+        try:
+            value = Decimal(match.group(1))
+            if "万" in text[match.end():match.end() + 1]:
+                value *= 10000
+            price_max = float(value)
+        except InvalidOperation:
+            price_max = None
+    platform = None
+    for candidate in ("安卓QQ", "安卓微信", "苹果QQ", "苹果微信", "安卓qq", "苹果qq"):
+        if candidate in text:
+            platform = candidate.replace("qq", "QQ")
+            break
+    cleaned = re.sub(r"[\d]+(?:\.\d+)?(?:元|块|万)?(?:以内|以下|预算)?", "", text)
+    cleaned = re.sub(r"(安卓|苹果)(QQ|微信|qq)", "", cleaned)
+    keywords = [part for part in re.split(r"[，,、\s]+", cleaned) if len(part) >= 2][:6]
+    return FinderFilters(game=None, platform=platform, region=None, price_min=None,
+                         price_max=price_max, keywords=keywords, exclude_keywords=[])
+
+
+def _resolve_game_id(games: list[dict], name: str | None) -> int | None:
+    """按游戏名/别名匹配 game_id；匹配不到返回 None（拉全部）。"""
+    if not name:
+        return None
+    target = name.strip().lower()
+    for game in games:
+        candidates = [str(game.get("title", "")), str(game.get("synonyms", ""))]
+        joined = ",".join(candidates).lower()
+        if target in joined or any(part and part in target for part in joined.split(",") if len(part) >= 2):
+            value = game.get("id")
+            return int(value) if value is not None else None
+    return None
+
+
+def _keyword_forms(keyword: str) -> list[str]:
+    """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词。"""
+    value = keyword.strip().lower()
+    if not value:
+        return []
+    forms = [value]
+    for suffix in ("多", "高", "丰富", "好", "高段位", "以上"):
+        if value.endswith(suffix) and len(value) > len(suffix):
+            forms.append(value[:-len(suffix)])
+    return forms
+
+
+def _matches(item: dict, filters: FinderFilters) -> bool:
+    title = str(item.get("title") or "")
+    desc = str(item.get("sub_title") or "")
+    if filters.platform and filters.platform.lower() not in title.lower():
+        return False
+    if filters.region and filters.region.lower() not in title.lower():
+        return False
+    price = item.get("price")
+    try:
+        amount = Decimal(str(price))
+    except (InvalidOperation, TypeError):
+        amount = None
+    if amount is not None:
+        if filters.price_min is not None and amount < Decimal(str(filters.price_min)):
+            return False
+        if filters.price_max is not None and amount > Decimal(str(filters.price_max)):
+            return False
+    haystack = f"{title} {desc}".lower()
+    if filters.keywords:
+        # 期望关键词按「任一命中」：用户说"皮肤多"时描述里是"皮肤数: 780"，
+        # 要求全部字面命中会误杀。命中数在排序阶段进一步拉开差距。
+        if not any(form in haystack for keyword in filters.keywords for form in _keyword_forms(keyword)):
+            return False
+    for keyword in filters.exclude_keywords:
+        if any(form in haystack for form in _keyword_forms(keyword)):
+            return False
+    return True
+
+
+def _requirement_match(item: dict, filters: FinderFilters, game_resolved: bool) -> tuple[int, list[str], list[str]]:
+    """逐项核对用户要求，返回 (命中度百分比, 命中项, 未命中项)。
+
+    分母只计可核对的条件：game 在游戏名解析成功时视为已满足（按 game_id 拉取），
+    解析失败则不计入；关键词逐项计，因此"皮肤多+武则天"命中一项与两项会拉开差距。
+    """
+    title = str(item.get("title") or "")
+    desc = str(item.get("sub_title") or "")
+    haystack = f"{title} {desc}".lower()
+    matched: list[str] = []
+    missed: list[str] = []
+
+    if filters.game:
+        if game_resolved:
+            matched.append(f"游戏:{filters.game}")
+        else:
+            missed.append(f"游戏:{filters.game}")
+    if filters.platform:
+        label = f"平台:{filters.platform}"
+        (matched if filters.platform.lower() in title.lower() else missed).append(label)
+    if filters.region:
+        label = f"区服:{filters.region}"
+        (matched if filters.region.lower() in title.lower() else missed).append(label)
+
+    try:
+        amount = Decimal(str(item.get("price")))
+    except (InvalidOperation, TypeError):
+        amount = None
+    if filters.price_min is not None:
+        label = f"价格≥{filters.price_min:g}"
+        (matched if amount is not None and amount >= Decimal(str(filters.price_min)) else missed).append(label)
+    if filters.price_max is not None:
+        label = f"价格≤{filters.price_max:g}"
+        (matched if amount is not None and amount <= Decimal(str(filters.price_max)) else missed).append(label)
+
+    for keyword in filters.keywords:
+        hit = any(form in haystack for form in _keyword_forms(keyword))
+        (matched if hit else missed).append(keyword)
+    for keyword in filters.exclude_keywords:
+        hit = not any(form in haystack for form in _keyword_forms(keyword))
+        (matched if hit else missed).append(f"排除:{keyword}")
+
+    total = len(matched) + len(missed)
+    score = round(len(matched) * 100 / total) if total else 100
+    return score, matched, missed
+
+
+def _rank_key(item: dict, filters: FinderFilters, game_resolved: bool) -> tuple:
+    """要求命中度越高越靠前；其次按价格从低到高。"""
+    score, _, _ = _requirement_match(item, filters, game_resolved)
+    try:
+        price = Decimal(str(item.get("price") or "0"))
+    except InvalidOperation:
+        price = Decimal(0)
+    return (-score, price)
+
+
+def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple[FinderFilters, list[FinderItem], int, int, bool, str | None]:
+    """返回 (filters, items, scanned, matched, ai_parsed, notice)。matched 为截断前命中总数。"""
+    parsed = parse_with_ai(db, requirement)
+    ai_parsed = parsed is not None
+    filters = parsed or parse_fallback(requirement)
+    notice = None if ai_parsed else "AI 未配置或解析失败，已改用关键词匹配"
+
+    games_payload = client.call_api("/api/misc/home/game", {"account_id": client.account_id_from_url(website_url) or "nnOv"})
+    games = list((games_payload.get("data") or {}).get("list") or [])
+    game_id = _resolve_game_id(games, filters.game)
+
+    account_id = client.account_id_from_url(website_url) or "nnOv"
+    raw_items: list[dict] = []
+    scanned = 0
+    for page in range(1, MAX_PAGES + 1):
+        params = {"account_id": account_id, "page": page, "size": PAGE_SIZE}
+        if game_id is not None:
+            params["game_id"] = str(game_id)
+        payload = client.call_api("/api/account/goods/lists", params)
+        batch = list((payload.get("data") or {}).get("list") or [])
+        scanned += len(batch)
+        raw_items.extend(item for item in batch if _matches(item, filters))
+        if not batch or scanned >= SCAN_CAP:
+            break
+
+    raw_items.sort(key=lambda item: _rank_key(item, filters, game_id is not None))
+    source_url = website_url or "https://yxjyzh.com/"
+    items = []
+    for item in raw_items[:limit]:
+        score, matched_conditions, missed_conditions = _requirement_match(item, filters, game_id is not None)
+        items.append(FinderItem(
+            id=int(item.get("id")),
+            title=str(item.get("title") or ""),
+            price=str(item.get("price") or ""),
+            sub_title=str(item.get("sub_title") or ""),
+            image=(item.get("images") or [None])[0] if item.get("images") else None,
+            source_url=f"{source_url.split('#')[0]}#/goods/detail?id={item.get('id')}",
+            match_score=score,
+            matched_conditions=matched_conditions,
+            missed_conditions=missed_conditions,
+        ))
+    return filters, items, scanned, len(raw_items), ai_parsed, notice
+
+
+def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
+    """拉取单个账号的完整详情（结构化属性 + 截图），供弹窗内展示。"""
+    account_id = client.account_id_from_url(website_url) or "nnOv"
+    payload = client.call_api("/api/account/goods/detail", {"id": item_id, "account_id": account_id})
+    data = payload.get("data") or {}
+    if not isinstance(data, dict) or not data.get("id"):
+        raise client.FinderUpstreamError("选号站未返回该账号详情，可能已下架")
+
+    def pairs(key: str) -> list[PropertyPair]:
+        raw = (data.get("propertyDetail") or {}).get(key) or []
+        result: list[PropertyPair] = []
+        for pair in raw if isinstance(raw, list) else []:
+            if isinstance(pair, dict) and pair.get("name"):
+                result.append(PropertyPair(name=str(pair["name"]), value=str(pair.get("value") or "-")))
+        return result
+
+    screenshots: list[str] = []
+    for group in ((data.get("propertyDetail") or {}).get("propertiesInfo") or {}).get("fps") or []:
+        if not isinstance(group, dict):
+            continue
+        for image in ((group.get("gameImage") or {}).get("screenshots") or []):
+            if isinstance(image, dict) and image.get("url"):
+                screenshots.append(str(image["url"]))
+            elif isinstance(image, str):
+                screenshots.append(image)
+    # 部分账号把截图放在顶层 gameImage
+    top_images = ((data.get("propertyDetail") or {}).get("gameImage") or {}).get("screenshots") or []
+    for image in top_images:
+        value = image.get("url") if isinstance(image, dict) else image
+        if value and value not in screenshots:
+            screenshots.append(str(value))
+
+    origin = (website_url or "https://yxjyzh.com/").split("#")[0]
+    return FinderDetailOut(
+        id=int(data["id"]),
+        game=str(data.get("game_title") or ""),
+        area=str(data.get("area") or ""),
+        server=str(data.get("server") or ""),
+        price=str(data.get("price") or ""),
+        status=str(data.get("status_desc") or ""),
+        title=str(data.get("game_nickname") or ""),
+        description=str(data.get("sub_title") or ""),
+        cover=data.get("first_image") or data.get("image"),
+        screenshots=screenshots[:9],
+        properties=pairs("basePropertyPairs"),
+        safety=pairs("safePropertyPairs"),
+        listed_at=data.get("upper_at"),
+        source_url=f"{origin}#/goods/detail?id={data['id']}",
+    )

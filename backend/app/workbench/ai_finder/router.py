@@ -1,0 +1,56 @@
+"""AI 找号接口：自然语言找号（只读查询，不写库）。"""
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import CurrentUser, PERM_ORDER_CREATE
+from app.domain.options import OptionSet
+from app.settings.ai_search_configuration import CODE as AI_SEARCH_CODE
+from app.settings.auth.session import require_permissions
+from app.workbench.ai_finder import client, service
+from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
+
+router = APIRouter(tags=["AI 找号"])
+access = require_permissions(PERM_ORDER_CREATE)
+
+
+@router.post("/ai-finder/search", response_model=FinderSearchOut)
+def ai_finder_search(
+    payload: FinderSearchIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> FinderSearchOut:
+    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_SEARCH_CODE))
+    website_url = (row.description or "") if row else ""
+    try:
+        filters, items, scanned, matched, ai_parsed, notice = service.search(
+            db, payload.requirement.strip(), website_url, payload.limit
+        )
+    except client.FinderUpstreamError as error:
+        # 上游故障归一化为友好提示，不暴露堆栈/内部细节。
+        return FinderSearchOut(
+            filters=service.parse_fallback(payload.requirement.strip()),
+            items=[], scanned=0, matched=0, ai_parsed=False,
+            notice=f"暂时无法访问选号站：{error}",
+        )
+    return FinderSearchOut(filters=filters, items=items, scanned=scanned, matched=matched, ai_parsed=ai_parsed, notice=notice)
+
+
+@router.get("/ai-finder/detail/{item_id}", response_model=FinderDetailOut)
+def ai_finder_detail(
+    item_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> FinderDetailOut:
+    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_SEARCH_CODE))
+    website_url = (row.description or "") if row else ""
+    try:
+        return service.get_detail(item_id, website_url)
+    except client.FinderUpstreamError as error:
+        from app.core.errors import Validation
+        raise Validation(str(error)) from None

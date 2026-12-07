@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState } from "react";
-import { Modal } from "antd";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
+import { AiFinderModal } from "./AiFinderModal";
 
 const DepositQuickRegister = lazy(() => import("../../finance/deposits/DepositQuickRegister")
   .then(({ DepositQuickRegister }) => ({ default: DepositQuickRegister })));
@@ -68,9 +68,7 @@ export function QuickAccess({ onNavigate, onCreated }: {
           </section>
         </PermissionGate>
       </EntryRow>
-      <Modal title="AI 找号" open={aiSearchOpen} onCancel={() => setAiSearchOpen(false)} footer={null}>
-        <p>AI 找号功能尚未接入，敬请期待。</p>
-      </Modal>
+      {aiSearchOpen && <AiFinderModal open onClose={() => setAiSearchOpen(false)} />}
       {depositOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} /></Suspense>}
       {studioOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} /></Suspense>}
       {createOpen ? (

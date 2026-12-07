@@ -46,6 +46,7 @@ from app.settings.ai_search_configuration import router as ai_search_configurati
 from app.settings.options.query_router import router as options_query_router
 from app.settings.options.router import router as options_router
 from app.workbench.overview.router import router as workbench_router
+from app.workbench.ai_finder.router import router as ai_finder_router
 from app.settings.lists.router import router as lists_router
 from app.business.collaboration import register_cashflow_operations, register_rebate_operations
 from app.finance.cashflow.writes.create import create_cashflow
@@ -196,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ai_configuration_router, prefix=settings.api_prefix)
     app.include_router(ai_search_configuration_router, prefix=settings.api_prefix)
     app.include_router(workbench_router, prefix=settings.api_prefix)
+    app.include_router(ai_finder_router, prefix=settings.api_prefix)
     app.include_router(lists_router, prefix=settings.api_prefix)
 
     @app.get("/", response_model=EngineInfoOut, tags=["health"])

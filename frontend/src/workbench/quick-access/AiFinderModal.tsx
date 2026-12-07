@@ -1,0 +1,181 @@
+import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
+import { useCallback, useState } from "react";
+import { aiFinderApi, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { ErrorBanner, PermissionButton } from "../../shared/ui";
+import { AiFinderDetail } from "./AiFinderDetail";
+import "./AiFinderModal.css";
+
+const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
+
+export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [requirement, setRequirement] = useState("");
+  const [result, setResult] = useState<AiFinderResult | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const action = useAsyncAction();
+  const session = useRequestSession("ai-finder");
+
+  const search = useCallback(async () => {
+    const value = requirement.trim();
+    if (!value || action.isPending()) return;
+    const token = session.start();
+    await action.run(async () => {
+      const data = await aiFinderApi.search(value);
+      if (!session.isCurrent(token)) return;
+      setResult(data);
+      setExpandedId(null);
+    });
+  }, [requirement, action, session]);
+
+  const filters = result?.filters;
+  const conditionSummary = filters
+    ? [
+        filters.game,
+        filters.platform,
+        filters.region,
+        filters.price_min != null ? `${filters.price_min}元以上` : null,
+        filters.price_max != null ? `${filters.price_max}元以内` : null,
+        ...filters.keywords,
+      ].filter(Boolean).join(" · ")
+    : "";
+
+  return (
+    <Modal
+      title={
+        <div className="ai-finder__title">
+          <span>AI 找号</span>
+          <button
+            type="button"
+            className="ai-finder__fullscreen"
+            aria-label={fullscreen ? "退出全屏" : "放大到全屏"}
+            title={fullscreen ? "退出全屏" : "放大到全屏"}
+            onClick={() => setFullscreen((value) => !value)}
+          >
+            {fullscreen ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
+            )}
+          </button>
+        </div>
+      }
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      width={fullscreen ? "100vw" : 760}
+      style={fullscreen ? { top: 0, height: "100vh", maxWidth: "100vw" } : undefined}
+      styles={fullscreen ? { body: { height: "calc(100vh - 55px)", overflow: "hidden" } } : undefined}
+      destroyOnHidden
+    >
+      <div className={`ai-finder${fullscreen ? " ai-finder--fullscreen" : ""}`}>
+        <Typography.Text type="secondary">用一句话描述你要找的号，AI 会自动筛选选号站的账号。</Typography.Text>
+        <div className="ai-finder__input">
+          <Input.TextArea
+            value={requirement}
+            onChange={(event) => setRequirement(event.target.value)}
+            placeholder="例如：王者荣耀 安卓QQ 3000以内 皮肤多"
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            maxLength={500}
+            disabled={action.pending}
+            onPressEnter={(event) => {
+              if (!event.shiftKey) {
+                event.preventDefault();
+                void search();
+              }
+            }}
+          />
+          <PermissionButton
+            permission="order.create"
+            type="primary"
+            loading={action.pending}
+            disabled={!requirement.trim()}
+            onClick={() => void search()}
+          >
+            开始找号
+          </PermissionButton>
+        </div>
+        <div className="ai-finder__examples">
+          <span>试试：</span>
+          {EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              className="ai-finder__example"
+              disabled={action.pending}
+              onClick={() => setRequirement(example)}
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+        <ErrorBanner error={action.error} />
+        {result?.notice && <Alert type="info" showIcon message={result.notice} />}
+
+        {action.pending && <div className="ai-finder__loading"><Spin /> 正在筛选账号…</div>}
+
+        {result && !action.pending && (
+          <>
+            <div className="ai-finder__summary">
+              <Typography.Text>
+                识别条件：<strong>{conditionSummary || "未识别到具体条件"}</strong>
+              </Typography.Text>
+              <Typography.Text type="secondary">扫描 {result.scanned} 个候选，命中 {result.matched} 个</Typography.Text>
+              {result.items.length > 0 && (
+                <Typography.Text>
+                  要求命中度：
+                  <strong className="ai-finder__best-score">{Math.max(...result.items.map((item) => item.match_score))}%</strong>
+                  <span className="ai-finder__hint">（按你提的要求逐项核对，越高越贴合）</span>
+                </Typography.Text>
+              )}
+            </div>
+            {result.items.length === 0 ? (
+              <Empty description="没有符合条件的账号，试试放宽要求" />
+            ) : (
+              <div className="ai-finder__results">
+                {result.items.map((item) => {
+                  const expanded = expandedId === item.id;
+                  return (
+                    <div key={item.id} className={`ai-finder__card${expanded ? " ai-finder__card--expanded" : ""}`}>
+                      <div className="ai-finder__card-row">
+                        {item.image && <img className="ai-finder__thumb" src={item.image} alt="" />}
+                        <div className="ai-finder__detail">
+                          <div className="ai-finder__card-head">
+                            <Typography.Text strong>{item.title}</Typography.Text>
+                            <span className="ai-finder__score" title={`命中：${item.matched_conditions.join("、") || "无"}`}>
+                              命中 {item.match_score}%
+                            </span>
+                            <Typography.Text className="ai-finder__price">¥{item.price}</Typography.Text>
+                          </div>
+                          {item.missed_conditions.length > 0 && (
+                            <div className="ai-finder__missed">未满足：{item.missed_conditions.join("、")}</div>
+                          )}
+                          <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} className="ai-finder__desc">
+                            {item.sub_title}
+                          </Typography.Paragraph>
+                          <button
+                            type="button"
+                            className="ai-finder__expand"
+                            onClick={() => setExpandedId(expanded ? null : item.id)}
+                          >
+                            {expanded ? "收起详情" : "查看详情（不用跳站）"}
+                          </button>
+                        </div>
+                      </div>
+                      {expanded && <AiFinderDetail itemId={item.id} fullscreen={fullscreen} />}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}

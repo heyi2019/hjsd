@@ -9,12 +9,14 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
+import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/deposits.api");
+vi.mock("@/shared/api/aiFinder.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
@@ -36,10 +38,30 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
-  it("员工可打开 AI 找号入口并看到接入状态", async () => {
+  it("AI 找号入口提供输入框，输入要求后展示筛选结果", async () => {
+    vi.mocked(aiFinderApi.search).mockResolvedValue({
+      filters: { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["皮肤"], exclude_keywords: [] },
+      items: [{ id: 1, title: "安卓QQ 默认服", price: "1888", sub_title: "皮肤数: 780", image: null, source_url: "https://yxjyzh.com/#/goods/detail?id=1", match_score: 100, matched_conditions: ["游戏:王者荣耀", "皮肤"], missed_conditions: [] }],
+      scanned: 160, matched: 20, ai_parsed: true, notice: null,
+    });
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    expect(await screen.findByText("AI 找号功能尚未接入，敬请期待。" )).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(input, "王者荣耀 皮肤多");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledWith("王者荣耀 皮肤多"));
+    expect(await within(dialog).findByText(/扫描 160 个候选，命中 20 个/)).toBeInTheDocument();
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+    expect(within(dialog).getByText(/命中 100%/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "查看详情（不用跳站）" })).toBeInTheDocument();
+  });
+  it("AI 找号空输入时搜索按钮禁用", async () => {
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "开始找号" })).toBeDisabled();
   });
   it("押金入口直接登记业务押金", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);

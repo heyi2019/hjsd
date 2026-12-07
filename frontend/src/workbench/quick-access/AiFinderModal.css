@@ -1,0 +1,275 @@
+.ai-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-finder__input {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.ai-finder__input > :first-child {
+  flex: 1;
+}
+
+.ai-finder__examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.ai-finder__example {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-finder__example:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.ai-finder__example:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ai-finder__loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+.ai-finder__summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.ai-finder__results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.ai-finder__card {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.ai-finder__thumb {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ai-finder__detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-finder__card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-finder__price {
+  color: #d4380d;
+  font-weight: 600;
+}
+
+.ai-finder__desc {
+  margin: 4px 0 !important;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .ai-finder__input {
+    flex-direction: column;
+  }
+  .ai-finder__thumb {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+.ai-finder__card {
+  flex-direction: column;
+}
+
+.ai-finder__card-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.ai-finder__card--expanded {
+  border-color: var(--color-primary);
+}
+
+.ai-finder__expand {
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  padding: 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-finder__expand:hover {
+  text-decoration: underline;
+}
+
+.ai-finder__detail-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.ai-finder__detail-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-finder__detail-desc {
+  margin: 0 !important;
+  font-size: 12px;
+  white-space: pre-wrap;
+  max-width: 1100px;
+}
+
+.ai-finder__shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-finder__shot {
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.ai-finder__detail-panel .ant-descriptions {
+  width: 100%;
+  max-width: 1100px;
+}
+
+.ai-finder__detail-panel .ant-descriptions-item-label {
+  width: 120px;
+}
+
+/* 展开详情后内容变高：整体限高滚动，避免撑破弹窗被裁切 */
+.ai-finder {
+  max-height: min(70vh, 680px);
+  overflow-y: auto;
+}
+
+.ai-finder__results {
+  max-height: none;
+}
+
+.ai-finder__title {
+  display: flex;
+  align-items: center;
+  line-height: 1;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% - 32px);
+}
+
+.ai-finder--fullscreen {
+  max-height: none;
+  height: 100%;
+}
+
+.ai-finder--fullscreen .ai-finder__results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ai-finder__fullscreen {
+  position: absolute;
+  top: 0;
+  right: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 56px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.ai-finder__fullscreen:hover {
+  color: var(--color-primary);
+}
+
+/* 详情属性表字号略小，PC 全屏下信息密度更高 */
+.ai-finder__detail-panel .ant-descriptions-item-label,
+.ai-finder__detail-panel .ant-descriptions-item-content {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-finder__best-score {
+  color: #d4380d;
+  font-size: 16px;
+  margin-left: 4px;
+}
+
+.ai-finder__hint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin-left: 6px;
+}
+
+.ai-finder__score {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #d46b08;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-finder__missed {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin-bottom: 2px;
+}

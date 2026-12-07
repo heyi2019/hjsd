@@ -638,6 +638,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await page.getByRole("button", { name: /^提号/ }).click();
   const create = page.getByRole("dialog");
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
   await create.getByLabel("游戏账号").fill(account);
   await create.getByLabel("账号密码").fill("E2E-pass");
@@ -687,8 +688,17 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await expect(defaultDialog).toBeHidden();
   await row.getByRole("button", { name: "登记回收" }).click();
   const recovery = page.getByRole("dialog", { name: `逾期回收 · ${installment.inst_no}` });
-  await recovery.getByLabel("回收成本").fill("80");
+  await expect(recovery.getByText("回收成本为账号估值，不产生现金流水；回收后生成新的库存订单。")).toBeVisible();
+  const flowsBeforeRecovery = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: original.id } })).json();
+  await recovery.getByLabel("回收成本").fill("-1");
   await recovery.getByLabel("回收说明").fill("账号按估值回收");
+  await recovery.getByRole("button", { name: "确认回收" }).click();
+  await expect(recovery.getByText("请输入非负金额，最多两位小数")).toBeVisible();
+  const dispositions = await (await request.get(`${base}/installments/${installment.id}/dispositions`, { headers })).json();
+  expect(dispositions).toHaveLength(0);
+  const flowsAfterRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: original.id } })).json();
+  expect(flowsAfterRejection.items).toEqual(flowsBeforeRecovery.items);
+  await recovery.getByLabel("回收成本").fill("80");
   const recovered = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/recover`) && r.request().method() === "POST");
   await recovery.getByRole("button", { name: "确认回收" }).click();
   const recoverResponse = await recovered;

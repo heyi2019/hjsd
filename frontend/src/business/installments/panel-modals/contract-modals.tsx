@@ -18,6 +18,11 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       write={write}
       permission="order.update"
       submitLabel="确认回收"
+      intro={
+        <Typography.Paragraph type="secondary">
+          回收成本为账号估值，不产生现金流水；回收后生成新的库存订单。
+        </Typography.Paragraph>
+      }
       employees={employees}
       employeeDirectory={controller}
       testIdSuffix="installment-recover"

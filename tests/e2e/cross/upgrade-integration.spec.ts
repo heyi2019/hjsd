@@ -1092,12 +1092,15 @@ test.describe("手机回收分期退款链路", () => {
     await expect(drawer.getByRole("button", { name: "换绑交付" })).toBeDisabled();
     await drawer.getByRole("button", { name: "终止分期并退款" }).tap();
     const cancellation = page.getByRole("dialog", { name: `退款登记 · ${installment.inst_no}` });
+    await cancellation.getByLabel("实际退款金额").fill("50");
+    await cancellation.getByLabel("退款账户").tap();
+    await page.getByTitle("利润荷包", { exact: true }).last().tap();
     await cancellation.getByLabel("取消原因").fill("手机端客户退款回库");
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/cancel`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认退款并终止分期" }).tap();
     const cancelResponse = await cancelled;
     expect(cancelResponse.status()).toBe(200);
-    expect(Number((await cancelResponse.json()).refund_amount)).toBe(100);
+    expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).tap();
     await expect(page.locator(".mobile-record").filter({ hasText: order.order_no })).toHaveCount(0);
@@ -1120,15 +1123,15 @@ test.describe("手机回收分期退款链路", () => {
     await search.fill(order.order_no);
     await search.press("Enter");
     const flows = page.locator(".mobile-record");
-    await expect(flows).toHaveCount(6);
-    await expect(flows.getByText("50.00", { exact: true })).toHaveCount(4);
+    await expect(flows).toHaveCount(5);
+    await expect(flows.getByText("50.00", { exact: true })).toHaveCount(3);
     await expect(flows.getByText("250.00", { exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).tap();
     const report = page.locator(".mobile-record").filter({ hasText: order.order_no });
-    await expect(report).toContainText("150.00");
+    await expect(report).toContainText("100.00");
     await report.getByRole("button", { name: "更多字段" }).tap();
-    for (const amount of ["350.00", "200.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
+    for (const amount of ["350.00", "250.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
   });
 });
 

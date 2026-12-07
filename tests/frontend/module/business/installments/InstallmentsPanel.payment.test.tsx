@@ -529,11 +529,15 @@ describe("InstallmentsPanel：动作与减免", () => {
       await screen.findByText("HS0001-INS01");
       await ui.click(screen.getByRole("button", { name: /终止分期并退款/ }));
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
+      expect(within(modal).getByLabelText("实际退款金额")).toBeInTheDocument();
+      await ui.type(within(modal).getByLabelText("实际退款金额"), "50");
+      await ui.click(within(modal).getByLabelText("退款账户"));
+      await ui.click(await screen.findByText("默认账户"));
       await ui.type(within(modal).getByLabelText("取消原因"), "客户取消");
       await ui.click(within(modal).getByRole("button", { name: /确认退款并终止分期/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.cancel)).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ reason: "客户取消", cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+        expect.objectContaining({ reason: "客户取消", refund_amount: "50", refund_pool_id: 1, cancelled_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("退款已登记：¥50.00，账号已回到库存");

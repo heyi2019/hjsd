@@ -85,7 +85,7 @@ class TestInstallmentsApi:
         elif action == "settle-early":
             url, payload = f"{base}/settle-early", {"paid_on": TODAY.isoformat()}
         elif action in {"cancel", "order-cancel"}:
-            url, payload = f"{base}/{action}", {"cancelled_on": TODAY.isoformat(), "reason": "取消原因"}
+            url, payload = f"{base}/{action}", {"cancelled_on": TODAY.isoformat(), "reason": "取消原因", "refund_amount": "50", "refund_pool_id": pool.id}
         elif action == "waive":
             url, payload = f"{base}/schedules/1/waive", {"amount": "25", "waived_on": TODAY.isoformat(), "reason": "减免原因"}
         elif action == "extend":
@@ -157,7 +157,7 @@ class TestInstallmentsApi:
         elif action == "settle-early":
             payload = {"paid_on": TODAY.isoformat(), "pool_id": pool.id}
         else:
-            payload = {"cancelled_on": TODAY.isoformat(), "reason": "取消"}
+            payload = {"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "50", "refund_pool_id": pool.id}
         url = f"/api/installments/{installment_id}/{action}"
         missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
         assert missing.status_code == 422, missing.text
@@ -487,7 +487,7 @@ def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_cl
     })
     assert created.status_code == 201, created.text
     url = f"/api/installments/{created.json()['id']}/{action}"
-    payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消"}
+    payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消", "refund_amount": "50", "refund_pool_id": pool.id}
     request_headers = {**headers, "Idempotency-Key": uuid4().hex}
     assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
     first = seeded_client.post(url, headers=request_headers, json=payload)

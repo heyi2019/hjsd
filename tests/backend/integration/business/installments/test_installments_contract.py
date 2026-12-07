@@ -193,7 +193,8 @@ def test_cancel_distribution_installment_uses_business_specific_account_result(
     )
 
     inst_cancel(
-        seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消分期"
+        seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消分期",
+        refund_amount=Decimal("0"), refund_pool_id=None,
     )
 
     seeded_db.refresh(account)
@@ -238,7 +239,7 @@ def test_cancelled_installment_can_be_replaced_without_losing_history(seeded_cli
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
     first = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
-    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消售出")
+    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消售出", refund_amount=Decimal("0"), refund_pool_id=None)
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="250", down_payment="0", periods=1, per_period="250")
     assert second.id != first.id and second.inst_no != first.inst_no
     assert first.status == "CANCELLED" and second.status == "PENDING"
@@ -270,7 +271,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("200"), occurred_on=TODAY, actor="pytest")
     first = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="50", periods=1, per_period="150")
     inst_pay(seeded_db, first.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
-    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消售出")
+    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消售出", refund_amount=Decimal("50"), refund_pool_id=1)
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("250"), occurred_on=TODAY, actor="pytest")
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="250", down_payment="50", periods=1, per_period="200")
     inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
@@ -278,7 +279,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     assert any(flow.source_id == first.inst_no for flow in flows)
     assert any(flow.source_id == second.inst_no for flow in flows)
     seeded_db.flush()
-    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-50")
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-150")
     contract_rows = []
 
     def record_rows(_conn, cursor, statement, _params, _context, _many):
@@ -297,7 +298,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     assert ledger["installment_paid"] == Decimal("50")
     assert ledger["installment_periods"] == 1
     assert ledger["installment_status"] == second.status
-    assert ledger["profit_base"] == Decimal("-50")
+    assert ledger["profit_base"] == Decimal("-150")
     other_order = _order(seeded_db)
     other_contract = _contract(seeded_db, other_order.id, principal="700", down_payment="100", periods=2, per_period="300")
     both = {item["id"]: item for item in order_list_payload(seeded_db, [order, other_order])}
@@ -314,13 +315,13 @@ def test_cancelling_new_installment_only_refunds_its_own_payments(seeded_db):
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
     first = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
-    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约")
+    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约", refund_amount=Decimal("0"), refund_pool_id=None)
     old_flow = Cashflow(flow_no="CF-OLD-INSTALLMENT-PAY", pool_id=1, occurred_on=TODAY, direction="IN", category="INSTALLMENT_PAYMENT", amount=Decimal("30"), source_type="INSTALLMENT", source_id=first.inst_no, order_id=order.id, created_by="pytest", updated_by="pytest")
     seeded_db.add(old_flow)
     seeded_db.flush()
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="250", down_payment="50", periods=1, per_period="200")
     inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
-    result = inst_cancel(seeded_db, second.id, cancelled_on=TODAY, actor="pytest", reason="取消新合约")
+    result = inst_cancel(seeded_db, second.id, cancelled_on=TODAY, actor="pytest", reason="取消新合约", refund_amount=Decimal("50"), refund_pool_id=1)
     assert result["refund_amount"] == Decimal("50")
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == old_flow.flow_no)) is None
 
@@ -339,7 +340,7 @@ def test_cancelled_installment_does_not_inflate_receivable_totals(seeded_client,
     old_schedule = seeded_db.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == first.id, InstallmentSchedule.period_no == 1))
     old_schedule.status = "OVERDUE"
     seeded_db.flush()
-    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约")
+    inst_cancel(seeded_db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消旧合约", refund_amount=Decimal("50"), refund_pool_id=1)
     second = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="50", periods=1, per_period="150")
     inst_pay(seeded_db, second.id, amount=Decimal("50"), paid_on=TODAY, period_no=0, actor="pytest")
     current_period = seeded_db.scalar(select(InstallmentSchedule).where(
@@ -401,7 +402,7 @@ def test_cancel_endpoint_cancels_installment(seeded_client, seeded_db, headers):
     )
     response = seeded_client.post(
         f"/api/installments/{contract.id}/cancel",
-        json={"cancelled_on": TODAY.isoformat(), "reason": "测试取消"},
+        json={"cancelled_on": TODAY.isoformat(), "reason": "测试取消", "refund_amount": "0"},
         headers={**headers, "Idempotency-Key": "cancel-endpoint"},
     )
     assert response.status_code == 200, response.text
@@ -508,7 +509,7 @@ def test_schedule_endpoints_return_consistent_available_actions(seeded_client, s
     result = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers={**headers, "Idempotency-Key": "waive-actions"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "客户申请"})
     assert result.status_code == 200, result.text
     assert set(result.json()["available_actions"]) == {"waive", "extend"}
-    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消交易")
+    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
     response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
     assert all(not row["available_actions"] for row in response.json())
 
@@ -561,7 +562,7 @@ def test_cancelled_installment_schedules_cannot_be_waived_or_extended(seeded_cli
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
-    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消售出")
+    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消售出", refund_amount=Decimal("0"), refund_pool_id=None)
     row = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"] if row["id"] == contract.id)
     assert all(not schedule["available_actions"] for schedule in row["schedules"])
     base = f"/api/installments/{contract.id}/schedules/1"

@@ -15,5 +15,5 @@ export function cancelRefundSuccess(
 
 /** 退款确认弹窗的说明文案。 */
 export function cancelRefundIntro(): string {
-  return "按已收款原资金账户退款；有关联账号时，取消后账号回到库存。";
+  return "填写实际退款金额并选择退款账户；有关联账号时，取消后账号回到库存。";
 }

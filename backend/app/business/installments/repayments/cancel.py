@@ -13,7 +13,7 @@ from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.collaboration import create_cashflow
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.errors import Conflict, ErrorCode, NotFound
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
@@ -30,6 +30,8 @@ def cancel_installment(
     cancelled_on: date,
     actor: str,
     reason: str,
+    refund_amount: Decimal,
+    refund_pool_id: int | None,
     form_extra: Mapping[str, Any] | None = None,
     form_extra_scope: str = "INSTCANCEL",
     operator_user_ids: list[int] | None = None,
@@ -59,12 +61,6 @@ def cancel_installment(
             code=ErrorCode.ORDER_STATUS_CONFLICT,
             details={"order_no": order.order_no, "status": order.status},
         )
-    _merge_form_extra(
-        session, installment, scope=form_extra_scope, values=form_extra,
-        context={"cancelled_on": cancelled_on, "reason": reason, "operator_user_ids": operator_user_ids},
-    )
-
-    refund_amount = Decimal("0")
     direct_cashflows = session.scalars(
         select(Cashflow)
         .where(
@@ -75,28 +71,31 @@ def cancel_installment(
         )
         .order_by(Cashflow.id)
     ).all()
-    if direct_cashflows:
-        reversed_cashflow_nos = set(
-            session.scalars(
-                select(Cashflow.source_id).where(
-                    Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-                    Cashflow.source_id.in_([flow.flow_no for flow in direct_cashflows]),
-                )
-            ).all()
+    reversed_cashflow_nos = set(session.scalars(select(Cashflow.source_id).where(
+        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+        Cashflow.source_id.in_([flow.flow_no for flow in direct_cashflows]),
+    )).all()) if direct_cashflows else set()
+    paid = sum((to_money(flow.amount) for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos), Decimal("0"))
+    if paid != to_money(installment.paid_amount):
+        raise Validation("分期收款记录与资金流水不一致，请先核对后再取消", details={"installment_id": installment.id})
+    refund_amount = to_money(refund_amount)
+    if refund_amount < 0 or refund_amount > paid:
+        raise Validation("退款金额不能超过已收款金额", details={"paid_amount": str(paid)})
+    if refund_amount > 0 and refund_pool_id is None:
+        raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
+    _merge_form_extra(
+        session, installment, scope=form_extra_scope, values=form_extra,
+        context={"cancelled_on": cancelled_on, "reason": reason, "operator_user_ids": operator_user_ids},
+    )
+    if refund_amount > 0:
+        create_cashflow(
+            session, pool_id=refund_pool_id, occurred_on=cancelled_on,
+            direction="OUT", accounting_attribute="REFUND", category="REFUND",
+            amount=refund_amount, order_id=order.id,
+            source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
+            note=f"分期取消退款：{text_reason}", actor=actor, user=user,
+            operator_user_ids=operator_user_ids,
         )
-        for flow in direct_cashflows:
-            if flow.flow_no in reversed_cashflow_nos:
-                continue
-            create_cashflow(
-                session, pool_id=flow.pool_id, occurred_on=cancelled_on,
-                direction="OUT", ledger_type=flow.ledger_type, accounting_attribute="REFUND",
-                category="REFUND", amount=flow.amount, order_id=order.id,
-                source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
-                note=f"分期取消退款：{text_reason}", actor=actor, user=user,
-                operator_user_ids=operator_user_ids,
-            )
-            amount = to_money(flow.amount)
-            refund_amount += amount
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"
     order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
     installment.status = transition(

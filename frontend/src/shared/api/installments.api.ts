@@ -50,7 +50,7 @@ export const installmentsApi = {
         idempotencyConfig(key),
       )
       .then((r) => r.data),
-  cancel: (id: number, payload: { cancelled_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
+  cancel: (id: number, payload: { cancelled_on: string; reason: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
     api.post<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, payload, idempotencyConfig(key)).then((r) => r.data),
   settleEarly: (id: number, payload: { paid_on: string; pool_id?: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Installment>(`/installments/${id}/settle-early`, payload, idempotencyConfig(key)).then((r) => r.data),

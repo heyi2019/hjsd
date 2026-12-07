@@ -150,7 +150,8 @@ def test_cancel_rejects_closed_contract(seeded_db):
     seeded_db.flush()
     with pytest.raises(Conflict, match="不能取消"):
         inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
+            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
+            refund_amount=Decimal("0"), refund_pool_id=None,
         )  # 661-672
 
 def test_cancel_rejects_settled_contract(seeded_db):
@@ -161,7 +162,8 @@ def test_cancel_rejects_settled_contract(seeded_db):
     seeded_db.flush()
     with pytest.raises(Conflict, match="不能取消"):
         inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
+            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
+            refund_amount=Decimal("0"), refund_pool_id=None,
         )
 
 def test_cancel_rejects_non_active_order(seeded_db):
@@ -171,7 +173,8 @@ def test_cancel_rejects_non_active_order(seeded_db):
     seeded_db.flush()
     with pytest.raises(Conflict, match="不能取消分期"):
         inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
+            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
+            refund_amount=Decimal("0"), refund_pool_id=None,
         )  # 674-682
 
 def test_cancel_refunds_direct_installment_cashflows(seeded_db):
@@ -180,7 +183,8 @@ def test_cancel_refunds_direct_installment_cashflows(seeded_db):
     contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
     inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest")
     result = inst_cancel(
-        seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消"
+        seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
+        refund_amount=Decimal("100"), refund_pool_id=1,
     )
     assert result["refund_amount"] == Decimal("100.00")
     assert "cancel_event_ids" not in result
@@ -195,6 +199,55 @@ def test_cancel_refunds_direct_installment_cashflows(seeded_db):
             Cashflow.direction == "OUT",
         )
     ) is not None
+
+
+def test_cancel_partial_refund_uses_selected_account(seeded_client, seeded_db, headers):
+    from uuid import uuid4
+
+    order = _order(seeded_db, order_type="TH")
+    contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
+    inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest", pool_id=1)
+    for invalid in ({"refund_amount": "101", "refund_pool_id": 2}, {"refund_amount": "-1"}, {"refund_amount": "50"}):
+        rejected = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "cancelled_on": TODAY.isoformat(), "reason": "退款校验", **invalid,
+        })
+        assert rejected.status_code == 422, rejected.text
+        assert seeded_db.get(type(contract), contract.id).status != "CANCELLED"
+    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "cancelled_on": TODAY.isoformat(), "reason": "部分退款", "refund_amount": "50", "refund_pool_id": 2,
+    })
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()["refund_amount"]) == Decimal("50")
+    refunds = seeded_db.scalars(select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND")).all()
+    assert [(row.pool_id, row.direction, row.amount) for row in refunds] == [(2, "OUT", Decimal("50"))]
+
+
+def test_cancel_without_refund_keeps_all_receipts(seeded_client, seeded_db, headers):
+    from uuid import uuid4
+
+    order = _order(seeded_db, order_type="TH")
+    contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
+    inst_pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY, period_no=0, actor="pytest", pool_id=1)
+    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "cancelled_on": TODAY.isoformat(), "reason": "不退款", "refund_amount": "0",
+    })
+    assert response.status_code == 200, response.text
+    assert Decimal(response.json()["refund_amount"]) == 0
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND")) is None
+
+
+def test_cancel_rejects_unreconciled_payment_history(seeded_client, seeded_db, headers):
+    from uuid import uuid4
+
+    order = _order(seeded_db, order_type="TH")
+    contract = _contract(seeded_db, order.id, principal="1000", down_payment="100", periods=1, per_period="900")
+    contract.paid_amount = Decimal("100")
+    seeded_db.flush()
+    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "cancelled_on": TODAY.isoformat(), "reason": "退款", "refund_amount": "0",
+    })
+    assert response.status_code == 422, response.text
+    assert "收款记录与资金流水不一致" in response.text
 
 
 def test_installment_payment_cannot_be_reversed_via_generic_cashflow_api(

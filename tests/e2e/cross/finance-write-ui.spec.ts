@@ -598,14 +598,24 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   expect((await paid).status()).toBe(200);
   await expect(payment).toBeHidden();
   await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
-  await row.getByRole("button", { name: "终止分期并退款" }).click();
-  const cancel = page.getByRole("dialog", { name: `退款登记 · ${installment.inst_no}` });
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const beforeCancel = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await expect(beforeCancel.getByRole("button", { name: "分润配置" })).toBeDisabled();
+  await beforeCancel.getByRole("button", { name: "取消", exact: true }).click();
+  const cancel = page.getByRole("dialog", { name: `取消 · ${installment.inst_no}` });
+  await cancel.getByLabel("实际退款金额").fill("50");
+  await cancel.getByLabel("退款账户").click();
+  await page.getByTitle("利润荷包", { exact: true }).last().click();
   await cancel.getByLabel("取消原因").fill("客户申请退款回库");
-  const cancelled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/cancel`) && r.request().method() === "POST");
-  await cancel.getByRole("button", { name: "确认退款并终止分期" }).click();
+  const cancelled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/order-cancel`) && r.request().method() === "POST");
+  await cancel.getByRole("button", { name: "确认取消" }).click();
   const cancelResponse = await cancelled;
   expect(cancelResponse.status()).toBe(200);
-  expect(Number((await cancelResponse.json()).refund_amount)).toBe(100);
+  expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
+  await expect(cancel).toBeHidden();
+  await expect(beforeCancel.getByRole("button", { name: "分润配置" })).toBeDisabled();
   const cancelledFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
   const paymentAndRefunds = cancelledFlows.items
     .filter((flow: { category: string }) => ["INSTALLMENT_PAYMENT", "REFUND"].includes(flow.category))
@@ -613,7 +623,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
     .sort();
   expect(paymentAndRefunds).toEqual([
     `IN:${downPaymentPool!.id}:50.00`, `IN:${paymentPool!.id}:50.00`,
-    `OUT:${downPaymentPool!.id}:50.00`, `OUT:${paymentPool!.id}:50.00`,
+    `OUT:${paymentPool!.id}:50.00`,
   ].sort());
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
@@ -640,21 +650,53 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await search.fill(order.order_no);
   await search.press("Enter");
   const flows = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(flows).toHaveCount(6);
-  await expect(flows.getByRole("cell", { name: "50.00", exact: true })).toHaveCount(4);
+  await expect(flows).toHaveCount(5);
+  await expect(flows.getByRole("cell", { name: "50.00", exact: true })).toHaveCount(3);
   for (const name of ["投资款荷包", "利润荷包"]) {
     const poolFlows = flows.filter({ hasText: name }).filter({ has: page.getByRole("cell", { name: "50.00", exact: true }) });
-    await expect(poolFlows).toHaveCount(2);
+    await expect(poolFlows).toHaveCount(name === "利润荷包" ? 2 : 1);
     await expect(poolFlows.filter({ has: page.getByRole("cell", { name: "收入", exact: true }) })).toHaveCount(1);
-    await expect(poolFlows.filter({ has: page.getByRole("cell", { name: "支出", exact: true }) })).toHaveCount(1);
+    await expect(poolFlows.filter({ has: page.getByRole("cell", { name: "支出", exact: true }) })).toHaveCount(name === "利润荷包" ? 1 : 0);
   }
   await expect(flows.getByRole("cell", { name: "250.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   const report = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(report.getByRole("cell", { name: "350.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "150.00", exact: true })).toBeVisible();
+  await expect(report.getByRole("cell", { name: "250.00", exact: true })).toBeVisible();
+  await expect(report.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const ledger = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await ledger.getByRole("button", { name: "分润配置" }).click();
+  const allocation = page.getByRole("dialog", { name: `分润 · ${order.order_no}` });
+  const viewResponse = await request.get(`${base}/orders/${order.id}/profit-allocations`, { headers });
+  expect(viewResponse.status()).toBe(200);
+  const allocationView = await viewResponse.json();
+  expect(allocationView.allocation_allowed).toBe(true);
+  expect(Number(allocationView.order_profit)).toBe(100);
+  const companyRate = Number(allocationView.company_rate);
+  await allocation.getByLabel("比例").nth(0).fill((100 - companyRate).toFixed(2));
+  await expect(allocation.getByLabel("金额").nth(0)).toHaveValue((100 * (100 - companyRate) / 100).toFixed(2));
+  const allocationSaved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/profit-allocations`) && r.request().method() === "PUT");
+  await allocation.locator(".ant-modal-footer .ant-btn-primary").click();
+  expect((await allocationSaved).status()).toBe(200);
+  await expect(allocation).toBeHidden();
+
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "分润对账" }).click();
+  await page.getByText("全员分润", { exact: true }).click();
+  await page.getByRole("button", { name: "全部", exact: true }).click();
+  const commission = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await expect(commission).toContainText("100.00");
+  await page.getByRole("tab", { name: "经营损益" }).click();
+  const month = String(allocationView.sale_date).slice(0, 7);
+  const monthly = page.getByRole("row").filter({ hasText: month }).first();
+  await expect(monthly).toContainText("350.00");
+  await expect(monthly).toContainText("250.00");
+  await expect(monthly).toContainText("100.00");
 });
 
 test("回收入库登记买号返点后售出，在途成本与利润按流水核算", async ({ page, request }) => {

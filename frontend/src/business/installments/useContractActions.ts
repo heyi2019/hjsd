@@ -143,6 +143,8 @@ export function useContractActions(params: {
         const result = await installmentsApi.cancel(cancelTarget.id, {
           cancelled_on: values.cancelled_on as string,
           reason: values.reason as string,
+          refund_amount: values.refund_amount as string,
+          refund_pool_id: values.refund_pool_id as number | undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, cancelDraft.get(actionSession.current()).key);

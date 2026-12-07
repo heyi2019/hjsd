@@ -81,7 +81,8 @@ def test_cancel_rejects_dangling_order(seeded_db):
     )
     with pytest.raises(NotFound, match="分期合约所属订单不存在"):
         inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="脏数据"
+            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="脏数据",
+            refund_amount=Decimal("0"), refund_pool_id=None,
         )
 
 def test_cancel_rejects_dangling_account(seeded_db):
@@ -98,7 +99,8 @@ def test_cancel_rejects_dangling_account(seeded_db):
     _raw_sql(seeded_db, "UPDATE orders SET account_id = 999739 WHERE id = %s", (order.id,))
     with pytest.raises(NotFound, match="分期合约关联账号不存在"):
         inst_cancel(
-            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="脏数据"
+            seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="脏数据",
+            refund_amount=Decimal("0"), refund_pool_id=None,
         )
 
 def test_amount_columns_lock_two_decimal_precision(seeded_db):

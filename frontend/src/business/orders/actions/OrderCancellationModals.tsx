@@ -6,6 +6,7 @@ import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistratio
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
 import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
+import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
@@ -94,7 +95,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   return (
       <BusinessActionModal
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
-        fieldCount={2 + (hasEvents ? 4 : 0) + customFieldCount}
+        fieldCount={2 + (cancelInstallmentTarget ? 2 : hasEvents ? 4 : 0) + customFieldCount}
         open={open}
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
@@ -116,6 +117,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
                 ? "登记入库退款，退回金额进入所选资金账户，可登记部分退款。"
                 : "登记售出退款，金额退还客户，可登记部分退款。"}
           </Typography.Paragraph>
+          {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
           {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
             <div className="order-cancel-meta">
               <CfgItem

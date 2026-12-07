@@ -1,5 +1,6 @@
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
 import { DateField, MoneyInput, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
 import type { ContractTableController } from "../useContractTableController";
@@ -113,6 +114,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       }
       testIdSuffix="installment-cancel"
     >
+      {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}
       <CfgItem
         name="cancelled_on"
         label="取消日期"

@@ -207,10 +207,13 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
     data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status()).toBe(200);
+  const pools = await (await request.get(`${base}/pools`, { headers: ADMIN })).json();
+  const refundPool = pools.find((pool: { status: string }) => pool.status === "ACTIVE");
+  expect(refundPool).toBeTruthy();
 
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { cancelled_on: TRADE_DATE, reason: "E2E 取消冲销验证" },
+    data: { cancelled_on: TRADE_DATE, reason: "E2E 取消冲销验证", refund_amount: "400", refund_pool_id: refundPool.id },
   });
   expect(cancel.status(), "取消分期失败").toBe(200);
   const cancelBody = await cancel.json();
@@ -255,7 +258,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
   // 已结清（终态）→ 取消应被拒
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { cancelled_on: TRADE_DATE, reason: "E2E 终态校验" },
+    data: { cancelled_on: TRADE_DATE, reason: "E2E 终态校验", refund_amount: "0" },
   });
   expect(cancel.status(), "已结清分期取消应被拒").toBe(409);
 

@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from datetime import date
+from decimal import Decimal
 from threading import Event
 from uuid import uuid4
 
@@ -263,7 +264,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
             session.commit()
         waiting.clear()
         with factory() as cancelling, ThreadPoolExecutor(max_workers=1) as executor:
-            cancel_installment(cancelling, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易")
+            cancel_installment(cancelling, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
             future = executor.submit(second_payment)
             assert waiting.wait(10)
             cancelling.commit()
@@ -289,7 +290,7 @@ def test_installment_payment_and_cancellation_are_serialized(v1_engine):
                     if ("for update" in sql and "installments" in sql) or "update installments" in sql or "update orders" in sql:
                         waiting.set()
                 event.listen(connection, "before_cursor_execute", observe)
-                result = cancel_installment(session, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易")
+                result = cancel_installment(session, contract_id, cancelled_on=date(2026, 11, 2), actor="pytest", reason="取消交易", refund_amount=Decimal("50"), refund_pool_id=1)
                 session.commit()
                 return result["refund_amount"]
 

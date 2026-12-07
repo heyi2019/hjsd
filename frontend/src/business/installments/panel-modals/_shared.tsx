@@ -21,7 +21,7 @@ const actionFieldCounts: Record<string, number> = {
   INSTEXTEND: 3,
   INSTRECOVER: 4,
   INSTDELIVER: 5,
-  INSTCANCEL: 3,
+  INSTCANCEL: 5,
   INSTDEFAULT: 2,
 };
 

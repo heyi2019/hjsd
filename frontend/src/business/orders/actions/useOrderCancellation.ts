@@ -65,7 +65,8 @@ export function useOrderCancellation(params: {
     try {
       const order = sourceOrder ? await ordersApi.get(sourceOrder.id) : selectedOrder;
       if (!order || !actionRequest.isCurrent(request)) return;
-      const hasActiveInstallment = Boolean(order.installment_principal && order.installment_status !== "CANCELLED");
+      const installmentStatus = order.installment?.status ?? order.installment_status;
+      const hasActiveInstallment = Boolean(installmentStatus && installmentStatus !== "CANCELLED");
       if (hasActiveInstallment) {
         let target: Installment | undefined;
         let offset = 0;
@@ -131,7 +132,7 @@ export function useOrderCancellation(params: {
     cancelForm.resetFields();
   };
 
-  const submitCancelTransaction = async (values: { cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const submitCancelTransaction = async (values: { cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; refund_pool_id?: number; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const installment = cancelInstallmentTarget;
     const order = cancelOrderTarget;
     if (!installment && !order) return;
@@ -151,7 +152,7 @@ export function useOrderCancellation(params: {
     await cancelWrite.run(async () => {
       try {
         if (installment) {
-          const result = await installmentsApi.cancel(installment.id, { ...values, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
+          const result = await installmentsApi.cancel(installment.id, { ...values, refund_amount: values.refund_amount!, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
           complete();
         } else {

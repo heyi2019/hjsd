@@ -109,6 +109,8 @@ def _cancel_installment(
         cancelled_on=payload.cancelled_on,
         actor=_actor(user),
         reason=payload.reason,
+        refund_amount=payload.refund_amount,
+        refund_pool_id=payload.refund_pool_id,
         form_extra=payload.form_extra,
         form_extra_scope=form_scope,
         operator_user_ids=payload.operator_user_ids,

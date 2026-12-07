@@ -7,7 +7,7 @@ import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
-import { useDepositOptionSearch } from "@/finance/deposits/useDepositOptionSearch";
+import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
@@ -53,7 +53,7 @@ describe("FinancePage：押金占用", () => {
   it("重新打开押金关联搜索时等待新结果，不复用上次选项", async () => {
     let resolveNext!: (value: { id: number }[]) => void;
     const load = vi.fn().mockResolvedValueOnce([{ id: 1 }]).mockReturnValueOnce(new Promise((resolve) => { resolveNext = resolve; }));
-    const { result, rerender } = renderHook(({ enabled }) => useDepositOptionSearch(load, enabled), { initialProps: { enabled: true } });
+    const { result, rerender } = renderHook(({ enabled }) => usePartyOptionSearch(load, enabled), { initialProps: { enabled: true } });
     await waitFor(() => expect(result.current.rows).toEqual([{ id: 1 }]));
     rerender({ enabled: false });
     rerender({ enabled: true });
@@ -65,8 +65,8 @@ describe("FinancePage：押金占用", () => {
   });
   it("押金关联方选项结构异常时提示并可重试", async () => {
     const load = vi.fn().mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce([{ id: 1 }]);
-    const { result } = renderHook(() => useDepositOptionSearch(load));
-    await waitFor(() => expect(result.current.error?.message).toBe("押金搜索数据不完整，请重新加载"));
+    const { result } = renderHook(() => usePartyOptionSearch(load));
+    await waitFor(() => expect(result.current.error?.message).toBe("搜索数据不完整，请重新加载"));
     expect(result.current.rows).toEqual([]);
     act(() => result.current.retry());
     await waitFor(() => expect(result.current.rows).toEqual([{ id: 1 }]));

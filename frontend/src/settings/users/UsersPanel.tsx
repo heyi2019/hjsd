@@ -1,5 +1,5 @@
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input, Space, Typography } from "antd";
+import { Card, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { teamsApi, usersApi } from "../../shared/api/org.api";
@@ -14,7 +14,6 @@ import "./UsersPanel.css";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
 import { useOptionSet } from "../../shared/lib/optionSets";
-import { useSession } from "../../shared/state/session";
 
 type User = ManagedUser;
 
@@ -43,7 +42,6 @@ const PHONE_RULES = [
 // 否则本页的 phone / password 在「新增」「编辑」「重置密码」之间会重复成同一个 DOM id，
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
 export function UsersPanel() {
-  const { role } = useSession();
   const builtinRoleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
   const scopeOptions = useOptionSet("OWNER_SCOPE") ?? OWNER_SCOPE_FALLBACK;
   const [form] = Form.useForm();
@@ -116,11 +114,6 @@ export function UsersPanel() {
   };
   return <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
-    {import.meta.env.DEV ? (
-      <Typography.Paragraph type="secondary">
-        开发态当前角色：{role}；开发态角色不纳入服务端人员列表，下面仅展示可由后端管理的用户账号。
-      </Typography.Paragraph>
-    ) : null}
     <DataTable<User>
       mobileSummary={["display_name", "username", "role"]}
       className="ui-admin-table settings-summary-records"

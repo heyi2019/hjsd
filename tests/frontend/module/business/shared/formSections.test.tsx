@@ -6,87 +6,64 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, Form, type FormInstance } from "antd";
 import { renderLight } from "@fixtures/render";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { CustomerSourceFields } from "@/business/shared/forms/CustomerSourceInput";
+import { CustomerField } from "@/shared/forms/party-input/CustomerField";
+import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 
 vi.mock("@/shared/api/options.api");
+vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/orders-api/order-form-fields");
 
 beforeEach(() => {
   clearOptionSetsCache();
   seedOptionSets();
+  seedOrderFormFields();
 });
 
-describe("CustomerSourceFields：客户来源校验文案", () => {
-  function Harness() {
+describe("CustomerField：客户来源", () => {
+  function Harness({ source }: { source?: string }) {
     const [form] = Form.useForm();
     const [submitted, setSubmitted] = useState(false);
-    return (
-      <Form form={form} onFinish={() => setSubmitted(true)}>
-        <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
-        <Button htmlType="submit" type="primary">提交</Button>
-        {submitted ? <span data-testid="submitted">已提交</span> : null}
-      </Form>
-    );
+    return <Form form={form} initialValues={{ customer_mode: "new", customer_input: { display_name: "客户", source } }} onFinish={() => setSubmitted(true)}>
+      <CustomerField permission="order.create" />
+      <Button htmlType="submit">提交</Button>
+      {submitted && <span data-testid="submitted">已提交</span>}
+    </Form>;
   }
 
   it("客户来源自动带出配置的默认项", async () => {
-    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
-      id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
-      options: [{ value: "source_weibo", label: "微博", is_default: true }],
-    }] });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{ id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
+      options: [{ value: "source_weibo", label: "微博", is_default: true }] }] });
     renderLight(<Harness />, { user: "admin" });
     expect(await screen.findByText("微博", { selector: ".ant-select-selection-item" })).toBeVisible();
   });
 
   it("已有客户来源时不被默认值覆盖", async () => {
-    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{
-      id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
-      options: [{ value: "weibo", label: "微博", is_default: true }, { value: "xhs", label: "小红书" }],
-    }] });
-    renderLight(<Form initialValues={{ customer_source: "xhs" }}>
-      <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
-    </Form>, { user: "admin" });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [{ id: 1, code: "CUSTOMER_SOURCE", label: "客户来源", group: "BUSINESS", editable: true,
+      options: [{ value: "weibo", label: "微博", is_default: true }, { value: "xhs", label: "小红书" }] }] });
+    renderLight(<Harness source="xhs" />, { user: "admin" });
     expect(await screen.findByText("小红书", { selector: ".ant-select-selection-item" })).toBeVisible();
-    expect(screen.queryByText("微博", { selector: ".ant-select-selection-item" })).toBeNull();
   });
 
-  it("来源字典缺失时保留已填来源并阻止提交", async () => {
-    const submit = vi.fn();
+  it("来源字典缺失时不能提交", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });
-    renderLight(<Form initialValues={{ customer_source: "source_other", customer_source_other: "朋友介绍" }} onFinish={submit}>
-      <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
-      <Button htmlType="submit">提交</Button>
-    </Form>, { user: "admin" });
+    renderLight(<Harness source="old" />, { user: "admin" });
     await screen.findByText("选项词典不存在，请重新加载");
-    expect(screen.getByLabelText("其他来源")).toHaveValue("朋友介绍");
     await userEvent.click(screen.getByRole("button", { name: "提交" }));
     await screen.findByText("客户来源字典不可用，请重新加载");
-    expect(submit).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("submitted")).toBeNull();
   });
 
-  /** L258 回归：客户来源选「其他」但留空时，校验提示应为「请输入其他来源」，
-   *  而非笼统的「请输入客户来源」（两者语义不同，旧文案误导填写人）。 */
-  it("L258：客户来源选「其他」且未填具体来源时，提示「请输入其他来源」", async () => {
+  it("来源选项按配置使用，不显示其他来源输入框", async () => {
     const user = userEvent.setup();
     renderLight(<Harness />, { user: "admin" });
-
-    // 打开客户来源下拉并选择「其他」
-    await user.click(screen.getByText("客户来源").closest(".ant-form-item")!.querySelector(".ant-select-selector")!);
-    const option = await screen.findByText("其他", { selector: ".ant-select-item-option-content" });
-    await user.click(option);
-
-    // 提交触发校验：other 字段为空，应报「请输入其他来源」
-    await user.click(screen.getByRole("button", { name: /提交/ }));
-
-    await waitFor(() =>
-      expect(screen.getByText("请输入其他来源")).toBeInTheDocument(),
-    );
-    // 旧文案不应出现
-    expect(screen.queryByText("请输入客户来源")).toBeNull();
-    // 校验未过，不应提交成功
-    expect(screen.queryByTestId("submitted")).toBeNull();
+    await user.click(screen.getByLabelText("客户来源"));
+    await user.click(await screen.findByRole("option", { name: "其他" }));
+    expect(screen.queryByLabelText("其他来源")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "提交" }));
+    await waitFor(() => expect(screen.getByTestId("submitted")).toBeInTheDocument());
   });
 });
 

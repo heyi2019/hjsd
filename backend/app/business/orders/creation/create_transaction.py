@@ -38,12 +38,34 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     customer_role = resolve_customer_role(db, payload.customer_input, user, update_existing=True)
     if customer_role is not None:
         customer_roles.append(customer_role)
+    counterparty_id = None
     if payload.counterparty_input is not None:
         counterparty_id = resolve_counterparty(db, payload.counterparty_input, user, update_contacts=True)
         counterparty_roles.append((counterparty_id, payload.counterparty_input.role))
     payment_pool_id = None
     if payload.initial_buy is not None:
         payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id
+    form_context = order_create_form_context(payload, normalized_order_type, payment_pool_id)
+    if (customer_role is not None and payload.customer_input is not None
+            and payload.customer_input.resolution is not None
+            and payload.customer_input.resolution.action == "USE"):
+        from app.domain.parties import Customer
+
+        selected_customer = db.get(Customer, customer_role[0])
+        if selected_customer is not None:
+            prefix = "dg_customer_" if normalized_order_type == "DG" else "customer_"
+            for field in ("source", "phone", "wechat", "qq"):
+                form_context[prefix + field] = getattr(selected_customer, field)
+            form_context[prefix + ("contact" if normalized_order_type == "DG" else "contact_name")] = selected_customer.contact_name
+    if (counterparty_id is not None and payload.counterparty_input is not None
+            and payload.counterparty_input.resolution is not None
+            and payload.counterparty_input.resolution.action == "USE"):
+        from app.domain.parties import Counterparty
+
+        selected_party = db.get(Counterparty, counterparty_id)
+        if selected_party is not None:
+            for field in ("source", "phone", "wechat", "qq", "contact_name"):
+                form_context["supplier_" + field] = getattr(selected_party, field)
     order = create_order(
         db,
         order_type=normalized_order_type,
@@ -61,7 +83,7 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         customer_roles=customer_roles,
         counterparty_roles=counterparty_roles,
         form_extra=payload.form_extra,
-        form_context=order_create_form_context(payload, normalized_order_type, payment_pool_id),
+        form_context=form_context,
         user=user,
     )
     if payload.initial_buy is not None:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
@@ -70,6 +70,7 @@ class CustomerDraftInput(ParticipantDraft):
     qq: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=64)
     note: str | None = None
+    extra_values: dict[str, Any] | None = None
 
 
 class CounterpartyIdentityInput(ParticipantDraft):
@@ -86,3 +87,5 @@ class CounterpartyDraftInput(CounterpartyIdentityInput):
     wechat: str | None = Field(default=None, max_length=128)
     qq: str | None = Field(default=None, max_length=64)
     note: str | None = None
+    source: str | None = Field(default=None, max_length=64)
+    extra_values: dict[str, Any] | None = None

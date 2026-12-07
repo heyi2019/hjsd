@@ -100,6 +100,79 @@ def test_disabled_customer_source_cannot_be_used_for_new_customer(seeded_client,
     assert "客户来源已停用" in response.text
 
 
+@pytest.mark.parametrize(("order_type", "kind", "role"), [("HS", "customer", "SELLER"), ("DG", "customer", "CONSIGNOR"), ("TH", "counterparty", "PEER")])
+def test_order_inline_party_saves_profile_extra_fields(seeded_client, seeded_db, headers, order_type, kind, role):
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+    create_order_form_field(seeded_db, order_type_code="CUSTOMER" if kind == "customer" else "COUNTERPARTY",
+                            field_key="region", label="地区", required=True, actor="pytest")
+    payload = _base_payload(order_type)
+    draft = {"display_name": f"建单{order_type}档案", "role": role, "source": "来源甲", "extra_values": {"region": "上海"}}
+    if kind == "counterparty":
+        draft["type"] = "PEER"
+    payload[f"{kind}_input"] = draft
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+    model = Customer if kind == "customer" else Counterparty
+    party = seeded_db.scalar(select(model).where(model.display_name == draft["display_name"]))
+    assert party is not None
+    assert party.source == "来源甲"
+    assert party.form_extra == {"region": "上海"}
+
+
+def test_recovery_uses_exact_selected_customer_without_overwriting_profile(seeded_client, seeded_db, headers):
+    from app.domain.parties import OrderCustomerRole
+
+    first = create_customer(seeded_db, display_name="同名客户", phone="13800000000", actor="pytest")
+    selected = create_customer(seeded_db, display_name="同名客户", phone="13900000000", actor="pytest")
+    payload = _base_payload("HS")
+    payload["customer_input"] = {
+        "display_name": "同名客户", "role": "SELLER", "phone": "13700000000",
+        "resolution": {"action": "USE", "record_id": selected.id},
+    }
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+    link = seeded_db.scalar(select(OrderCustomerRole).where(OrderCustomerRole.order_id == response.json()["id"]))
+    assert link is not None and link.customer_id == selected.id and link.customer_id != first.id
+    seeded_db.refresh(selected)
+    assert selected.phone == "13900000000"
+
+
+def test_recovery_selected_customer_supplies_profile_fields_for_required_order_validation(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code="HS", field_key="source_detail", label="来源说明",
+                                 field_type="TEXT", required_when={"field": "customer_source", "op": "eq", "values": ["来源甲"]}, is_active=True, is_custom=True,
+                                 created_by="pytest", updated_by="pytest"))
+    selected = create_customer(seeded_db, display_name="已有客户", source="来源甲", actor="pytest")
+    payload = _base_payload("HS")
+    payload["customer_input"] = {"display_name": "已有客户", "role": "SELLER",
+                                 "resolution": {"action": "USE", "record_id": selected.id}}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    payload["form_extra"] = {"source_detail": "转介绍"}
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+
+
+def test_pickup_selected_supplier_source_triggers_order_conditional_fields(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code="TH", field_key="source_detail", label="来源说明", field_type="TEXT",
+                                 required_when={"field": "supplier_source", "op": "eq", "values": ["来源甲"]},
+                                 is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"))
+    selected = create_counterparty(seeded_db, display_name="已有同行", type="PEER", source="来源甲", actor="pytest")
+    payload = _base_payload("TH")
+    payload["counterparty_input"] = {"display_name": "已有同行", "type": "PEER", "role": "PEER",
+                                     "resolution": {"action": "USE", "record_id": selected.id}}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    payload["form_extra"] = {"source_detail": "同行介绍"}
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+
+
+
 # ------------------------------------------------------------------ 三类建单：落库级断言
 @pytest.mark.parametrize(
     ("order_type", "prefix", "inventory_type", "business_mode"),

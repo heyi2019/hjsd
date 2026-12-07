@@ -38,6 +38,7 @@ export type OrderExecutionEditPayload = {
 };
 
 export type SaleCustomerInput = {
+  extra_values?: Record<string, unknown>;
   resolution?: ParticipantResolution;
   display_name: string;
   role: "BUYER" | "CONSIGNOR";
@@ -148,6 +149,7 @@ export const ordersApi = {
     customer_note?: string;
     customer_input?: {
       resolution?: ParticipantResolution;
+      extra_values?: Record<string, unknown>;
       display_name: string;
       role: string;
       contact_name?: string;
@@ -160,6 +162,8 @@ export const ordersApi = {
     /** 建单供货方草稿：后端在订单事务内按昵称和类型复用或新建。 */
     counterparty_input?: {
       resolution?: ParticipantResolution;
+      source?: string;
+      extra_values?: Record<string, unknown>;
       display_name: string;
       type: string;
       role: string;

@@ -9,6 +9,7 @@ import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
@@ -36,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   seedOptionSets();
   seedOrderFormFields();
+  vi.mocked(customersApi.options).mockResolvedValue([]);
   vi.mocked(orderTypesApi.list).mockResolvedValue([{ id: 1, code: "HS", name: "回收", is_active: true }]);
   resolveMock(vi.mocked(poolsApi.list), [{ id: 1, name: "主账户", code: "MAIN", status: "ACTIVE" }]);
   vi.mocked(gameTypesApi.list).mockResolvedValue([
@@ -80,21 +82,23 @@ describe("CreateBusinessModal.deep：加载失败/取消确认/联动清除", ()
     await openTypedModal("HS");
     expect(await screen.findByText(/字段配置加载失败/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /创建订单/ })).toBeDisabled();
-    await ui.type(screen.getByLabelText("客户昵称"), "保留客户输入");
+    await ui.type(screen.getByLabelText("客户"), "保留客户输入");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：保留客户输入" }));
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText(/字段配置加载失败/)).not.toBeInTheDocument());
-    expect(screen.getByLabelText("客户昵称")).toHaveValue("保留客户输入");
+    expect(screen.getByLabelText("客户名称")).toHaveValue("保留客户输入");
     expect(screen.getByRole("button", { name: /创建订单/ })).toBeEnabled();
   });
   it("业务数据加载失败后可在表单内重试并保留已输入内容", async () => {
     vi.mocked(poolsApi.list).mockRejectedValueOnce(new Error("load fail"));
     await openTypedModal("HS");
     expect((await screen.findAllByText(/load fail/)).length).toBeGreaterThan(0);
-    await ui.type(screen.getByLabelText("客户昵称"), "已输入的客户");
+    await ui.type(screen.getByLabelText("客户"), "已输入的客户");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：已输入的客户" }));
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(poolsApi.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(/load fail/)).not.toBeInTheDocument());
-    expect(screen.getByLabelText("客户昵称")).toHaveValue("已输入的客户");
+    expect(screen.getByLabelText("客户名称")).toHaveValue("已输入的客户");
     await ui.click(screen.getByLabelText("资金账户"));
     expect(await screen.findByText("主账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
   });
@@ -110,7 +114,10 @@ describe("CreateBusinessModal.deep：加载失败/取消确认/联动清除", ()
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await ui.click(screen.getByLabelText("渠道／区服"));
     await ui.click(await screen.findByText("安卓一区", { selector: ".ant-select-item-option-content" }));
-    await ui.type(screen.getByLabelText("客户昵称"), "张三");
+    await ui.type(screen.getByLabelText("客户"), "张三");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：张三" }));
+    await ui.click(screen.getByLabelText("客户来源"));
+    await ui.click(await screen.findByRole("option", { name: "微博" }));
     // CfgNestedItem 把客户手机号嵌在客户信息区，label 会被 antd 组合前缀；按字段 id 精确定位。
     await ui.type(document.querySelector("#customer_phone") as Element, "13800008888");
     await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
@@ -128,14 +135,16 @@ describe("CreateBusinessModal.deep：加载失败/取消确认/联动清除", ()
     expect(payload.account_snapshot).toMatchObject({ game_type: "game_01", channel_region: "channel_01" });
   });
 
-  it("客户来源只能从预置选项选择，选择其他后填写具体来源", async () => {
+  it("新建客户来源使用共享词典选项", async () => {
     await openTypedModal("HS");
+    await ui.type(screen.getByLabelText("客户"), "新客户");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：新客户" }));
     const source = screen.getByLabelText("客户来源");
-    await ui.click(source.closest(".ant-form-item")!.querySelector(".ant-select-selector") as Element);
-    expect(await screen.findByText("微博", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
-    expect(screen.getByText("小红书", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
-    expect(screen.getByLabelText("其他来源")).toBeDisabled();
-    await ui.click(screen.getByText("其他", { selector: ".ant-select-item-option-content" }));
-    expect(screen.getByLabelText("其他来源")).toBeEnabled();
+    await ui.click(source);
+    expect(await screen.findByRole("option", { name: "微博" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "小红书" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("option", { name: "其他" }));
+    expect(source.closest(".ant-select")).toHaveTextContent("其他");
+    expect(screen.queryByLabelText("其他来源")).not.toBeInTheDocument();
   });
 });

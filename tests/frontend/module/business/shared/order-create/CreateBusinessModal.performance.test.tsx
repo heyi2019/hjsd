@@ -32,8 +32,8 @@ vi.mock("@/shared/forms/configurable-field/custom-fields", () => ({
 vi.mock("@/business/shared/order-create/recovery/RecoveryAccountSection", () => ({
   RecoveryAccountSection: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/business/shared/forms/RecoveryCustomerSection", () => ({
-  RecoveryCustomerSection: () => null,
+vi.mock("@/business/shared/forms/CustomerSection", () => ({
+  CustomerSection: () => null,
 }));
 vi.mock("@/business/shared/order-create/recovery/RecoveryFeeSection", () => ({
   RecoveryFeeSection: () => null,

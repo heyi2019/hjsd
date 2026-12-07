@@ -14,6 +14,7 @@ from app.business.orders.participant_schema import CustomerDraftInput
 
 
 def sale_form_context(
+    db: Session,
     customer_input: CustomerDraftInput | None,
     delivery_form_extra: Mapping[str, object] | None,
 ) -> dict[str, object]:
@@ -26,8 +27,16 @@ def sale_form_context(
         "customer_phone": customer_input.phone if customer_input else None,
         "customer_wechat": customer_input.wechat if customer_input else None,
         "customer_qq": customer_input.qq if customer_input else None,
+        "customer_source": customer_input.source if customer_input else None,
         "note": customer_input.note if customer_input else None,
     })
+    if customer_input and customer_input.resolution and customer_input.resolution.action == "USE":
+        from app.domain.parties import Customer
+
+        customer = db.get(Customer, customer_input.resolution.record_id)
+        if customer is not None:
+            for field in ("source", "contact_name", "phone", "wechat", "qq"):
+                context["customer_" + field] = getattr(customer, field)
     return context
 
 

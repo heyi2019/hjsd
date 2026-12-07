@@ -47,6 +47,21 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => { ui = setupInventoryWrite(); });
 
+async function chooseBuyer(user: ReturnType<typeof userEvent.setup>) {
+  resolveMock(vi.mocked(customersApi.get), { id: 7, display_name: "买家A", source: "微博" });
+  await user.click(screen.getByLabelText("客户"));
+  await user.click(await screen.findByRole("option", { name: "C0007 · 买家A" }));
+  await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(7));
+}
+
+async function createBuyer(user: ReturnType<typeof userEvent.setup>, name: string) {
+  vi.mocked(customersApi.options).mockResolvedValue([]);
+  await user.type(screen.getByLabelText("客户"), name);
+  await user.click(await screen.findByRole("button", { name: `新建客户：${name}` }));
+  await user.click(screen.getByLabelText("客户来源"));
+  await user.click(await screen.findByRole("option", { name: "微博" }));
+}
+
 // 原 InventoryConsignmentModal.test.tsx：只读 executionDetail，「已上架记录」的平台名来源（L234）
 
 
@@ -374,11 +389,7 @@ it("售出等待操作人时字典刷新不改变已提交的其他平台", asyn
   await ui.click(screen.getByLabelText("交易平台"));
   await ui.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
   await ui.type(await screen.findByLabelText("其他平台"), "星河平台");
-  await ui.type(screen.getByLabelText("客户昵称"), "买家A");
-  await ui.click(screen.getByLabelText("客户来源"));
-  const options = await screen.findAllByText("其他", { selector: ".ant-select-item-option-content" });
-  await ui.click(options[options.length - 1]);
-  await ui.type(screen.getByLabelText("其他来源"), "朋友介绍");
+  await createBuyer(ui, "买家A");
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
   await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(2));
   let finishOptions!: (value: Awaited<ReturnType<typeof optionSetsApi.list>>) => void;
@@ -386,7 +397,7 @@ it("售出等待操作人时字典刷新不改变已提交的其他平台", asyn
   vi.mocked(optionSetsApi.list).mockReturnValue(pendingOptions);
   act(() => clearOptionSetsCache());
   await act(async () => finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]));
-  await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ customer_input: expect.objectContaining({ source: "朋友介绍" }), delivery_form_extra: expect.objectContaining({ intermediary_platform_other: "星河平台" }) }), expect.any(String)));
+  await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ customer_input: expect.objectContaining({ source: "微博" }), delivery_form_extra: expect.objectContaining({ intermediary_platform_other: "星河平台" }) }), expect.any(String)));
   await act(async () => { finishOptions({ items: [] }); await pendingOptions; });
 });
 
@@ -453,13 +464,19 @@ it("填写客户时无需预先加载完整客户名单", async () => {
   const saleUi = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<RecoverySaleModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
   await screen.findByText("买家信息");
-  await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+  await chooseBuyer(saleUi);
   await saleUi.type(screen.getByLabelText("售出金额"), "350");
   await saleUi.click(screen.getByLabelText("资金账户"));
   await saleUi.click(await screen.findByText(/利润池/));
   await saleUi.click(screen.getByRole("button", { name: /确认售出/ }));
   await waitFor(() => expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ customer_input: expect.objectContaining({ display_name: "买家A", role: "BUYER" }) }), expect.any(String)));
   expect(customersApi.page).not.toHaveBeenCalled();
+});
+
+it("没有客户建档权限的员工售出时不能新建客户", async () => {
+  renderLight(<RecoverySaleModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "employee" });
+  await ui.type(await screen.findByLabelText("客户"), "新买家");
+  expect(screen.queryByRole("button", { name: "新建客户：新买家" })).not.toBeInTheDocument();
 });
 
 it("售出时把新买家关联到来源单而非新建订单", async () => {
@@ -473,7 +490,7 @@ it("售出时把新买家关联到来源单而非新建订单", async () => {
 
   expect(await screen.findByText("买家信息")).toBeInTheDocument();
   expect(screen.getByText("资金明细")).toBeInTheDocument();
-  await saleUi.type(screen.getByLabelText("客户昵称"), "新买家");
+  await createBuyer(saleUi, "新买家");
   await saleUi.type(screen.getByLabelText("售出金额"), "350");
   await saleUi.click(screen.getByLabelText("资金账户"));
   await saleUi.click(await screen.findByText(/利润池/));
@@ -494,7 +511,7 @@ it("库存售出：成功后立即从库存列表移除账号，即使列表重�
 
   expect(await screen.findByText("acc-1")).toBeInTheDocument();
   await saleUi.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "售出" }));
-  await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+  await chooseBuyer(saleUi);
   await saleUi.type(screen.getByLabelText("售出金额"), "350");
   await saleUi.click(screen.getByLabelText("资金账户"));
   await saleUi.click(await screen.findByText(/利润池/));
@@ -524,7 +541,7 @@ describe("库存售出三表单分支", () => {
     expect(screen.getByLabelText("售出金额（仅记录）")).toBeInTheDocument();
     expect(screen.queryByText("付款方式")).toBeNull();
     expect(screen.queryByText("分期付款")).toBeNull();
-    await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+    await chooseBuyer(saleUi);
     await saleUi.type(screen.getByPlaceholderText("请输入利润（代挂佣金）"), "200");
     await saleUi.type(screen.getByPlaceholderText("代挂无买入价，此处仅作记录，不计入利润"), "1000");
     await saleUi.type(await screen.findByLabelText("售出凭据"), "全款凭据");
@@ -558,7 +575,7 @@ describe("库存售出三表单分支", () => {
     await saleUi.click(screen.getByLabelText("交易平台"));
     await saleUi.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
     await saleUi.type(await screen.findByLabelText("其他平台"), "星河平台");
-    await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+    await chooseBuyer(saleUi);
     await saleUi.type(screen.getByPlaceholderText("请输入利润（代挂佣金）"), "200");
     await saleUi.click(screen.getByLabelText("资金账户"));
     await saleUi.click(await screen.findByText(/利润池/));
@@ -676,7 +693,7 @@ describe("库存售出三表单分支", () => {
     await saleUi.click(screen.getByLabelText("交易平台"));
     await saleUi.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
     await saleUi.type(await screen.findByLabelText("其他平台"), "分期平台");
-    await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+    await chooseBuyer(saleUi);
     await saleUi.type(screen.getByPlaceholderText("请输入金额"), "1200");
     await saleUi.click(await screen.findByText("分期付款"));
     await saleUi.clear(screen.getByLabelText("首付金额"));
@@ -780,7 +797,7 @@ describe("库存售出三表单分支", () => {
     );
     const saleUi = userEvent.setup({ pointerEventsCheck: 0 });
     await screen.findByText("买家信息");
-    await saleUi.type(screen.getByLabelText("客户昵称"), "买家A");
+    await chooseBuyer(saleUi);
     await saleUi.type(screen.getByLabelText("售出金额"), "350");
     await saleUi.click(screen.getByLabelText("资金账户"));
     await saleUi.click(await screen.findByText(/利润池/));

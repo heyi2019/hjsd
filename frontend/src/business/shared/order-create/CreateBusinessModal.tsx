@@ -12,7 +12,7 @@ import { normalizeError } from "../../../shared/api/client";
 import type { BusinessOrderType } from "../../../shared/api/types/orders";
 import { BusinessActionModal, BusinessRegistrationForm, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
-import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
+import { CustomerSection } from "../forms/CustomerSection";
 import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
@@ -116,7 +116,7 @@ export function CreateBusinessModal(props: {
     const contactFields = isDg
       ? ["dg_customer_contact", "dg_customer_phone", "dg_customer_wechat", "dg_customer_qq"]
       : [`${prefix}contact_name`, `${prefix}phone`, `${prefix}wechat`, `${prefix}qq`];
-    if (!String(values[nicknameField] ?? "").trim() && contactFields.some((key) => String(values[key] ?? "").trim())) {
+    if (!String(!isTh ? (values.customer_mode === "new" ? (values.customer_input as { display_name?: string } | undefined)?.display_name : values.customer_selected_name) : values[nicknameField] ?? "").trim() && contactFields.some((key) => String(values[key] ?? "").trim())) {
       const message = `已填写联系方式，请补充${isTh ? "供货方" : "客户"}昵称`;
       submitErrorVisible.current = true;
       form.setFields([{ name: nicknameField, errors: [message] }]);
@@ -235,7 +235,7 @@ export function CreateBusinessModal(props: {
           setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
         }}
         onValuesChange={(changed) => {
-          if (Object.keys(changed).some((key) => /^(dg_customer_|customer_|supplier_)/.test(key))) choice.clear();
+          if (Object.keys(changed).some((key) => /^(dg_customer_|customer_|counterparty_|supplier_)/.test(key))) choice.clear();
           if ("game_account" in changed || "game_type" in changed) repurchaseSession.current = null;
           baseline.markChanged();
           if (submitErrorVisible.current) {
@@ -261,8 +261,8 @@ export function CreateBusinessModal(props: {
             <SectionLabelsContext.Provider value={labels}>
               {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
                 <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
-              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onSourceDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} />}
-              {isRecovery ? <RecoveryCustomerSection onSourceDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
+              {isRecovery ? <CustomerSection createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
               <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
               <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
                 ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]

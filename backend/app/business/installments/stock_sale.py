@@ -15,7 +15,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
     """在调用方事务中写入售出、分期合约及首付款。"""
     apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)
-    field_context = sale_form_context(payload.customer_input, payload.delivery_form_extra)
+    field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
         "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,
         "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,

@@ -8,7 +8,7 @@ import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
-import { CustomerSourceFields } from "@/business/shared/forms/CustomerSourceInput";
+import { CustomerField } from "@/shared/forms/party-input/CustomerField";
 import { FieldConfigContext } from "@/shared/forms/configurable-field/context";
 import { Form } from "antd";
 import { gameTypesApi } from "@/shared/api/misc.api";
@@ -21,7 +21,7 @@ import { counterpartiesApi } from "@/shared/api/customers.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
@@ -82,13 +82,11 @@ it("交付信息带出已配置的中介默认值", async () => {
   expect(submit.mock.calls[0][0].compensation_type).toBeUndefined();
 });
 
-it("建单提交期间客户来源和其他来源都不可编辑", async () => {
-  renderLight(<Form disabled initialValues={{ customer_source: "其他", customer_source_other: "线下" }}>
-    <CustomerSourceFields name="customer_source" otherName="customer_source_other" />
+it("建单提交期间客户来源不可编辑", async () => {
+  renderLight(<Form disabled initialValues={{ customer_mode: "new", customer_input: { display_name: "客户", source: "其他" } }}>
+    <CustomerField permission="order.create" />
   </Form>, { user: "admin" });
-  await waitFor(() => expect(screen.getByLabelText("其他来源")).toHaveAttribute("placeholder", "请输入来源名称"));
-  expect(screen.getByLabelText("客户来源")).toBeDisabled();
-  expect(screen.getByLabelText("其他来源")).toBeDisabled();
+  await waitFor(() => expect(screen.getByLabelText("客户来源")).toBeDisabled());
 });
 
 it("中介类型字典缺失时提示错误并禁止选择", async () => {
@@ -238,7 +236,7 @@ it.each(["HS", "TH", "DG"])("%s 建单展示未固定布局的自定义板块且
 
 it("TH 建单的供货方昵称为选填", async () => {
   await openTypedModal("TH");
-  const field = screen.getByLabelText("供货方昵称");
+  const field = screen.getByLabelText("合作方");
   expect(field.closest(".ant-form-item")?.querySelector(".ant-form-item-required")).toBeNull();
 });
 
@@ -379,7 +377,7 @@ it("回收订单渲染已启用的其他补充字段", async () => {
 
   await openModal();
 
-  await screen.findByLabelText("客户昵称");
+  await screen.findByLabelText("客户");
   expect(screen.getByLabelText("QA500 回收说明")).toBeInTheDocument();
   expect(screen.getByTestId("custom-fields-extra")).toBeInTheDocument();
 });
@@ -396,9 +394,9 @@ it("代挂必填客户昵称不能仅由空格组成", async () => {
   await ui.type(screen.getByLabelText("游戏账号"), "account-test");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();
-  await ui.type(screen.getByLabelText("客户昵称"), "   ");
+  await ui.type(screen.getByLabelText("客户"), "   ");
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-  expect(await screen.findByText("客户昵称必填")).toBeInTheDocument();
+  expect(await screen.findByText("请选择客户")).toBeInTheDocument();
   expect(ordersApi.create).not.toHaveBeenCalled();
 });
 
@@ -407,20 +405,19 @@ it.each(["必填", "条件必填"])("提号供货方昵称配置为%s时不能�
   vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
     ...allFormFields().filter((field) => field.order_type_code === scope),
     { id: 9999, order_type_code: scope, field_key: "supplier_nickname", label: "供货方昵称", field_type: "TEXT",
-      options: null, required: mode === "必填", required_when: mode === "条件必填" ? { field: "supplier_phone", op: "filled" } : null,
+      options: null, required: mode === "必填", required_when: mode === "条件必填" ? { field: "game_account", op: "filled" } : null,
       is_active: true, sort_order: 1, locked: false, is_custom: false, note: null },
   ]);
   await openTypedModal("TH");
-  expect(screen.getByLabelText("供货方昵称")).toHaveAttribute("placeholder", "请输入供货方昵称");
+  expect(screen.getByLabelText("合作方")).toBeInTheDocument();
   await ui.type(screen.getByLabelText("游戏账号"), "account-test");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
-  if (mode === "条件必填") fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "13800008888" } });
-  await ui.type(screen.getByLabelText("供货方昵称"), "   ");
+  await ui.type(screen.getByLabelText("合作方"), "   ");
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-  expect(await screen.findByText("供货方昵称必填")).toBeInTheDocument();
+  expect(await screen.findByText("请选择合作方")).toBeInTheDocument();
   expect(ordersApi.create).not.toHaveBeenCalled();
   expect(consoleError.mock.calls.flat().join(" ")).not.toContain("useWatch` is not support dynamic");
   consoleError.mockRestore();
@@ -444,33 +441,26 @@ it("关闭并重新打开建单时不保留上一单的校验错误", async () =
   expect(screen.queryByText("请补齐必填项后再创建订单")).not.toBeInTheDocument();
 });
 
-it.each([
-  ["HS", "customer_phone", "客户昵称"],
-  ["TH", "supplier_phone", "供货方昵称"],
-])("%s 填了联系方式但未填昵称时阻止提交并提示", async (orderType, phoneId, nickname) => {
-  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
-    ...allFormFields().filter((field) => field.order_type_code === scope),
-    { id: 9999, order_type_code: scope, field_key: "customer_nickname", label: "客户昵称", field_type: "TEXT",
-      options: null, required: false, is_active: true, sort_order: 1, locked: false, is_custom: false, note: null },
-  ]);
-  await openTypedModal(orderType);
+it("提号新建合作方后保留联系方式", async () => {
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
+  vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [...OPTION_SET_SEED, { code: "SUPPLIER_SOURCE", options: [{ value: "referral", label: "推荐" }] }] } as never);
+  clearOptionSetsCache();
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 31, order_no: "TEST-31" });
+  await openTypedModal("TH");
+  await ui.type(screen.getByLabelText("合作方"), "测试同行");
+  await ui.click(await screen.findByRole("button", { name: "新建合作方：测试同行" }));
+  await ui.click(screen.getByLabelText("合作方来源"));
+  await ui.click(await screen.findByRole("option", { name: "推荐" }));
+  fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "13800008888" } });
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "account-test");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
-  fireEvent.change(document.getElementById(phoneId)!, { target: { value: "13800008888" } });
-  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(nickname);
-  expect(ordersApi.create).not.toHaveBeenCalled();
-  resolveMockOnce(vi.mocked(ordersApi.create), { id: 31, order_no: "TEST-31", status: "ACTIVE" });
-  await ui.type(screen.getByLabelText(nickname), "测试昵称");
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
-    [orderType === "TH" ? "counterparty_input" : "customer_input"]: expect.objectContaining({
-      display_name: "测试昵称", phone: "13800008888",
-    }),
+    counterparty_input: expect.objectContaining({ display_name: "测试同行", phone: "13800008888", source: "referral" }),
   }), expect.any(String)));
 });
 
@@ -519,7 +509,7 @@ it.each([
     const onClose = vi.fn();
     renderLight(<CreateBusinessModal open onClose={onClose} onCreated={() => undefined} initialOrderType="HS" />, { user: "admin" });
     await screen.findByText("新建回收订单");
-    await ui.type(screen.getByLabelText("客户昵称"), "未保存的客户");
+    await ui.type(screen.getByLabelText("客户"), "未保存的客户");
     await act(async () => resolveGames([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 10, is_active: true, is_default: true }]));
     await waitFor(() => expect(screen.getByLabelText("游戏类型").closest(".ant-select")).toHaveTextContent("王者荣耀"));
     await ui.click(document.querySelector(".ant-modal-close") as Element);
@@ -534,7 +524,7 @@ it.each([
       { user: "admin" },
     );
     await screen.findByText("新建回收订单");
-    await ui.type(screen.getByLabelText("客户昵称"), "改了点东西");
+    await ui.type(screen.getByLabelText("客户"), "改了点东西");
     await ui.click(document.querySelector(".ant-modal-close") as Element);
     // 已改值：弹出放弃确认框（ConfirmDialog），点「放弃」后才关闭
     expect(await screen.findByText("放弃未保存的建单内容？")).toBeInTheDocument();
@@ -550,7 +540,7 @@ it.each([
       { user: "admin" },
     );
     await screen.findByText("新建回收订单");
-    await ui.type(screen.getByLabelText("客户昵称"), "改了点东西");
+    await ui.type(screen.getByLabelText("客户"), "改了点东西");
     await ui.click(document.querySelector(".ant-modal-close") as Element);
     const title = await screen.findByText("放弃未保存的建单内容？");
 

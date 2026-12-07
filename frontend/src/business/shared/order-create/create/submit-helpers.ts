@@ -1,3 +1,4 @@
+import { buildCustomerDraft } from "../../forms/customerDraft";
 import { today } from "../../../../shared/lib/format";
 import type { FieldConfigMap } from "../../../../shared/forms/configurable-field/context";
 import { configurableLabel, optionHasBehavior } from "../../../../shared/lib/optionSets";
@@ -14,7 +15,7 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
   const isDg = orderType === "DG";
   const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
   const resolvedCustomerSource = resolveCustomerSource(values, isDg);
-  const customer = buildCustomerInput({ values, isRecovery, isDg, resolvedCustomerSource });
+  const customer = buildCustomerInput({ values, isRecovery, isDg });
   return {
     order_type: orderType,
     trade_date: businessDate,
@@ -70,13 +71,9 @@ export function splitFormExtra(values: Values, config: FieldConfigMap) {
   return { accountExtraValues, orderFormExtra };
 }
 
-/** 客户来源「其他」取用户填写的其他值；DG 订单字段带 dg_ 前缀。 */
+/** 读取参与方表单同步的客户来源。 */
 export function resolveCustomerSource(values: Values, isDg: boolean): string | undefined {
-  const customerSourceField = isDg ? "dg_customer_source" : "customer_source";
-  const customerSourceOtherField = isDg ? "dg_customer_source_other" : "customer_source_other";
-  const selected = values[customerSourceField] as string | undefined;
-  if (!optionHasBehavior("CUSTOMER_SOURCE", selected, "OTHER")) return selected;
-  return String(values[customerSourceOtherField] ?? "").trim() || selected;
+  return values[isDg ? "dg_customer_source" : "customer_source"] as string | undefined;
 }
 
 /** 订单备注：HS/DG 汇总客户来源，TH 汇总供货方备注，其余取原备注。 */
@@ -103,22 +100,10 @@ export function buildCustomerInput(args: {
   values: Values;
   isRecovery: boolean;
   isDg: boolean;
-  resolvedCustomerSource: string | undefined;
 }) {
-  const { values, isRecovery, isDg, resolvedCustomerSource } = args;
-  const customerPrefix = isDg ? "dg_" : "";
-  const customerNickname = String(values[`${customerPrefix}customer_nickname`] ?? "").trim();
-  if (!(isRecovery || isDg) || !customerNickname) return undefined;
-  return {
-    display_name: customerNickname,
-    role: isRecovery ? "SELLER" : "CONSIGNOR",
-    contact_name: values[isDg ? "dg_customer_contact" : "customer_contact_name"] as string | undefined,
-    phone: values[`${customerPrefix}customer_phone`] as string | undefined,
-    wechat: values[`${customerPrefix}customer_wechat`] as string | undefined,
-    qq: values[`${customerPrefix}customer_qq`] as string | undefined,
-    source: resolvedCustomerSource,
-    note: (isDg ? values.dg_note : values.note) as string | undefined,
-  };
+  const { values, isRecovery, isDg } = args;
+  if (!(isRecovery || isDg)) return undefined;
+  return buildCustomerDraft(values, isDg ? "CONSIGNOR" : "SELLER", isDg);
 }
 
 /** 建单供货方草稿：由订单接口在同一事务内复用已有合作方或新建档案。 */
@@ -127,20 +112,19 @@ export function buildCounterpartyInput(args: {
   isTh: boolean;
 }) {
   const { values, isTh } = args;
-  const nickname = String(values.supplier_nickname ?? "").trim();
-  if (!isTh || !nickname) return undefined;
-  return {
-    display_name: nickname,
-    type: "PEER",
-    role: "PEER",
-    contact_name: values.supplier_contact_name as string,
-    phone: values.supplier_phone as string,
-    wechat: values.supplier_wechat as string,
-    qq: values.supplier_qq as string,
-    note: [
-      values.supplier_note as string,
-    ].filter(Boolean).join("｜") || undefined,
-  };
+  if (!isTh) return undefined;
+  const draft = values.counterparty_input as { display_name?: string; source?: string; extra_values?: Record<string, unknown> } | undefined;
+  if (values.counterparty_mode === "new" && draft?.display_name?.trim()) {
+    return { ...draft, display_name: draft.display_name.trim(), type: "PEER", role: "PEER",
+      contact_name: values.supplier_contact_name as string | undefined, phone: values.supplier_phone as string | undefined,
+      wechat: values.supplier_wechat as string | undefined, qq: values.supplier_qq as string | undefined,
+      note: values.supplier_note as string | undefined };
+  }
+  if (typeof values.counterparty_id === "number" && typeof values.counterparty_selected_name === "string") {
+    return { display_name: values.counterparty_selected_name, type: "PEER", role: "PEER",
+      resolution: { action: "USE" as const, record_id: values.counterparty_id } };
+  }
+  return undefined;
 }
 
 /** 建单时的随单成本（自定义支出项），仅 HS/TH 有。 */

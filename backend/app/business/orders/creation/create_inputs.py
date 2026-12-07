@@ -57,6 +57,7 @@ def order_create_form_context(payload: OrderCreate, order_type: str, payment_poo
         context[prefix + ("contact" if order_type == "DG" else "contact_name")] = party.contact_name
         if order_type == "TH":
             context["supplier_note"] = party.note
+            context["supplier_source"] = party.source
         else:
             context[prefix + "source"] = payload.customer_input.source
     if order_type in {"HS", "DG"}:

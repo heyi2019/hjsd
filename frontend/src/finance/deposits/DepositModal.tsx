@@ -6,8 +6,8 @@ import { today } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
-import { DepositCounterpartyField } from "./DepositCounterpartyField";
-import { DepositCustomerField } from "./DepositCustomerField";
+import { CounterpartyField } from "../../shared/forms/party-input/CounterpartyField";
+import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 
@@ -56,8 +56,8 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       <CfgItem name="amount" label="占用金额" rules={requiredPositiveMoneyRules("占用金额")}>
         <MoneyInput />
       </CfgItem>
-      {depositOpen && <DepositCounterpartyField key={depositEditTarget?.id ?? "create"} required={!businessDeposit} deposit={depositEditTarget} />}
-      {depositOpen && <DepositCustomerField key={`customer-${depositEditTarget?.id ?? "create"}`} deposit={depositEditTarget} />}
+      {depositOpen && <CounterpartyField permission="deposit.post" requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
+      {depositOpen && <CustomerField permission="deposit.post" key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
       {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
       <CfgItem name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />

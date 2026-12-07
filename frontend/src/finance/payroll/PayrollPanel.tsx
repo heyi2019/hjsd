@@ -189,7 +189,6 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   ];
 
   return <section className="payroll-panel">
-    <h2 className="ui-card-heading">工资发放</h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>

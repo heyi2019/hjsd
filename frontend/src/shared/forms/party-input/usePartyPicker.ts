@@ -1,10 +1,10 @@
 import { Form } from "antd";
 import { useEffect, useRef, useState, type ElementRef } from "react";
-import { Select } from "../../shared/ui";
-import { useDepositOptionSearch } from "./useDepositOptionSearch";
+import { Select } from "../../ui";
+import { usePartyOptionSearch } from "./usePartyOptionSearch";
 
-/** 押金关联方的搜索、新建草稿和返回搜索状态。具体字段及校验由各表单负责。 */
-export function useDepositPartyPicker<Row extends { id: number }>(
+/** 关联方的搜索、新建草稿和返回搜索状态。具体字段及校验由各表单负责。 */
+export function usePartyPicker<Row extends { id: number; display_name: string }>(
   kind: "customer" | "counterparty",
   load: (keyword: string) => Promise<Row[]>,
   label: (row: Row) => string,
@@ -20,7 +20,7 @@ export function useDepositPartyPicker<Row extends { id: number }>(
   const picker = useRef<ElementRef<typeof Select>>(null);
   const resumeSearch = useRef(false);
   const savedDraft = useRef<Record<string, unknown> | null>(null);
-  const options = useDepositOptionSearch(load, !creating && (!loadOnlyWhenOpen || open));
+  const options = usePartyOptionSearch(load, !creating && (!loadOnlyWhenOpen || open));
 
   useEffect(() => {
     if (!creating && resumeSearch.current) {
@@ -37,6 +37,7 @@ export function useDepositPartyPicker<Row extends { id: number }>(
   function select(id: unknown) {
     const row = options.rows.find((item) => item.id === id);
     setSelected(row ? { id: row.id, label: label(row) } : null);
+    form.setFieldValue(`${kind}_selected_name`, row?.display_name);
     savedDraft.current = null;
     search("");
   }
@@ -51,6 +52,7 @@ export function useDepositPartyPicker<Row extends { id: number }>(
 
   function create() {
     form.setFieldValue(`${kind}_id`, undefined);
+    form.setFieldValue(`${kind}_selected_name`, undefined);
     form.setFieldValue(inputField, { ...savedDraft.current, display_name: searchText.trim() });
     form.setFieldValue(modeField, "new");
     savedDraft.current = null;

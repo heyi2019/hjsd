@@ -5,7 +5,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { ErrorBanner, Select } from "../../shared/ui";
-import { useDepositOptionSearch } from "./useDepositOptionSearch";
+import { usePartyOptionSearch } from "../../shared/forms/party-input/usePartyOptionSearch";
 
 async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
   const limit = 20;
@@ -33,7 +33,7 @@ export function DepositSourceOrderField() {
   const form = Form.useFormInstance();
   const value = Form.useWatch<number | undefined>("source_order_id", form);
   const [open, setOpen] = useState(false);
-  const options = useDepositOptionSearch(findSourceOrders, open);
+  const options = usePartyOptionSearch(findSourceOrders, open);
   const [selected, setSelected] = useState<{ id: number; label: string } | null>(null);
   const session = useRequestSession(value);
   useEffect(() => {

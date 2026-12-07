@@ -339,6 +339,34 @@ class TestInstallmentsApi:
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.category == "SELL"))
 
     @pytest.mark.parametrize("installment", [True, False])
+    def test_sale_selected_buyer_source_triggers_conditional_fields(self, seeded_client, seeded_db, headers, installment):
+        from app.customers.profiles.customer_ops.writes import create_customer
+
+        def request_transaction():
+            with seeded_db.begin_nested():
+                yield seeded_db
+        seeded_client.app.dependency_overrides[get_db] = request_transaction
+        seeded_db.add(OrderFormField(order_type_code="SALEREC", field_key="source_detail", label="来源说明", field_type="TEXT",
+                                     required_when={"field": "customer_source", "op": "eq", "values": ["来源甲"]},
+                                     is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"))
+        buyer = create_customer(seeded_db, display_name="已有买家", source="来源甲", actor="pytest")
+        order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "sale-source").id)
+        _buy(seeded_db, order.id, "100")
+        customer = {"display_name": "已有买家", "role": "BUYER", "resolution": {"action": "USE", "record_id": buyer.id}}
+        payload = {"amount": "150", "occurred_on": TODAY.isoformat(), "pool_id": 1, "operator_user_ids": [1], "customer_input": customer}
+        url = f"/api/orders/{order.id}/stock-sale"
+        if installment:
+            url = "/api/installments/stock-sale"
+            payload = {"order_id": order.id, "principal": "150", "down_payment": "50", "periods": 1,
+                       "per_period": "100", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+                       "pool_id": 1, "operator_user_ids": [1], "customer_input": customer}
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        assert missing.status_code == 422, missing.text
+        payload["form_extra"] = {"source_detail": "介绍"}
+        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        assert saved.status_code == 201, saved.text
+
+    @pytest.mark.parametrize("installment", [True, False])
     @pytest.mark.parametrize("with_qq", [True, False])
     def test_sale_links_correct_same_name_buyer(self, seeded_client, seeded_db, headers, with_qq, installment):
         from app.customers.profiles.customer_ops.writes import create_customer

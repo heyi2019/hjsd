@@ -13,7 +13,8 @@ import { useSession } from "../../../shared/state/session";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
-import { RecoveryCustomerSection } from "../forms/RecoveryCustomerSection";
+import { buildCustomerDraft } from "../forms/customerDraft";
+import { CustomerSection } from "../forms/CustomerSection";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
@@ -123,7 +124,6 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const submit = async (values: Record<string, unknown>) => {
     const submittedAccount = props.account;
     if (!submittedAccount || choice.needsChoice) return;
-    const customerNickname = String(values.customer_nickname ?? "").trim();
     const sourceOrderId = submittedAccount.source_order_id;
     if (sourceOrderId == null) {
       setError({ message: "该库存账号未关联到入库订单，无法在其上登记售出" });
@@ -132,19 +132,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     const submittedSession = session.current();
     const success = (message: string) => appMessage.success(session.isCurrent(submittedSession)
       ? message : `${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：${message}`);
-    const customerSourceIsOther = optionHasBehavior("CUSTOMER_SOURCE", values.customer_source, "OTHER");
     const platformIsOther = optionHasBehavior("INTERMEDIARY_PLATFORM", values.intermediary_platform, "OTHER");
-    const customerInput = customerNickname ? {
-      display_name: customerNickname,
-      role: buyerRoleOf(resolvedType),
-      ...(choice.decision && { resolution: choice.decision }),
-      contact_name: values.customer_contact_name as string | undefined,
-      phone: values.customer_phone as string | undefined,
-      wechat: values.customer_wechat as string | undefined,
-      qq: values.customer_qq as string | undefined,
-      source: (customerSourceIsOther ? values.customer_source_other : values.customer_source) as string | undefined,
-      note: values.note as string | undefined,
-    } : undefined;
+    const customerDraft = buildCustomerDraft(values, buyerRoleOf(resolvedType));
+    const customerInput = customerDraft && choice.decision ? { ...customerDraft, resolution: choice.decision } : customerDraft;
     await write.run(async () => {
       setError(null);
       try {
@@ -241,7 +231,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}
           onValuesChange={(changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); }}>
-          <RecoveryCustomerSection title={buyerInfoTitle} customerOptional />
+          <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
           <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
           <SaleFinanceCard
             isConsignment={isConsignment}

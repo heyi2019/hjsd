@@ -40,9 +40,30 @@ describe("splitFormExtra", () => {
 });
 
 it("只有空白的选填昵称不生成参与方草稿", () => {
-  expect(buildCustomerInput({ values: { customer_nickname: "   " }, isRecovery: true, isDg: false, resolvedCustomerSource: undefined })).toBeUndefined();
-  expect(buildCustomerInput({ values: { dg_customer_nickname: "   " }, isRecovery: false, isDg: true, resolvedCustomerSource: undefined })).toBeUndefined();
-  expect(buildCounterpartyInput({ values: { supplier_nickname: "   " }, isTh: true })).toBeUndefined();
+  expect(buildCustomerInput({ values: { customer_mode: "new", customer_input: { display_name: "   " } }, isRecovery: true, isDg: false })).toBeUndefined();
+  expect(buildCustomerInput({ values: { customer_mode: "new", customer_input: { display_name: "   " } }, isRecovery: false, isDg: true })).toBeUndefined();
+  expect(buildCounterpartyInput({ values: { counterparty_mode: "new", counterparty_input: { display_name: "   " } }, isTh: true })).toBeUndefined();
+});
+
+it("回收关联选中的客户档案，或携带新客户的来源与扩展字段", () => {
+  const selected = buildCreateOrderPayload({ customer_mode: "existing", customer_id: 23, customer_selected_name: "客户甲" }, {}, "HS");
+  expect(selected.customer_input).toMatchObject({ display_name: "客户甲", role: "SELLER", resolution: { action: "USE", record_id: 23 } });
+  const created = buildCreateOrderPayload({ customer_mode: "new", customer_input: { display_name: "客户乙", source: "渠道", extra_values: { region: "上海" } } }, {}, "HS");
+  expect(created.customer_input).toMatchObject({ display_name: "客户乙", role: "SELLER", source: "渠道", extra_values: { region: "上海" } });
+});
+
+it("代挂建单使用共享客户资料并保留委托方角色", () => {
+  const selected = buildCreateOrderPayload({ customer_mode: "existing", customer_id: 23, customer_selected_name: "客户甲" }, {}, "DG");
+  expect(selected.customer_input).toMatchObject({ display_name: "客户甲", role: "CONSIGNOR", resolution: { action: "USE", record_id: 23 } });
+  const created = buildCreateOrderPayload({ customer_mode: "new", customer_input: { display_name: "客户乙", source: "渠道", extra_values: { region: "上海" } }, dg_customer_phone: "13900000000" }, {}, "DG");
+  expect(created.customer_input).toMatchObject({ display_name: "客户乙", role: "CONSIGNOR", source: "渠道", extra_values: { region: "上海" }, phone: "13900000000" });
+});
+
+it("提号使用选中同行，或携带新合作方的来源和扩展字段", () => {
+  const selected = buildCreateOrderPayload({ counterparty_mode: "existing", counterparty_id: 25, counterparty_selected_name: "同行甲" }, {}, "TH");
+  expect(selected.counterparty_input).toMatchObject({ display_name: "同行甲", type: "PEER", role: "PEER", resolution: { action: "USE", record_id: 25 } });
+  const created = buildCreateOrderPayload({ counterparty_mode: "new", counterparty_input: { display_name: "同行乙", type: "PEER", source: "渠道", extra_values: { region: "上海" } } }, {}, "TH");
+  expect(created.counterparty_input).toMatchObject({ display_name: "同行乙", type: "PEER", role: "PEER", source: "渠道", extra_values: { region: "上海" } });
 });
 
 it("代挂没有客户来源时仍保存订单备注", () => {
@@ -50,8 +71,8 @@ it("代挂没有客户来源时仍保存订单备注", () => {
 });
 
 it.each([
-  [{ customer_source: "其他" }, false],
-  [{ dg_customer_source: "其他", dg_customer_source_other: "  " }, true],
-])("选择其他来源但未填写说明时保留其他选项", (values, isDg) => {
-  expect(resolveCustomerSource(values, isDg)).toBe("其他");
+  [{ customer_source: "线下介绍" }, false],
+  [{ dg_customer_source: "线下介绍" }, true],
+])("从表单读取客户来源", (values, isDg) => {
+  expect(resolveCustomerSource(values, isDg)).toBe("线下介绍");
 });

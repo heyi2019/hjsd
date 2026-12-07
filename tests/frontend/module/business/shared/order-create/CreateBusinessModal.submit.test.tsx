@@ -16,11 +16,11 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
-import { counterpartiesApi } from "@/shared/api/customers.api";
+import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
@@ -85,6 +85,8 @@ beforeEach(() => {
   clearOptionSetsCache();
   seedOptionSets();
   seedOrderFormFields();
+  resolveMock(vi.mocked(counterpartiesApi.options), [{ id: 8, counterparty_no: "G0008", display_name: "同行甲" }]);
+  resolveMock(vi.mocked(counterpartiesApi.get), { id: 8, display_name: "同行甲", source: "微博", type: "PEER" });
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);
   resolveMock(vi.mocked(poolsApi.list), [{ id: 1, name: "主账户", code: "MAIN", status: "ACTIVE" }]);
   vi.mocked(employeesApi.list).mockResolvedValue([
@@ -97,6 +99,32 @@ beforeEach(() => {
   ]);
   resolveMock(vi.mocked(ordersApi.postEvent), { event: { id: 1 }, cashflow_no: "FLOW-0001" });
 });
+
+async function chooseSupplier() {
+  resolveMock(vi.mocked(counterpartiesApi.options), [{ id: 8, counterparty_no: "G0008", display_name: "同行甲" }]);
+  resolveMock(vi.mocked(counterpartiesApi.get), { id: 8, display_name: "同行甲", source: "微博", type: "PEER" });
+  await ui.click(screen.getByLabelText("合作方"));
+  await ui.click(await screen.findByRole("option", { name: "G0008 · 同行甲" }));
+  await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(8, true));
+}
+
+async function createSupplier() {
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
+  vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [...OPTION_SET_SEED, { code: "SUPPLIER_SOURCE", options: [{ value: "referral", label: "推荐" }] }] } as never);
+  act(() => clearOptionSetsCache());
+  await ui.type(screen.getByLabelText("合作方"), "同行甲");
+  await ui.click(await screen.findByRole("button", { name: "新建合作方：同行甲" }));
+  await ui.click(screen.getByLabelText("合作方来源"));
+  await ui.click(await screen.findByRole("option", { name: "推荐" }));
+}
+
+async function chooseRecoveryCustomer() {
+  resolveMock(vi.mocked(customersApi.options), [{ id: 23, customer_no: "KH0023", display_name: "张三" }]);
+  resolveMock(vi.mocked(customersApi.get), { id: 23, display_name: "张三", source: "微博" });
+  await ui.click(screen.getByLabelText("客户"));
+  await ui.click(await screen.findByRole("option", { name: "KH0023 · 张三" }));
+  await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(23));
+}
 
 /** 打开弹窗，返回弹窗容器与 onCreated 探针。
  *  rc-select 只在展开后才把选项挂进 DOM，故「等选项出现」前必须先点开下拉。 */
@@ -113,6 +141,138 @@ async function openTypedModal(orderType: string, user = "admin") {
 
 describe("CreateBusinessModal：建单提交与重试", () => {
 
+it("回收建单使用搜索选中的已有客户", async () => {
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
+    ...allFormFields().filter((field) => field.order_type_code === scope),
+    ...(scope === "HS" ? [{ id: 9005, order_type_code: "HS", field_key: "source_detail", label: "来源说明",
+      field_type: "TEXT", required: false, required_when: { field: "customer_source", op: "eq", values: ["referral"] },
+      is_active: true, is_custom: true, sort_order: 99, locked: false, section: "EXTRA" },
+    { id: 9006, order_type_code: "HS", field_key: "phone_detail", label: "手机说明",
+      field_type: "TEXT", required: false, required_when: { field: "customer_phone", op: "filled" },
+      is_active: true, is_custom: true, sort_order: 100, locked: false, section: "EXTRA" }] : []),
+  ] as never);
+  resolveMock(vi.mocked(customersApi.options), [{ id: 23, customer_no: "KH0023", display_name: "客户甲" }]);
+  resolveMock(vi.mocked(customersApi.get), { id: 23, display_name: "客户甲", source: "referral", phone: "13800000000" });
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 31, order_no: "HS0031" });
+  await openTypedModal("HS");
+  await ui.click(screen.getByLabelText("客户"));
+  await ui.click(await screen.findByText("KH0023 · 客户甲", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(23));
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "recovery-selected");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("请补齐必填项");
+  expect(ordersApi.create).not.toHaveBeenCalled();
+  await ui.type(screen.getByLabelText("来源说明"), "客户介绍");
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  expect(ordersApi.create).not.toHaveBeenCalled();
+  await ui.type(screen.getByLabelText("手机说明"), "号码已核对");
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    customer_input: expect.objectContaining({ display_name: "客户甲", role: "SELLER", resolution: { action: "USE", record_id: 23 } }),
+  }), expect.any(String)));
+});
+
+it("回收建单新建客户时提交客户来源", async () => {
+  resolveMock(vi.mocked(customersApi.options), []);
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 32, order_no: "HS0032" });
+  await openTypedModal("HS");
+  await ui.type(screen.getByLabelText("客户"), "客户乙");
+  await ui.click(await screen.findByRole("button", { name: "新建客户：客户乙" }));
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "recovery-new");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  expect(await screen.findByText("请选择客户来源")).toBeInTheDocument();
+  expect(ordersApi.create).not.toHaveBeenCalled();
+  await ui.click(screen.getByLabelText("客户来源"));
+  await ui.click(await screen.findByRole("option", { name: "微博" }));
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    customer_input: expect.objectContaining({ display_name: "客户乙", role: "SELLER", source: "微博" }),
+  }), expect.any(String)));
+});
+
+it("切换客户后迟到的旧资料不能覆盖新客户来源", async () => {
+  let resolveFirst!: (value: Awaited<ReturnType<typeof customersApi.get>>) => void;
+  vi.mocked(customersApi.options).mockResolvedValue([
+    { id: 31, customer_no: "KH0031", display_name: "客户甲" },
+    { id: 32, customer_no: "KH0032", display_name: "客户乙" },
+  ]);
+  vi.mocked(customersApi.get).mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }))
+    .mockResolvedValueOnce({ id: 32, display_name: "客户乙", source: "新来源" } as never);
+  await openTypedModal("HS");
+  await ui.click(screen.getByLabelText("客户"));
+  await ui.click(await screen.findByRole("option", { name: "KH0031 · 客户甲" }));
+  await ui.click(screen.getByLabelText("客户"));
+  await ui.click(await screen.findByRole("option", { name: "KH0032 · 客户乙" }));
+  await waitFor(() => expect(document.getElementById("customer_source")).toHaveValue("新来源"));
+  await act(async () => resolveFirst({ id: 31, display_name: "客户甲", source: "旧来源" } as never));
+  expect(document.getElementById("customer_source")).toHaveValue("新来源");
+});
+
+it("代挂建单把选中客户作为委托方", async () => {
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 33, order_no: "DG0033" });
+  await openTypedModal("DG");
+  await chooseRecoveryCustomer();
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "consignment-selected");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    customer_input: expect.objectContaining({ display_name: "张三", role: "CONSIGNOR", resolution: { action: "USE", record_id: 23 } }),
+  }), expect.any(String)));
+});
+
+it("提号建单只搜索同行并关联选中的合作方", async () => {
+  resolveMock(vi.mocked(counterpartiesApi.options), [{ id: 25, counterparty_no: "CP0025", display_name: "同行甲" }]);
+  resolveMock(vi.mocked(counterpartiesApi.get), { id: 25, display_name: "同行甲", type: "PEER", source: "微博" });
+  resolveMockOnce(vi.mocked(ordersApi.create), { id: 34, order_no: "TH0034" });
+  await openTypedModal("TH");
+  await ui.click(screen.getByLabelText("合作方"));
+  await ui.click(await screen.findByRole("option", { name: "CP0025 · 同行甲" }));
+  await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(25, true));
+  expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", expect.any(String));
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "pickup-selected");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    counterparty_input: expect.objectContaining({ display_name: "同行甲", type: "PEER", role: "PEER", resolution: { action: "USE", record_id: 25 } }),
+  }), expect.any(String)));
+});
+
+it("同名核对后重新搜索合作方会清除旧选择", async () => {
+  vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: {
+    code: "PARTICIPANT_CHOICE_REQUIRED", message: "请核对同名档案",
+    details: { kind: "counterparty", allow_new: true, allow_update: true,
+      candidates: [{ id: 8, number: "G0008", status: "ACTIVE" }] },
+  } } });
+  await openTypedModal("TH");
+  await chooseSupplier();
+  await pickGame();
+  await ui.type(screen.getByLabelText("游戏账号"), "pickup-choice-change");
+  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await pickChannel();
+  await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
+  await pickMainPool();
+  await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+  await screen.findByText(/核对同名供货方/);
+  await ui.type(screen.getByLabelText("合作方"), "新同行");
+  await waitFor(() => expect(screen.queryByText(/核对同名供货方/)).not.toBeInTheDocument());
+});
+
 
 it("同名供货方先核对再建单，回执丢失时保留选择和请求键", async () => {
   vi.mocked(ordersApi.create)
@@ -124,7 +284,7 @@ it("同名供货方先核对再建单，回执丢失时保留选择和请求键"
   resolveMockOnce(vi.mocked(counterpartiesApi.get), { id: 8, phone: "111" });
   resolveMockOnce(vi.mocked(ordersApi.create), { id: 8, order_no: "TH0008" });
   await openTypedModal("TH");
-  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await createSupplier();
   await pickGame();
   fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "222" } });
   await ui.type(screen.getByLabelText("游戏账号"), "test-choice");
@@ -152,7 +312,7 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
       message: "Request failed",
     });
     await openTypedModal("TH");
-    await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+    await chooseSupplier();
     await pickGame();
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -177,7 +337,7 @@ it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", asyn
       message: "Request failed",
     });
     await openTypedModal("TH");
-    await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+    await chooseSupplier();
     await pickGame();
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -213,7 +373,7 @@ it("FE-023：已售出的相同游戏账号按复购确认后允许回流建单"
       })
       .mockResolvedValueOnce({ id: 1 } as never);
     await openTypedModal("TH");
-    await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+    await chooseSupplier();
     await pickGame();
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -240,7 +400,7 @@ it("父组件关闭后重开建单不复用旧复购确认", async () => {
   const onClose = vi.fn();
   const onCreated = vi.fn();
   const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="TH" />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("供货方昵称"), "同行甲");
+  await chooseSupplier();
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "old-account");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -260,7 +420,7 @@ it("父组件关闭后重开建单不复用旧放弃确认", async () => {
   const onClose = vi.fn();
   const onCreated = vi.fn();
   const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="HS" />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("客户昵称"), "未保存客户");
+  await ui.type(await screen.findByLabelText("客户"), "未保存客户");
   await ui.click(document.querySelector(".ant-modal-close") as Element);
   await screen.findByText("放弃未保存的建单内容？");
   rerender(<CreateBusinessModal open={false} onClose={onClose} onCreated={onCreated} initialOrderType="HS" />);
@@ -276,7 +436,7 @@ it("复购确认期间字典刷新仍沿用首次提交的交付内容", async (
   await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();
-  await ui.type(screen.getByLabelText("客户昵称"), "张三");
+  await chooseRecoveryCustomer();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
   await ui.click(screen.getByLabelText("交易平台"));
@@ -297,7 +457,7 @@ it("复购确认期间字典刷新仍沿用首次提交的交付内容", async (
 it("复购确认时字段配置重载不会静默关闭确认框", async () => {
   vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" }).mockResolvedValueOnce({ id: 1 } as never);
   await openTypedModal("TH");
-  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await chooseSupplier();
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -323,7 +483,7 @@ it("复购确认时字段配置重载不会静默关闭确认框", async () => {
 it("复购确认前配置新增必填项时返回草稿补填", async () => {
   vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" });
   await openTypedModal("TH");
-  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await chooseSupplier();
   await pickGame();
   await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
@@ -377,13 +537,9 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     await ui.type(screen.getByLabelText("游戏账号"), `account-${orderType}`);
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await pickChannel();
-    if (orderType === "TH") await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
-    if (orderType !== "TH") await ui.type(screen.getByLabelText("客户昵称"), "客户甲");
-    if (orderType !== "TH") {
-      await ui.click(screen.getByLabelText("客户来源"));
-      await ui.click(await screen.findByText("其他", { selector: ".ant-select-item-option-content" }));
-      await ui.type(screen.getByLabelText("其他来源"), "线下");
-    }
+    if (orderType === "TH") await chooseSupplier();
+    if (orderType === "HS") await chooseRecoveryCustomer();
+    if (orderType === "DG") await chooseRecoveryCustomer();
     if (orderType !== "DG") {
       await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
       await pickMainPool();
@@ -394,11 +550,8 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     expect(screen.getByLabelText("游戏账号")).toBeDisabled();
     expect(screen.getByLabelText("游戏类型")).toBeDisabled();
     expect(screen.getByLabelText("渠道／区服")).toBeDisabled();
-    expect(screen.getByLabelText(orderType === "TH" ? "供货方昵称" : "客户昵称")).toBeDisabled();
-    if (orderType !== "TH") {
-      expect(screen.getByLabelText("客户来源")).toBeDisabled();
-      expect(screen.getByLabelText("其他来源")).toBeDisabled();
-    }
+    expect(screen.getByLabelText(orderType === "TH" ? "合作方" : "客户")).toBeDisabled();
+
     fireEvent.submit(form);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(ordersApi.create).toHaveBeenCalledTimes(1);
@@ -420,7 +573,7 @@ it("订单已创建后不等待列表刷新，提交按钮立即结束 loading",
     await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await pickChannel();
-    await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+    await chooseSupplier();
     const amounts = screen.getAllByPlaceholderText("请输入金额");
     await ui.type(amounts[0], "1000");
     await pickMainPool();
@@ -442,7 +595,7 @@ it("上一张建单完成后不关闭或清空新表单", async () => {
     await ui.type(screen.getByLabelText("游戏账号"), "first-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await pickChannel();
-    await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+    await chooseSupplier();
     await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
     await pickMainPool();
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
@@ -467,7 +620,7 @@ it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
   await ui.type(screen.getByLabelText("游戏账号"), "first-account");
   await ui.type(screen.getByLabelText("账号密码"), "secret");
   await pickChannel();
-  await ui.type(screen.getByLabelText("供货方昵称"), "同行甲");
+  await chooseSupplier();
   await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
   await pickMainPool();
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
@@ -520,7 +673,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");
     await ui.type(screen.getByLabelText("账号密码"), "secret");
     await pickChannel();
-    await ui.type(screen.getByLabelText("客户昵称"), "张三");
+    await chooseRecoveryCustomer();
     await ui.type(await screen.findByLabelText("自定义凭据"), "凭据A");
     await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
     await pickMainPool();

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { normalizeError, type NormalizedError } from "../../api/client";
+import { useRequestSession } from "../../hooks/useLatestRequest";
 
-export function useDepositOptionSearch<Row>(load: (keyword: string, isCurrent: () => boolean) => Promise<Row[]>, enabled = true) {
+export function usePartyOptionSearch<Row>(load: (keyword: string, isCurrent: () => boolean) => Promise<Row[]>, enabled = true) {
   const [query, setQuery] = useState({ keyword: "" });
   const session = useRequestSession(enabled ? query : null);
   const [result, setResult] = useState<{
@@ -20,7 +20,7 @@ export function useDepositOptionSearch<Row>(load: (keyword: string, isCurrent: (
       try {
         const rows = await load(query.keyword, () => session.isCurrent(token));
         if (session.isCurrent(token)) {
-          if (!Array.isArray(rows)) throw new Error("押金搜索数据不完整，请重新加载");
+          if (!Array.isArray(rows)) throw new Error("搜索数据不完整，请重新加载");
           setResult({ query, rows });
         }
       } catch (cause) {

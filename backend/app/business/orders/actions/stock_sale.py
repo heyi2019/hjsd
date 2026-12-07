@@ -14,7 +14,7 @@ def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: C
     """在调用方事务中写入买家、交付资料与售出事件。"""
     apply_sale_details(db, order_id, customer_input=payload.customer_input,
                        delivery_form_extra=payload.delivery_form_extra, user=user)
-    field_context = sale_form_context(payload.customer_input, payload.delivery_form_extra)
+    field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
         "sale_amount": payload.sale_amount,
         "bound_phone": payload.bound_phone if payload.bound_phone is not None else field_context["bound_phone"],

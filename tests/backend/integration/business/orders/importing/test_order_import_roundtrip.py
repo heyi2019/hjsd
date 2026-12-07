@@ -683,7 +683,8 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     assert order_cashflow_profit(seeded_db, order.id) == Decimal("0.00")
 
 
-def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("refund", ["0", "50"])
+def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_client, seeded_db, headers, refund):
     from datetime import date
     from decimal import Decimal
     from sqlalchemy import select
@@ -699,10 +700,23 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
                          occurred_on=date(2026, 10, 18), actor="pytest")
     seeded_db.commit()
     cancelled = seeded_client.post(f"/api/orders/{original.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "event_type": "CANCEL", "amount": "0", "occurred_on": "2026-10-19", "offset_event_id": sale.id,
+        "event_type": "CANCEL", "amount": refund, "occurred_on": "2026-10-19", "offset_event_id": sale.id,
         "reason": "客户不退款", "finalize_sale_cancel": True,
     })
     assert cancelled.status_code == 201, cancelled.text
+    cancel_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == original.id, OrderEvent.event_type == "CANCEL"))
+    edited = seeded_client.patch(f"/api/orders/{original.id}/execution-edit", headers=headers, json={"events": [{
+        "id": cancel_event.id, "amount": refund, "expected_amount": refund,
+        "form_extra": {}, "expected": {"form_extra": cancel_event.form_extra},
+    }]})
+    assert edited.status_code == 200, edited.text
+    seeded_db.expire_all()
+    assert cancel_event.form_extra["sale_cancel_finalized"] is True
+    altered = seeded_client.patch(f"/api/orders/{original.id}/execution-edit", headers=headers, json={"events": [{
+        "id": cancel_event.id, "amount": refund, "expected_amount": refund,
+        "form_extra": {"sale_cancel_finalized": False}, "expected": {"form_extra": cancel_event.form_extra},
+    }]})
+    assert altered.status_code == 422, altered.text
     export = seeded_client.get("/api/orders/export.xlsx", headers=headers,
                                params={"mode": "full", "keyword": original.order_no})
     assert export.status_code == 200, export.text
@@ -721,7 +735,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
         for cells in source[title].values:
             row = [cell.replace(original.order_no, "DG0982") if isinstance(cell, str) else cell for cell in cells]
             if title == "资金明细" and row[0] == "DG0982":
-                row[1] = "SR09820"
+                row[1] = "SR09820" if str(row[1]).startswith("SR") else "ZC09820"
             sheet.append(row)
     output = BytesIO()
     book.save(output)
@@ -732,13 +746,14 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0982"))
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
     assert len(events) == 2 and events[1].offset_event_id == events[0].id
-    assert events[1].amount == Decimal("0") and events[1].pool_id is None
+    assert events[1].amount == Decimal(refund)
+    assert (events[1].pool_id is None) == (refund == "0")
     assert order.status == "ACTIVE"
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
-    assert len(flows) == 1 and flows[0].amount == Decimal("200")
+    assert len(flows) == (1 if refund == "0" else 2)
     post_event(seeded_db, original.id, event_type="SELL", amount="300", occurred_on=date(2026, 10, 20),
                actor="pytest")
-    assert order_cashflow_profit(seeded_db, original.id) == Decimal("500")
+    assert order_cashflow_profit(seeded_db, original.id) == Decimal("500") - Decimal(refund)
 
 
 def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers):

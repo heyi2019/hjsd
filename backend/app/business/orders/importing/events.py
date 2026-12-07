@@ -80,6 +80,9 @@ def import_events(
                 raise ValueError("not an object")
         except (TypeError, ValueError) as exc:
             raise Validation("运营金额、时间或详情格式无效", details=details) from exc
+        finalized = extra.get("sale_cancel_finalized", False)
+        if not isinstance(finalized, bool) or (finalized and event_type != "CANCEL"):
+            raise Validation("售出取消标记无效", details=details)
         if event_type == "OPERATE" and amount != 0:
             raise Validation("运营事件金额必须为零，请核对来源资料", details=details)
         if event_type == "DELIVER" and amount != 0:
@@ -118,8 +121,8 @@ def import_events(
                 offset = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == offset_no))
                 if offset is None:
                     raise Validation("退款关联事件不存在，请先导入原事件", details=details)
-                if zero_cancel and offset.event_type != "SELL":
-                    raise Validation("零退款取消必须关联售出事件", details=details)
+                if (zero_cancel or finalized) and offset.event_type != "SELL":
+                    raise Validation("售出取消必须关联售出事件", details=details)
         parent_no = row.get("关联上架事件号", "").strip().upper()
         if parent_no:
             parent = session.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_no == parent_no))
@@ -182,22 +185,23 @@ def import_events(
                                   offset_event_id=offset.id if offset is not None else None,
                                   historical_import=True, historical_cashflows_supplied=defer_flow,
                                   allow_zero_sale_cancel=event_type == "CANCEL" and amount == 0, **kwargs)
-            if event_type == "CANCEL" and amount == 0:
+            if event_type == "CANCEL" and (amount == 0 or finalized):
                 latest_sale = session.scalar(select(OrderEvent.id).where(
                     OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
                 ).order_by(OrderEvent.id.desc()).limit(1))
-                if offset.id != latest_sale or order.status != "COMPLETED":
-                    raise Validation("零退款取消必须关联当前售出事件", details=details)
+                if offset.id != latest_sale or order.status not in {"COMPLETED", "ACTIVE"}:
+                    raise Validation("售出取消必须关联当前售出事件", details=details)
                 account = session.get(Account, order.account_id) if order.account_id else None
-                before = {"order_status": order.status, "account_status": account.status if account else None}
-                order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")
-                order.updated_by = user.username
-                if account is not None:
-                    account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
-                    account.updated_by = user.username
-                record_audit(session, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
-                             actor=user.username, before=before,
-                             after={"order_status": order.status, "account_status": account.status if account else None}, reason=reason)
+                if order.status == "COMPLETED":
+                    before = {"order_status": order.status, "account_status": account.status if account else None}
+                    order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")
+                    order.updated_by = user.username
+                    if account is not None:
+                        account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
+                        account.updated_by = user.username
+                    record_audit(session, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
+                                 actor=user.username, before=before,
+                                 after={"order_status": order.status, "account_status": account.status if account else None}, reason=reason)
             if defer_flow:
                 deferred.add(event_no)
         else:

@@ -103,6 +103,8 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
                                 if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
                                 else item.form_extra)
+            if "sale_cancel_finalized" in old_extra:
+                event.form_extra = {**event.form_extra, "sale_cancel_finalized": old_extra["sale_cancel_finalized"]}
         # 完整草稿可能仍带旧时间，最后以本次选定的业务时刻为准。
         if item.occurred_at is not None:
             operation_type = (event.form_extra or {}).get("operation_type")

@@ -111,6 +111,8 @@ def validate_event_edits(
         if Decimal(str(event.amount)) != item.expected_amount:
             raise Conflict("执行记录已被修改，请刷新后重试")
         original_extra = event.form_extra or {}
+        if item.form_extra is not None and "sale_cancel_finalized" in item.form_extra and item.form_extra["sale_cancel_finalized"] != original_extra.get("sale_cancel_finalized"):
+            raise Validation("售出取消状态不能通过编辑执行记录修改")
         if event.event_type == "OPERATE" and original_extra.get("operation_type") and item.form_extra is not None and item.form_extra.get("operation_type") != original_extra.get("operation_type"):
             raise Validation("运营记录的动作类型不能直接修改")
         if event.event_type == "OPERATE" and original_extra.get("operation_type") == "UNLIST" and item.form_extra is not None and item.form_extra.get("consignment_event_id") != original_extra.get("consignment_event_id"):

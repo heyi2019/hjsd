@@ -20,6 +20,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
     """登记事件及状态变更，由调用方事务统一提交或回滚。"""
     order_id = order.id
     event_type = payload.event_type.strip().upper()
+    if "sale_cancel_finalized" in (payload.form_extra or {}):
+        raise Validation("售出取消状态由系统确定")
     if event_type == "REBATE":
         raise Validation("返点请通过返点登记，确保同时生成收入流水")
     if payload.finalize_sale_cancel:
@@ -76,6 +78,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
             allow_zero_sale_cancel=payload.finalize_sale_cancel,
             user=user,
         )
+    if payload.finalize_sale_cancel:
+        event.form_extra = {**(event.form_extra or {}), "sale_cancel_finalized": True}
     if payload.finalize_sale_cancel and order.status == "COMPLETED":
         before = {"order_status": order.status, "account_status": account.status}
         order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")

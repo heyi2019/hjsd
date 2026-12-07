@@ -1,4 +1,4 @@
-"""订单利润中的返点与分期回收非现金事实。"""
+"""订单利润中的返点、分期回收及回库再售非现金事实。"""
 from __future__ import annotations
 
 from datetime import date
@@ -10,13 +10,35 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.money import to_money_or_zero
 from app.domain.enums import Direction, EventType
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.rebate_links import rebate_audit_evidence
 
 ZERO = Decimal("0.00")
+
+
+def resale_cost_rows(session: Session, *, order_ids: list[int] | None, from_date: date | None, to_date: date | None):
+    """回库后未重新买入即再售，按账号当前成本确认本次非现金售出成本。"""
+    stmt = (select(OrderEvent.order_id, OrderEvent.event_type, OrderEvent.occurred_on, Account.cost_amount)
+            .join(Order, Order.id == OrderEvent.order_id)
+            .outerjoin(Account, Account.id == Order.account_id)
+            .where(OrderEvent.is_posted.is_(True), OrderEvent.event_type.in_((EventType.BUY.value, EventType.SELL.value)))
+            .order_by(OrderEvent.order_id, OrderEvent.id))
+    if order_ids is not None:
+        stmt = stmt.where(OrderEvent.order_id.in_(order_ids))
+    previous: dict[int, str] = {}
+    for order_id, event_type, occurred_on, cost in session.execute(stmt):
+        if (event_type == EventType.SELL.value and previous.get(order_id) == EventType.SELL.value
+                and (from_date is None or occurred_on >= from_date)
+                and (to_date is None or occurred_on <= to_date)):
+            if cost is None:
+                raise Validation("再售订单缺少账号成本，无法核算利润", details={"order_id": order_id})
+            amount = to_money_or_zero(cost)
+            yield (int(order_id), occurred_on, ZERO, amount, amount)
+        previous[order_id] = event_type
 
 
 def recovery_valuation_income_rows(
@@ -52,14 +74,17 @@ def noncash_profit_flow_rows(
     - 返点记录 = 收入，金额取返点金额 `amount`，按 `collected_on` 归期；
       与库存详情「资金明细」的返点收入行同源（前端标为「收入」）。
     - 分期回收估值 = 原订单非现金收入、新订单非现金成本，按回收入库日期归期。
+    - 回库后未重新买入即再售，按账号当前成本确认非现金成本，归再售日期。
 
     返点登记即确认收入并生成资金流水；已有可确认的收入流水由流水口径承载，
     未有流水的返点记录在此补入。回指缺失时用创建审计核对原事件和流水；无法
     可靠判断同单返点流水是否对应时拒绝核算，避免重复计入。误登记撤销保留原
     收入并生成对应冲销；真实退回走实际 OUT 流水，不在本条补入路径里。
-    收入 / 支出归属只按资金走向判定——只有这两个大类。
+    利润汇总分收入、支出两类；非现金成本不生成资金流水。
     """
-    rows: list[tuple[int, date, Decimal, Decimal, Decimal]] = []
+    rows: list[tuple[int, date, Decimal, Decimal, Decimal]] = list(resale_cost_rows(
+        session, order_ids=order_ids, from_date=from_date, to_date=to_date,
+    ))
 
     action_model_stmt = select(RebateRecord.rebate_no, RebateRecord.source_order_id, RebateRecord.amount,
                                OrderEvent.amount, Cashflow.amount, Cashflow.direction, Cashflow.category,

@@ -635,19 +635,19 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
   await expect(profitRow).toContainText("360.00");
-  await expect(profitRow).toContainText(refundAmount === "60" ? "160.00" : "260.00");
-  await expect(profitRow).toContainText(refundAmount === "60" ? "200.00" : "100.00");
+  await expect(profitRow).toContainText(refundAmount === "60" ? "260.00" : "360.00");
+  await expect(profitRow).toContainText(refundAmount === "60" ? "100.00" : "0.00");
   return profitRow;
 }
 
 test("提号建单核对同名档案，回执丢失后重试只扣一次款", async ({ page, request }) => {
   const profit = await verifyPickupRefundAndResale(page, request, "60");
-  await expect(profit.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
+  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
 });
 
 test("提号全额退款回库后再售按真实流水核算", async ({ page, request }) => {
   const profit = await verifyPickupRefundAndResale(page, request, "160");
-  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+  await expect(profit.getByRole("cell", { name: "0.00", exact: true }).last()).toBeVisible();
 });
 
 test("提号分期售出回执丢失后重试，首付与利润只计一次", async ({ page, request }) => {

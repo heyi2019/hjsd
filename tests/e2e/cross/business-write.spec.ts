@@ -78,10 +78,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
   const suffix = Date.now();
   const game = `取消入库-${suffix}`;
   expect((await request.post(`${apiBase}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
-  for (const scenario of [
-    { type: "回收", account: `cancel-hs-${suffix}`, price: "recovery_price", refund: "40" },
-    { type: "提号", account: `cancel-th-${suffix}`, price: "th_purchase_amount", refund: "0" },
-  ]) {
+  async function createInventoryOrder(scenario: { type: string; account: string; price: string }, amount: string) {
     await page.goto("/");
     if (scenario.type === "回收") await page.getByText("自营·回收").first().click();
     else await page.getByRole("button", { name: /^提号/ }).click();
@@ -100,14 +97,20 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     } else {
       await create.getByLabel("供货方昵称").fill(`上家-${suffix}`);
     }
-    await create.locator(`#${scenario.price}`).fill("100");
+    await create.locator(`#${scenario.price}`).fill(amount);
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
     await page.locator("#payment_pool_id_list [role=option]").first().click();
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await create.getByRole("button", { name: "创建订单" }).click();
     const response = await created;
     expect(response.status()).toBe(201);
-    const order = await response.json();
+    return response.json();
+  }
+  for (const scenario of [
+    { type: "回收", account: `cancel-hs-${suffix}`, price: "recovery_price", refund: "40" },
+    { type: "提号", account: `cancel-th-${suffix}`, price: "th_purchase_amount", refund: "0" },
+  ]) {
+    const order = await createInventoryOrder(scenario, "100");
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(scenario.account);
     const row = page.getByRole("row").filter({ has: page.getByText(scenario.account, { exact: true }) });
@@ -153,6 +156,14 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     await page.getByRole("tab", { name: "订单利润" }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
+    const rebought = await createInventoryOrder(scenario, "1");
+    expect(rebought.id).not.toBe(order.id);
+    expect(rebought.account_id).not.toBe(order.account_id);
+    const retained = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    expect(retained.items).toEqual(after.items);
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(scenario.account);
+    await expect(page.getByRole("row").filter({ has: page.getByText(scenario.account, { exact: true }) })).toHaveCount(1);
   }
 });
 

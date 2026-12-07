@@ -754,3 +754,56 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await expect(report).toContainText("200.00");
   await expect(report.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(2);
 });
+
+test("重开买入日期早于历史买入时取消库存使用最后登记的流水", async ({ page, request }) => {
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const writeHeaders = () => ({ ...headers, "Idempotency-Key": crypto.randomUUID() });
+  const accountName = `reopen-buy-${Date.now()}`;
+  const pools = await (await request.get(`${apiBase}/pools`, { headers })).json();
+  const originalPool = pools.find((pool: { name: string }) => pool.name === "投资款荷包");
+  const reopenedPool = pools.find((pool: { name: string }) => pool.name === "利润荷包");
+  expect(originalPool).toBeTruthy();
+  expect(reopenedPool).toBeTruthy();
+  const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
+    order_type: "HS", trade_date: "2026-01-01",
+    account_snapshot: { game_account: accountName, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = await created.json();
+  const eventsUrl = `${apiBase}/orders/${order.id}/events`;
+  for (const data of [
+    { event_type: "BUY", amount: "100", occurred_on: "2026-10-01", pool_id: originalPool.id },
+    { event_type: "SELL", amount: "200", occurred_on: "2026-10-02", pool_id: originalPool.id },
+  ]) {
+    const response = await request.post(eventsUrl, { headers: writeHeaders(), data });
+    expect(response.status(), await response.text()).toBe(201);
+  }
+  const reopened = await request.post(eventsUrl, { headers: writeHeaders(), data: {
+    event_type: "BUY", amount: "80", occurred_on: "2026-01-02", pool_id: reopenedPool.id,
+  } });
+  expect(reopened.status(), await reopened.text()).toBe(201);
+  const buy = (await reopened.json()).event;
+  await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(accountName);
+  const row = page.getByRole("row").filter({ has: page.getByText(accountName, { exact: true }) });
+  await row.getByRole("button", { name: "取消", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `取消入库登记 · ${order.order_no}` });
+  await expect(dialog.getByLabel("退回金额")).toHaveValue("80.00", { timeout: 5000 });
+  await dialog.locator(".ant-select-selector").first().click({ timeout: 5000 });
+  const poolSelect = dialog.getByRole("combobox", { name: /收款账户/ });
+  await poolSelect.press("ArrowDown");
+  await poolSelect.press("Enter");
+  await expect(dialog.getByTitle("利润荷包", { exact: true })).toBeVisible();
+  await dialog.getByLabel("取消原因").fill("取消重开入库");
+  const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST", { timeout: 10000 });
+  await dialog.getByRole("button", { name: "确认退款" }).click();
+  const response = await cancelled;
+  expect(response.status(), await response.text()).toBe(200);
+  expect(response.request().postDataJSON()).toMatchObject({ amount: "80.00", pool_id: reopenedPool.id, offset_event_id: buy.id });
+  const detail = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+  const refunds = detail.events.filter((event: { event_type: string }) => event.event_type === "CANCEL");
+  expect(refunds).toHaveLength(1);
+  expect(refunds[0]).toMatchObject({ offset_event_id: buy.id, amount: "80.00" });
+});

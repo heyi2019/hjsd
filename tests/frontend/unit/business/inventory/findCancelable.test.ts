@@ -31,6 +31,14 @@ describe("查找可冲销买入", () => {
     expect(findCancelableBuy(d)?.amount).toBe("70.00");
   });
 
+  it("业务日期倒序时仍选最后登记的可退款买入", () => {
+    const d = detail([{ order_id: "O1", events: [
+      { id: 20, event_type: "BUY", occurred_on: "2026-01-01", cancellable_amount: "80.00", portion: 1, pool_id: 3 },
+      { id: 10, event_type: "BUY", occurred_on: "2026-10-01", cancellable_amount: "100.00", portion: 1, pool_id: 4 },
+    ] }]);
+    expect(findCancelableBuy(d)).toEqual({ orderId: "O1", eventId: 20, amount: "80.00", portion: 1, poolId: 3 });
+  });
+
   it("跨订单时取最近订单的可冲销买入", () => {
     const d = detail([
       { order_id: "O1", events: [{ id: 1, event_type: "BUY", cancellable_amount: "10.00", portion: 1 }] },

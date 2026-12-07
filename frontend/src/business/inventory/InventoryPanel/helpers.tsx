@@ -13,20 +13,23 @@ export function operationMenuItems(row: InventoryOrderRow, detail?: AccountExecu
   return orderOperationMenuItems({ row: row.account, detail });
 }
 
-/** 从后往前找最近一条仍可冲销的买入事件，金额使用后端下发的余额。 */
+/** 按登记顺序找最近一条仍可冲销的买入事件，金额使用后端下发的余额。 */
 export function findCancelableBuy(detail: AccountExecutionDetail) {
   for (let i = detail.orders.length - 1; i >= 0; i -= 1) {
     const order = detail.orders[i];
-    for (let j = order.events.length - 1; j >= 0; j -= 1) {
-      const event = order.events[j];
+    let latest: (typeof order.events)[number] | undefined;
+    for (const event of order.events) {
       if (event.event_type !== "BUY") continue;
       if (Number(event.cancellable_amount) <= 0) continue;
+      if (!latest || event.id > latest.id) latest = event;
+    }
+    if (latest) {
       return {
         orderId: order.order_id,
-        eventId: event.id,
-        amount: event.cancellable_amount,
-        portion: event.portion,
-        poolId: event.pool_id ?? undefined,
+        eventId: latest.id,
+        amount: latest.cancellable_amount,
+        portion: latest.portion,
+        poolId: latest.pool_id ?? undefined,
       };
     }
   }

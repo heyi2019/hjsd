@@ -173,6 +173,27 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("业务日期倒序时取消入库选最后登记的买入流水", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: inStockRow,
+      orders: [{ active_consignments: [], order_id: 21, order_type: "HS", status: "ACTIVE", events: [
+        { id: 32, event_type: "BUY", occurred_on: "2026-01-01", amount: "80.00", cancellable_amount: "80.00", portion: "PRINCIPAL", pool_id: 3, is_posted: true },
+        { id: 31, event_type: "BUY", occurred_on: "2026-10-01", amount: "100.00", cancellable_amount: "100.00", portion: "PRINCIPAL", pool_id: 4, is_posted: true },
+      ] }],
+    } as unknown as AccountExecutionDetail);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 3, code: "A", name: "新买入账户", status: "ACTIVE" }, { id: 4, code: "B", name: "历史买入账户", status: "ACTIVE" }] as never);
+    await openPanel([inStockRow]);
+    await clickOperation(rowOf(1), "取消");
+    const modal = await screen.findByRole("dialog");
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("80.00");
+    await ui.click(within(modal).getByLabelText("收款账户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("新买入账户", { selector: ".ant-select-item-option-content" }));
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消入库");
+    await ui.click(within(modal).getByRole("button", { name: /确认退款/ }));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21,
+      expect.objectContaining({ amount: "80.00", pool_id: 3, offset_event_id: 32 }), expect.any(String)));
+  });
+
   it("取消弹窗要求退回金额和收款账户，并按填写值冲销", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: inStockRow,

@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -75,6 +75,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const lookupRequest = useLatestRequest();
   const idempotency = useIdempotencyDraft();
   const [form] = Form.useForm();
+  const formName = useId();
   const { username } = useSession();
   const open = Boolean(props.account);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
@@ -231,6 +232,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       <InventoryAccountSummary account={props.account} />
       <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
         <BusinessRegistrationForm
+          name={formName}
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}

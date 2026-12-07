@@ -545,7 +545,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
-  await expect(sale.locator(".ant-select:has(#pool_id)")).toContainText("投资款荷包");
+  await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
@@ -677,6 +677,17 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   expect((await rebateResponse.json()).rebate_type).toBe("BUY");
   await expect(rebate).toBeHidden();
   await expect(transit).toContainText("80.00");
+  await row.getByRole("button", { name: "资金收支", exact: true }).click();
+  const expense = page.getByRole("dialog", { name: /资金收支/ });
+  await expense.getByPlaceholder("请输入资金金额").fill("30");
+  await expense.getByPlaceholder("请输入收支备注").fill("账号作图支出");
+  await expense.locator('.ant-form-item:has(.ant-form-item-label:has-text("资金账户")) .ant-select-selector').click();
+  await page.getByTitle("投资款荷包", { exact: true }).last().click();
+  const recorded = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/cashflows`) && r.request().method() === "POST");
+  await expense.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await recorded).status()).toBe(201);
+  await expect(expense).toBeHidden();
+  await expect(transit).toContainText("110.00");
   await row.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出回收账号" });
   await sale.getByLabel("客户昵称").fill(buyer);
@@ -692,13 +703,13 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await search.fill(order.order_no);
   await search.press("Enter");
   const flows = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(flows).toHaveCount(3);
-  for (const amount of ["20.00", "100.00", "200.00"]) await expect(flows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  await expect(flows).toHaveCount(4);
+  for (const amount of ["20.00", "30.00", "100.00", "200.00"]) await expect(flows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
-  for (const amount of ["20.00", "100.00", "120.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  for (const amount of ["20.00", "90.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
 });
 
 test("提号分期逾期回收后重新售出，回收估值不生成现金流水", async ({ page, request }) => {

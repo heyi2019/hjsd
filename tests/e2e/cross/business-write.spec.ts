@@ -532,7 +532,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
   await sale.getByLabel("客户昵称").fill(buyer);
   await sale.getByLabel("售出金额").fill("160");
-  await expect(sale.locator(".ant-select:has(#pool_id)")).toContainText("投资款荷包");
+  await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
   await sale.getByRole("button", { name: "确认售出" }).click();
   expect((await saleResponse).status()).toBe(201);

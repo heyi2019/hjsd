@@ -453,7 +453,8 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await saleModal.getByRole("heading", { name: "委托方信息" }).click();
     await expect(page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")).toHaveCount(0);
 
-    await saleModal.getByPlaceholder("请输入利润（代挂佣金）").fill("200");
+    const commission = saleModal.getByPlaceholder("请输入利润（代挂佣金）");
+    await commission.fill("-1");
 
     await saleModal
       .locator('.ant-form-item:has(.ant-form-item-label:has-text("资金账户"))')
@@ -461,20 +462,71 @@ test.describe.serial("重写入用例（串行隔离）", () => {
       .click();
     await page.getByTitle("投资款荷包", { exact: true }).last().click();
 
-    // 售出通过专用接口登记到原订单，接口同时处理客户及交付信息。
-    const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await saleModal.getByRole("button", { name: "确认售出" }).click();
-    const saleRes = await saleResponse;
-    expect(saleRes.status()).toBe(201);
-    expect(new URL(saleRes.url()).pathname).toBe(`/api/orders/${order.id}/stock-sale`);
+    await expect(saleModal.getByText("利润不能为负数")).toBeVisible();
+    const rejected = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();
+    expect(rejected.status).toBe("ACTIVE");
+    expect(rejected.events.filter((event: { event_type: string }) => event.event_type === "SELL")).toHaveLength(0);
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(0);
+    await expect(targetRow).toBeAttached();
+    await commission.fill("200");
+
+    // 售出已保存但回执丢失时，页面重试须沿用原请求键。
+    const saleKeys: Array<string | null> = [];
+    let savedSale = false;
+    await page.route(url => url.pathname === `/api/orders/${order.id}/stock-sale`, async route => {
+      if (route.request().method() !== "POST") return route.fallback();
+      saleKeys.push(await route.request().headerValue("idempotency-key"));
+      const response = await route.fetch();
+      if (!savedSale && response.status() === 201) {
+        savedSale = true;
+        return route.abort("timedout");
+      }
+      return route.fulfill({ response });
+    });
+    await saleModal.getByRole("button", { name: "确认售出" }).click();
+    await expect(saleModal.locator(".ui-error-banner")).toBeVisible();
+    expect(savedSale).toBe(true);
+    await saleModal.getByRole("button", { name: "确认售出" }).click();
+    await expect(saleModal).toBeHidden();
+    expect(saleKeys).toHaveLength(2);
+    expect(saleKeys[0]).toBeTruthy();
+    expect(saleKeys[1]).toBe(saleKeys[0]);
     const detail = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();
     // 库存统一口径：代挂（CONSIGNMENT）售出映射为 DG 订单类型。
     expect(detail.order_type).toBe("DG");
     const sell = detail.events.find((e: { event_type: string }) => e.event_type === "SELL");
     expect(sell.operator_user_ids).toContain(admin.id);
+    expect(detail.events.filter((e: { event_type: string }) => e.event_type === "SELL")).toHaveLength(1);
+    const saleFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    expect(saleFlows.items.map((flow: { direction: string; amount: string }) => [flow.direction, flow.amount])).toEqual([["IN", "200.00"]]);
     // 售出→返点建链：DG 订单可建 SELL 类型返点（rebates.py 要求 order_type==DG）。
-    const rebateResponse = await request.post(`${base}/rebates`, { headers: { ...headers, "Idempotency-Key": `rebate-${order.id}` }, data: { source_order_id: order.id, rebate_type: "SELL", amount: "100", collected_on: "2026-10-17" } });
-    expect(rebateResponse.status()).toBe(201);
+    await page.goto("/#/business/ledger");
+    await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+    await page.getByRole("button", { name: "执行订单搜索" }).click();
+    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+    const rebate = page.getByRole("dialog", { name: "登记返点" });
+    await rebate.getByLabel("返点金额").fill("100");
+    const rebateKeys: Array<string | null> = [];
+    let savedRebate: { source_order_id: number; rebate_type: string; amount: string } | undefined;
+    await page.route(url => url.pathname === "/api/rebates", async route => {
+      if (route.request().method() !== "POST") return route.fallback();
+      rebateKeys.push(await route.request().headerValue("idempotency-key"));
+      const response = await route.fetch();
+      if (!savedRebate && response.status() === 201) {
+        savedRebate = await response.json();
+        return route.abort("timedout");
+      }
+      return route.fulfill({ response });
+    });
+    await rebate.getByRole("button", { name: "确认登记" }).click();
+    await expect(rebate.locator(".ui-error-banner")).toBeVisible();
+    expect(savedRebate).toMatchObject({ source_order_id: order.id, rebate_type: "SELL", amount: "100.00" });
+    await rebate.getByRole("button", { name: "确认登记" }).click();
+    await expect(rebate).toBeHidden();
+    expect(rebateKeys).toHaveLength(2);
+    expect(rebateKeys[0]).toBeTruthy();
+    expect(rebateKeys[1]).toBe(rebateKeys[0]);
     // 口径变更：返点结算模型已重构——DG 代挂沿用统一 SELL 事件登记卖出金额与利润，
     // 不再有独立「登记结算」流程，也不再生成 REBATE_FEE 手续费分录
     // （后端 /rebates/{id}/settlements 端点与 REBATE_FEE 类别均已移除）。
@@ -484,12 +536,15 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("button", { name: "全部" }).click();
     await page.getByRole("searchbox", { name: "流水搜索" }).fill(detail.order_no);
     await page.getByRole("searchbox", { name: "流水搜索" }).press("Enter");
-    await expect(page.getByRole("row").filter({ hasText: detail.order_no }).filter({ hasText: "返点" })).toBeVisible({ timeout: 10000 });
+    const financeRows = page.getByRole("row").filter({ hasText: detail.order_no });
+    await expect(financeRows).toHaveCount(2);
+    await expect(financeRows.filter({ hasText: "返点" }).getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).click();
     const reportRow = page.getByRole("row").filter({ hasText: detail.order_no });
     await expect(reportRow).toBeVisible();
-    await expect(reportRow).toContainText("300.00");
-    await expect(reportRow).toContainText("100.00");
+    await expect(reportRow.getByRole("cell", { name: "300.00", exact: true })).toHaveCount(2);
+    await expect(reportRow.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
   });
 });

@@ -71,6 +71,8 @@ def import_events(
         if event_no in seen:
             raise Validation("文件中事件号重复", details=details)
         seen.add(event_no)
+        if event_type == "CANCEL" and not row.get("金额", "").strip():
+            raise Validation("请填写实际退款金额；无退款时填写 0", details=details)
         try:
             amount = to_money(row.get("金额", "") or "0")
             raw_date = row.get("动作时间", "").strip()

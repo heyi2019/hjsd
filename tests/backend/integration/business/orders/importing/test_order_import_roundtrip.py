@@ -720,6 +720,24 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     export = seeded_client.get("/api/orders/export.xlsx", headers=headers,
                                params={"mode": "full", "keyword": original.order_no})
     assert export.status_code == 200, export.text
+    if refund == "0":
+        blank_book = load_workbook(BytesIO(export.content))
+        sheet = blank_book["操作明细"]
+        columns = [cell.value for cell in sheet[1]]
+        for row in sheet.iter_rows(min_row=2):
+            if row[columns.index("事件号")].value == cancel_event.event_no:
+                row[columns.index("金额")].value = None
+        blank_output = BytesIO()
+        blank_book.save(blank_output)
+        preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+            data={"existing": "update", "sections": ["events", "cashflows"]},
+            files={"file": ("订单.xlsx", blank_output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert preview.status_code == 200, preview.text
+        assert any("退款金额" in error["message"] for error in preview.json()["detail_errors"])
+        missing = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": "update", "sections": ["events", "cashflows"]},
+            files={"file": ("订单.xlsx", blank_output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert missing.status_code == 422, missing.text
     repeated = seeded_client.post("/api/order-imports/execute", headers=headers,
         data={"existing": "update", "sections": ["events", "cashflows"]},
         files={"file": ("订单.xlsx", export.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})

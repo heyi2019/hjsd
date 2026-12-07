@@ -17,10 +17,22 @@ from .write import prepare_form_allocations, set_allocations as save_allocations
 from .view import get_allocations_view
 from .terms import convert_action_allocation
 from .rules import list_rules, save_rule
+from .start_date import read_start_date, update_start_date
 
 router = APIRouter(tags=["profit-allocation"])
 manage_access = require_permissions(PERM_POLICY_MANAGE)
 read_access = require_permissions(PERM_ORDER_CREATE)
+
+
+@router.get("/profit-allocation/start-date", response_model=schemas.ProfitStartDateOut)
+def get_profit_start_date(db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+    del user
+    return {"start_date": read_start_date(db)}
+
+
+@router.put("/profit-allocation/start-date", response_model=schemas.ProfitStartDateOut)
+def put_profit_start_date(payload: schemas.ProfitStartDateUpdate, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+    return {"start_date": update_start_date(db, payload.start_date, payload.expected_start_date, user.username)}
 
 
 @router.get("/profit-allocation/rules", response_model=list[schemas.ProfitRuleOut])
@@ -35,7 +47,7 @@ def create_profit_rule(payload: schemas.ProfitRuleIn, db: Annotated[Session, Dep
 
 
 @router.put("/profit-allocation/rules/{rule_id}", response_model=schemas.ProfitRuleOut)
-def update_profit_rule(rule_id: int, payload: schemas.ProfitRuleIn, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
+def update_profit_rule(rule_id: int, payload: schemas.ProfitRuleUpdateIn, db: Annotated[Session, Depends(get_db)], user: CurrentUser = manage_access):
     return save_rule(db, **payload.model_dump(), rule_id=rule_id, actor=user.username)
 
 

@@ -132,11 +132,12 @@ export function OptionDictionarySection({ code, title, description, linkedField,
           permission={permission}
           size="small"
           danger
-          disabled={!canEdit}
+          disabled={!canEdit || (editorOpen && editingValue === row.value)}
           title={`删除${title}「${row.label}」？`}
           description="删除后不可恢复。"
           okText="删除"
           onConfirm={async () => {
+            if (editorOpen && editingValue === row.value) return;
             await updateOptions(rows.filter((item) => item.value !== row.value), () => appMessage.success(`${title}已删除`));
           }}
         >

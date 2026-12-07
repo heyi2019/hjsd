@@ -91,16 +91,13 @@ describe("SettingsPage.deep", () => {
     expect(screen.getByRole("link", { name: "外观" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "人员与团队" })).toBeNull();
     await ui.click(config);
-    await ui.click(await screen.findByRole("link", { name: "业务规则" }));
-    expect(await screen.findByRole("link", { name: "业务提醒" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "当期设置" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "分润规则设置" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "业务规则" })).toBeNull();
   });
 
   it("手机员工直接访问受限当期设置地址时不加载面板或读取配置", async () => {
     renderEmployeeSettings("/settings/config-center/business/business-period");
-    expect(await screen.findByRole("heading", { name: "业务规则" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "业务提醒" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "配置中心" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "业务规则" })).toBeNull();
     expect(screen.queryByText("统一业务周期")).toBeNull();
     expect(optionSetsApi.get).not.toHaveBeenCalledWith("BUSINESS_PERIOD");
   });

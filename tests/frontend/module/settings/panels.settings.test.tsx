@@ -369,6 +369,15 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeEnabled());
   });
 
+  it("编辑游戏类型时不能删除当前类型，取消后恢复", async () => {
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    const row = (await screen.findByText("原神")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "编辑原神" }));
+    expect(within(row).getByRole("button", { name: "删除" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(within(row).getByRole("button", { name: "删除" })).toBeEnabled();
+  });
+
   it("其他标签页刷新后提交仍使用编辑时的快照", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑王者荣耀" }));

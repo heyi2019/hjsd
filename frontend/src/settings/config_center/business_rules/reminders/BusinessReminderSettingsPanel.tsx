@@ -15,7 +15,7 @@ import {
 } from "./businessReminderConfig";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
-import { BusinessRegistrationForm, DateField, dateValueFromEvent, dateValueProps, ErrorBanner, PermissionButton, PermissionGate } from "../../../../shared/ui";
+import { BusinessRegistrationForm, ErrorBanner, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import "./BusinessReminderSettingsPanel.css";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 
@@ -87,9 +87,6 @@ export function BusinessReminderSettingsPanel() {
         labelCol={{ flex: "90px" }}
         wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={loading || write.pending || Boolean(error)}>
         <PermissionGate permission="option-set.manage">
-          <Form.Item name="profitStartDate" label="分润起算日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent} extra="按订单售出日期判断；此前订单无需配置分润，留空表示不限。">
-            <DateField />
-          </Form.Item>
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
               <Form.Item name="profitNotificationsEnabled" noStyle>

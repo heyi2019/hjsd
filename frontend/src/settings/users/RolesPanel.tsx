@@ -1,4 +1,4 @@
-import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
+import { Alert, Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "../../shared/api/roles.api";
 import { PERMISSION_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
@@ -6,9 +6,17 @@ import { ALL_PERMISSIONS } from "../../shared/state/session";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { BusinessActionModal, ConfirmButton, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
+import "./RolesPanel.css";
 
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
+const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
+  { name: "业务中心", codes: ["order.create", "order.update", "order.event.post", "installment.export"] },
+  { name: "客户中心", codes: ["customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
+  { name: "资金中心", codes: ["finance.read", "cashflow.export", "deposit.post", "finance.transfer", "finance.order.event.post", "payroll.read", "payroll.manage", "payroll.pay"] },
+  { name: "经营中心", codes: ["report.read", "report.export"] },
+  { name: "设置", codes: ["policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
+];
 
 export function RolesPanel() {
   const load = useCallback(() => rolesApi.list(), []);
@@ -30,41 +38,49 @@ export function RolesPanel() {
   if (permissions.some((permission) => permission === "payroll.manage" || permission === "payroll.pay") && !permissions.includes("payroll.read")) warnings.push("在工资页面操作还需要查看工资权限。");
   if (permissions.some((permission) => permission.startsWith("payroll.")) && !permissions.includes("finance.read")) warnings.push("进入工资页面还需要查看资金权限。");
   const [editing, setEditing] = useState<ManagedRole | null>(null);
+  const [copySource, setCopySource] = useState<string | undefined>();
   const [open, setOpen] = useState(false);
   const action = useAsyncAction();
-  const begin = (role?: ManagedRole, copy = false) => {
+  const begin = (role?: ManagedRole) => {
     action.clearError();
-    setEditing(role && !copy ? role : null);
-    form.setFieldsValue({ name: role && !copy ? roleName(role) : "", permissions: (role?.permissions ?? []).filter((code) => code !== "user.manage") });
+    setEditing(role ?? null);
+    setCopySource(undefined);
+    form.setFieldsValue({ name: role ? roleName(role) : "", permissions: (role?.permissions ?? []).filter((code) => code !== "user.manage") });
     setOpen(true);
   };
   const submit = (values: { name: string; permissions: string[] }) => action.run(async () => {
+    if (loading || error) return;
     const payload = { name: values.name.trim(), permissions: values.permissions ?? [] };
     if (editing) await rolesApi.update(editing.code, payload);
     else await rolesApi.create(payload);
     setOpen(false);
     await reload();
   });
-  return <Card title="角色与权限管理" extra={<PermissionButton permission="user.manage" type="primary" disabled={action.pending} onClick={() => begin()}>新建角色</PermissionButton>} loading={loading && !data}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置角色</h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
-    <Space direction="vertical" className="ui-control-full">
-      {(data ?? []).map((role) => <Space key={role.code} wrap>
-        <span>{roleName(role)}（{role.permissions.length} 项权限，{role.user_count ?? 0} 人使用{role.is_active === false ? "，已停用" : ""}）</span>
-        {role.code !== "ADMIN" && <PermissionButton permission="user.manage" disabled={action.pending} onClick={() => begin(role)}>编辑</PermissionButton>}
-        <PermissionButton permission="user.manage" disabled={action.pending} onClick={() => begin(role, true)}>复制</PermissionButton>
-        {role.code !== "ADMIN" && <ConfirmButton permission="user.manage" disabled={action.pending} title={role.is_active === false ? "启用角色" : "停用角色"} description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"} onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false); await reload(); }); }}>{role.is_active === false ? "启用" : "停用"}</ConfirmButton>}
-        <span title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}><ConfirmButton permission="user.manage" disabled={action.pending || loading || Boolean(error) || role.code === "ADMIN" || (role.user_count ?? 0) > 0} danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。" onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code); await reload(); }); }}>删除</ConfirmButton></span>
-      </Space>)}
-    </Space>
+    <Typography.Paragraph type="secondary">维护角色及其可使用的操作权限。</Typography.Paragraph>
+    <DataTable<ManagedRole> className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" page={1} pageSize={Math.max(data?.length ?? 0, 20)} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} columns={[
+      { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
+      { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => `${role.permissions.length} 项` },
+      { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
+      { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
+      { key: "actions", render: (_: unknown, role: ManagedRole) => <Space size={4} wrap>
+        {role.code !== "ADMIN" && <PermissionButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error)} onClick={() => begin(role)}>编辑</PermissionButton>}
+        {role.code !== "ADMIN" && <ConfirmButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error)} title={role.is_active === false ? "启用角色" : "停用角色"} description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"} onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false); await reload(); }); }}>{role.is_active === false ? "启用" : "停用"}</ConfirmButton>}
+        <span title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}><ConfirmButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error) || role.code === "ADMIN" || (role.user_count ?? 0) > 0} danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。" onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code); await reload(); }); }}>删除</ConfirmButton></span>
+      </Space> },
+    ]} />
     {!open && <ErrorBanner error={action.error} />}
-    <BusinessActionModal title={editing ? "编辑角色" : "新建角色"} open={open} onCancel={() => { if (!action.isPending()) setOpen(false); }} onOk={() => form.submit()} confirmLoading={action.pending} okText="保存" destroyOnHidden>
+    {open && <section role="region" aria-label={editing ? "编辑角色" : "新增角色"}>
       <ErrorBanner error={action.error} />
       <Form form={form} layout="vertical" onFinish={submit} disabled={action.pending} initialValues={{ permissions: [] }}>
-        <Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input maxLength={128} /></Form.Item>
-        <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter((permission) => permission !== "user.manage"))} /></Form.Item>
-        <Form.Item label="权限" name="permissions" extra="用户与角色管理仅系统管理员可操作。"><Checkbox.Group options={ALL_PERMISSIONS.filter((code) => code !== "user.manage").map((code) => ({ value: code, label: PERMISSION_LABEL[code] ?? code }))} /></Form.Item>
+        <div className="roles-editor-fields"><Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input maxLength={128} /></Form.Item>
+        <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear value={copySource} placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => { setCopySource(code); form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter((permission) => permission !== "user.manage")); }} /></Form.Item>
+        </div>
+        <Form.Item label="权限" name="permissions" extra="用户与角色管理仅系统管理员可操作。"><Checkbox.Group className="roles-permission-groups">{PERMISSION_GROUPS.map((group) => <div className="roles-permission-group" role="group" aria-label={group.name} key={group.name}><span className="roles-permission-group__title">{group.name}</span><div className="roles-permission-group__items">{ALL_PERMISSIONS.filter((code) => code !== "user.manage" && (group.codes.includes(code) || (group.name === "设置" && !PERMISSION_GROUPS.some((item) => item.codes.includes(code))))).map((code) => <Checkbox key={code} value={code}>{PERMISSION_LABEL[code] ?? code}</Checkbox>)}</div></div>)}</Checkbox.Group></Form.Item>
         {warnings.map((warning) => <Alert key={warning} type="warning" showIcon message={warning} />)}
+        <Space><PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error)}>保存</PermissionButton><PermissionButton permission="user.manage" disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton></Space>
       </Form>
-    </BusinessActionModal>
+    </section>}
   </Card>;
 }

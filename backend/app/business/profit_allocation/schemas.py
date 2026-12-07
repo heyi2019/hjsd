@@ -68,6 +68,19 @@ class ProfitRuleOut(ProfitRuleIn):
     id: int
 
 
+class ProfitRuleUpdateIn(ProfitRuleIn):
+    expected: ProfitRuleIn | None = None
+
+
+class ProfitStartDateOut(BaseModel):
+    start_date: date | None
+
+
+class ProfitStartDateUpdate(RequestModel):
+    start_date: date | None
+    expected_start_date: date | None
+
+
 class ProfitAllocationOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

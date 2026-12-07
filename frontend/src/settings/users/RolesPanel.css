@@ -1,0 +1,68 @@
+.roles-editor-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.roles-editor-fields > .ant-form-item {
+  width: min(220px, 100%);
+}
+
+.roles-editor-fields .ant-form-item-row {
+  flex-direction: column !important;
+}
+
+.roles-editor-fields .ant-form-item-label {
+  flex: none !important;
+  max-width: none !important;
+  overflow: visible !important;
+}
+
+.roles-editor-fields .ant-form-item-label > label {
+  white-space: nowrap;
+}
+
+.roles-permission-groups {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.roles-permission-group {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.roles-permission-group__title {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.roles-permission-group__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.roles-permission-group__items .ant-checkbox-wrapper {
+  margin-inline-start: 0;
+}
+
+@media (max-width: 640px) {
+  .roles-permission-group {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .roles-permission-group__items {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+}

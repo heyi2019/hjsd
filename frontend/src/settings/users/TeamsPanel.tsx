@@ -1,12 +1,12 @@
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input } from "antd";
+import { Card, Form, Input, Typography } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { teamsApi } from "../../shared/api/org.api";
 import type { Team } from "../../shared/api/types/org";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton } from "../../shared/ui";
+import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, StatusTag } from "../../shared/ui";
 
 export function TeamsPanel() {
   const [form] = Form.useForm();
@@ -19,39 +19,44 @@ export function TeamsPanel() {
   const rows = loadedRows ?? [];
   const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const submit = async (values: Record<string, string>) => {
-    if (createInFlight.current) return;
+    if (createInFlight.current || loading || error) return;
     createInFlight.current = true;
     setCreating(true);
     try {
       await teamsApi.create(values);
       appMessage.success("团队已创建");
       form.resetFields();
+      setEditorOpen(false);
       await reload();
     } catch (err) { appMessage.error(normalizeError(err).message); }
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
-  return <Card className="glass" title={<h3 className="ui-card-heading">团队管理</h3>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || Boolean(error)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
+    <Typography.Paragraph type="secondary">维护人员所属团队及其状态。</Typography.Paragraph>
     <DataTable<Team>
       mobileSummary={["name", "is_active"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}
       page={1}
-      pageSize={20}
+      pageSize={Math.max(rows.length, 20)}
       total={rows.length}
       onPageChange={() => undefined}
+      pagination={false}
       emptyText={error ? "团队数据不可用，请点击重新加载" : "暂无团队"}
       loading={loading}
       columns={[
         { title: "编码", dataIndex: "code" },
         { title: "团队名称", dataIndex: "name" },
         { title: "说明", dataIndex: "description" },
-        { title: "状态", dataIndex: "is_active", render: (value: boolean) => value ? "启用" : "停用" },
+        { title: "状态", dataIndex: "is_active", render: (value: boolean) => <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} /> },
         { title: "操作", key: "actions", render: (_: unknown, team: Team) => <ConfirmButton
               permission="user.manage"
               size="small"
+              disabled={loading || Boolean(error)}
               title={team.is_active ? "停用该团队" : "启用该团队"}
               description={team.is_active ? "停用后团队成员的数据范围将受影响。" : "启用后恢复该团队的数据范围。"}
               danger={team.is_active}
@@ -61,10 +66,11 @@ export function TeamsPanel() {
             </ConfirmButton> },
       ]}
     />
-    <BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
+    <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" rules={[{ required: true, message: "请输入团队名称" }]}><Input aria-label="团队名称" placeholder="团队名称" /></Form.Item>
       <Form.Item name="description"><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
-      <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>新增团队</PermissionButton>
-    </BusinessRegistrationForm>
+      <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>保存</PermissionButton>
+      <PermissionButton permission="user.manage" disabled={creating} onClick={() => { setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton>
+    </BusinessRegistrationForm></div>
   </Card>;
 }

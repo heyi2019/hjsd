@@ -24,6 +24,18 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it("编辑字典项时不能删除该项，取消后恢复", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "one", label: "选项甲" }, { value: "two", label: "选项乙" }] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<OptionDictionarySection code="TEST_DICT" title="测试字典" />, { user: "admin" });
+    const row = (await screen.findByText("选项甲")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "编辑" }));
+    expect(within(row).getByRole("button", { name: "删除" })).toBeDisabled();
+    expect(within(screen.getByText("选项乙").closest("tr")!).getByRole("button", { name: "删除" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(within(row).getByRole("button", { name: "删除" })).toBeEnabled();
+  });
   it("字典加载中和失败时不误显示空列表，重试后恢复", async () => {
     let reject!: (reason: Error) => void;
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);

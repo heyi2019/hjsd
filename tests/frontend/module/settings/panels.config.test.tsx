@@ -29,21 +29,69 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("保存分润起算日期时保留已有提醒配置", async () => {
-    const options = [{ value: "inventory_aging_days", label: "7" }, { value: "profit_notifications_enabled", label: "1" }];
-    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+  it("业务提醒不再显示分润起算日期", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
-    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    await screen.findByRole("button", { name: "保存配置" });
+    expect(screen.queryByLabelText("分润起算日期")).not.toBeInTheDocument();
+  });
+
+  it("保存业务提醒时保留分润规则中的起算日期", async () => {
+    const options = [{ value: "profit_start_date", label: "2026-10-16" }, { value: "inventory_aging_days", label: "7" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const button = await screen.findByRole("button", { name: "保存配置" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
+      options: expect.arrayContaining([{ value: "profit_start_date", label: "2026-10-16" }]), expected_options: options,
+    })));
+  });
+
+  it("保存分润起算日期时保留已有提醒配置", async () => {
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    vi.mocked(profitAllocationApi.updateStartDate).mockResolvedValue({ start_date: "2026-10-16" });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     const input = await screen.findByLabelText("分润起算日期");
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: "2026-10-16" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
     fireEvent.submit(input.closest("form")!);
-    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
-      options: expect.arrayContaining([{ value: "profit_start_date", label: "2026-10-16" }, { value: "inventory_aging_days", label: "7" }]),
-      expected_options: options,
-    })));
+    await waitFor(() => expect(profitAllocationApi.updateStartDate).toHaveBeenCalledWith("2026-10-16", null));
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+  });
+
+  it("起算日期发生并发冲突后须重新加载才能保存", async () => {
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValueOnce({ start_date: null }).mockResolvedValue({ start_date: "2026-10-17" });
+    vi.mocked(profitAllocationApi.updateStartDate).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "分润起算日期已被修改，请刷新后重试" } } });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    const button = await screen.findByRole("button", { name: "保存起算日期" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByText("分润起算日期已被修改，请刷新后重试")).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByLabelText("分润起算日期")).toHaveValue("2026-10-17"));
+    expect(button).toBeEnabled();
+  });
+
+  it("业务提醒发生并发冲突后须重新加载才能保存", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(optionSetsApi.update).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "提醒配置已被修改，请刷新后重试" } } });
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const button = await screen.findByRole("button", { name: "保存配置" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByText("提醒配置已被修改，请刷新后重试")).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   it("业务提醒读取失败时锁定保存按钮并提供重试入口（L1659）", async () => {
@@ -114,6 +162,27 @@ describe("BusinessReminderSettingsPanel", () => {
 });
 
 describe("CompanyProfitSettingsPanel", () => {
+  it("分润规则并发修改后保留草稿并要求重新选择规则", async () => {
+    vi.clearAllMocks();
+    const original = { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" };
+    vi.mocked(profitAllocationApi.rules).mockResolvedValueOnce([original]).mockResolvedValue([{ ...original, profit_rate: "35.00" }]);
+    vi.mocked(profitAllocationApi.updateRule).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "分润规则已被修改，请重新加载后编辑" } } });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
+    fireEvent.change(profit, { target: { value: "30" } });
+    await act(async () => { fireEvent.submit(profit.closest("form")!); });
+    expect(await screen.findByText("分润规则已被修改，请重新加载后编辑")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑规则二" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await screen.findByText(/盈利公司 35.00%/);
+    expect(profit).toHaveValue("30.00");
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
+    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
+  });
+
   it("保存规则期间不能切换到另一条规则", async () => {
     vi.clearAllMocks();
     const rules = [
@@ -154,7 +223,7 @@ describe("CompanyProfitSettingsPanel", () => {
     await act(async () => { fireEvent.submit(profit.closest("form")!); });
     await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(2, {
       rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: "2026-12-31", profit_rate: "40", loss_rate: "50",
-    }));
+    }, { rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" }));
     fireEvent.click(screen.getByRole("button", { name: "新增有效期" }));
     fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2027-01-01" } });
     fireEvent.keyDown(screen.getByLabelText("开始日期"), { key: "Enter", code: "Enter" });

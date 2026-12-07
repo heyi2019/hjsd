@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -54,15 +54,15 @@ describe("UsersPanel：用户管理动作", () => {
       { code: "CUSTOM_1", name: "测试角色", permissions: [], system: false, is_active: true, user_count: 2 },
     ] });
     renderLight(<RolesPanel />, { user: "admin" });
-    const operator = (await screen.findByText(/业务经办人/)).closest(".ant-space") as HTMLElement;
+    const operator = (await screen.findByText("业务经办人")).closest("tr") as HTMLElement;
     await ui.click(within(operator).getByRole("button", { name: "编辑" }));
-    expect(within(screen.getByRole("dialog")).getByDisplayValue("业务经办人")).toBeInTheDocument();
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: /取消|Cancel/ }));
+    expect(within(screen.getByRole("region", { name: "编辑角色" })).getByDisplayValue("业务经办人")).toBeInTheDocument();
+    await ui.click(within(screen.getByRole("region", { name: "编辑角色" })).getByRole("button", { name: "取消" }));
     expect(within(operator).getByRole("button", { name: "删除" })).toBeEnabled();
-    const custom = (await screen.findByText(/测试角色/)).closest(".ant-space") as HTMLElement;
+    const custom = (await screen.findByText("测试角色")).closest("tr") as HTMLElement;
     expect(within(custom).getByRole("button", { name: "停用" })).toBeInTheDocument();
     expect(within(custom).getByRole("button", { name: "删除" })).toBeDisabled();
-    const administrator = (await screen.findByText(/系统管理员/)).closest(".ant-space") as HTMLElement;
+    const administrator = (await screen.findByText("系统管理员")).closest("tr") as HTMLElement;
     expect(within(administrator).queryByRole("button", { name: "停用" })).not.toBeInTheDocument();
     expect(within(administrator).getByRole("button", { name: "删除" })).toBeDisabled();
   });
@@ -102,20 +102,50 @@ describe("UsersPanel：用户管理动作", () => {
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(screen.getByRole("button", { name: "删除" })).toBeEnabled());
   });
+  it("角色列表刷新失败时禁用旧角色的操作", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_1", name: "旧角色", permissions: [], system: false, is_active: true, user_count: 0 }] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await screen.findByText("旧角色");
+    vi.mocked(client.api).get.mockRejectedValue(new Error("角色刷新失败"));
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getByText("角色刷新失败")).toBeInTheDocument());
+    for (const name of ["编辑", "停用", "删除"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+  });
   it("可以复制已有角色并保存新角色的权限", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "OPERATOR", name: "OPERATOR", permissions: ["customer.read"], system: true }] });
     renderLight(<RolesPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "复制" }));
-    const dialog = screen.getByRole("dialog");
+    await screen.findByText("业务经办人");
+    expect(screen.queryByRole("button", { name: "复制" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const dialog = screen.getByRole("region", { name: "新增角色" });
+    await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));
+    await ui.click(await screen.findByText("业务经办人", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read"] }));
   });
+  it("切换复制角色时不保留上一次选择的来源", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [
+      { code: "CUSTOM_A", name: "客户角色", permissions: ["customer.read"], system: false },
+      { code: "CUSTOM_B", name: "资金角色", permissions: ["finance.read"], system: false },
+    ] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(editor.getByRole("combobox", { name: "复制已有角色权限" }));
+    await ui.click(await screen.findByText("客户角色", { selector: ".ant-select-item-option-content" }));
+    await ui.click(editor.getByRole("combobox", { name: "复制已有角色权限" }));
+    await ui.click(await screen.findByText("资金角色", { selector: ".ant-select-item-option-content" }));
+    expect(editor.getByRole("checkbox", { name: "查看资金" })).toBeChecked();
+    expect(editor.getByRole("checkbox", { name: "查看客户" })).not.toBeChecked();
+    expect(editor.queryByText("客户角色")).not.toBeInTheDocument();
+    expect(editor.getByText("资金角色", { selector: ".ant-select-selection-item" })).toBeInTheDocument();
+  });
   it("权限缺少必要查看权限时提示管理员", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [] });
     renderLight(<RolesPanel />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "新建角色" }));
-    const dialog = screen.getByRole("dialog");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const dialog = screen.getByRole("region", { name: "新增角色" });
     await ui.click(within(dialog).getByRole("checkbox", { name: "导出客户" }));
     expect(within(dialog).getByText("导出客户还需要查看客户权限。")).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("checkbox", { name: "查看客户" }));
@@ -137,11 +167,38 @@ describe("UsersPanel：用户管理动作", () => {
     expect(installmentExport).toBeChecked();
     expect(cashflowExport).not.toBeChecked();
   });
+  it("按业务板块分组并保存不同板块的权限", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.type(editor.getByLabelText("角色名称"), "跨板块角色");
+    for (const [group, permission] of [["业务中心", "新建订单"], ["客户中心", "查看客户"], ["资金中心", "查看资金"], ["经营中心", "查看报表"], ["设置", "管理字段配置"]]) {
+      await ui.click(within(editor.getByRole("group", { name: group })).getByRole("checkbox", { name: permission }));
+    }
+    await ui.click(editor.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", expect.objectContaining({ name: "跨板块角色", permissions: expect.arrayContaining(["order.create", "customer.read", "finance.read", "report.read", "field-definition.manage"]) })));
+  });
+  it("编辑角色时回显已有权限并保留其他板块的选择", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_EDIT", name: "现有角色", permissions: ["customer.read", "finance.read"], system: false, is_active: true }] });
+    vi.mocked(client.api).put.mockResolvedValue({ data: {} });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    expect(editor.getByRole("checkbox", { name: "查看客户" })).toBeChecked();
+    expect(editor.getByRole("checkbox", { name: "查看资金" })).toBeChecked();
+    await ui.click(editor.getByRole("checkbox", { name: "查看客户" }));
+    await ui.click(editor.getByRole("checkbox", { name: "查看报表" }));
+    await ui.click(editor.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
+    const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
+    expect(payload.permissions).not.toContain("customer.read");
+  });
   it("客户和合作方操作缺少对应查看权限时提示", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [] });
     renderLight(<RolesPanel />, { user: "admin" });
-    await ui.click(screen.getByRole("button", { name: "新建角色" }));
-    const dialog = screen.getByRole("dialog");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const dialog = screen.getByRole("region", { name: "新增角色" });
     await ui.click(within(dialog).getByRole("checkbox", { name: "新建客户" }));
     await ui.click(within(dialog).getByRole("checkbox", { name: "管理合作方" }));
     expect(within(dialog).getByText("在客户档案页面操作还需要查看客户权限。")).toBeInTheDocument();
@@ -170,6 +227,7 @@ describe("UsersPanel：用户管理动作", () => {
     ] : [] }) as never);
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
     await ui.click(screen.getByRole("combobox", { name: "角色" }));
     expect(await screen.findByText("普通员工")).toBeInTheDocument();
     optionSpy.mockRestore();
@@ -190,10 +248,11 @@ describe("UsersPanel：用户管理动作", () => {
     ] : [] }) as never);
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
     await ui.type(screen.getByPlaceholderText("用户名"), "test-user");
     await ui.type(screen.getByPlaceholderText("姓名"), "测试员工");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
-    await ui.click(screen.getByRole("button", { name: "新增用户" }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("请选择可用角色")).toBeInTheDocument();
     expect(vi.mocked(client.api).post).not.toHaveBeenCalled();
   });
@@ -205,6 +264,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     if (editing) await ui.click(screen.getByRole("button", { name: /编辑/ }));
+    else await ui.click(screen.getByRole("button", { name: "新增" }));
     const container = editing ? within(screen.getByRole("dialog", { name: "编辑用户：业务同事" })) : within(screen.getByPlaceholderText("用户名").closest("form") as HTMLElement);
     const input = container.getByRole("combobox", { name: field });
     await ui.click(input);
@@ -218,10 +278,18 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
     expect(screen.queryByText("暂无用户")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新增用户" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     finish({ data: [user] });
     expect(await screen.findByText("operator01")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新增用户" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
+  });
+  it("已有人员刷新失败时禁用旧记录的操作", async () => {
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    vi.mocked(client.api).get.mockRejectedValue(new Error("人员刷新失败"));
+    act(() => window.dispatchEvent(new StorageEvent("storage", { key: "hj.reference-data-changed", newValue: JSON.stringify({ resource: "employees" }) })));
+    await waitFor(() => expect(screen.getByText("人员刷新失败")).toBeInTheDocument());
+    for (const name of ["编辑", "停用", "重置密码"]) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
   it("FE-090：开发态角色不在服务端人员列表时给出明确说明", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
@@ -249,10 +317,11 @@ describe("UsersPanel：用户管理动作", () => {
     vi.mocked(client.api).post.mockReturnValueOnce(new Promise(() => {}));
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
     await ui.type(screen.getByPlaceholderText("用户名"), "newuser");
     await ui.type(screen.getByPlaceholderText("姓名"), "新同事");
     await ui.type(screen.getByPlaceholderText("初始密码（至少 8 位）"), "password123");
-    await ui.click(screen.getByRole("button", { name: /新增用户/ }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledTimes(1));
     expect(screen.getByPlaceholderText("用户名")).toBeDisabled();
     expect(screen.getByPlaceholderText("姓名")).toBeDisabled();
@@ -345,7 +414,7 @@ describe("UsersPanel：用户管理动作", () => {
   it("接口异常时禁用新增用户并展示错误重试态", async () => {
     vi.mocked(client.api).get.mockRejectedValue(new Error("拉取失败"));
     renderLight(<UsersPanel />, { user: "admin" });
-    const addBtn = await screen.findByRole("button", { name: /新增用户/ });
+    const addBtn = await screen.findByRole("button", { name: /新增/ });
     await waitFor(() => expect(addBtn).toBeDisabled());
     expect(screen.getByText(/拉取失败/)).toBeInTheDocument();
   });
@@ -353,7 +422,8 @@ describe("UsersPanel：用户管理动作", () => {
   it("新增用户空提交被必填校验拦截并显示字段级错误（L1743）", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
-    await ui.click(screen.getByRole("button", { name: /新增用户/ }));
+    await ui.click(screen.getByRole("button", { name: /新增/ }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
     // 必填校验拦截：出现字段级错误标记，且不发创建请求
     await waitFor(() => expect(document.querySelector(".ant-form-item-explain-error")).toBeTruthy());
     expect(vi.mocked(client.api).post).not.toHaveBeenCalledWith("/users", expect.any(Object));

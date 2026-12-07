@@ -1,0 +1,35 @@
+import { Form } from "antd";
+import dayjs from "dayjs";
+import { useCallback, useEffect } from "react";
+import { profitAllocationApi } from "../../../../shared/api/profitAllocation.api";
+import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
+import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
+import { BusinessRegistrationForm, DateField, dateValueFromEvent, dateValueProps, ErrorBanner, PermissionButton } from "../../../../shared/ui";
+import { appMessage } from "../../../../shared/ui/appFeedback";
+
+export function ProfitStartDateSettings() {
+  const [form] = Form.useForm<{ startDate: string }>();
+  const load = useCallback(() => profitAllocationApi.startDate(), []);
+  const { data, loading, error, reload } = useSettingsResource(load);
+  const write = useAsyncAction();
+  const needsReload = write.error?.code === "VERSION_CONFLICT";
+  useEffect(() => { if (data) form.setFieldsValue({ startDate: data.start_date ?? "" }); }, [data, form]);
+  const save = ({ startDate }: { startDate?: string }) => write.run(async () => {
+    if (!data || loading || error || needsReload) return;
+    await profitAllocationApi.updateStartDate(startDate || null, data.start_date);
+    appMessage.success("分润起算日期已保存");
+    await reload();
+  });
+  return <section className="company-profit-settings__start-date">
+    <ErrorBanner error={write.error ?? error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
+    <BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={loading || write.pending || Boolean(error) || needsReload}>
+      <Form.Item name="startDate" label="分润起算日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent} extra="按订单售出日期判断；此前订单无需配置分润，留空表示不限。"><DateField onBlur={(event) => {
+        if (!(event.currentTarget instanceof HTMLInputElement)) return;
+        const value = event.currentTarget.value.trim();
+        if (!value) form.setFieldValue("startDate", undefined);
+        else if (dayjs(value).isValid() && dayjs(value).format("YYYY-MM-DD") === value) form.setFieldValue("startDate", value);
+      }} /></Form.Item>
+      <PermissionButton permission="policy.manage" type="primary" htmlType="submit" loading={write.pending} disabled={!data || loading || Boolean(error) || needsReload}>保存起算日期</PermissionButton>
+    </BusinessRegistrationForm>
+  </section>;
+}

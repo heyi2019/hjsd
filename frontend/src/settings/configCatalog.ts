@@ -135,6 +135,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     label: "业务提醒",
     summary: "工作台库存、分润与逾期合约提醒规则",
     group: "BUSINESS",
+    permission: "option-set.manage",
     entityTypes: [],
     optionSetCodes: ["BUSINESS_OVERVIEW_REMINDERS"],
   },
@@ -149,7 +150,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   },
   {
     key: "company-profit",
-    label: "分润规则设置",
+    label: "分润规则",
     summary: "按有效期设置分润规则和公司比例",
     group: "BUSINESS",
     permission: "policy.manage",

@@ -1,6 +1,4 @@
-import { Card } from "antd";
 import { useState } from "react";
-import { SETTINGS_ITEMS } from "../configCatalog";
 import { StatusTag } from "../../shared/ui/index";
 import { PANEL_REGISTRY } from "../panels/panelRegistry";
 import { useConfigGroups } from "./useConfigGroups";
@@ -27,9 +25,7 @@ export function ConfigCenterPanel() {
         ))}
       </nav>
       <section className="config-center__content" data-testid="center-content">
-        <Card className="glass" title={<h2 className="ui-card-heading">{SETTINGS_ITEMS.find((item) => item.key === selected)?.label ?? "配置"}</h2>}>
-          {PANEL_REGISTRY[selected]?.(setSelected)}
-        </Card>
+        {PANEL_REGISTRY[selected]?.(setSelected)}
       </section>
     </div>
   );

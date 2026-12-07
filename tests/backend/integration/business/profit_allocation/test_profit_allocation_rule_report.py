@@ -144,6 +144,19 @@ def test_rule_one_grouped_form_uses_selected_remainder_recipient(seeded_client, 
     assert view["remainder_recipient"] == {"allocation_type": "SELL", "user_id": 1}
 
 
+def test_rule_update_rejects_stale_snapshot(seeded_client, seeded_db, headers):
+    url = "/api/profit-allocation/rules"
+    original = next(rule for rule in seeded_client.get(url, headers=headers).json() if rule["rule_type"] == "profit_allocation_rule_02")
+    snapshot = {key: original[key] for key in ("rule_type", "starts_on", "ends_on", "profit_rate", "loss_rate")}
+    first = {**snapshot, "profit_rate": "35", "expected": snapshot}
+    assert seeded_client.put(f"{url}/{original['id']}", headers=headers, json=first).status_code == 200
+    stale = seeded_client.put(f"{url}/{original['id']}", headers=headers, json={**snapshot, "loss_rate": "45", "expected": snapshot})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+    current = next(rule for rule in seeded_client.get(url, headers=headers).json() if rule["id"] == original["id"])
+    assert current["profit_rate"] == "35.00" and current["loss_rate"] == "50.00"
+
+
 def test_rule_effective_periods_cannot_overlap_and_preserve_sale_time_rates(seeded_client, seeded_db, headers):
     url = "/api/profit-allocation/rules"
     initial = seeded_client.get(url, headers=headers)

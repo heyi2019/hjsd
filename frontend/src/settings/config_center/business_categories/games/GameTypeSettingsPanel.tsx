@@ -1,7 +1,7 @@
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
+import { Card, Checkbox, Form, Input, Space, Switch } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gameTypesApi } from "../../../../shared/api/misc.api";
@@ -177,11 +177,12 @@ export function GameTypeSettingsPanel() {
               permission="order-type.manage"
               size="small"
               danger
-              disabled={busy || unavailable}
+              disabled={busy || unavailable || (editorOpen && editingId === row.id)}
               title={`删除游戏类型「${row.name}」？`}
               description="删除后不可恢复；默认游戏类型需先取消默认。"
               okText="删除"
               onConfirm={async () => {
+                if (editorOpen && editingId === row.id) return;
                 await run(() => gameTypesApi.remove(row.id));
               }}
             >
@@ -196,9 +197,6 @@ export function GameTypeSettingsPanel() {
   return (
     <section className="game-type-settings-panel">
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
-      <Typography.Paragraph type="secondary">
-        新建订单和账号时使用这里的标准选项，支持模糊搜索；每个游戏类型可配置对应的渠道／区服。勾选默认后，新建表单会自动带出该类型。默认项不能停用。
-      </Typography.Paragraph>
       <Card className="glass game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}

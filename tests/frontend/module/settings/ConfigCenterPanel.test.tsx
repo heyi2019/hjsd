@@ -257,8 +257,8 @@ describe("ConfigCenterPanel", () => {
 
     const content = screen.getByTestId("center-content");
     expect(await within(content).findByText("KU_00021")).toBeInTheDocument();
-    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
-    expect(within(content).getAllByText("编号序列")).toHaveLength(1);
+    expect(content.querySelectorAll(".ant-card")).toHaveLength(0);
+    expect(within(content).queryByRole("heading", { name: "编号序列" })).not.toBeInTheDocument();
   });
 
   it("点击业务提醒后展示库存阈值和提醒开关", async () => {
@@ -280,8 +280,8 @@ describe("ConfigCenterPanel", () => {
     await ui.click(screen.getByTestId("center-nav-business-reminders"));
 
     const content = screen.getByTestId("center-content");
-    expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
-    expect(within(content).getAllByText("业务提醒")).toHaveLength(1);
+    expect(content.querySelectorAll(".ant-card")).toHaveLength(0);
+    expect(within(content).queryByRole("heading", { name: "业务提醒" })).not.toBeInTheDocument();
   });
 
   it("点击顶部页签切换到对应现有页面（业务类型 → 列表字段）", async () => {
@@ -298,7 +298,7 @@ describe("ConfigCenterPanel", () => {
     for (const [key, title] of [["intermediary-platforms", "中介业务配置"], ["counterparty-profile", "合作方建档"]]) {
       await ui.click(screen.getByTestId(`center-nav-${key}`));
       expect(screen.getByTestId(`center-nav-${key}`)).toHaveClass("config-center__item--active");
-      expect(within(screen.getByTestId("center-content")).getAllByText(title)).toHaveLength(1);
+      expect(within(screen.getByTestId("center-content")).queryByRole("heading", { name: title })).not.toBeInTheDocument();
     }
   });
 
@@ -308,6 +308,7 @@ describe("ConfigCenterPanel", () => {
     expect(await screen.findByTestId("center-nav-order-types")).toBeInTheDocument();
     // 有权限项被隐藏
     expect(screen.queryByTestId("center-nav-form-fields")).toBeNull();
+    expect(screen.queryByTestId("center-nav-business-reminders")).toBeNull();
     expect(screen.getByText("字段配置")).toBeInTheDocument();
   });
 });

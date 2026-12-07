@@ -53,6 +53,43 @@ class TestGetAndListOrders:
         cleared = seeded_client.put(url, headers=headers, json={"options": current, "expected_options": saved.json()["options"]})
         assert cleared.status_code == 200, cleared.text
 
+    def test_profit_rule_start_date_can_be_changed_without_overwriting_reminders(self, seeded_client, seeded_db, headers):
+        from sqlalchemy import select
+        from app.domain.foundation import AuditLog
+        from app.domain.options import OptionSet
+
+        row = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+        if row is None:
+            row = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, created_by="pytest", updated_by="pytest")
+            seeded_db.add(row)
+        row.options = [{"value": "inventory_aging_days", "label": "7"}]
+        seeded_db.commit()
+        url = "/api/profit-allocation/start-date"
+        manager = {"X-Dev-User": "auditor"}
+        assert seeded_client.get(url, headers=manager).json() == {"start_date": None}
+        saved = seeded_client.put(url, headers=manager, json={"start_date": "2026-10-16", "expected_start_date": None})
+        assert saved.status_code == 200, saved.text
+        assert saved.json() == {"start_date": "2026-10-16"}
+        audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "profit_allocation_rule", AuditLog.entity_id == "start_date"))
+        assert audit is not None and audit.after_json["profit_start_date"] == "2026-10-16"
+        seeded_db.refresh(row)
+        assert {item["value"]: item["label"] for item in row.options} == {"inventory_aging_days": "7", "profit_start_date": "2026-10-16"}
+        assert seeded_client.put(url, headers=manager, json={"start_date": None, "expected_start_date": None}).status_code == 409
+        assert seeded_client.put(url, headers=manager, json={"start_date": "2026-02-30", "expected_start_date": "2026-10-16"}).status_code == 422
+        assert seeded_client.get(url, headers={"X-Dev-User": "viewer"}).status_code == 403
+        assert seeded_client.put(url, headers={"X-Dev-User": "viewer"}, json={"start_date": None, "expected_start_date": "2026-10-16"}).status_code == 403
+        assert seeded_client.put(url, headers=manager, json={"start_date": None, "expected_start_date": "2026-10-16"}).status_code == 200
+
+    def test_profit_start_date_can_be_set_when_reminder_config_is_missing(self, seeded_client, seeded_db, headers):
+        from sqlalchemy import delete
+        from app.domain.options import OptionSet
+
+        seeded_db.execute(delete(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+        seeded_db.commit()
+        response = seeded_client.put("/api/profit-allocation/start-date", headers=headers, json={"start_date": "2026-10-16", "expected_start_date": None})
+        assert response.status_code == 200, response.text
+        assert seeded_client.get("/api/profit-allocation/start-date", headers=headers).json() == {"start_date": "2026-10-16"}
+
     def test_profit_start_date_excludes_earlier_sales_from_pending(self, seeded_client, seeded_db, headers):
         from app.business.profit_allocation.ledger_status import matching_allocation_orders
         from app.domain.options import OptionSet

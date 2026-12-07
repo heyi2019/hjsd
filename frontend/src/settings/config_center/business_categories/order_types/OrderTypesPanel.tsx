@@ -115,14 +115,7 @@ export function OrderTypesPanel() {
         onPageChange={() => undefined}
         pagination={false}
      />
-      <PermissionGate
-        permission="order-type.manage"
-        fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
-      >
-        <Typography.Paragraph type="secondary">
-          业务类型固定为回收、提号和代挂。「零本金」表示该业务不垫付本金（如代挂），登记本金支出会被拒绝。
-        </Typography.Paragraph>
-      </PermissionGate>
+      {!can("order-type.manage") && <Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
       </Card>
       <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
         <ErrorBanner error={editAction.error} />

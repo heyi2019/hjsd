@@ -8,7 +8,7 @@ from typing import Iterable
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
@@ -77,6 +77,7 @@ def rules_for_orders(
 def save_rule(
     session: Session, *, rule_type: str, starts_on: date | None, ends_on: date | None,
     profit_rate: Decimal | None, loss_rate: Decimal | None, actor: str, rule_id: int | None = None,
+    expected: dict | None = None,
 ) -> ProfitAllocationRule:
     if rule_type not in {"profit_allocation_rule_01", "profit_allocation_rule_02"}:
         raise Validation("分润规则类型无效")
@@ -93,6 +94,10 @@ def save_rule(
     row = next((rule for rule in rules if rule.id == rule_id), None) if rule_id is not None else None
     if rule_id is not None and row is None:
         raise NotFound("分润规则不存在")
+    if row is not None and expected is not None:
+        session.refresh(row)
+        if any(getattr(row, key) != expected[key] for key in ("rule_type", "starts_on", "ends_on", "profit_rate", "loss_rate")):
+            raise Conflict("分润规则已被修改，请重新加载后编辑", code=ErrorCode.VERSION_CONFLICT)
     for other in rules:
         if row is not None and other.id == row.id:
             continue

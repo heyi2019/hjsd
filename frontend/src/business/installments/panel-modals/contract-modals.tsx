@@ -83,7 +83,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       >
         <DateField />
       </CfgItem>
-      <CfgItem name="note" label="换绑凭证" rules={[{ required: true }]}>
+      <CfgItem name="note" label="换绑凭证" rules={[{ required: true, whitespace: true, message: "请填写换绑凭证" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>

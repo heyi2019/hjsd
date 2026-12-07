@@ -202,6 +202,12 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   const flowsBefore = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   await row.getByRole("button", { name: "换绑交付" }).click();
   const delivery = page.getByRole("dialog", { name: `换绑交付 · ${installment.inst_no}` });
+  let deliveryRequests = 0;
+  page.on("request", r => { if (r.url().endsWith(`/installments/${installment.id}/deliver`) && r.method() === "POST") deliveryRequests += 1; });
+  await delivery.getByLabel("换绑凭证").fill("   ");
+  await delivery.getByRole("button", { name: "确认交付" }).click();
+  await expect(delivery.getByText("请填写换绑凭证")).toBeVisible();
+  expect(deliveryRequests).toBe(0);
   await delivery.getByLabel("换绑凭证").fill("页面联调交付凭证");
   const delivered = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/deliver`) && r.request().method() === "POST");
   await delivery.getByRole("button", { name: "确认交付" }).click();

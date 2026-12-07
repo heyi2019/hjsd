@@ -461,6 +461,10 @@ describe("InstallmentsPanel：动作与减免", () => {
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).not.toHaveBeenCalled());
+      await ui.type(within(modal).getByLabelText("换绑凭证"), "   ");
+      await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
+      expect(await within(modal).findByText("请填写换绑凭证")).toBeVisible();
+      expect(vi.mocked(installmentsApi.deliver)).not.toHaveBeenCalled();
     });
 
     it("交付前可以登记退款并终止分期", async () => {

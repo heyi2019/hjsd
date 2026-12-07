@@ -317,6 +317,17 @@ class TestInstallmentsApi:
             seeded_db, contract.id, amount=Decimal("500"), paid_on=TODAY,
             period_no=1, actor="pytest",
         )
+        blank = seeded_client.post(
+            f"/api/installments/{contract.id}/deliver",
+            json={"delivered_on": TODAY.isoformat(), "note": "  \t "}, headers=headers,
+        )
+        assert blank.status_code == 422, blank.text
+        assert blank.json()["code"] == "DELIVERY_CONDITION_UNMET"
+        seeded_db.refresh(contract)
+        assert contract.status == InstallmentStatus.SETTLED.value
+        assert not seeded_db.scalars(select(OrderEvent).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == EventType.DELIVER.value,
+        )).all()
         response = seeded_client.post(
             f"/api/installments/{contract.id}/deliver",
             json={

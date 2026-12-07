@@ -72,11 +72,16 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     } as never);
     renderConsignment();
     expect(await screen.findByText(/上架记录读取失败/)).toBeInTheDocument();
+    expect(screen.getByText("上架记录不可用，请重新加载")).toBeVisible();
+    expect(screen.queryByText("暂无上架记录")).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "确认上架" })).toBeDisabled();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText(/上架记录读取失败/)).not.toBeInTheDocument());
     expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeEnabled();
+    expect(screen.getByText("暂无上架记录")).toBeVisible();
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(22, { fresh: true });
   });
 
   it("后端未返回上架状态时提示重试，不能当作空记录继续上架", async () => {

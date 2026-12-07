@@ -223,7 +223,7 @@ describe("InventoryPanel：写入与长路径", () => {
     fireEvent.submit(platform.closest("form")!);
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
     rerender(<OrderConsignmentModal account={account} orderId={22} onClose={onClose} onCreated={onCreated} />);
-    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(22));
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(22, { fresh: true }));
     await act(async () => finish({} as never));
     expect(onClose).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: account.id }), 21);

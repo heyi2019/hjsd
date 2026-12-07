@@ -76,7 +76,7 @@ export function OrderConsignmentModal(props: {
   }, [actionKey, employeesRequest, session]);
 
   const refreshListed = async (orderId: number, generation: number) => {
-    const detail = await ordersApi.executionDetail(orderId);
+    const detail = await ordersApi.executionDetail(orderId, { fresh: true });
     if (!requestGeneration.isCurrent(generation)) return;
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
@@ -140,7 +140,7 @@ export function OrderConsignmentModal(props: {
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
-    if (!account || !configReady || platformResource.loading || platformResource.error) return;
+    if (!account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady || listingKey.current !== actionKey) return;
     if (!values.platform_ids) return;
     if (!sourceOrderId) {
       setError({ message: "当前账号没有可关联的来源订单，无法登记寄售" });
@@ -197,7 +197,7 @@ export function OrderConsignmentModal(props: {
       onCancel={close}
       footer={
         <CompactActions onCancel={close} divider={false}>
-          <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={!configReady || platformResource.loading || Boolean(platformResource.error)} onClick={() => form.submit()}>
+          <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={!configReady || platformResource.loading || Boolean(platformResource.error) || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey} onClick={() => form.submit()}>
             确认上架
           </PermissionButton>
         </CompactActions>
@@ -256,6 +256,7 @@ export function OrderConsignmentModal(props: {
             <DataTable<ListedPlatform>
               className="inventory-consignment-records-table"
               size="small"
+              loading={listingLoading}
               pagination={false}
               rowKey="key"
               rows={listed}
@@ -264,7 +265,7 @@ export function OrderConsignmentModal(props: {
               total={listed.length}
               onPageChange={() => undefined}
               scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
-              emptyText="暂无上架记录"
+              emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
               columns={[
                 { title: "上架平台", dataIndex: "platform", render: (value: string, row: ListedPlatform) => row.platformLabel ?? value },
                 { title: "寄售价格", dataIndex: "price", width: 120, align: "right", render: (value: number | string | null) => value == null ? "-" : <MoneyText value={value} tone="plain" /> },

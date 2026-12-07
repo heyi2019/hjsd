@@ -839,7 +839,8 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     from app.domain.trade_models.order import Order, OrderEvent
     original = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": f"cancel-{order_type}-{resell}"})
-    post_event(seeded_db, original.id, event_type="BUY", amount="30", occurred_on=date(2026, 10, 17), actor="pytest")
+    post_event(seeded_db, original.id, event_type="BUY", amount="30" if order_type != "HS" or resell else "0",
+               occurred_on=date(2026, 10, 17), actor="pytest")
     sale, _ = post_event(seeded_db, original.id, event_type="SELL", sale_mode="FULL", amount="50",
                          occurred_on=date(2026, 10, 18), actor="pytest")
     post_event(seeded_db, original.id, event_type="CANCEL", amount="50", offset_event_id=sale.id,
@@ -866,6 +867,23 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     events = book.create_sheet("操作明细")
     for cells in source["操作明细"].values:
         events.append([cell.replace(original.order_no, target) if isinstance(cell, str) else cell for cell in cells])
+    event_headers = [cell.value for cell in events[1]]
+    buy_row = next(row for row in events.iter_rows(min_row=2) if "-EV-BUY-" in str(row[event_headers.index("事件号")].value))
+    original_amount = buy_row[event_headers.index("金额")].value
+    buy_row[event_headers.index("金额")].value = None
+    blank = BytesIO()
+    book.save(blank)
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers,
+        data={"existing": "skip", "sections": "events"},
+        files={"file": ("订单.xlsx", blank.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert preview.status_code == 200, preview.text
+    assert any("买入金额" in error["message"] for error in preview.json()["detail_errors"])
+    rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+        data={"existing": "skip", "sections": "events"},
+        files={"file": ("订单.xlsx", blank.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert rejected.status_code == 422, rejected.text
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == target)) is None
+    buy_row[event_headers.index("金额")].value = original_amount
     output = BytesIO()
     book.save(output)
     result = seeded_client.post("/api/order-imports/execute", headers=headers,

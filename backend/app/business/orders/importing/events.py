@@ -73,6 +73,8 @@ def import_events(
         seen.add(event_no)
         if event_type == "CANCEL" and not row.get("金额", "").strip():
             raise Validation("请填写实际退款金额；无退款时填写 0", details=details)
+        if event_type == "BUY" and not row.get("金额", "").strip():
+            raise Validation("请填写实际买入金额；零成本时填写 0", details=details)
         try:
             amount = to_money(row.get("金额", "") or "0")
             raw_date = row.get("动作时间", "").strip()

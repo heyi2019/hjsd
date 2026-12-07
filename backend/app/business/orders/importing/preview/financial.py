@@ -49,6 +49,8 @@ def validate_financial_details(
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "events" and EVENT_CODES.get(item.get("动作", "").strip().upper()) == "CANCEL" and not item.get("金额", "").strip():
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "请填写实际退款金额；无退款时填写 0"})
+            if name == "events" and EVENT_CODES.get(item.get("动作", "").strip().upper()) == "BUY" and not item.get("金额", "").strip():
+                detail_errors.append({"sheet": sheet, "row": row_number, "message": "请填写实际买入金额；零成本时填写 0"})
             if name == "cashflows" and direction_for_cashflow_number(item.get("方向", ""), item.get("流水号", "")) is None:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "流水号须与收入或支出方向对应"})
             if name == "cashflows":

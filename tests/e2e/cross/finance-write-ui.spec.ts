@@ -584,6 +584,12 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
+  let paymentRequests = 0;
+  page.on("request", r => { if (r.url().endsWith(`/installments/${installment.id}/payments`) && r.method() === "POST") paymentRequests += 1; });
+  await payment.getByLabel("本次实收").fill("0.00");
+  await payment.getByRole("button", { name: "确认收款" }).click();
+  await expect(payment.getByText("本次实收必须大于 0").first()).toBeVisible();
+  expect(paymentRequests).toBe(0);
   await payment.getByLabel("本次实收").fill("50");
   await payment.locator('.ant-form-item:has(.ant-form-item-label:has-text("本次收款账户")) .ant-select-selector').click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();

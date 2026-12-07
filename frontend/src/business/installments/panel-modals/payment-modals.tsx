@@ -5,7 +5,7 @@ import { useReferenceList } from "../../../shared/hooks/useReferenceList";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
-import { requiredMoneyRules } from "../../../shared/lib/validators";
+import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
@@ -36,7 +36,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
   const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;
   const mobile = useMobileViewport();
   const amountField = (
-    <CfgItem name="amount" label="本次实收" rules={requiredMoneyRules("本次实收")}>
+    <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
       <MoneyInput />
     </CfgItem>
   );
@@ -148,7 +148,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       }
       testIdSuffix="installment-waive"
     >
-      <CfgItem name="amount" label="减免金额" rules={requiredMoneyRules("减免金额")}>
+      <CfgItem name="amount" label="减免金额" rules={requiredPositiveMoneyRules("减免金额")}>
         <MoneyInput />
       </CfgItem>
       <CfgItem

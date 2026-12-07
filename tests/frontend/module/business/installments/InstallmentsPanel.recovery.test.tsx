@@ -279,6 +279,19 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       expect(screen.getByRole("button", { name: /登记违约/ })).toBeDisabled();
     });
 
+    it("期次减免金额为零时显示提示并阻止请求", async () => {
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      await ui.click(document.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+      await ui.click(await screen.findByRole("button", { name: /减免/ }));
+      const modal = openModal("期次减免");
+      await ui.type(within(modal).getByLabelText("减免金额"), "0.00");
+      await ui.type(within(modal).getByLabelText("减免原因"), "协商减免");
+      await ui.click(within(modal).getByRole("button", { name: /确认减免/ }));
+      expect(await within(modal).findByText("减免金额必须大于 0")).toBeVisible();
+      expect(installmentsApi.waiveSchedule).not.toHaveBeenCalled();
+    });
+
     it("期次减免（展开行）提交调用 waiveSchedule 并提示", async () => {
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");

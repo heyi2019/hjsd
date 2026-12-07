@@ -413,6 +413,17 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(screen.queryByRole("button", { name: /登记出售/ })).toBeNull();
     });
 
+    it("分期收款金额为零时显示提示并阻止请求", async () => {
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "登记收款" }).find((button) => !(button as HTMLButtonElement).disabled)!);
+      const modal = await screen.findByRole("dialog", { name: /分期收款/ });
+      await ui.type(within(modal).getByLabelText("本次实收"), "0.00");
+      await ui.click(within(modal).getByRole("button", { name: "确认收款" }));
+      expect(await within(modal).findByText("本次实收必须大于 0")).toBeVisible();
+      expect(installmentsApi.pay).not.toHaveBeenCalled();
+    });
+
     it("登记收款提交后回传金额字符串与收款日期", async () => {
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
       vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "finance", display_name: "财务同事", is_active: true }]);

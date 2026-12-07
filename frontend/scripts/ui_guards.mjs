@@ -116,6 +116,9 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/business/shared/order_detail/OrderDetailDialog.tsx", [
     '<Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>',
   ]],
+  ["src/business/shared/rebate/RebateModal.tsx", [
+    '<Button onClick={retryDetails}>重试加载</Button>',
+  ]],
   ["src/business/shared/order_detail/editing/ReferenceDataErrors.tsx", [
     '<Button type="link" size="small" onClick={() => { void retryEmployees().catch(() => undefined); }}>重试员工</Button>',
     '<Button type="link" size="small" onClick={() => { void retryPools().catch(() => undefined); }}>重试资金账户</Button>',

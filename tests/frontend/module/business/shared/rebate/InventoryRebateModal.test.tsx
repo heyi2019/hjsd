@@ -40,6 +40,17 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("返点明细加载失败时不显示空记录，重试后恢复实际数据", async () => {
+    vi.mocked(rebatesApi.list).mockRejectedValueOnce(new Error("返点明细加载失败"));
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    expect(await screen.findByText("返点明细加载失败")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "返点明细表" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重试加载" }));
+    const table = await screen.findByRole("table", { name: "返点明细表" });
+    await waitFor(() => expect(table).toHaveTextContent("1,000.00"));
+    expect(screen.queryByText("返点明细加载失败")).not.toBeInTheDocument();
+  });
   it("切换账号后旧员工加载错误不显示在新返点表单", async () => {
     let rejectOld!: (reason: Error) => void;
     vi.mocked(employeesApi.list).mockReset()

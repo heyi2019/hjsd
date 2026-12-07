@@ -37,6 +37,8 @@ export function useInventoryRebate(props: {
 }) {
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<{ message: string; code?: string } | null>(null);
+  const [detailsAttempt, setDetailsAttempt] = useState(0);
   const accountKey = `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`;
   const sourceOrderId = props.account?.source_order_id;
   const createWrite = useKeyedAsyncAction("rebate-create", accountKey);
@@ -66,6 +68,7 @@ export function useInventoryRebate(props: {
     if (!open) return;
     setLoading(false);
     setError(null);
+    setDetailsError(null);
     setDetail(null);
     setRebates([]);
     setEditTarget(null);
@@ -92,7 +95,7 @@ export function useInventoryRebate(props: {
         });
       })
       .catch((cause) => {
-        if (detailsRequest.isCurrent(request)) setError(normalizeError(cause));
+        if (detailsRequest.isCurrent(request)) setDetailsError(normalizeError(cause));
       })
       .finally(() => {
         if (detailsRequest.isCurrent(request)) setLoading(false);
@@ -100,7 +103,7 @@ export function useInventoryRebate(props: {
     return () => {
       detailsRequest.invalidate();
     };
-  }, [accountKey, detailsRequest, editForm, form, open, sourceOrderId]);
+  }, [accountKey, detailsAttempt, detailsRequest, editForm, form, open, sourceOrderId]);
 
   useEffect(() => {
     if (!open) return;
@@ -227,7 +230,7 @@ export function useInventoryRebate(props: {
 
   return {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
+    loading, error, detailsError, retryDetails: () => setDetailsAttempt((attempt) => attempt + 1), form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   };

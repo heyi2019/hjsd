@@ -1,4 +1,4 @@
-import { Spin } from "antd";
+import { Button, Spin } from "antd";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessActionModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
@@ -14,7 +14,7 @@ export function InventoryRebateModal(props: {
 }) {
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
+    loading, error, detailsError, retryDetails, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
@@ -37,15 +37,16 @@ export function InventoryRebateModal(props: {
       }
     >
       <ErrorBanner error={error} />
+      <ErrorBanner error={detailsError} />
       <InventoryAccountSummary account={props.account} />
-      {loading ? <Spin size="small" /> : (
+      {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
           form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds} unavailableMessage={unavailableMessage}
           employees={employees} labels={labels} onSubmit={submit} submitting={submitting}
         />
       )}
-      {!loading ? (
+      {!loading && !detailsError ? (
         <RebateDetails
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
           editError={editError} editSubmitting={editSubmitting}

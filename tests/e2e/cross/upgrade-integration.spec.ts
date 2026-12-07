@@ -778,6 +778,13 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   expect(editedFlows.items).toHaveLength(1);
   expect(Number(editedFlows.items[0].amount)).toBe(110);
   await historical.getByRole("button", { name: "Close", exact: true }).click();
+  await page.route("**/api/rebates?*", route => route.fulfill({ status: 503, json: { detail: "返点明细暂不可用" } }), { times: 1 });
+  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+  await expect(historical.getByRole("button", { name: "重试加载" })).toBeVisible();
+  await expect(historical.getByRole("table", { name: "返点明细表" })).toHaveCount(0);
+  await historical.getByRole("button", { name: "重试加载" }).click();
+  await expect(historical.getByRole("table", { name: "返点明细表" }).getByText("110.00", { exact: true })).toBeVisible();
+  await historical.getByRole("button", { name: "Close", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/business/ledger/${order.id}`);
   await page.locator(".orders-ledger-mobile-detail").getByRole("button", { name: "操作", exact: true }).click();

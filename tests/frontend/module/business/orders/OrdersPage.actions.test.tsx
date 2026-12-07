@@ -673,6 +673,39 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(ordersApi.postEvent).not.toHaveBeenCalled();
   });
 
+  it("部分退款回库后再次取消按库存买入退款处理", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "ACTIVE", events: [
+      { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" },
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "150.00" },
+      { id: 103, event_no: "EV-103", order_id: 1, event_type: "CANCEL", amount: "50.00", occurred_on: "2026-10-03", pool_id: 7, is_posted: true, cancellable_amount: "0.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("100.00");
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消回库库存");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
+      expect.objectContaining({ offset_event_id: 101, amount: "100.00", pool_id: 7 }), expect.any(String)));
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
+  it("退款回库后没有可退买入时允许零退款取消库存", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "ACTIVE", events: [
+      { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "0.00" },
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "150.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消回库库存");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
+      expect.objectContaining({ amount: "0.00" }), expect.any(String)));
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
   it("再售业务日期较早时仍按最后售出流水退款", async () => {
     vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
       { id: 104, event_no: "EV-104", order_id: 1, event_type: "SELL", amount: "300.00", occurred_on: "2026-01-03", pool_id: 7, is_posted: true, cancellable_amount: "300.00" },
@@ -865,7 +898,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { id: 7, code: "A", name: "原收款账户", pool_type: "OPERATING", status: "ACTIVE" },
       { id: 8, code: "B", name: "其他账户", pool_type: "OPERATING", status: "ACTIVE" },
     ]);
-    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
     ] });
     await openLedger();
@@ -882,7 +915,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("取消售出跨日重试沿用同一日期与幂等键", async () => {
     let date = "2026-11-30";
     const todaySpy = vi.spyOn(format, "today").mockImplementation(() => date);
-    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
       { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "500.00" },
     ] });
     vi.mocked(ordersApi.postEvent).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({ event: { amount: "500.00" } } as never);
@@ -904,6 +937,7 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("取消：按售出流水做部分退款冲销", async () => {
     vi.mocked(ordersApi.get).mockResolvedValue({
       ...order1,
+      status: "COMPLETED",
       events: [
         { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "1000.00", occurred_on: "2026-10-01", is_posted: true, cancellable_amount: "1000.00" },
         { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "500.00", occurred_on: "2026-10-02", is_posted: true, cancellable_amount: "500.00" },

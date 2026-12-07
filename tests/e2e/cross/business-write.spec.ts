@@ -859,3 +859,52 @@ test("订单台账按登记顺序区分重开入库取消和再售退款", async
     expect(detail.status).toBe(resold ? "ACTIVE" : "CANCELLED");
   }
 });
+
+test("售出部分退款回库后再次取消入库按买入流水处理", async ({ page, request }) => {
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const writeHeaders = () => ({ ...headers, "Idempotency-Key": crypto.randomUUID() });
+  const pools = await (await request.get(`${apiBase}/pools`, { headers })).json();
+  const pool = pools.find((item: { name: string }) => item.name === "投资款荷包");
+  expect(pool).toBeTruthy();
+  const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
+    order_type: "HS", trade_date: "2026-01-01",
+    account_snapshot: { game_account: `partial-return-${Date.now()}`, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [1] },
+  } });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = await created.json();
+  const eventsUrl = `${apiBase}/orders/${order.id}/events`;
+  const post = async (data: Record<string, unknown>) => {
+    const response = await request.post(eventsUrl, { headers: writeHeaders(), data });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).event;
+  };
+  const buy = await post({ event_type: "BUY", amount: "100", occurred_on: "2026-01-01", pool_id: pool.id });
+  const sale = await post({ event_type: "SELL", amount: "200", occurred_on: "2026-01-02", pool_id: pool.id });
+  await post({ event_type: "CANCEL", amount: "50", occurred_on: "2026-01-03", pool_id: pool.id,
+    offset_event_id: sale.id, finalize_sale_cancel: true, reason: "客户部分退款回库" });
+  const returned = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+  expect(returned.status).toBe("ACTIVE");
+  expect(returned.events.find((item: { id: number }) => item.id === sale.id).cancellable_amount).toBe("150.00");
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
+  await expect(dialog.getByLabel("退回金额")).toHaveValue("100.00");
+  await dialog.getByLabel("取消原因").fill("取消回库库存");
+  const pending = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST", { timeout: 10000 });
+  await dialog.getByRole("button", { name: "确认取消" }).click();
+  const response = await pending;
+  expect(response.status(), await response.text()).toBe(200);
+  expect(response.request().postDataJSON()).toMatchObject({ offset_event_id: buy.id, amount: "100.00", pool_id: pool.id });
+  const result = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+  expect(result.status).toBe("CANCELLED");
+  const cancelled = result.events.filter((item: { event_type: string }) => item.event_type === "CANCEL");
+  expect(cancelled).toHaveLength(2);
+  expect(cancelled.map((item: { offset_event_id: number }) => item.offset_event_id)).toEqual([sale.id, buy.id]);
+  const flows = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  expect(flows.items.map((flow: { direction: string; amount: string }) => `${flow.direction}:${flow.amount}`).sort())
+    .toEqual(["IN:100.00", "IN:200.00", "OUT:100.00", "OUT:50.00"]);
+});

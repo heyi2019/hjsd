@@ -93,9 +93,9 @@ export function useOrderCancellation(params: {
         // 取消弹窗依赖资金账户和操作人主数据；先准备完整上下文，再打开弹窗，
         // 避免用户在下拉尚未加载时确认导致无请求、无结果的"假提交"。
         const reversible = reversibleEvents(order);
-        const first = reversible[0];
         const unsoldInventory = order.status === "ACTIVE" && ["HS", "TH"].includes(order.order_type) && order.account_id != null;
-        const nextScope: CancelFormScope = first?.event.event_type === "BUY" || (!first && unsoldInventory) ? "INVREFUND" : "ORDERCANC";
+        const nextScope: CancelFormScope = unsoldInventory || reversible[0]?.event.event_type === "BUY" ? "INVREFUND" : "ORDERCANC";
+        const first = reversible.find(({ event }) => event.event_type === (nextScope === "INVREFUND" ? "BUY" : "SELL"));
         const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
         if (!actionRequest.isCurrent(request)) return;
         const activeEmployees = employeeList.filter((employee) => employee.is_active);

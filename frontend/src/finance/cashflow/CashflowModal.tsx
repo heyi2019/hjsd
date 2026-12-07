@@ -43,7 +43,7 @@ export function CashflowModal({
   useCashflowDefaults({ form, target, pools, users, setError });
 
   const submit = async (values: CashflowFormValues) => {
-    if (!target) return;
+    if (!target || !fieldConfig.ready) return;
     const submittedTarget = target;
     const submittedSession = session.current();
     await write.run(async () => {
@@ -83,6 +83,7 @@ export function CashflowModal({
       fieldCount={fieldCount}
       open={open}
       confirmLoading={submitting}
+      okButtonProps={{ disabled: !fieldConfig.ready }}
       okText="保存"
       onCancel={close}
       onOk={() => void form.submit()}

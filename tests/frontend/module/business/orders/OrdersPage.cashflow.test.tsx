@@ -42,6 +42,17 @@ it("订单资金收支优先显示默认账户", async () => {
   await waitFor(() => expect(screen.getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("默认账户"));
 });
 
+it("资金收支字段配置失败时禁用保存，重试成功后恢复", async () => {
+  vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce(new Error("配置服务不可用"));
+  const pools: Pool[] = [{ id: 7, code: "HJ_INVEST", name: "投资款荷包", pool_type: "INVEST", status: "ACTIVE" }];
+  renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={pools} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+  const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
+  expect(await within(modal).findByText(/字段配置加载失败/)).toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "保存" })).toBeDisabled();
+  await userEvent.click(within(modal).getByRole("button", { name: "重新加载" }));
+  await waitFor(() => expect(within(modal).getByRole("button", { name: "保存" })).toBeEnabled());
+});
+
 let ui: ReturnType<typeof userEvent.setup>;
 
 

@@ -383,8 +383,14 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   await page.getByLabel("搜索订单").fill(order.order_no);
   const row = page.getByRole("row").filter({ hasText: order.order_no }).first();
   // 订单台账行内动作现为**直接按钮**（编辑 / 分润配置 / 分润 / 资金收支 / 取消），不再有「更多⌄」下拉。
+  await page.route("**/api/order-form-fields?*order_type_code=REFUND*", route => route.fulfill({ status: 503, json: { detail: "配置暂不可用" } }));
   await row.getByRole("button", { name: "资金收支", exact: true }).click();
   const modal = page.getByRole("dialog", { name: /资金收支/ });
+  await expect(modal.getByText(/字段配置加载失败/)).toBeVisible();
+  await expect(modal.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  await page.unroute("**/api/order-form-fields?*order_type_code=REFUND*");
+  await modal.getByRole("button", { name: "重新加载" }).click();
+  await expect(modal.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
   // 退款作为订单资金明细登记，不产生 REFUND 业务事件。
   await modal.getByPlaceholder("请输入资金金额").fill("30");
   await modal.getByPlaceholder("请输入收支备注").fill("联调退款");

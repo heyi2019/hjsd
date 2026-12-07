@@ -73,6 +73,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
             bound_phone_owner=payload.bound_phone_owner,
             form_extra_scope=form_scope,
             form_extra=payload.form_extra,
+            allow_zero_sale_cancel=payload.finalize_sale_cancel,
             user=user,
         )
     if payload.finalize_sale_cancel and order.status == "COMPLETED":

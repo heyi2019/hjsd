@@ -52,7 +52,7 @@ const CANCEL_AMOUNT_FIELD: Record<CancelFormScope, "cancel_amount" | "refund_amo
 
 /**
  * 冲销/退款金额的确定与校验。
- * 规则：留空 → 全额（取剩余可冲金额）；必须为正数；不得超过剩余。
+ * 规则：留空 → 全额（取剩余可冲金额）；允许零退款；不得超过剩余。
  * 余额唯一来源是后端的 `event.cancellable_amount`，前端不重算。
  */
 export function resolveCancelAmount(params: {
@@ -66,7 +66,7 @@ export function resolveCancelAmount(params: {
   const amount = (raw ?? "").trim() || remaining;
   const positive = compareMoney(amount, "0");
   const comparison = compareMoney(amount, remaining);
-  if (positive === null || positive <= 0 || comparison === null) {
+  if (positive === null || positive < 0 || comparison === null) {
     return { ok: false, error: "请输入有效的退款金额" };
   }
   if (comparison > 0) {

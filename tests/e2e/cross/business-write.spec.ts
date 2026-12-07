@@ -483,12 +483,14 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
+  const originalPhone = `138${String(suffix).slice(-8)}`;
+  const updatedPhone = `139${String(suffix).slice(-8)}`;
   const supplier = `核对同行-${suffix}`;
   const buyer = `链路买家-${suffix}`;
   const game = `建单游戏-${suffix}`;
   const gameAccount = `retry-${suffix}`;
   const createdParty = await request.post(`${apiBase}/counterparties`, {
-    headers, data: { type: "PEER", display_name: supplier, phone: "13800000001" },
+    headers, data: { type: "PEER", display_name: supplier, phone: originalPhone },
   });
   expect(createdParty.status()).toBe(201);
   const party = await createdParty.json();
@@ -513,7 +515,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await modal.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
   await modal.getByLabel("供货方昵称").fill(supplier);
-  await modal.locator("#supplier_phone").fill("13800000002");
+  await modal.locator("#supplier_phone").fill(updatedPhone);
 
   const keys: Array<string | null> = [];
   let order: { id: number; order_no: string } | undefined;
@@ -529,7 +531,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   });
   const submit = modal.getByRole("button", { name: "创建订单" });
   await submit.click();
-  await expect(modal.getByText(/手机 13800000001/)).toBeVisible();
+  await expect(modal.getByText(`手机 ${originalPhone}`)).toBeVisible();
   await modal.getByRole("radio", { name: `更新档案 ${party.counterparty_no} 并使用` }).check();
   await submit.click();
   await expect(modal.locator(".ui-error-banner")).toBeVisible();
@@ -627,7 +629,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const resaleSearch = page.getByRole("searchbox", { name: "流水搜索" });
   await resaleSearch.fill(order!.order_no);
   await resaleSearch.press("Enter");
-  await expect(financeRows).toHaveCount(4);
+  await expect(financeRows).toHaveCount(refundAmount === "0" ? 3 : 4);
   for (const amount of ["100.00", "200.00"]) await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await expect(financeRows.getByRole("cell", { name: "160.00", exact: true })).toHaveCount(refundAmount === "160" ? 2 : 1);
   if (refundAmount === "60") await expect(financeRows.getByRole("cell", { name: "60.00", exact: true })).toBeVisible();
@@ -635,8 +637,8 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
   await expect(profitRow).toContainText("360.00");
-  await expect(profitRow).toContainText(refundAmount === "60" ? "260.00" : "360.00");
-  await expect(profitRow).toContainText(refundAmount === "60" ? "100.00" : "0.00");
+  await expect(profitRow).toContainText(refundAmount === "0" ? "200.00" : refundAmount === "60" ? "260.00" : "360.00");
+  await expect(profitRow).toContainText(refundAmount === "0" ? "160.00" : refundAmount === "60" ? "100.00" : "0.00");
   return profitRow;
 }
 
@@ -648,6 +650,11 @@ test("提号建单核对同名档案，回执丢失后重试只扣一次款", as
 test("提号全额退款回库后再售按真实流水核算", async ({ page, request }) => {
   const profit = await verifyPickupRefundAndResale(page, request, "160");
   await expect(profit.getByRole("cell", { name: "0.00", exact: true }).last()).toBeVisible();
+});
+
+test("提号售出后零退款回库并再售", async ({ page, request }) => {
+  const profit = await verifyPickupRefundAndResale(page, request, "0");
+  await expect(profit.getByRole("cell", { name: "160.00", exact: true })).toBeVisible();
 });
 
 test("提号分期售出回执丢失后重试，首付与利润只计一次", async ({ page, request }) => {

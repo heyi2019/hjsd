@@ -10,6 +10,7 @@ import type { Installment } from "../../../shared/api/types/installments";
 import type { Order } from "../../../shared/api/types/orders";
 import { currentDevUser, currentUser, normalizeError } from "../../../shared/api/client";
 import { money, today } from "../../../shared/lib/format";
+import { compareMoney } from "../../../shared/lib/money";
 import { cancelRefundSuccess } from "../../../shared/lib/cancellationCopy";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { assertPageResponse } from "../../../shared/lib/pageResponse";
@@ -192,13 +193,13 @@ export function useOrderCancellation(params: {
               amount,
               occurred_on: values.cancelled_on,
               offset_event_id: selected.event.id,
-              pool_id: Number(values.pool_id),
+              pool_id: compareMoney(amount, "0") === 0 ? undefined : Number(values.pool_id),
               operator_user_ids: operatorUserIds,
               reason: values.reason,
-              note: cancelScope === "INVREFUND" ? "取消入库：登记退款" : "取消：原路退款",
+              note: compareMoney(amount, "0") === 0 ? "取消售出：未退款" : cancelScope === "INVREFUND" ? "取消入库：登记退款" : "取消：原路退款",
               form_extra: formExtra,
             }, idempotency.get(session).key);
-            success(cancelScope === "INVREFUND"
+            success(compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"
               ? `取消已登记：入账 ¥${money(result.event.amount)}，已进入公司钱包`
               : `取消已登记：退款 ¥${money(result.event.amount)}，已按原资金账户退还客户`);
           } else {

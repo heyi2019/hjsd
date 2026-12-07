@@ -50,8 +50,9 @@ describe("订单台账冲销 helpers", () => {
       .toEqual({ ok: true, amount: "500.00" });
   });
 
-  it("非数字、零和负数拒绝为空间无效金额", () => {
-    for (const bad of ["abc", "0", "-1", " "]) {
+  it("非数字和负数拒绝，零退款允许", () => {
+    expect(resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: "0" }, remaining })).toEqual({ ok: true, amount: "0" });
+    for (const bad of ["abc", "-1", " "]) {
       const result = resolveCancelAmount({ scope: "ORDERCANC", values: { cancel_amount: bad }, remaining });
       if (bad === " ") expect(result).toEqual({ ok: true, amount: "500.00" });
       else expect(result).toEqual({ ok: false, error: "请输入有效的退款金额" });

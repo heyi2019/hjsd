@@ -724,6 +724,21 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
   });
 
+  it("售出后取消允许零退款并保留售款", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "200.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    await ui.clear(within(modal).getByLabelText("退款金额"));
+    await ui.type(within(modal).getByLabelText("退款金额"), "0");
+    await ui.type(within(modal).getByLabelText("取消原因"), "客户不退款");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(1,
+      expect.objectContaining({ event_type: "CANCEL", offset_event_id: 102, amount: "0", finalize_sale_cancel: true }), expect.any(String)));
+  });
+
   it("FE-252：取消依赖的资金账户加载完成后才允许确认", async () => {
     const cancelOrder = {
       ...order1,

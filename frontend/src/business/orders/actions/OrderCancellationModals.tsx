@@ -40,7 +40,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       open={hasSharedCancellation}
       title={cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
       amount={sharedCancellationEvent?.remaining ?? "0.00"}
-      allowZeroRefund={cancelScope === "INVREFUND"}
+      allowZeroRefund
       pools={cancelPools}
       originalPoolId={sharedCancellationEvent?.event.pool_id}
       form={cancelForm}

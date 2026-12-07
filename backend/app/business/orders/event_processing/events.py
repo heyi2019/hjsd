@@ -77,6 +77,7 @@ def post_event(
     historical_cashflows_supplied: bool = False,
     historical_sale_at: datetime | None = None,
     allow_cancelled_system_unlist: bool = False,
+    allow_zero_sale_cancel: bool = False,
 ) -> tuple[OrderEvent, Cashflow | None]:
     """登记：状态校验 → 池路由 → 事件落库 → 现金流派生 → 账号/订单状态，同一事务。
 
@@ -166,12 +167,14 @@ def post_event(
                 details={"field": "pool_id", "event_type": event_type},
             )
     direction, category = EVENT_FLOW_MAP.get(event_type, (None, None))
-    # 初始买入(BUY)对应的号价/成本允许为 0：提号表单将该字段设为选填时前端以 0 兜底，
-    # 此处需放行 0；其余资金事件金额必须为正数，以保持账务完整。
-    if not has_cashflow or event_type == EventType.BUY.value:
+    # 买入可为零；明确完成售出取消时也可零退款，此时仅登记事件，不产生资金流水。
+    zero_sale_cancel = allow_zero_sale_cancel and event_type == EventType.CANCEL.value and offset is not None and offset.event_type == EventType.SELL.value
+    if not has_cashflow or event_type == EventType.BUY.value or zero_sale_cancel:
         money = non_negative_amount(amount, field="amount")
     else:
         money = positive_amount(amount, field="amount")
+    if zero_sale_cancel and money == 0:
+        has_cashflow = False
     (
         cancel_fully_consumed,
         accounting_attribute,

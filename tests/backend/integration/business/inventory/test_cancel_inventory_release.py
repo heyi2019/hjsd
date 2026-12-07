@@ -392,3 +392,40 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
     assert personal_commission_total(seeded_db, user=person) == Decimal("150")
     export = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true"}, headers=headers)
     assert export.status_code == 200 and order.order_no in export.text
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_sale_cancel_without_refund_returns_stock_and_preserves_sale_receipt(seeded_client, seeded_db, headers, order_type):
+    from app.operations.reports.profit import order_profit_detail
+    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"zero-sale-refund-{order_type}"))
+    if order_type != "DG":
+        post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
+    original_flows = list(seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)))
+    rejected = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "0", "occurred_on": D.isoformat(), "offset_event_id": sale.id,
+        "reason": "无效零金额事件",
+    })
+    assert rejected.status_code == 422, rejected.text
+    assert order.status == "COMPLETED"
+    payload = {
+        "event_type": "CANCEL", "amount": "0", "occurred_on": D.isoformat(), "offset_event_id": sale.id,
+        "reason": "客户不退款", "finalize_sale_cancel": True,
+    }
+    key = uuid4().hex
+    response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": key}, json=payload)
+    assert response.status_code == 201, response.text
+    replay = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": key}, json=payload)
+    assert replay.status_code == 201 and replay.json()["event"]["id"] == response.json()["event"]["id"]
+    duplicate = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert duplicate.status_code == 422
+    assert Decimal(response.json()["event"]["amount"]) == 0
+    assert list(seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id))) == original_flows
+    assert order.status == "ACTIVE"
+    assert seeded_db.get(Account, order.account_id).status == "WAITING"
+    assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
+    post_event(seeded_db, order.id, event_type="SELL", amount=Decimal("300"), occurred_on=D, actor="pytest")
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == (Decimal("500") if order_type == "DG" else Decimal("300"))

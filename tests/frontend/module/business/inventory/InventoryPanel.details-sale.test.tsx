@@ -310,6 +310,27 @@ it("切换账号后旧售出人员重查失败不污染新表单", async () => {
   expect(ordersApi.stockSale).not.toHaveBeenCalled();
 });
 
+it.each(["切换账号", "关闭弹窗"])("售出补查操作人期间%s不会提交旧订单", async (action) => {
+  const fields = allFormFields();
+  const template = fields.find((field) => field.order_type_code === "SALEREC")!;
+  fields.push(...["operator_user_ids", "delivery_responsible_ids"].map((field_key, index) => ({
+    ...template, id: 900 + index, field_key, field_type: "MULTI_SELECT", required: false, options: [],
+  })));
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
+  let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
+  vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([])
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue([]);
+  const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await ui.click(screen.getByLabelText("资金账户"));
+  await ui.click(await screen.findByText(/利润池/));
+  await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+  await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(2));
+  rerender(<RecoverySaleModal account={action === "切换账号" ? accounts[1] as Account : null} onClose={vi.fn()} onCreated={vi.fn()} />);
+  await act(async () => finish([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]));
+  expect(ordersApi.stockSale).not.toHaveBeenCalled();
+});
+
 it("售出等待操作人时字典刷新不改变已提交的其他平台", async () => {
   const fields = allFormFields();
   const template = fields.find((field) => field.order_type_code === "SALEREC")!;

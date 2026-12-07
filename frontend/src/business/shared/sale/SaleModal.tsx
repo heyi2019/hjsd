@@ -166,6 +166,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           else appMessage.error(`${submittedAccount.source_order_no ?? `账号 ${submittedAccount.id}`}：售出操作人必填`);
           return;
         }
+        if (!session.isCurrent(submittedSession)) return;
         values.operator_user_ids = operatorUserIds;
         const deliveryFormExtra: Record<string, unknown> = {};
         for (const key of ["bound_phone", "bound_phone_owner", "intermediary_platform", "intermediary_type", "compensation_type"]) {

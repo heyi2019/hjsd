@@ -20,6 +20,7 @@ from app.workbench.ai_finder import client
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+LLM_MAX_ATTEMPTS = 3
 MAX_PAGES = 8
 PAGE_SIZE = 20
 SCAN_CAP = MAX_PAGES * PAGE_SIZE
@@ -47,7 +48,11 @@ def _load_llm(db: Session) -> tuple[str, str] | None:
 
 
 def parse_with_ai(db: Session, requirement: str) -> FinderFilters | None:
-    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
+    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。
+
+    DeepSeek 偶发返回空 content（实测 5 次中 2 次），单次调用即降级会误伤，
+    故对空响应/JSON 异常做短重试，最多 LLM_MAX_ATTEMPTS 次。
+    """
     llm = _load_llm(db)
     if llm is None:
         return None
@@ -62,24 +67,28 @@ def parse_with_ai(db: Session, requirement: str) -> FinderFilters | None:
         "stream": False,
         "response_format": {"type": "json_object"},
     }).encode()
-    request = urllib.request.Request(
-        DEEPSEEK_URL,
-        data=body,
-        method="POST",
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-    )
     # 绕过进程继承的代理（详见 client.call_api 注释）。
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(request, timeout=20) as response:
-            payload = json.loads(response.read(65536))
-        content = payload["choices"][0]["message"]["content"]
-        raw = json.loads(content)
-        if not isinstance(raw, dict):
-            return None
-        return FinderFilters.model_validate(raw)
-    except Exception:
-        return None
+    for attempt in range(LLM_MAX_ATTEMPTS):
+        request = urllib.request.Request(
+            DEEPSEEK_URL,
+            data=body,
+            method="POST",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        )
+        try:
+            with opener.open(request, timeout=20) as response:
+                payload = json.loads(response.read(65536))
+            content = payload["choices"][0]["message"]["content"]
+            if not content or not content.strip():
+                continue  # 上游偶发空响应，重试
+            raw = json.loads(content)
+            if not isinstance(raw, dict):
+                continue
+            return FinderFilters.model_validate(raw)
+        except Exception:
+            continue  # 网络/格式异常，重试；耗尽后由调用方降级
+    return None
 
 
 def parse_fallback(requirement: str) -> FinderFilters:
@@ -103,6 +112,16 @@ def parse_fallback(requirement: str) -> FinderFilters:
     cleaned = re.sub(r"[\d]+(?:\.\d+)?(?:元|块|万)?(?:以内|以下|预算)?", "", text)
     cleaned = re.sub(r"(安卓|苹果)(QQ|微信|qq)", "", cleaned)
     keywords = [part for part in re.split(r"[，,、\s]+", cleaned) if len(part) >= 2][:6]
+    # 整句无分隔时（如"王者荣耀绿巧瑶瑶全皮天鹅…"），长串在 sub_title 里
+    # 永远匹配不到。剥离已知游戏名后按 3 字滑窗切分，保证降级仍能命中。
+    if len(keywords) == 1 and len(keywords[0]) > 6:
+        phrase = keywords[0]
+        for game in ("王者荣耀", "和平精英", "火影忍者", "金铲铲之战", "暗区突围", "部落冲突", "第五人格", "光遇"):
+            if phrase.startswith(game):
+                phrase = phrase[len(game):]
+                break
+        chunks = [phrase[i:i + 3] for i in range(0, len(phrase) - 2, 3)]
+        keywords = [chunk for chunk in chunks if len(chunk) >= 2][:6] or keywords
     return FinderFilters(game=None, platform=platform, region=None, price_min=None,
                          price_max=price_max, keywords=keywords, exclude_keywords=[])
 

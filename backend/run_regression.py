@@ -250,6 +250,7 @@ GROUPS = {
         "tests/backend/integration/settings/field_definitions/test_game_types_contract.py",
         "tests/backend/integration/settings/options/test_option_sets_api.py",
         "tests/backend/integration/settings/options/test_business_dictionary_contract.py",
+        "tests/backend/integration/settings/test_ai_configuration.py",
         "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
     ],

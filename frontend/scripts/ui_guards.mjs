@@ -393,6 +393,8 @@ if (mainSource.includes("responsive-overrides.css")) {
 const CONFIG_MODULE_RE = /from\s+"[^"]*configurable-field\/context"/;
 const WIRED_RE = /FieldConfigScope|useOrderFormConfig/;
 const FORM_SCOPE_WHITELIST = new Map([
+  ["src/settings/ai_search_configuration/AiSearchConfigurationPanel.tsx", "找号网站地址是受权限控制的系统配置，不是可扩展业务表单"],
+  ["src/settings/ai_configuration/AiConfigurationPanel.tsx", "AI 服务密钥是受权限保护的系统配置，不是可扩展业务表单"],
   ["src/finance/payroll/PayrollPanel.tsx", "工资结算使用固定核算字段和资金账户；奖金扣款项目由工资项目配置管理，不能通过表单扩展字段改变核算"],
   ["src/customers/leads/CustomerLeadPanel.tsx", "需求表单配置由 useCustomerLeadActions 获取，并通过 FieldConfigContext 提供给各表单"],
   ["src/settings/config_center/business_rules/profit_rules/CompanyProfitSettingsPanel.tsx", "公司分润比例为系统策略配置，非业务表单字段；保存受 policy.manage 权限控制"],

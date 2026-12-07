@@ -1,0 +1,90 @@
+"""AI 接口配置的访问与密钥保护。"""
+
+import pytest
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
+
+pytestmark = pytest.mark.db
+
+
+def test_ai_search_website_configuration(client, headers, viewer_headers):
+    url = "/api/ai-search-configuration"
+    assert client.get(url, headers=viewer_headers).status_code == 403
+    assert client.get(url, headers=headers).json()["website_url"] == ""
+    value = "https://yxjyzh.com/#/game/nnOv?id=1"
+    assert client.put(url, headers=viewer_headers, json={"website_url": value}).status_code == 403
+    saved = client.put(url, headers=headers, json={"website_url": value})
+    assert saved.status_code == 200 and saved.json()["website_url"] == value
+    assert client.get(url, headers=headers).json()["website_url"] == value
+    assert client.put(url, headers=headers, json={"website_url": "javascript:alert(1)"}).status_code == 422
+    assert client.put(url, headers=headers, json={"website_url": "https://user:pass@example.com/"}).status_code == 422
+    assert client.get("/api/option-sets/AI_SEARCH_WEBSITE", headers=headers).status_code == 404
+    assert client.delete("/api/option-sets/AI_SEARCH_WEBSITE", headers=headers).status_code == 422
+    assert client.put(url, headers=headers, json={"website_url": ""}).json()["website_url"] == ""
+
+def test_ai_configuration_requires_permission_and_never_returns_key(client, headers, viewer_headers, db):
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+    from app.domain.options import OptionSet
+    from app.settings.ai_configuration import CODE, cipher
+    url = "/api/ai-configuration"
+    assert client.get(url, headers=viewer_headers).status_code == 403
+    assert client.put(url, headers=viewer_headers, json={"api_key": "sk-test-secret"}).status_code == 403
+    initial = client.get(url, headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["has_api_key"] is False
+    assert initial.json()["model"] == "deepseek-flash"
+    saved = client.put(url, headers=headers, json={"api_key": "sk-test-secret"})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["has_api_key"] is True
+    assert "sk-test-secret" not in saved.text
+    assert "sk-test-secret" not in client.get(url, headers=headers).text
+    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE))
+    assert row.description != "sk-test-secret"
+    assert cipher().decrypt(row.description.encode()).decode() == "sk-test-secret"
+    assert client.get(f"/api/option-sets/{CODE}", headers=headers).status_code == 404
+    assert CODE not in client.get("/api/option-sets", headers=headers).text
+    assert client.delete(f"/api/option-sets/{CODE}", headers=headers).status_code == 422
+    audit = db.scalars(select(AuditLog).where(AuditLog.entity_id == CODE)).all()
+    assert audit and "sk-test-secret" not in repr([(entry.before_json, entry.after_json) for entry in audit])
+
+
+def test_ai_configuration_model_can_change_without_reentering_saved_key(client, headers, db):
+    from sqlalchemy import select
+    from app.domain.options import OptionSet
+    from app.settings.ai_configuration import CODE, cipher
+    url = "/api/ai-configuration"
+    assert client.put(url, headers=headers, json={"model": "deepseek-flash"}).status_code == 422
+    assert client.put(url, headers=headers, json={"api_key": "sk-test-secret"}).status_code == 200
+    changed = client.put(url, headers=headers, json={"model": "deepseek-flash"})
+    assert changed.status_code == 200 and changed.json()["model"] == "deepseek-flash"
+    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE).execution_options(populate_existing=True))
+    assert cipher().decrypt(row.description.encode()).decode() == "sk-test-secret"
+
+
+def test_ai_connection_test_checks_permission_key_and_provider_result(client, headers, viewer_headers):
+    url = "/api/ai-configuration/test"
+    assert client.post(url, headers=viewer_headers).status_code == 403
+    assert client.post(url, headers=headers).status_code == 422
+    assert client.put("/api/ai-configuration", headers=headers, json={"api_key": "sk-test-secret", "model": "deepseek-chat"}).status_code == 200
+    with patch("app.settings.ai_configuration.urlopen") as send:
+        send.return_value.__enter__.return_value.status = 200
+        send.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"role":"assistant","content":"ok"}}]}'
+        response = client.post(url, headers=headers)
+        assert response.status_code == 200, response.text
+        request = send.call_args.args[0]
+        assert request.full_url == "https://api.deepseek.com/chat/completions"
+        assert request.get_header("Authorization") == "Bearer sk-test-secret"
+        assert b'deepseek-chat' in request.data
+        assert "sk-test-secret" not in response.text
+        send.side_effect = HTTPError(request.full_url, 401, "secret", {}, None)
+        rejected = client.post(url, headers=headers)
+        assert rejected.status_code == 422 and "密钥" in rejected.text
+        assert "secret" not in rejected.text
+        send.side_effect = HTTPError(request.full_url, 402, "secret", {}, None)
+        assert "余额不足" in client.post(url, headers=headers).text
+        send.side_effect = HTTPError(request.full_url, 429, "secret", {}, None)
+        assert "频繁" in client.post(url, headers=headers).text
+        send.side_effect = URLError("secret")
+        failed = client.post(url, headers=headers)
+        assert failed.status_code == 422 and "secret" not in failed.text

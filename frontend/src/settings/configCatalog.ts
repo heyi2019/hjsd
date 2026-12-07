@@ -42,6 +42,7 @@ interface SettingsItemMeta {
 /** 设置页独立页签顺序，配置中心内部顺序也从本文件维护。 */
 export const SETTINGS_TAB_ORDER = [
   "business-dictionary",
+  "ai-configuration",
   "order-import",
   "organization",
   "roles",
@@ -59,6 +60,14 @@ export const CONFIG_CENTER_GROUP_ORDER: ConfigGroupCode[] = [
 export const POOL_AUDIT_ENTITY_TYPES = ["Pool", "pool"];
 
 export const SETTINGS_ITEMS: SettingsItemMeta[] = [
+  {
+    key: "ai-configuration",
+    label: "AI 配置",
+    summary: "配置 AI 接入和找号网址",
+    group: "OPS",
+    permission: "option-set.manage",
+    entityTypes: ["ai_configuration", "ai_search_configuration"],
+  },
   {
     key: "order-types",
     label: "业务类型",

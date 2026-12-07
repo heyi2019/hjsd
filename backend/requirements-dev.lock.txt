@@ -24,12 +24,20 @@ certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via
+    #   -c backend/requirements.lock.txt
+    #   cryptography
 click==8.5.0
     # via
     #   -c backend/requirements.lock.txt
     #   import-linter
     #   pip-tools
     #   uvicorn
+cryptography==43.0.1
+    # via
+    #   -c backend/requirements.lock.txt
+    #   -r backend/requirements.txt
 et-xmlfile==2.0.0
     # via
     #   -c backend/requirements.lock.txt
@@ -98,6 +106,10 @@ psycopg-binary==3.3.6
     # via
     #   -c backend/requirements.lock.txt
     #   psycopg
+pycparser==3.12
+    # via
+    #   -c backend/requirements.lock.txt
+    #   cffi
 pydantic==2.9.2
     # via
     #   -c backend/requirements.lock.txt

@@ -30,10 +30,12 @@ import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/bus
 import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
 import { AuditPanel } from "../audit/AuditPanel";
 import { OrderImportPanel } from "../order-import/OrderImportPanel";
+import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
 
 export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
 
 export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
+  "ai-configuration": () => <AiSettingsPanel />,
   "business-dictionary": () => <BusinessDictionaryPanel />,
   "order-import": () => <OrderImportPanel />,
   "business-reminders": () => <BusinessReminderSettingsPanel />,

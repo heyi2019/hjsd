@@ -10,7 +10,7 @@ import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
-  api: { get: vi.fn(), put: vi.fn() },
+  api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
 }));
 
 function setUpTextareaLayout() {
@@ -23,6 +23,176 @@ function setUpTextareaLayout() {
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
+});
+
+it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+    : path === "/ai-search-configuration" ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
+  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
+});
+
+it("AI 接入和找号配置需要进入编辑才能修改并可取消", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: true }
+    : path === "/ai-search-configuration" ? { website_url: "https://yxjyzh.com/#/game/nnOv?id=1" } : { overrides: {}, revision: "v1" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(await screen.findByLabelText("API Key")).toBeDisabled();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  expect(screen.getByLabelText("API Key")).toBeEnabled();
+  await ui.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByLabelText("API Key")).toBeDisabled();
+  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  expect(await screen.findByLabelText("选号网址")).toBeDisabled();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.clear(screen.getByLabelText("选号网址"));
+  await ui.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByLabelText("选号网址")).toHaveValue("https://yxjyzh.com/#/game/nnOv?id=1");
+});
+
+it("手机设置中 AI 配置包含两个页面", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...base, media: query, matches: query.includes("max-width: 640px") || query.includes("max-width: 960px") }));
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+    : path === "/ai-search-configuration" ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+  try {
+    renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "admin" });
+    await ui.click(screen.getByRole("link", { name: "AI 配置" }));
+    expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+    expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "返回设置" }));
+    expect(await screen.findByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
+  } finally { media.mockRestore(); }
+});
+
+it("管理员可以配置 AI 找号网址", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-search-configuration"
+    ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+  const website_url = "https://yxjyzh.com/#/game/nnOv?id=1";
+  vi.mocked(api.put).mockReset().mockResolvedValue({ data: { website_url } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  await screen.findByLabelText("选号网址");
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.type(await screen.findByLabelText("选号网址"), website_url);
+  await ui.click(screen.getByRole("button", { name: "保存网址" }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/ai-search-configuration", { website_url }));
+});
+
+it("模型提供官方选项并保留已保存的旧模型", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-chat", has_api_key: true }
+    : { overrides: {}, revision: "v1" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(await screen.findByText("已保存的旧模型：deepseek-chat，请选择可用模型后保存。")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.click(screen.getByRole("combobox", { name: "模型" }));
+  expect(await screen.findByTitle("deepseek-flash")).toBeInTheDocument();
+  expect(screen.getByTitle("deepseek-v4-pro")).toBeInTheDocument();
+});
+
+it("管理员可以填写 DeepSeek 密钥并保存，保存后不回显密钥", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+    : { overrides: {}, revision: "v1" } }) as never);
+  vi.mocked(api.put).mockResolvedValue({ data: { provider: "deepseek", model: "deepseek-flash", has_api_key: true } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(await screen.findByText("未配置 API Key")).toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.type(screen.getByLabelText("API Key"), "sk-example");
+  await ui.click(screen.getByRole("button", { name: "保存配置" }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/ai-configuration", { api_key: "sk-example", model: "deepseek-flash" }));
+  expect(await screen.findByText("已配置 API Key")).toBeInTheDocument();
+  expect(screen.getByLabelText("API Key")).toHaveValue("");
+});
+
+it("AI 配置保存期间防重复提交，失败时在页面显示错误", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+    : { overrides: {}, revision: "v1" } }) as never);
+  let rejectSave!: (reason: Error) => void;
+  vi.mocked(api.put).mockReset().mockImplementation(() => new Promise((_resolve, reject) => { rejectSave = reject; }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await screen.findByText("未配置 API Key");
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.type(screen.getByLabelText("API Key"), "sk-example");
+  const saveButton = screen.getByRole("button", { name: "保存配置" });
+  await ui.click(saveButton);
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+  expect(saveButton).toBeDisabled();
+  await act(async () => rejectSave(new Error("保存失败")));
+  expect(await screen.findByText("保存失败")).toBeInTheDocument();
+  expect(screen.getByLabelText("API Key")).toHaveValue("sk-example");
+});
+
+it("测试连接使用已保存的配置并展示结果", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: true }
+    : { overrides: {}, revision: "v1" } }) as never);
+  vi.mocked(api.post).mockResolvedValue({ data: { message: "连接成功" } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await screen.findByText("已配置 API Key");
+  await ui.click(screen.getByRole("button", { name: "测试连接" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/ai-configuration/test", undefined, expect.any(Object)));
+  expect(await screen.findByText("连接成功")).toBeInTheDocument();
+});
+
+it("已保存密钥后可以单独修改模型", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-v4-pro", has_api_key: true }
+    : { overrides: {}, revision: "v1" } }) as never);
+  vi.mocked(api.put).mockReset().mockResolvedValue({ data: { provider: "deepseek", model: "deepseek-flash", has_api_key: true } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await screen.findByText("已配置 API Key");
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.click(screen.getByRole("combobox", { name: "模型" }));
+  await ui.click(await screen.findByTitle("deepseek-flash"));
+  await ui.click(screen.getByRole("button", { name: "保存配置" }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/ai-configuration", { model: "deepseek-flash" }));
+});
+
+it("未保存密钥不能测试，连接失败后显示原因", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
+    ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+    : { overrides: {}, revision: "v1" } }) as never);
+  vi.mocked(api.put).mockResolvedValue({ data: { provider: "deepseek", model: "deepseek-flash", has_api_key: true } });
+  vi.mocked(api.post).mockReset().mockRejectedValue(new Error("连接失败"));
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await screen.findByText("未配置 API Key");
+  await ui.click(screen.getByRole("button", { name: "测试连接" }));
+  expect(await screen.findByText("请先保存 DeepSeek API Key")).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  expect(screen.getByRole("button", { name: "测试连接" })).toBeEnabled();
+  await ui.type(screen.getByLabelText("API Key"), "sk-example");
+  await ui.click(screen.getByRole("button", { name: "保存配置" }));
+  await screen.findByText("已配置 API Key");
+  await ui.click(screen.getByRole("button", { name: "测试连接" }));
+  expect(await screen.findByText("连接失败")).toBeInTheDocument();
 });
 
 it.each(["admin", "operator", "finance", "auditor", "viewer", "employee"])("%s 角色的手机和电脑设置入口权限一致", async (user) => {
@@ -43,6 +213,7 @@ it.each(["admin", "operator", "finance", "auditor", "viewer", "employee"])("%s �
   expect(mobileItems.includes("角色与权限")).toBe(user === "admin");
   expect(mobileItems.includes("审计记录")).toBe(["admin", "finance", "auditor"].includes(user));
   expect(mobileItems.includes("订单导入")).toBe(["admin", "operator", "employee"].includes(user));
+  expect(mobileItems.includes("AI 配置")).toBe(user === "admin");
   desktop.unmount();
   matchMedia.mockRestore();
 });

@@ -12,8 +12,12 @@ anyio==4.14.0
     # via
     #   -r backend/requirements.txt
     #   starlette
+cffi==2.1.1
+    # via cryptography
 click==8.5.0
     # via uvicorn
+cryptography==43.0.1
+    # via -r backend/requirements.txt
 et-xmlfile==2.0.0
     # via openpyxl
 fastapi==0.116.2
@@ -34,6 +38,8 @@ psycopg==3.3.6
     # via -r backend/requirements.txt
 psycopg-binary==3.3.6
     # via psycopg
+pycparser==3.12
+    # via cffi
 pydantic==2.9.2
     # via
     #   -r backend/requirements.txt

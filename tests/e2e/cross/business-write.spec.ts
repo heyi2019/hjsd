@@ -71,6 +71,91 @@ test("三类业务建单并按业务规则取消", async ({ request }) => {
   }
 });
 
+test("未售出回收和提号取消入库按实际退款保留资金明细", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const suffix = Date.now();
+  const game = `取消入库-${suffix}`;
+  expect((await request.post(`${apiBase}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
+  for (const scenario of [
+    { type: "回收", account: `cancel-hs-${suffix}`, price: "recovery_price", refund: "40" },
+    { type: "提号", account: `cancel-th-${suffix}`, price: "th_purchase_amount", refund: "0" },
+  ]) {
+    await page.goto("/");
+    if (scenario.type === "回收") await page.getByText("自营·回收").first().click();
+    else await page.getByRole("button", { name: /^提号/ }).click();
+    const create = page.getByRole("dialog");
+    await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+    await create.locator("#game_type").fill(game);
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
+    await create.getByLabel("游戏账号").fill(scenario.account);
+    await create.getByLabel("账号密码").fill("E2E-pass");
+    await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+    if (scenario.type === "回收") {
+      await create.getByLabel("有无二次").click();
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
+      await create.getByLabel("客户昵称").fill(`上家-${suffix}`);
+    } else {
+      await create.getByLabel("供货方昵称").fill(`上家-${suffix}`);
+    }
+    await create.locator(`#${scenario.price}`).fill("100");
+    await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
+    await page.locator("#payment_pool_id_list [role=option]").first().click();
+    const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
+    await create.getByRole("button", { name: "创建订单" }).click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    const order = await response.json();
+    await page.goto("/#/business/inventory");
+    await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(scenario.account);
+    const row = page.getByRole("row").filter({ has: page.getByText(scenario.account, { exact: true }) });
+    await row.getByRole("button", { name: "取消", exact: true }).click();
+    const cancel = page.getByRole("dialog", { name: `取消入库登记 · ${order.order_no}` });
+    await cancel.getByLabel("退回金额").fill("101");
+    await cancel.getByLabel("取消原因").fill("上家未能完成交易");
+    await cancel.getByRole("button", { name: "确认退款" }).click();
+    await expect(cancel.getByText("退回金额不能超过 ¥100.00")).toBeVisible();
+    const before = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    expect(before.items).toHaveLength(1);
+    const rejected = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+    expect(rejected.status).toBe("ACTIVE");
+    expect(rejected.events.filter((event: { event_type: string }) => event.event_type === "CANCEL")).toHaveLength(0);
+    await expect(row).toBeVisible();
+    await cancel.getByLabel("退回金额").fill(scenario.refund);
+    if (scenario.refund !== "0") {
+      await cancel.getByLabel("收款账户").click();
+      await page.getByTitle("投资款荷包", { exact: true }).last().click();
+    }
+    const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");
+    await cancel.getByRole("button", { name: "确认退款" }).click();
+    expect((await cancelled).status()).toBe(200);
+    await expect(cancel).toBeHidden();
+    await expect(row).toHaveCount(0);
+    const detail = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+    expect(detail.status).toBe("CANCELLED");
+    const after = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
+    expect(after.items.map((flow: { direction: string; amount: string }) => [flow.direction, flow.amount]).sort()).toEqual(
+      scenario.refund === "0" ? [["OUT", "100.00"]] : [["IN", "40.00"], ["OUT", "100.00"]],
+    );
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "资金明细" }).click();
+    await page.getByRole("button", { name: "全部" }).click();
+    const search = page.getByRole("searchbox", { name: "流水搜索" });
+    await search.fill(order.order_no);
+    await search.press("Enter");
+    const rows = page.getByRole("row").filter({ hasText: order.order_no });
+    await expect(rows).toHaveCount(scenario.refund === "0" ? 1 : 2);
+    await expect(rows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+    if (scenario.refund !== "0") await expect(rows.getByRole("cell", { name: "40.00", exact: true })).toBeVisible();
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "订单利润" }).click();
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+    await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
+  }
+});
+
 test("资金闭环：停用流水冲销入口、资金账户划转与日对账", async ({ request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };

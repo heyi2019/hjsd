@@ -505,7 +505,7 @@ def test_schedule_endpoints_return_consistent_available_actions(seeded_client, s
     result = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/extend", headers=headers, json={"new_due_on": "2026-12-12", "reason": "客户申请"})
     assert result.status_code == 200, result.text
     assert set(result.json()["available_actions"]) == {"waive", "extend"}
-    result = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers=headers, json={"amount": "10", "waived_on": "2026-10-13", "reason": "客户申请"})
+    result = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers={**headers, "Idempotency-Key": "waive-actions"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "客户申请"})
     assert result.status_code == 200, result.text
     assert set(result.json()["available_actions"]) == {"waive", "extend"}
     inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消交易")
@@ -565,7 +565,7 @@ def test_cancelled_installment_schedules_cannot_be_waived_or_extended(seeded_cli
     row = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"] if row["id"] == contract.id)
     assert all(not schedule["available_actions"] for schedule in row["schedules"])
     base = f"/api/installments/{contract.id}/schedules/1"
-    waive = seeded_client.post(f"{base}/waive", headers=headers, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
+    waive = seeded_client.post(f"{base}/waive", headers={**headers, "Idempotency-Key": "waive-closed"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
     extend = seeded_client.post(f"{base}/extend", headers=headers, json={"new_due_on": "2026-12-12", "reason": "展期"})
     assert waive.status_code in (400, 409, 422), waive.text
     assert extend.status_code in (400, 409, 422), extend.text
@@ -585,7 +585,7 @@ def test_recovered_installment_schedules_cannot_be_waived_or_extended(seeded_cli
     row = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"] if row["id"] == contract.id)
     assert all(not schedule["available_actions"] for schedule in row["schedules"])
     base = f"/api/installments/{contract.id}/schedules/1"
-    waive = seeded_client.post(f"{base}/waive", headers=headers, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
+    waive = seeded_client.post(f"{base}/waive", headers={**headers, "Idempotency-Key": "waive-recovered"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "减免"})
     extend = seeded_client.post(f"{base}/extend", headers=headers, json={"new_due_on": "2026-12-12", "reason": "展期"})
     assert waive.status_code in (400, 409, 422), waive.text
     assert extend.status_code in (400, 409, 422), extend.text

@@ -22,6 +22,7 @@ export function useContractActions(params: {
   const cancelDraft = useIdempotencyDraft();
   const settleDraft = useIdempotencyDraft();
   const recoverDraft = useIdempotencyDraft();
+  const waiveDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -191,7 +192,7 @@ export function useContractActions(params: {
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, waiveDraft.get(actionSession.current()).key);
         appMessage.success("期次减免已登记");
         if (isCurrent()) {
           setWaiveTarget(null);

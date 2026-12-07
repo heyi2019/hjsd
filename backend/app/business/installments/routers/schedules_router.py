@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
+from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import (
@@ -121,7 +124,15 @@ def waive_schedule(
     payload: ScheduleWaiveIn,
     db: Session = Depends(get_db),
     user: CurrentUser = default_manage,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> ScheduleOut:
+    inst__shared.get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/waive",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        return ScheduleOut.model_validate(replay)
     item = inst_waive(
         db,
         installment_id,
@@ -135,7 +146,9 @@ def waive_schedule(
         user=user,
     )
     installment = inst__shared.get_installment(db, installment_id, user)
-    return _schedule_output(item, installment.status)
+    output = _schedule_output(item, installment.status)
+    complete_idempotency(record, output)
+    return output
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/extend",

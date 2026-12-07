@@ -311,6 +311,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
         1,
         0,
         expect.objectContaining({ amount: "20.00", reason: "协商减免" }),
+        expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("期次减免已登记");
     });

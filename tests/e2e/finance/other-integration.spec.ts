@@ -172,7 +172,15 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await waiver.getByRole("button", { name: "确认减免" }).click();
     const waivedResponse = await waived;
     expect(waivedResponse.status()).toBe(200);
-    expect(Number((await waivedResponse.json()).waived_amount)).toBe(finish === "partialWaive" ? 35 : 85);
+    const waiverResult = await waivedResponse.json();
+    expect(Number(waiverResult.waived_amount)).toBe(finish === "partialWaive" ? 35 : 85);
+    const waiverRequest = waivedResponse.request();
+    const replay = await request.post(`${base}/installments/${installment.id}/schedules/2/waive`, {
+      headers: { ...headers, "Idempotency-Key": waiverRequest.headers()["idempotency-key"] },
+      data: waiverRequest.postDataJSON(),
+    });
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toEqual(waiverResult);
     await expect(waiver).toBeHidden();
     if (finish === "partialWaive") {
       await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();

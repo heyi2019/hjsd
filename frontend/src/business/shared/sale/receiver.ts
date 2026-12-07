@@ -8,6 +8,7 @@
 import { installmentsApi } from "../../../shared/api/installments.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
+import { sumMoney } from "../../../shared/lib/money";
 import { serializeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 import type { SaleCustomerInput } from "../../../shared/api/orders-api/orders";
 
@@ -57,12 +58,12 @@ export async function collectInstallmentPayment(input: Omit<CollectPaymentInput,
     adjust_final_period: true,
     // 提号账号进入库存后，分期售出统一按库存分期出售处理（代挂售出仅全款，不在本表单分期）。
     contract_type: "STOCK_SALE",
-    principal: String(values.amount ?? 0),
-    down_payment: String(values.down_payment ?? 0),
-    service_fee: String(values.service_fee ?? 0),
+    principal: sumMoney([values.amount ?? 0]),
+    down_payment: sumMoney([values.down_payment ?? 0]),
+    service_fee: sumMoney([values.service_fee ?? 0]),
     periods: Number(values.periods ?? 1),
-    per_period_service_fee: String(values.per_period_service_fee ?? 0),
-    per_period: String(values.per_period ?? 0),
+    per_period_service_fee: sumMoney([values.per_period_service_fee ?? 0]),
+    per_period: sumMoney([values.per_period ?? 0]),
     first_due_on: firstDueOn,
     paid_on: draftDate,
     pool_id: values.pool_id as number | undefined,

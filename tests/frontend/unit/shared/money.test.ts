@@ -10,7 +10,8 @@ import {
 
 describe("shared/lib/money：前端金额一律按整数分运算", () => {
   it("正金额规则拒绝负零并允许最小正金额", async () => {
-    const rule = requiredPositiveMoneyRules("金额").at(-1)!;
+    const rules = requiredPositiveMoneyRules("金额");
+    const rule = rules[rules.length - 1];
     if (!("validator" in rule) || !rule.validator) throw new Error("缺少正金额校验");
     const validate = (value: string) => rule.validator!(rule as never, value, () => undefined);
     for (const value of ["-0", "-0.00", "-000.0", "0.00"]) {

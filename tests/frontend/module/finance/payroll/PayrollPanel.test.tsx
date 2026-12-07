@@ -84,7 +84,8 @@ describe("工资发放", () => {
   });
 
   it("工资合计金额异常时不展示错误汇总或开放操作", async () => {
-    const row = { user_id: 1, user_name: "异常员工", payable: "-0.50", paid: "0", remaining: "0",
+    const row = { user_id: 1, user_name: "异常员工", profit: "0", bonus: "0", deduction: "0", carry: "0",
+      result: "0", gross: "0", payable: "-0.50", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT", locked_at: null,
       pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);

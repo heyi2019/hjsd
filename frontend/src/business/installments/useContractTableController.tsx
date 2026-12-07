@@ -136,7 +136,7 @@ export function useContractTableController(params: { contractType: string; reloa
     submitCancel, submitSettleEarly, submitDefault, submitWaive,
     submitExtend, updateOperationOperators, isOperatorUpdating,
   } = useContractActions({
-    modal,
+    modal, rows,
     load: reloadAfterAction, setExporting,
     filters: { contract_type: contractType, status: status || undefined, trade_date_from: dateFrom || undefined, trade_date_to: dateTo || undefined, sort_desc: sortDesc },
   });

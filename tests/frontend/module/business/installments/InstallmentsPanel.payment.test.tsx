@@ -451,6 +451,52 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(payload.paid_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
+    it("切换合约后旧收款完成时提示原合约且不关闭当前弹窗", async () => {
+      installmentListFixture.mockResolvedValue(withBackendActions([
+        installments[0], { ...installments[1], status: "ACTIVE", paid_amount: "0.00", remaining_receivable: "200.00" },
+      ]));
+      let finish!: (value: Awaited<ReturnType<typeof installmentsApi.pay>>) => void;
+      vi.mocked(installmentsApi.pay).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+      const success = vi.spyOn(message, "success");
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      const first = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+      await ui.click(within(first).getByRole("button", { name: "登记收款" }));
+      const firstModal = await screen.findByRole("dialog", { name: /分期收款 · HS0001-INS01/ });
+      await ui.type(within(firstModal).getByLabelText("本次实收"), "50");
+      await ui.click(within(firstModal).getByRole("button", { name: "确认收款" }));
+      await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(1));
+      await ui.click(within(firstModal).getByRole("button", { name: "Close" }));
+      const second = (await screen.findByText("HS0002-INS01")).closest("tr") as HTMLElement;
+      await ui.click(within(second).getByRole("button", { name: "登记收款" }));
+      const secondModal = await screen.findByRole("dialog", { name: /分期收款 · HS0002-INS01/ });
+      await act(async () => { finish({} as Awaited<ReturnType<typeof installmentsApi.pay>>); });
+      expect(success).toHaveBeenCalledWith("HS0001-INS01：收款已登记");
+      expect(secondModal).toBeVisible();
+    });
+
+    it("切换合约后旧收款失败时标明原合约", async () => {
+      installmentListFixture.mockResolvedValue(withBackendActions([
+        installments[0], { ...installments[1], status: "ACTIVE", paid_amount: "0.00", remaining_receivable: "200.00" },
+      ]));
+      let fail!: (reason: Error) => void;
+      vi.mocked(installmentsApi.pay).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+      const error = vi.spyOn(message, "error");
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      const first = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+      await ui.click(within(first).getByRole("button", { name: "登记收款" }));
+      const firstModal = await screen.findByRole("dialog", { name: /分期收款 · HS0001-INS01/ });
+      await ui.type(within(firstModal).getByLabelText("本次实收"), "50");
+      await ui.click(within(firstModal).getByRole("button", { name: "确认收款" }));
+      await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalledTimes(1));
+      await ui.click(within(firstModal).getByRole("button", { name: "Close" }));
+      const second = (await screen.findByText("HS0002-INS01")).closest("tr") as HTMLElement;
+      await ui.click(within(second).getByRole("button", { name: "登记收款" }));
+      const secondModal = await screen.findByRole("dialog", { name: /分期收款 · HS0002-INS01/ });
+      await act(async () => { fail(new Error("连接失败")); });
+      expect(error).toHaveBeenCalledWith("HS0001-INS01：连接失败");
+      expect(secondModal).toBeVisible();
+    });
+
     it("换绑交付：SETTLED 合约可打开弹窗，必填缺失时不提交", async () => {
       installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });

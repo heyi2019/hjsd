@@ -16,8 +16,9 @@ export function useContractActions(params: {
   load: () => Promise<void>;
   setExporting: Dispatch<SetStateAction<boolean>>;
   filters: InstallmentListParams;
+  rows: Installment[];
 }) {
-  const { modal, load, setExporting, filters } = params;
+  const { modal, load, setExporting, filters, rows } = params;
   const payDraft = useIdempotencyDraft();
   const cancelDraft = useIdempotencyDraft();
   const settleDraft = useIdempotencyDraft();
@@ -36,15 +37,16 @@ export function useContractActions(params: {
     write, actionSession,
   } = modal;
 
-  const runAction = async (action: (isCurrent: () => boolean) => Promise<void>) => {
+  const runAction = async (target: string, action: (isCurrent: () => boolean, success: (message: string) => void) => Promise<void>) => {
     const session = actionSession.current();
     const isCurrent = () => actionSession.isCurrent(session);
+    const success = (message: string) => appMessage.success(isCurrent() ? message : `${target}：${message}`);
     await write.run(async () => {
       try {
-        await action(isCurrent);
+        await action(isCurrent, success);
       } catch (error) {
         if (isCurrent()) throw error;
-        appMessage.error(normalizeError(error).message);
+        appMessage.error(`${target}：${normalizeError(error).message}`);
       }
     });
   };
@@ -66,7 +68,7 @@ export function useContractActions(params: {
 
   const submitPay = async (values: Record<string, unknown>) => {
     if (!payTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(payTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.pay(payTarget.id, {
           amount: values.amount as string,
           pool_id: Number(values.pool_id),
@@ -75,7 +77,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, payDraft.get(actionSession.current()).key);
-        appMessage.success("收款已登记");
+        success("收款已登记");
         if (isCurrent()) {
           setPayTarget(null);
           payForm.resetFields();
@@ -86,7 +88,7 @@ export function useContractActions(params: {
 
   const submitDeliver = async (values: Record<string, unknown>) => {
     if (!deliverTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(deliverTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.deliver(deliverTarget.id, {
           delivered_on: values.delivered_on as string,
           note: values.note as string,
@@ -95,7 +97,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, deliverDraft.get(actionSession.current()).key);
-        appMessage.success("已完成交付，不新增现金流");
+        success("已完成交付，不新增现金流");
         if (isCurrent()) {
           setDeliverTarget(null);
           deliverForm.resetFields();
@@ -118,7 +120,7 @@ export function useContractActions(params: {
 
   const submitRecover = async (values: Record<string, unknown>) => {
     if (!recoverTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(recoverTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.recover(recoverTarget.id, {
           recovery_cost: String(values.recovery_cost),
           occurred_on: values.occurred_on as string,
@@ -126,7 +128,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, recoverDraft.get(actionSession.current()).key);
-        appMessage.success("逾期账号已登记回收");
+        success("逾期账号已登记回收");
         if (isCurrent()) {
           setRecoverTarget(null);
           recoverForm.resetFields();
@@ -137,14 +139,14 @@ export function useContractActions(params: {
 
   const submitCancel = async (values: Record<string, unknown>) => {
     if (!cancelTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(cancelTarget.inst_no, async (isCurrent, success) => {
         const result = await installmentsApi.cancel(cancelTarget.id, {
           cancelled_on: values.cancelled_on as string,
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, cancelDraft.get(actionSession.current()).key);
-        appMessage.success(cancelRefundSuccess(result.refund_amount, result.account_status));
+        success(cancelRefundSuccess(result.refund_amount, result.account_status));
         if (isCurrent()) {
           setCancelTarget(null);
           cancelForm.resetFields();
@@ -155,7 +157,7 @@ export function useContractActions(params: {
 
   const submitSettleEarly = async (values: Record<string, unknown>) => {
     if (!settleTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(settleTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.settleEarly(settleTarget.id, {
           paid_on: values.paid_on as string,
           pool_id: values.pool_id === undefined ? undefined : Number(values.pool_id),
@@ -163,7 +165,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, settleDraft.get(actionSession.current()).key);
-        appMessage.success("已提前结清，剩余应收一次性收清");
+        success("已提前结清，剩余应收一次性收清");
         if (isCurrent()) {
           setSettleTarget(null);
           settleForm.resetFields();
@@ -174,9 +176,9 @@ export function useContractActions(params: {
 
   const submitDefault = async (values: Record<string, unknown>) => {
     if (!defaultTarget) return;
-    await runAction(async (isCurrent) => {
+    await runAction(defaultTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.markDefault(defaultTarget.id, { reason: values.reason as string, operator_user_ids: values.operator_user_ids as number[] | undefined, form_extra: formExtraOrUndefined(values.form_extra) });
-        appMessage.success("已登记违约，合约进入 DEFAULTED");
+        success("已登记违约，合约进入 DEFAULTED");
         if (isCurrent()) {
           setDefaultTarget(null);
           defaultForm.resetFields();
@@ -187,7 +189,8 @@ export function useContractActions(params: {
 
   const submitWaive = async (values: Record<string, unknown>) => {
     if (!waiveTarget) return;
-    await runAction(async (isCurrent) => {
+    const contract = rows.find((row) => row.id === waiveTarget.installment_id)?.inst_no ?? `合约 #${waiveTarget.installment_id}`;
+    await runAction(`${contract} 第 ${waiveTarget.period_no} 期`, async (isCurrent, success) => {
         await installmentsApi.waiveSchedule(waiveTarget.installment_id, waiveTarget.period_no, {
           amount: values.amount as string,
           waived_on: values.waived_on as string,
@@ -195,7 +198,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, waiveDraft.get(actionSession.current()).key);
-        appMessage.success("期次减免已登记");
+        success("期次减免已登记");
         if (isCurrent()) {
           setWaiveTarget(null);
           waiveForm.resetFields();
@@ -206,14 +209,15 @@ export function useContractActions(params: {
 
   const submitExtend = async (values: Record<string, unknown>) => {
     if (!extendTarget) return;
-    await runAction(async (isCurrent) => {
+    const contract = rows.find((row) => row.id === extendTarget.installment_id)?.inst_no ?? `合约 #${extendTarget.installment_id}`;
+    await runAction(`${contract} 第 ${extendTarget.period_no} 期`, async (isCurrent, success) => {
         await installmentsApi.extendSchedule(extendTarget.installment_id, extendTarget.period_no, {
           new_due_on: values.new_due_on as string,
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, extendDraft.get(actionSession.current()).key);
-        appMessage.success("期次展期已登记");
+        success("期次展期已登记");
         if (isCurrent()) {
           setExtendTarget(null);
           extendForm.resetFields();

@@ -19,7 +19,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

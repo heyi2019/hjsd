@@ -513,6 +513,14 @@ test.describe.serial("重写入用例（串行隔离）", () => {
       .click();
     await page.getByTitle("投资款荷包", { exact: true }).last().click();
 
+    await commission.fill("0");
+    await saleModal.getByRole("button", { name: "确认售出" }).click();
+    await expect(saleModal.getByText("利润必须大于 0")).toBeVisible();
+    const zeroRejected = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();
+    expect(zeroRejected.status).toBe("ACTIVE");
+    expect(zeroRejected.events.filter((event: { event_type: string }) => event.event_type === "SELL")).toHaveLength(0);
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(0);
+    await commission.fill("-1");
     await saleModal.getByRole("button", { name: "确认售出" }).click();
     await expect(saleModal.getByText("利润不能为负数")).toBeVisible();
     const rejected = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();

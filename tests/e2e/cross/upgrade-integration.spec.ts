@@ -653,6 +653,14 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).click();
     expect((await cancelled).status()).toBe(201);
+    await page.goto("/#/workbench");
+    await page.getByRole("tab", { name: "售出消息" }).click();
+    const historicalNotice = page.locator(".notification__button").filter({ hasText: order.order_no }).filter({ hasText: "分润已配置" }).first();
+    await expect(historicalNotice).toContainText("订单售出完成后才能配置分润");
+    await historicalNotice.click();
+    const noticeDetail = page.getByRole("dialog", { name: "订单分润通知详情" });
+    await expect(noticeDetail).toContainText("订单售出完成后才能配置分润");
+    await noticeDetail.getByRole("button", { name: "Close" }).click();
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
     await expect(targetRow).toBeVisible();

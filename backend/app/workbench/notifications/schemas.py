@@ -40,6 +40,7 @@ class ProfitNotificationDetailOut(BaseModel):
     allocatable_profit: Decimal | None = None
     rule_configured: bool = True
     needs_adjustment: bool = False
+    allocation_block_reason: str | None = None
 
 
 class PendingProfitOrderOut(BaseModel):

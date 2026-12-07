@@ -80,6 +80,21 @@ it("利润变化后消息标明分润待调整", async () => {
     expect(await screen.findByText(/分润待调整/)).toBeInTheDocument();
 });
 
+it("售出取消回库后历史分润消息不显示可分配金额", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{ id: 1, notification_type: "PROFIT_ALLOCATED", title: "分润", message: "订单 HS1 分润", entity_type: "order", entity_id: "HS1", created_at: "2026-11-20T08:30:00", read_at: null }], next_cursor: null });
+    vi.mocked(notificationsApi.profitDetails).mockResolvedValue([{ notification_id: 1, order_no: "HS1", sale_amount: "300", cost_amount: "100", allocatable_profit: null, allocation_block_reason: "订单售出完成后才能配置分润" }]);
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText(/订单售出完成后才能配置分润/)).toBeInTheDocument();
+    expect(screen.queryByText(/未配置公司比例/)).not.toBeInTheDocument();
+});
+
+it("历史分润消息详情解释当前不能分润的原因", async () => {
+    vi.mocked(reportsApi.commission).mockResolvedValue({ order_groups: [], people: [], total: { order_count: 0, profit_base: "0" } });
+    const selected = { id: 1, notification_type: "PROFIT_ALLOCATED", title: "分润", message: "订单 HS1", entity_type: "order", entity_id: "HS1", created_at: "2026-11-20T08:30:00", read_at: null };
+    renderLight(<ProfitNotificationModal selected={selected} summary={{ notification_id: 1, order_no: "HS1", sale_amount: "300", cost_amount: "100", allocatable_profit: null, allocation_block_reason: "订单售出完成后才能配置分润" }} onClose={() => {}} />, { user: "admin" });
+    expect(await screen.findByText("订单售出完成后才能配置分润")).toBeVisible();
+});
+
 it("切换分类后旧分类的迟到消息不会混入当前列表", async () => {
     let finishOld!: (value: Awaited<ReturnType<typeof notificationsApi.list>>) => void;
     const oldRequest = new Promise<Awaited<ReturnType<typeof notificationsApi.list>>>((resolve) => { finishOld = resolve; });

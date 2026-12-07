@@ -1,5 +1,5 @@
 """分润入口资格：普通售出及分期结束状态使用同一口径。"""
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import InstallmentStatus, OrderStatus
@@ -29,3 +29,17 @@ def order_allocation_block_reason(session: Session, order: Order) -> str | None:
         .order_by(Installment.id.desc()).limit(1)
     )
     return allocation_block_reason(order.status, status)
+
+
+def allocation_block_reasons(session: Session, orders: list[Order]) -> dict[int, str | None]:
+    """批量计算订单分润资格，忽略已取消的历史分期合约。"""
+    if not orders:
+        return {}
+    latest = (select(func.max(Installment.id)).where(
+        Installment.order_id.in_([order.id for order in orders]),
+        Installment.status != InstallmentStatus.CANCELLED.value,
+    ).group_by(Installment.order_id))
+    statuses = dict(session.execute(select(Installment.order_id, Installment.status).where(
+        Installment.id.in_(latest),
+    )).all())
+    return {order.id: allocation_block_reason(order.status, statuses.get(order.id)) for order in orders}

@@ -7,11 +7,10 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
@@ -21,7 +20,7 @@ from app.business.profit_allocation.calculation import calculate_distribution
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.order_sale import recognized_sale_date_expression, order_sale_dates
-from app.shared.profit_allocation import allocation_block_reason
+from app.shared.profit_allocation import allocation_block_reasons
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -54,16 +53,8 @@ def _commission_rows_and_bases(
     rows = session.execute(
         _apply_order_scope(stmt, order_scope, session)
     ).all()
-    scoped_ids = {order.id for _, order in rows}
-    if scoped_ids:
-        latest = (select(func.max(Installment.id)).where(
-            Installment.order_id.in_(scoped_ids), Installment.status != "CANCELLED",
-        ).group_by(Installment.order_id))
-        contract_status = dict(session.execute(select(Installment.order_id, Installment.status).where(
-            Installment.id.in_(latest),
-        )).all())
-        rows = [(allocation, order) for allocation, order in rows
-                if allocation_block_reason(order.status, contract_status.get(order.id)) is None]
+    reasons = allocation_block_reasons(session, list({order.id: order for _, order in rows}.values()))
+    rows = [(allocation, order) for allocation, order in rows if reasons[order.id] is None]
     # 利润 = 该订单所有收入 − 所有支出（2026-11-05 用户裁决）。
     # 走报表唯一取数口，与分润弹窗同源：收入含返点，支出含非现金回收及回库再售成本；
     # 不再由 SELL/BUY 事件单独推导，也不按「是否生成流水」排除有资金走向的事实。

@@ -12,6 +12,7 @@ export interface ProfitNotificationDetail {
   allocatable_profit: string | null;
   rule_configured?: boolean;
   needs_adjustment?: boolean;
+  allocation_block_reason?: string | null;
 }
 
 export const notificationsApi = {

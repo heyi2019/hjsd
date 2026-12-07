@@ -14,6 +14,7 @@ from app.business.profit_allocation.terms import allocatable_profit_for, company
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.calculation import calculate_distribution
 from app.shared.order_sale import order_sale_dates
+from app.shared.profit_allocation import allocation_block_reasons
 from app.shared.scope import owner_scope_filter
 from .schemas import ProfitNotificationDetailOut
 
@@ -32,6 +33,7 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
         return []
     amounts_by_id, _ = order_amount_summaries(db, orders)
     orders_by_number = {order.order_no: order for order in orders}
+    block_reasons = allocation_block_reasons(db, orders)
     results = []
     sale_dates = order_sale_dates(db, (order.id for order in orders))
     rules = rules_for_orders(db, orders, sale_dates=sale_dates)
@@ -51,8 +53,9 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
         results.append(ProfitNotificationDetailOut(
             notification_id=notification.id, order_no=order.order_no,
             sale_amount=amounts.sale_amount, cost_amount=amounts.cost_amount,
-            allocatable_profit=allocatable_profit_for(profit, company_rate) if company_rate is not None else None,
+            allocatable_profit=allocatable_profit_for(profit, company_rate) if company_rate is not None and block_reasons[order.id] is None else None,
             rule_configured=order.id in rules,
             needs_adjustment=needs_adjustment,
+            allocation_block_reason=block_reasons[order.id],
         ))
     return results

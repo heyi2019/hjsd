@@ -26,7 +26,7 @@ export function ProfitNotificationModal({ selected, summary, onClose, onPartyNav
   return (
     <>
       <Modal open title="订单分润通知详情" onCancel={onClose} footer={null} width={720} destroyOnHidden>
-        {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">订单详情暂时无法查看。</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
+        {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">{result.error ? "订单详情暂时无法查看。" : summary?.allocation_block_reason ?? "订单详情暂时无法查看。"}</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
           <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>

@@ -39,7 +39,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
                     <span className="notification__title" title={message}>{item.is_pinned && <strong>置顶 · </strong>}{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
-                      ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`}`
+                      ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.allocation_block_reason ?? (detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`)}`
                       : pendingDetails.includes(item.id) ? "订单详情加载中" : "订单详情暂不可用") : (item.notification_type === "INVENTORY_AGING" || item.notification_type === "INSTALLMENT_OVERDUE") ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
                     <span className="notification__time">通知时间 {formatDateTimeMinute(item.created_at)}</span>
                   </button>

@@ -282,7 +282,8 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
                actor="pytest", offset_event_id=sell_event.id, reason="取消售出")
-    _sell(seeded_db, order, operator_ids=[_uid(seeded_db, "seeduser1")])
+    post_event(seeded_db, order.id, event_type="SELL", amount="1100", occurred_on=TODAY2,
+               actor="seeduser1", operator_user_ids=[_uid(seeded_db, "seeduser1")])
     _set_person_allocations(seeded_db, order, changed)
     rows = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
     assert len(rows) == 3
@@ -498,6 +499,33 @@ def test_profit_notification_uses_rule_one_company_rate(seeded_client, seeded_db
     response = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"})
     assert response.status_code == 200, response.text
     assert Decimal(response.json()[0]["allocatable_profit"]) == Decimal("225.00")
+
+
+def test_profit_notification_suspends_amount_after_sale_return(seeded_client, seeded_db):
+    order = _order(seeded_db, "returned-notification")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order)
+    notification = _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_ALLOCATED", entity_type="order", entity_id=order.order_no)
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+    post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal("800"), occurred_on=TODAY2,
+               actor="pytest", offset_event_id=sale.id, pool_id=sale.pool_id, reason="退款回库")
+    response = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"})
+    assert response.status_code == 200
+    detail, = response.json()
+    assert detail["allocatable_profit"] is None
+    assert detail["allocation_block_reason"] == "订单售出完成后才能配置分润"
+    from _installment_service_data import _contract
+    from app.business.installments.repayments.pay import pay
+    post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("900"), occurred_on=TODAY2, actor="pytest")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="900", down_payment="100", periods=1, per_period="800")
+    pay(seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY2, period_no=0, actor="pytest")
+    detail, = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"}).json()
+    assert detail["allocatable_profit"] is None
+    assert detail["allocation_block_reason"] == "分期结束后才能配置分润"
+    pay(seeded_db, contract.id, amount=Decimal("800"), paid_on=TODAY2, period_no=1, actor="pytest")
+    detail, = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"}).json()
+    assert detail["allocation_block_reason"] is None
+    assert Decimal(detail["allocatable_profit"]) == Decimal("-50")
 
 
 def test_profit_notification_does_not_guess_missing_rule_one_company_rate(seeded_client, seeded_db):

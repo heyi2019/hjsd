@@ -1,7 +1,7 @@
 """取消模型。
 
 取消分为两类：
-- 无已登记资金事件，或仅有 DG 寄售运营事件：直接将订单置为已取消；
+- 无已登记资金事件，或 DG 本系统出库保留已登记返点：将订单置为已取消；
 - 有已登记资金事件：以 ``CANCEL`` 反向冲销原事件，并派生反向资金流水。
 
 本模块集中保存取消的校验、资金方向和账号状态规则，避免散落在订单编辑、
@@ -50,10 +50,14 @@ def _is_consignment_operation(event: OrderEvent) -> bool:
     )
 
 
-def _can_cancel_after_consignment(order: Order, events: list[OrderEvent]) -> bool:
-    """系统下架允许 DG 在寄售/下架运营事件后完成普通取消。"""
+def _can_cancel_after_consignment(
+    order: Order, events: list[OrderEvent], *, allow_recorded_rebate: bool,
+) -> bool:
+    """代挂出库保留已登记返点，同时禁止绕过买入、售出等交易事件。"""
     return order.order_type == CONSIGNMENT_ORDER_TYPE and bool(events) and all(
-        _is_consignment_operation(event) for event in events
+        _is_consignment_operation(event)
+        or (allow_recorded_rebate and event.event_type == EventType.REBATE.value and event.source_type == "REBATE")
+        for event in events
     )
 
 
@@ -184,8 +188,9 @@ def cancel_order(
     form_extra_scope: str | None = None,
     form_extra_context: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
+    allow_recorded_rebate: bool = False,
 ) -> Order:
-    """取消没有已登记业务/资金事件的订单。"""
+    """取消符合条件的订单，并在代挂出库时保留已登记返点。"""
     reason = required_text(reason, field="reason", message="取消必须填写原因")
     order = get_order(session, order_id, user)
     order = session.scalar(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True))
@@ -197,7 +202,7 @@ def cancel_order(
             )
         ).all()
     )
-    if posted_events and not _can_cancel_after_consignment(order, posted_events):
+    if posted_events and not _can_cancel_after_consignment(order, posted_events, allow_recorded_rebate=allow_recorded_rebate):
         raise Validation("订单已有登记事件，不能直接取消，请通过相应的业务操作处理")
     checked = validate_form_extra(
         session, order_type_code=form_extra_scope or "ORDERCANC", values=form_extra,

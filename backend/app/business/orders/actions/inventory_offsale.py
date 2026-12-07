@@ -77,7 +77,8 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user)
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
         orders_cancel_order(db, order.id, actor=_actor(user), reason=payload.reason,
-            form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user)
+            form_extra=extra_base, form_extra_scope="INVOID", form_extra_context=field_context, user=user,
+            allow_recorded_rebate=True)
     else:
         if payload.amount > 0:
             orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,

@@ -575,6 +575,40 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
     assert seeded_db.get(Account, order.account_id).status == "VOID"
 
 
+def test_system_offsale_ignores_unposted_platform_unlisting(seeded_db):
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+        actor="pytest", account_snapshot={"game_account": "unposted-unlist"})
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+        form_extra={"consignment_platforms": ["测试平台"]})
+    unlisted, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
+        form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["测试平台"]})
+    unlisted.is_posted = False
+    seeded_db.flush()
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    posted = [event for event in events if event.is_posted and (event.form_extra or {}).get("operation_type") == "UNLIST"]
+    assert len(posted) == 1
+    assert posted[0].form_extra["consignment_event_id"] == listing.id
+    assert order.status == "CANCELLED"
+    assert seeded_db.get(Account, order.account_id).status == "VOID"
+
+
+def test_system_offsale_ignores_unposted_platform_listing(seeded_db):
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+        actor="pytest", account_snapshot={"game_account": "unposted-listing"})
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+        form_extra={"consignment_platforms": ["测试平台"]})
+    listing.is_posted = False
+    seeded_db.flush()
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    assert not [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
+    assert order.status == "CANCELLED"
+    assert seeded_db.get(Account, order.account_id).status == "VOID"
+
+
 def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db):
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "whitespace-offsale", "game_type": "王者荣耀"})

@@ -14,6 +14,7 @@ from app.shared.form_field_rules import validate_form_extra
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
+from app.business.shared.listing_state import active_listings_from_events
 
 
 def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsaleIn, user: CurrentUser) -> None:
@@ -50,27 +51,20 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
         if account is None or account.status != "WAITING":
             raise Validation("只有在库账号才能取消入库")
-    unlisted: set[tuple[str, str]] = set()
-    system_unlisted_event_ids: set[str] = set()
-    for event in events:
-        extra = event.form_extra or {}
-        if event.event_type == "OPERATE" and extra.get("operation_type") == "UNLIST":
-            if extra.get("consignment_event_id") is not None:
-                if extra.get("platform_unlist_scope") == "SYSTEM":
-                    system_unlisted_event_ids.add(str(extra["consignment_event_id"]))
-            for platform in extra.get("consignment_platforms") or []:
-                unlisted.add((str(extra.get("consignment_event_id")), str(platform).strip()))
+    active_listings = active_listings_from_events(events)
     extra_base = {**checked_extra, "platform_unlist_scope": "SYSTEM", "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes")}
     for event in events:
         extra = event.form_extra or {}
-        if event.event_type != "OPERATE" or extra.get("operation_type") != "CONSIGNMENT":
+        if not event.is_posted or event.event_type != "OPERATE" or extra.get("operation_type") != "CONSIGNMENT":
             continue
         platforms = extra.get("consignment_platforms") or []
         for platform in platforms:
-            if str(event.id) in system_unlisted_event_ids:
+            if not isinstance(platform, str):
                 continue
-            if (str(event.id), str(platform).strip()) in unlisted:
+            listing = (event.id, platform.strip())
+            if listing not in active_listings:
                 continue
+            active_listings.remove(listing)
             orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
                 occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
                 note="系统下架同步取消寄售平台上架", form_extra_scope=form_scope, form_extra_context=field_context,

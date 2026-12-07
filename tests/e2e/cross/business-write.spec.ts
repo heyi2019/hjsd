@@ -136,11 +136,23 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
       await cancel.getByLabel("收款账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").locator(".ant-select-selector").click();
       await page.getByTitle("投资款荷包", { exact: true }).last().click();
     }
+    if (scenario.type === "回收") {
+      const stale = await request.get(`${apiBase}/stocks/inventory/ledger`, { headers, params: { keyword: scenario.account, limit: 10, offset: 0, include_images: false } });
+      expect(stale.status()).toBe(200);
+      const staleBody = await stale.json();
+      await page.route("**/api/stocks/inventory/ledger?*", route => route.fulfill({ json: staleBody }), { times: 1 });
+    }
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");
     await cancel.getByRole("button", { name: "确认退款" }).click();
     expect((await cancelled).status()).toBe(200);
     await expect(cancel).toBeHidden();
     await expect(row).toHaveCount(0);
+    if (scenario.type === "回收") {
+      await expect(page.getByText("库存数据尚未同步，请重新加载")).toBeVisible();
+      await page.getByRole("button", { name: "重新加载" }).click();
+      await expect(page.getByText("库存数据尚未同步，请重新加载")).toHaveCount(0);
+      await expect(row).toHaveCount(0);
+    }
     const detail = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
     expect(detail.status).toBe("CANCELLED");
     const after = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();

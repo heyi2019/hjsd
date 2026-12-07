@@ -29,6 +29,11 @@ describe("stocksApi 路由", () => {
     expect("updateProfile" in stocksApi).toBe(false);
   });
 
+  it("库存台账强制刷新时跳过旧缓存", async () => {
+    await stocksApi.inventoryLedger({ limit: 10, offset: 0 }, { fresh: true });
+    expect(apiMock.get).toHaveBeenCalledWith("/stocks/inventory/ledger", expect.objectContaining({ refreshCache: true }));
+  });
+
   it("库存台账导出走后端筛选接口并读取明细失败计数", async () => {
     const blob = new Blob(["csv"]);
     apiMock.get.mockResolvedValueOnce({

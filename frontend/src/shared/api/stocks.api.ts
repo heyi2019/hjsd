@@ -17,14 +17,14 @@ export const stocksApi = {
     sort_desc?: boolean;
     limit: number;
     offset: number;
-  }) => api.get<{
+  }, options?: { fresh?: boolean }) => api.get<{
     items: Array<{ account: Account; order: Order }>;
     total: number;
     facet_total: number;
     type_counts: Record<string, number>;
     game_types: string[];
     stats: InventoryStats;
-  }>("/stocks/inventory/ledger", { params: { ...params, include_images: false }, paramsSerializer: { indexes: null } }).then((r) => r.data),
+  }>("/stocks/inventory/ledger", { params: { ...params, include_images: false }, paramsSerializer: { indexes: null }, ...(options?.fresh ? { refreshCache: true } : {}) } as CacheAwareRequestConfig).then((r) => r.data),
   inventoryLedgerExport: async (params: {
     business_mode?: string;
     inventory_type?: string;

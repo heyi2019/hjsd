@@ -78,13 +78,17 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const markLocallyRemoved = (id: number) => {
     locallyRemovedIdsRef.current.add(id);
     removalOriginsRef.current.set(id, queryKeyRef.current);
+    setInventoryStats(null);
   };
 
   const load = useCallback(async () => {
     const requestId = loadSequence.start();
     setListLoading(true);
     try {
-      const data = await stocksApi.inventoryLedger({ ...filters, limit: pageSize, offset: (page - 1) * pageSize });
+      const params = { ...filters, limit: pageSize, offset: (page - 1) * pageSize };
+      const data = locallyRemovedIdsRef.current.size
+        ? await stocksApi.inventoryLedger(params, { fresh: true })
+        : await stocksApi.inventoryLedger(params);
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
       if (!Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
@@ -100,6 +104,14 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
           removalOriginsRef.current.delete(id);
         }
       });
+      if (data.items.some(({ account }) => locallyRemovedIdsRef.current.has(account.id))) {
+        setRows(list);
+        setTotalCount(0);
+        setInventoryStats(null);
+        setListError(true);
+        setError({ message: "库存数据尚未同步，请重新加载" });
+        return;
+      }
       setTotalCount(data.total);
       setFacetTotal(data.facet_total);
       setTypeCounts(data.type_counts);

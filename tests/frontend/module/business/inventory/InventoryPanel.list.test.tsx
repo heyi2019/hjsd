@@ -35,6 +35,30 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("库存移除后旧快照不能继续显示旧汇总，重试同步后恢复", async () => {
+    const stale = inventoryLedgerResponse([{
+      account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
+    }], { stats: { account_count: 1, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 } });
+    const fresh = inventoryLedgerResponse([], { stats: { account_count: 0, in_transit_cost: "0.00", over_7d_count: 0, over_30d_count: 0 } });
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(stale as never).mockResolvedValueOnce(stale as never).mockResolvedValueOnce(fresh as never);
+    function Probe() {
+      const list = useInventoryList({});
+      return <><span>{`汇总:${list.inventoryStats?.account_count ?? "不可用"}`}</span>
+        <span>{list.error?.message ?? "无错误"}</span><span>{list.rows.map((row) => row.account.game_account).join(",")}</span>
+        <button onClick={() => { list.markLocallyRemoved(1); list.setRows([]); void list.load(); }}>取消入库</button>
+        <button onClick={() => void list.load()}>重试</button></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    expect(await screen.findByText("汇总:1")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "取消入库" }));
+    expect(await screen.findByText("库存数据尚未同步，请重新加载")).toBeVisible();
+    expect(screen.getByText("汇总:不可用")).toBeVisible();
+    expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("汇总:0")).toBeVisible();
+    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.any(Object), { fresh: true });
+    expect(screen.getByText("无错误")).toBeVisible();
+  });
   it("库存游戏选项异常时显示错误并能重新加载", async () => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce({ ...inventoryLedgerResponse([]), game_types: null } as never);
     function Probe() {
@@ -100,9 +124,9 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(await screen.findByText("acc-1")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "售出" }));
     await ui.click(screen.getByRole("button", { name: "第二页" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 }), { fresh: true }));
     await ui.click(screen.getByRole("button", { name: "第一页" }));
-    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { fresh: true }));
     expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "确认售出" }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4));

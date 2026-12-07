@@ -108,8 +108,10 @@ def create_installment(
             details={"contract_type": contract_type},
         )
     if order.order_type not in allowed_order_types:
-        if not allowed_order_types:
-            # 空集 = 该合约类型已不再对任何订单开放（代挂售出仅全款）。
+        if not allowed_order_types or (
+            contract_type == InstallmentContractType.STOCK_SALE.value and order.order_type == "DG"
+        ):
+            # 代挂只能全款；历史代挂分期类型也不再开放。
             raise Validation(
                 "代挂售出仅全款，不提供分期出售",
                 code=ErrorCode.INSTALLMENT_TYPE_INVALID,

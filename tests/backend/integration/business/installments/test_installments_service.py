@@ -100,7 +100,7 @@ def test_create_pickup_sale_requires_th_order(seeded_db):
 def test_consignment_sale_is_rejected_for_consignment_orders(seeded_db):
     """代挂售出仅全款：DG 订单既不能建 STOCK_SALE，也不能建遗留的 CONSIGNMENT_SALE。"""
     order = _order(seeded_db, order_type="DG")
-    with pytest.raises(Validation, match="STOCK_SALE 只能用于 HS、TH 订单"):
+    with pytest.raises(Validation, match="代挂售出仅全款，不提供分期出售"):
         _contract(
             seeded_db,
             order.id,

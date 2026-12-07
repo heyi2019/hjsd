@@ -479,6 +479,21 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await targetRow.getByRole("button", { name: "售出" }).click();
     // 代挂账号的售出弹窗标题为「售出代挂账号」（非回收/提号的「售出回收/提号账号」），用正则匹配。
     const saleModal = page.getByRole("dialog", { name: /售出.*账号/ });
+    await expect(saleModal.getByText("分期付款", { exact: true })).toHaveCount(0);
+    const rejectedInstallment = await request.post(`${base}/installments/stock-sale`, {
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      data: { order_id: order.id, contract_type: "STOCK_SALE", principal: "200", down_payment: "50",
+        periods: 1, per_period: "150", first_due_on: "2027-01-01", paid_on: "2026-12-01" },
+    });
+    expect(rejectedInstallment.status()).toBe(422);
+    expect(await rejectedInstallment.text()).toContain("代挂售出仅全款，不提供分期出售");
+    const contracts = await (await request.get(`${base}/installments`, { headers })).json();
+    expect(contracts.items.filter((item: { order_id: number }) => item.order_id === order.id)).toHaveLength(0);
+    const rejectedOrder = await (await request.get(`${base}/orders/${order.id}`, { headers })).json();
+    expect(rejectedOrder.status).toBe("ACTIVE");
+    expect(rejectedOrder.events.filter((event: { event_type: string }) => event.event_type === "SELL")).toHaveLength(0);
+    expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(0);
+    await expect(targetRow).toBeVisible();
 
     // 后端按委托方昵称复用或建立客户并关联原订单。
     const buyerName = `E2E买家-${Date.now()}`;

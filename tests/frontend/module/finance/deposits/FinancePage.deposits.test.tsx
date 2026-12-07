@@ -50,6 +50,19 @@ beforeEach(() => {
 });
 
 describe("FinancePage：押金占用", () => {
+  it("重新打开押金关联搜索时等待新结果，不复用上次选项", async () => {
+    let resolveNext!: (value: { id: number }[]) => void;
+    const load = vi.fn().mockResolvedValueOnce([{ id: 1 }]).mockReturnValueOnce(new Promise((resolve) => { resolveNext = resolve; }));
+    const { result, rerender } = renderHook(({ enabled }) => useDepositOptionSearch(load, enabled), { initialProps: { enabled: true } });
+    await waitFor(() => expect(result.current.rows).toEqual([{ id: 1 }]));
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.rows).toEqual([]);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    await act(async () => resolveNext([{ id: 2 }]));
+    expect(result.current.rows).toEqual([{ id: 2 }]);
+  });
   it("押金关联方选项结构异常时提示并可重试", async () => {
     const load = vi.fn().mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce([{ id: 1 }]);
     const { result } = renderHook(() => useDepositOptionSearch(load));

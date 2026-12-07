@@ -11,7 +11,10 @@ export function useDepositOptionSearch<Row>(load: (keyword: string, isCurrent: (
     error?: NormalizedError;
   } | null>(null);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setResult(null);
+      return;
+    }
     const token = session.start();
     const timer = setTimeout(async () => {
       try {

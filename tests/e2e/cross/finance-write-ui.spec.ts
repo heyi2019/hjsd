@@ -51,6 +51,32 @@ async function fillByLabel(dialog: Locator, label: string, value: string): Promi
 }
 
 test.describe("资金/返点/分期 UI 主写路径", () => {
+  test("押金客户搜索重新打开时等待本次结果", async ({ page }) => {
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "押金", exact: true }).click();
+    await page.getByRole("button", { name: "新增占用" }).click();
+    const dialog = page.getByRole("dialog", { name: "新增押金占用" });
+    let calls = 0;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/customers/options?*", async route => {
+      calls += 1;
+      if (calls === 1) return route.fulfill({ status: 503, json: { detail: "客户搜索失败" } });
+      await pending;
+      await route.fulfill({ json: [{ id: 987, customer_no: "CUS0987", display_name: "本次客户" }] });
+    });
+    const customer = dialog.getByRole("combobox", { name: /客户/ });
+    await customer.click();
+    await expect(page.getByText("客户搜索失败")).toBeVisible();
+    await customer.press("Escape");
+    await customer.click();
+    await expect(page.getByText("客户搜索失败")).toHaveCount(0);
+    await expect(page.getByText("正在搜索…")).toBeVisible();
+    release();
+    await expect(page.getByTitle("CUS0987 · 本次客户", { exact: true })).toBeVisible();
+    await page.getByTitle("CUS0987 · 本次客户", { exact: true }).click();
+  });
+
   test("资金中心·工作室收入登记、展示并删除误登记", async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

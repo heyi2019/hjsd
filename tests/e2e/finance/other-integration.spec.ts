@@ -93,6 +93,22 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   expect(Number(detail.schedule.received_amount)).toBe(finish === "settle" ? 35 : 85);
   await expect(dialog).toBeHidden();
   await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  if (finish === "settle") {
+    const beforeInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
+    await row.getByRole("button", { name: "登记收款" }).click();
+    await dialog.getByRole("combobox", { name: "期次" }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("第 2 期", { exact: true }).click();
+    await dialog.getByLabel("本次实收").fill("90");
+    const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
+    await dialog.getByRole("button", { name: "确认收款" }).click();
+    expect((await rejected).status()).toBe(422);
+    await expect(dialog.getByText("第 2 期剩余应收 85.00")).toBeVisible();
+    const afterInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
+    expect(afterInvalid.items).toEqual(beforeInvalid.items);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  }
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();

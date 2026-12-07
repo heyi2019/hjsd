@@ -78,7 +78,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const { username } = useSession();
   const open = Boolean(props.account);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
-  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan } = useSaleInstallmentPlan(form, accountKey);
+  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee } = useSaleInstallmentPlan(form, accountKey);
 
   const loadLookups = useCallback(async () => {
     const token = session.current();
@@ -182,7 +182,9 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         const draft = idempotency.get(submittedSession);
         const draftDate = dayjs(draft.startedAt).format("YYYY-MM-DD");
         if (values.payment_method === "INSTALLMENT") {
-          await collectInstallmentPayment({ sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
+          const periodServiceFee = await resolvePeriodServiceFee(values);
+          if (!session.isCurrent(submittedSession)) return;
+          await collectInstallmentPayment({ sourceOrderId, values: { ...values, per_period_service_fee: periodServiceFee }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
           appMessage.success("分期售出已创建，账号已进入分期中");
         } else {
           await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });

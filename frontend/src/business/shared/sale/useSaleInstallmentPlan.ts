@@ -83,5 +83,19 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     lastAutoPeriodAmount.current = undefined;
     setPlan(null);
   }, []);
-  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan };
+  const resolvePeriodServiceFee = async (values: Record<string, unknown>) => {
+    const current = values.per_period_service_fee;
+    const manuallyEntered = current !== undefined && current !== null && current !== ""
+      && (lastAutoPeriodFee.current === undefined || compareMoney(String(current), lastAutoPeriodFee.current) !== 0);
+    if (manuallyEntered) return String(current);
+    const preview = await installmentsApi.previewSalePlan({
+      sale_amount: String(values.amount),
+      down_payment: String(values.down_payment ?? 0),
+      service_fee: String(values.service_fee ?? 0),
+      periods: Number(values.periods),
+      per_period: String(values.per_period),
+    });
+    return preview.per_period_service_fee;
+  };
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee };
 }

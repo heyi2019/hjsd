@@ -583,6 +583,18 @@ describe("库存售出三表单分支", () => {
     await waitFor(() => expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument());
   });
 
+  it("分期服务费计算失败时显示错误且不登记售出", async () => {
+    vi.mocked(installmentsApi.previewSalePlan).mockReset().mockRejectedValue(new Error("服务费计算失败"));
+    renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "200" } });
+    await ui.click(screen.getByText("分期付款"));
+    fireEvent.change(screen.getByLabelText("分期服务费总额"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("每期金额"), { target: { value: "220" } });
+    await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+    expect(await screen.findByText("服务费计算失败")).toBeInTheDocument();
+    expect(installmentsApi.stockSale).not.toHaveBeenCalled();
+  });
+
   it("切换账号后不应用旧账号的分期预览", async () => {
     let resolvePreview!: (value: never) => void;
     vi.mocked(installmentsApi.previewSalePlan).mockReset().mockReturnValue(new Promise((resolve) => { resolvePreview = resolve; }));
@@ -625,13 +637,15 @@ describe("库存售出三表单分支", () => {
     await saleUi.type(screen.getByLabelText("分期期数"), "2");
     await saleUi.clear(screen.getByLabelText("每期金额"));
     await saleUi.type(screen.getByLabelText("每期金额"), "600");
+    await saleUi.clear(screen.getByLabelText("每期服务费"));
+    await saleUi.type(screen.getByLabelText("每期服务费"), "13");
     await saleUi.type(await screen.findByLabelText("售出凭据"), "分期凭据");
     expect(screen.getByLabelText("第 1 期到期日")).toBeInTheDocument();
     expect(screen.getByLabelText("第 2 期到期日")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /确认售出/ }));
 
     await waitFor(() => expect(vi.mocked(installmentsApi.stockSale)).toHaveBeenCalledWith(expect.objectContaining({
-      order_id: 21, principal: "1200.00", down_payment: "300.00", pool_id: 3, operator_user_ids: [1], form_extra: { sale_receipt: "分期凭据" },
+      order_id: 21, principal: "1200.00", down_payment: "300.00", per_period_service_fee: "13.00", pool_id: 3, operator_user_ids: [1], form_extra: { sale_receipt: "分期凭据" },
       delivery_form_extra: expect.objectContaining({ intermediary_platform: "其他", intermediary_platform_other: "分期平台" }),
     }), expect.any(String)));
     expect(vi.mocked(ordersApi.create)).not.toHaveBeenCalled();

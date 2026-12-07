@@ -36,7 +36,7 @@ export const BUSINESS_CREATE_ITEMS = [
 
 export type CancelFormScope = "ORDERCANC" | "INVREFUND";
 
-/** 从后端下发的可冲销动作里挑一条：显式选择优先，否则取第一条（reversibleEvents 已按新→旧排）。
+/** 从后端下发的可冲销动作里挑一条：显式选择优先，否则取按登记顺序最新的一条。
  *  offsetEventId 来自表单，可能是 undefined / 字符串，统一 Number() 后比较。 */
 export function pickCancelableEvent<T extends { event: { id: number }; remaining: string }>(
   reversible: T[],

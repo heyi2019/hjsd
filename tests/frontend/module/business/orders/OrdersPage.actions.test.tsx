@@ -656,6 +656,41 @@ describe("OrdersPage：操作与筛选分支", () => {
     );
   });
 
+  it("重开买入业务日期较早时仍按售出前取消处理", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+      { id: 103, event_no: "EV-103", order_id: 1, event_type: "BUY", amount: "80.00", occurred_on: "2026-01-02", pool_id: 7, is_posted: true, cancellable_amount: "80.00" },
+      { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" },
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "200.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("80.00");
+    await ui.type(within(modal).getByLabelText("取消原因"), "取消重开入库");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(1,
+      expect.objectContaining({ offset_event_id: 103, amount: "80.00", pool_id: 7 }), expect.any(String)));
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
+  it("再售业务日期较早时仍按最后售出流水退款", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, status: "COMPLETED", events: [
+      { id: 104, event_no: "EV-104", order_id: 1, event_type: "SELL", amount: "300.00", occurred_on: "2026-01-03", pool_id: 7, is_posted: true, cancellable_amount: "300.00" },
+      { id: 101, event_no: "EV-101", order_id: 1, event_type: "BUY", amount: "100.00", occurred_on: "2026-10-01", pool_id: 7, is_posted: true, cancellable_amount: "100.00" },
+      { id: 102, event_no: "EV-102", order_id: 1, event_type: "SELL", amount: "200.00", occurred_on: "2026-10-02", pool_id: 7, is_posted: true, cancellable_amount: "200.00" },
+      { id: 103, event_no: "EV-103", order_id: 1, event_type: "BUY", amount: "80.00", occurred_on: "2026-10-03", pool_id: 7, is_posted: true, cancellable_amount: "80.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "取消");
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退款金额")).toHaveValue("300.00");
+    await ui.type(within(modal).getByLabelText("取消原因"), "客户退款");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(1,
+      expect.objectContaining({ event_type: "CANCEL", offset_event_id: 104, amount: "300.00" }), expect.any(String)));
+    expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
+  });
+
   it("FE-252：取消依赖的资金账户加载完成后才允许确认", async () => {
     const cancelOrder = {
       ...order1,

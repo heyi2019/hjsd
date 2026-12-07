@@ -52,7 +52,7 @@ export function useOrderCancellation(params: {
       .filter((event) => event.is_posted && ["BUY", "SELL"].includes(event.event_type))
       .map((event) => ({ event, remaining: event.cancellable_amount ?? "0.00" }))
       .filter((item) => Number(item.remaining) > 0)
-      .reverse();
+      .sort((a, b) => b.event.id - a.event.id);
   };
 
   const cancelableEventsForScope = (order: Order | null, scope: CancelFormScope) => reversibleEvents(order)

@@ -807,3 +807,55 @@ test("重开买入日期早于历史买入时取消库存使用最后登记的�
   expect(refunds).toHaveLength(1);
   expect(refunds[0]).toMatchObject({ offset_event_id: buy.id, amount: "80.00" });
 });
+
+test("订单台账按登记顺序区分重开入库取消和再售退款", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const writeHeaders = () => ({ ...headers, "Idempotency-Key": crypto.randomUUID() });
+  const pools = await (await request.get(`${apiBase}/pools`, { headers })).json();
+  const pool = pools.find((item: { name: string }) => item.name === "投资款荷包");
+  expect(pool).toBeTruthy();
+  for (const resold of [false, true]) {
+    const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
+      order_type: "HS", trade_date: "2026-01-01",
+      account_snapshot: { game_account: `ledger-cancel-${resold}-${Date.now()}`, game_type: "王者荣耀" },
+      form_extra: { business_responsible_ids: [1] },
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const order = await created.json();
+    const eventsUrl = `${apiBase}/orders/${order.id}/events`;
+    const events = [
+      { event_type: "BUY", amount: "100", occurred_on: "2026-10-01", pool_id: pool.id },
+      { event_type: "SELL", amount: "200", occurred_on: "2026-10-02", pool_id: pool.id },
+      { event_type: "BUY", amount: "80", occurred_on: "2026-01-02", pool_id: pool.id },
+      ...(resold ? [{ event_type: "SELL", amount: "300", occurred_on: "2026-01-03", pool_id: pool.id }] : []),
+    ];
+    let latest: { id: number } = { id: 0 };
+    for (const data of events) {
+      const response = await request.post(eventsUrl, { headers: writeHeaders(), data });
+      expect(response.status(), await response.text()).toBe(201);
+      latest = (await response.json()).event;
+    }
+    await page.goto("/#/business/ledger");
+    await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+    await page.getByRole("button", { name: "执行订单搜索" }).click();
+    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
+    const amountLabel = resold ? "退款金额" : "退回金额";
+    const expectedAmount = resold ? "300.00" : "80.00";
+    await expect(dialog.getByLabel(amountLabel)).toHaveValue(expectedAmount);
+    await dialog.getByLabel("取消原因").fill(resold ? "客户退款" : "取消重开入库");
+    const expectedPath = resold ? `/orders/${order.id}/events` : `/orders/${order.id}/inventory-offsale`;
+    const written = page.waitForResponse(r => r.url().endsWith(expectedPath) && r.request().method() === "POST", { timeout: 10000 });
+    await dialog.getByRole("button", { name: "确认取消" }).click();
+    const response = await written;
+    expect(response.status(), await response.text()).toBe(resold ? 201 : 200);
+    expect(response.request().postDataJSON()).toMatchObject({ amount: expectedAmount, pool_id: pool.id, offset_event_id: latest.id });
+    const detail = await (await request.get(`${apiBase}/orders/${order.id}`, { headers })).json();
+    const cancel = detail.events.filter((item: { event_type: string }) => item.event_type === "CANCEL");
+    expect(cancel).toHaveLength(1);
+    expect(cancel[0]).toMatchObject({ offset_event_id: latest.id, amount: expectedAmount });
+    expect(detail.status).toBe(resold ? "ACTIVE" : "CANCELLED");
+  }
+});

@@ -142,7 +142,7 @@ describe("InventoryRebateModal", () => {
     let finishFirst!: (value: Awaited<ReturnType<typeof rebatesApi.list>>) => void;
     const first = new Promise<Awaited<ReturnType<typeof rebatesApi.list>>>((resolve) => { finishFirst = resolve; });
     const detail = (account: typeof accounts[number]) => ({
-      account, orders: [{ active_consignments: [], order_id: account.source_order_id, order_type: "HS", events: [] }],
+      account, orders: [{ active_consignments: [], order_id: account.source_order_id, order_type: "HS", status: "ACTIVE", events: [] }],
     }) as never;
     const rebate = (id: number, orderId: number, amount: string) => ({
       id, rebate_no: `RB${id}`, source_order_id: orderId, rebate_type: "BUY", channel: "买号返点", amount, status: "OPEN", collected_on: "2026-10-17", operator: "管理员",
@@ -174,7 +174,7 @@ describe("InventoryRebateModal", () => {
     let finish!: (value: Awaited<ReturnType<typeof rebatesApi.create>>) => void;
     vi.mocked(rebatesApi.create).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce({} as never);
     vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
-      account: id === 21 ? accounts[0] : accounts[1], orders: [{ active_consignments: [], order_id: id, order_type: "HS", events: [] }],
+      account: id === 21 ? accounts[0] : accounts[1], orders: [{ active_consignments: [], order_id: id, order_type: "HS", status: "ACTIVE", events: [] }],
     }) as never);
     vi.mocked(rebatesApi.list).mockResolvedValue([]);
     const onClose = vi.fn();
@@ -309,6 +309,22 @@ describe("InventoryRebateModal", () => {
     await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledWith(expect.objectContaining({
       source_order_id: 21, rebate_type: "SELL", amount: "80",
     }), expect.any(String)));
+  });
+
+  it("已取消订单不可新增返点，但已有返点仍可编辑", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: accounts[0],
+      orders: [{ active_consignments: [], order_id: 21, order_no: "HS0001", order_type: "HS", status: "CANCELLED", events: [] }],
+    } as never);
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
+    expect(await screen.findByText("已取消订单不可新增返点，已有返点仍可编辑。")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^买号返点/)).toBeDisabled();
+    expect(screen.getByLabelText(/^卖号返点/)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
+    const table = screen.getByRole("table", { name: "返点明细表" });
+    await waitFor(() => expect(table).toHaveTextContent("1,000.00"));
+    await ui.click(within(table).getByRole("button", { name: "编辑" }));
+    expect(within(table).getByLabelText("编辑返点金额")).toBeEnabled();
   });
 
   it("返点配置仅保留卖号选项时默认并提交卖号返点", async () => {

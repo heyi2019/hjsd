@@ -760,6 +760,32 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
+  await page.goto("/#/business/ledger");
+  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+  const historical = page.getByRole("dialog", { name: "登记返点" });
+  await expect(historical.getByText("已取消订单不可新增返点，已有返点仍可编辑。")).toBeVisible();
+  await expect(historical.getByRole("button", { name: "确认登记" })).toBeDisabled();
+  const table = historical.getByRole("table", { name: "返点明细表" });
+  await table.getByRole("button", { name: "编辑" }).click();
+  await table.getByLabel("编辑返点金额").fill("110");
+  const updated = page.waitForResponse(r => /\/rebates\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === "PATCH");
+  await table.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await updated).status()).toBe(200);
+  await expect(table.getByText("110.00", { exact: true })).toBeVisible();
+  const editedFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  expect(editedFlows.items).toHaveLength(1);
+  expect(Number(editedFlows.items[0].amount)).toBe(110);
+  await historical.getByRole("button", { name: "Close", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/business/ledger/${order.id}`);
+  await page.locator(".orders-ledger-mobile-detail").getByRole("button", { name: "操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "返点", exact: true }).click({ timeout: 10000 });
+  const mobileHistorical = page.getByRole("dialog", { name: "登记返点" });
+  await expect(mobileHistorical.getByText("已取消订单不可新增返点，已有返点仍可编辑。")).toBeVisible();
+  await expect(mobileHistorical.getByRole("button", { name: "确认登记" })).toBeDisabled();
+  await expect(mobileHistorical.getByRole("button", { name: "编辑", exact: true })).toBeVisible();
 });
 
 test.describe("手机提号分期链路", () => {

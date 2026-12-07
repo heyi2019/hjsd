@@ -18,7 +18,7 @@ export type RebateValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, employees, labels, onSubmit, submitting }: {
+export function RebateRegistrationForm({ config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting }: {
   config: ReturnType<typeof useOrderFormConfig>["config"];
   configReady: boolean;
   configError: ReturnType<typeof useOrderFormConfig>["error"];
@@ -27,6 +27,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
   formId: string;
   rebateOptions: { value: string; label: string; disabled: boolean }[];
   availableKinds: RebateKind[];
+  unavailableMessage: string;
   employees: EmployeeOption[];
   labels: Record<string, string>;
   onSubmit: (values: RebateValues) => void | Promise<void>;
@@ -42,7 +43,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       scope="INVREBATE"
       name={`rebate-create-${formId}`}
       form={form}
-      disabled={submitting}
+      disabled={submitting || !availableKinds.length}
       className="inventory-rebate-form ui-form-spaced"
       onFinish={onSubmit}
     >
@@ -60,7 +61,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
           }}
         />
       </CfgItem>
-      {!availableKinds.length ? <p className="muted">当前账号没有可关联的业务订单</p> : null}
+      {!availableKinds.length ? <p className="muted">{unavailableMessage}</p> : null}
       <div className="rebate-core-fields">
         <CfgItem
           name="amount"

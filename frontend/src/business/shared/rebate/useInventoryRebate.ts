@@ -25,7 +25,7 @@ const REBATE_KIND_LABEL: Record<RebateKind, string> = {
 
 function sourceOrder(detail: AccountExecutionDetail | null, sourceOrderId: number | null | undefined, kind: RebateKind) {
   const order = detail?.orders.find((item) => item.order_id === sourceOrderId);
-  if (!order) return undefined;
+  if (!order || !["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status)) return undefined;
   if (kind === "BUY") return ["HS", "TH"].includes(order.order_type) ? order : undefined;
   return order;
 }
@@ -117,6 +117,9 @@ export function useInventoryRebate(props: {
     () => (["BUY", "SELL"] as RebateKind[]).filter((kind) => sourceOrder(detail, props.account?.source_order_id, kind)),
     [detail, props.account?.source_order_id],
   );
+  const unavailableMessage = detail?.orders.find((order) => order.order_id === sourceOrderId)?.status === "CANCELLED"
+    ? "已取消订单不可新增返点，已有返点仍可编辑。"
+    : "当前账号没有可关联的业务订单";
   const rebateOptions = (config.rebate_type?.options?.length
     ? config.rebate_type.options.filter((option) => option.value === "BUY" || option.value === "SELL")
     : (["BUY", "SELL"] as RebateKind[]).map((kind) => ({
@@ -224,7 +227,7 @@ export function useInventoryRebate(props: {
 
   return {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, form, editForm, formId, rebateOptions, availableKinds, employees,
+    loading, error, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   };

@@ -14,7 +14,7 @@ export function InventoryRebateModal(props: {
 }) {
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
-    loading, error, form, editForm, formId, rebateOptions, availableKinds, employees,
+    loading, error, form, editForm, formId, rebateOptions, availableKinds, unavailableMessage, employees,
     rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
@@ -31,7 +31,7 @@ export function InventoryRebateModal(props: {
       onCancel={close}
       width={900}
       footer={
-        <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记" loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
+        <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记" loading={submitting} disabled={!configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
           确认登记
         </PermissionButton>
       }
@@ -41,7 +41,7 @@ export function InventoryRebateModal(props: {
       {loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
-          form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds}
+          form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds} unavailableMessage={unavailableMessage}
           employees={employees} labels={labels} onSubmit={submit} submitting={submitting}
         />
       )}

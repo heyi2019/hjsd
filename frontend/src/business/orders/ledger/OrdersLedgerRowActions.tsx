@@ -56,7 +56,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     key, label, permission: "order.event.post", run: handlers[key],
   }));
   const rebate: OrderRowAction = {
-    key: "rebate", label: "返点", permission: "order.event.post", disabled: !hasAccount || (mobile && !acceptsEvents),
+    key: "rebate", label: "返点", permission: "order.event.post", disabled: !hasAccount,
     run: () => context.openOrderRebate(order),
   };
   const finance: OrderRowAction[] = [

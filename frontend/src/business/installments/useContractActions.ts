@@ -24,6 +24,7 @@ export function useContractActions(params: {
   const recoverDraft = useIdempotencyDraft();
   const waiveDraft = useIdempotencyDraft();
   const extendDraft = useIdempotencyDraft();
+  const deliverDraft = useIdempotencyDraft();
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
@@ -93,7 +94,7 @@ export function useContractActions(params: {
           bound_phone_owner: values.bound_phone_owner ? String(values.bound_phone_owner) : undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
-        });
+        }, deliverDraft.get(actionSession.current()).key);
         appMessage.success("已完成交付，不新增现金流");
         if (isCurrent()) {
           setDeliverTarget(null);

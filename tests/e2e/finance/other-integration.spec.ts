@@ -224,6 +224,13 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   const deliveredInstallment = await deliveryResponse.json();
   expect(deliveredInstallment.status).toBe("DELIVERED");
   expect(Number(deliveredInstallment.paid_amount)).toBe(finish === "waive" ? 135 : finish === "partialWaive" ? 185 : 220);
+  const deliveryRequest = deliveryResponse.request();
+  const deliveryReplay = await request.post(`${base}/installments/${installment.id}/deliver`, {
+    headers: { ...headers, "Idempotency-Key": deliveryRequest.headers()["idempotency-key"] },
+    data: deliveryRequest.postDataJSON(),
+  });
+  expect(deliveryReplay.status()).toBe(200);
+  expect(await deliveryReplay.json()).toEqual(deliveredInstallment);
   const flowsAfter = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
   expect(flowsAfter.items.length).toBe(flowsBefore.items.length);
   await expect(delivery).toBeHidden();

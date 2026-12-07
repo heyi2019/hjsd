@@ -372,7 +372,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   await actions.click();
   await expect(menu.getByRole("menuitem", { name: "分润配置", exact: true })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
-  const delivered = await request.post(`${base}/installments/${contract.id}/deliver`, { headers, data: { delivered_on: "2026-10-17", note: "联调交付凭证" } });
+  const delivered = await request.post(`${base}/installments/${contract.id}/deliver`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { delivered_on: "2026-10-17", note: "联调交付凭证" } });
   expect(delivered.status()).toBe(200);
   await page.setViewportSize(desktop);
   await page.goto("/");

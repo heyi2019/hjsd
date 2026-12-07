@@ -87,7 +87,15 @@ def deliver_installment(
     payload: DeliverIn,
     db: Session = Depends(get_db),
     user: CurrentUser = post_delivery,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
+    get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/deliver",
+        key=idempotency_key, payload=payload,
+    )
+    if replay is not None:
+        return InstallmentOut.model_validate(replay)
     item = inst_delivery.deliver(
         db,
         installment_id,
@@ -100,7 +108,9 @@ def deliver_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return _installment_output(db, item)
+    output = _installment_output(db, item)
+    complete_idempotency(record, output)
+    return output
 
 @router.post(
     "/installments/mark-overdue",

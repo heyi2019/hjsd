@@ -519,7 +519,7 @@ class TestInstallmentsApi:
 
         settled = seeded_client.post(f"/api/installments/{contract.id}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
         assert settled.status_code == 200, settled.text
-        delivered = seeded_client.post(f"/api/installments/{contract.id}/deliver", headers=headers, json={
+        delivered = seeded_client.post(f"/api/installments/{contract.id}/deliver", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "delivered_on": TODAY.isoformat(), "note": "分期结清后换绑",
             "bound_phone": "13900000003", "bound_phone_owner": "实际卖号绑定人",
         })

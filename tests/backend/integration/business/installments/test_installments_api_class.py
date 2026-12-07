@@ -319,7 +319,7 @@ class TestInstallmentsApi:
         )
         blank = seeded_client.post(
             f"/api/installments/{contract.id}/deliver",
-            json={"delivered_on": TODAY.isoformat(), "note": "  \t "}, headers=headers,
+            json={"delivered_on": TODAY.isoformat(), "note": "  \t "}, headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert blank.status_code == 422, blank.text
         assert blank.json()["code"] == "DELIVERY_CONDITION_UNMET"
@@ -336,7 +336,7 @@ class TestInstallmentsApi:
                 "bound_phone": "13800000000",
                 "bound_phone_owner": "张三",
             },
-            headers=headers,
+            headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert response.status_code == 200, response.text
         assert response.json()["status"] == InstallmentStatus.DELIVERED.value
@@ -550,3 +550,37 @@ def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client
     with pytest.raises(NotFound, match="收款账户"):
         settle_early_installment(created.json()["id"], EarlySettlementIn(**payload), seeded_db, revoked,
                                  idempotency_key=request_headers["Idempotency-Key"])
+
+
+def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+    inst_pay(seeded_db, contract.id, amount=Decimal("300"), paid_on=TODAY, period_no=1, actor="pytest")
+    url = f"/api/installments/{contract.id}/deliver"
+    payload = {"delivered_on": TODAY.isoformat(), "note": "换绑交付凭证"}
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    cashflows_before = seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all()
+    first = seeded_client.post(url, headers=request_headers, json=payload)
+    replay = seeded_client.post(url, headers=request_headers, json=payload)
+    assert first.status_code == replay.status_code == 200, (first.text, replay.text)
+    assert first.json() == replay.json()
+    assert first.json()["status"] == "DELIVERED"
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "DELIVER")).all()
+    assert len(events) == 1
+    assert seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all() == cashflows_before
+    assert seeded_client.post(url, headers=request_headers, json={**payload, "note": "其他凭证"}).status_code == 409
+    assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
+    from app.business.installments.operation_schema import DeliverIn
+    from app.business.installments.routers.dispositions_router import deliver_installment
+    from app.core.errors import NotFound
+    from app.core.security import DEV_USERS
+    admin = DEV_USERS["admin"]
+    seeded_db.refresh(order)
+    order.owner_id = None
+    seeded_db.flush()
+    revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
+    with pytest.raises(NotFound):
+        deliver_installment(contract.id, DeliverIn(**payload), seeded_db, revoked,
+                            idempotency_key=request_headers["Idempotency-Key"])

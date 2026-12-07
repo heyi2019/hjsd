@@ -393,6 +393,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).toHaveBeenCalledWith(1,
         expect.objectContaining({ operator_user_ids: [1, 2], note: "交付完成",
           form_extra: { proof: "补充凭据", finance_note: "已核对" } }),
+        expect.any(String),
       ));
     });
 

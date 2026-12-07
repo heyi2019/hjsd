@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
@@ -406,7 +406,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
 });
 
 test.describe.serial("重写入用例（串行隔离）", () => {
-  test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
+  async function verifyConsignmentRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "80" | "200") {
     const gameAccount = `e2e-sale-rebate-${Date.now()}`;
     const game = `代挂游戏-${Date.now()}`;
     const configured = await request.post(`${base}/game-types`, {
@@ -417,6 +417,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("button", { name: /^代挂/ }).click();
     const createModal = page.getByRole("dialog");
     await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+    await createModal.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
     await createModal.getByLabel("游戏账号").fill(gameAccount);
     await createModal.getByLabel("账号密码").fill("E2E-pass");
@@ -554,7 +555,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
-    await cancellation.getByLabel("退款金额").fill("80");
+    await cancellation.getByLabel("退款金额").fill(refundAmount);
     const cancelled = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/events`) && r.request().method() === "POST");
     await cancellation.getByRole("button", { name: "确认取消" }).click();
     expect((await cancelled).status()).toBe(201);
@@ -581,13 +582,26 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await search.fill(order.order_no);
     await search.press("Enter");
     await expect(financeRows).toHaveCount(4);
-    for (const amount of ["80.00", "100.00", "200.00", "300.00"]) {
+    for (const amount of ["100.00", "300.00"]) {
       await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
+    await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(refundAmount === "200" ? 2 : 1);
+    if (refundAmount === "80") await expect(financeRows.getByRole("cell", { name: "80.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).click();
-    for (const amount of ["600.00", "80.00", "100.00", "520.00"]) {
+    for (const amount of ["600.00", "100.00", refundAmount === "80" ? "80.00" : "200.00", refundAmount === "80" ? "520.00" : "400.00"]) {
       await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
+    return reportRow;
+  }
+
+  test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
+    const profit = await verifyConsignmentRefundAndResale(page, request, "80");
+    await expect(profit.getByRole("cell", { name: "520.00", exact: true })).toBeVisible();
+  });
+
+  test("代挂全额退款回库再售并保留返点", async ({ page, request }) => {
+    const profit = await verifyConsignmentRefundAndResale(page, request, "200");
+    await expect(profit.getByRole("cell", { name: "400.00", exact: true })).toBeVisible();
   });
 });

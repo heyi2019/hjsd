@@ -3,7 +3,11 @@
 db 标记由 client/db 夹具经 v1_engine 自动派生，不手工声明。
 """
 
+import io
+import json
 from unittest.mock import patch
+
+import pytest
 
 from app.workbench.ai_finder.schemas import FinderFilters
 
@@ -311,6 +315,60 @@ def test_search_parser_uses_only_training_examples():
     assert "王者安卓QQ要天鹅和猴子" not in prompt
 
 
+@pytest.mark.parametrize("invalid_budget", [
+    {"price_max": -1},
+    {"price_min": 5000, "price_max": 3000},
+    {"price_max": "NaN"},
+    {"price_min": "Infinity"},
+    {"price_max": True},
+])
+def test_ai_retries_invalid_budget_before_accepting_result(invalid_budget):
+    from app.workbench.ai_finder import service
+
+    outputs = iter([
+        {"game": "王者荣耀", **invalid_budget},
+        {"game": "王者荣耀", "price_max": 3000},
+    ])
+
+    def respond(request, timeout):
+        content = json.dumps(next(outputs), ensure_ascii=False)
+        payload = {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
+        return io.BytesIO(json.dumps(payload).encode())
+
+    with patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+         patch.object(service._LLM_OPENER, "open", side_effect=respond):
+        filters = service.parse_with_ai(None, "王者荣耀3000以内", [])
+    assert filters is not None
+    assert filters.price_min is None and filters.price_max == 3000
+
+
+def test_search_falls_back_when_ai_repeatedly_returns_invalid_budget():
+    from app.workbench.ai_finder import service
+
+    def respond(request, timeout):
+        payload = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"game":"王者荣耀","price_max":"NaN"}',
+        }}]}
+        return io.BytesIO(json.dumps(payload).encode())
+
+    def website(path, params):
+        if path.endswith("/game"):
+            return {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}}
+        items = [{"id": 11, "title": "账号 A", "price": "2500"},
+                 {"id": 12, "title": "账号 B", "price": "3500"}]
+        return {"data": {"list": items if params["page"] == 1 else []}}
+
+    with patch.object(service.glossary, "load", return_value=[]), \
+         patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+         patch.object(service._LLM_OPENER, "open", side_effect=respond), \
+         patch.object(service.client, "call_api", side_effect=website):
+        filters, items, _, _, ai_parsed, notice = service.search(None, "王者荣耀3000以内", "", 20)
+    assert ai_parsed is False
+    assert filters.game == "王者荣耀" and filters.price_max == 3000
+    assert [item.id for item in items] == [11]
+    assert notice and "关键词匹配" in notice
+
+
 def test_search_matches_ownership_words_without_losing_exclusions():
     from app.workbench.ai_finder import service
     from app.workbench.ai_finder.matching import matches, rank_key, requirement_match
@@ -377,7 +435,6 @@ def test_search_matches_ownership_words_without_losing_exclusions():
 
 
 def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
-    import json
     from unittest.mock import MagicMock
     from app.workbench.ai_finder import service
 

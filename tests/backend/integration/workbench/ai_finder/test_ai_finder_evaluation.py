@@ -138,6 +138,30 @@ def test_evaluation_model_failure_is_not_a_field_mismatch():
     assert result["notice"]
 
 
+def test_evaluation_rejects_invalid_model_budget_as_failure():
+    import io
+    import json
+    from app.workbench.ai_finder import evaluation, service
+
+    sample = {"id": "s1", "purpose": "test", "version": 1, "status": "approved",
+              "requirement": "王者三千内", "expected": {"game": "王者荣耀", "price_max": 3000}}
+
+    def respond(request, timeout):
+        payload = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"game":"王者荣耀","price_max":-3000}',
+        }}]}
+        return io.BytesIO(json.dumps(payload).encode())
+
+    with patch.object(evaluation.samples, "load", return_value=[sample]), \
+         patch.object(evaluation.glossary, "load", return_value=[]), \
+         patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+         patch.object(service._LLM_OPENER, "open", side_effect=respond):
+        result = evaluation.evaluate_saved_sample(None, "s1")
+    assert result["status"] == "model_failed"
+    assert result["actual"] is None and result["whole_match"] is None
+    assert result["fields"] == {}
+
+
 def test_evaluation_missing_sample_never_calls_model():
     from app.core.errors import NotFound
     from app.workbench.ai_finder import evaluation

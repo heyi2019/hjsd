@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import ssl
 import urllib.error
@@ -220,6 +221,19 @@ def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
         setattr(result, field, ['二次人脸' if word in ('二次', '二次人脸验证') else word for word in values])
 
 
+def _validate_ai_filters(payload: dict) -> FinderFilters:
+    """模型输出的预算必须可用于实际筛选，否则交由调用层重试。"""
+    if any(isinstance(payload.get(key), bool) for key in ("price_min", "price_max")):
+        raise ValueError("预算不能是布尔值")
+    filters = FinderFilters.model_validate(payload)
+    amounts = (filters.price_min, filters.price_max)
+    if any(value is not None and (not math.isfinite(value) or value < 0) for value in amounts):
+        raise ValueError("预算必须是非负且有限的金额")
+    if filters.price_min is not None and filters.price_max is not None and filters.price_min > filters.price_max:
+        raise ValueError("预算下限不能超过上限")
+    return filters
+
+
 def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None, *, include_training_examples: bool = True) -> FinderFilters | None:
     """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
     system_prompt = FILTER_SYSTEM_PROMPT
@@ -229,7 +243,7 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
     examples = samples.prompt_examples(samples.load(db), requirement) if db is not None and include_training_examples else ""
     if examples:
         system_prompt = f"{system_prompt}\n\n{examples}"
-    result = _call_llm_json(db, system_prompt, requirement, validate=FinderFilters.model_validate)
+    result = _call_llm_json(db, system_prompt, requirement, validate=_validate_ai_filters)
     if isinstance(result, FinderFilters):
         _preserve_skin_intent(result, requirement)
         _preserve_face_intent(result, requirement)

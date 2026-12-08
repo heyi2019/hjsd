@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
@@ -140,6 +141,13 @@ def _resolve_game_id(games: list[dict], name: str | None) -> int | None:
     return None
 
 
+def _detail_url(website_url: str, item_id: int, account_id: str) -> str:
+    """生成选号站详情深链：真实路由是 `#/game/{account_id}/detail`，query 用 goods_id。"""
+    origin = (website_url or "https://yxjyzh.com/").split("#")[0].rstrip("/")
+    query = urllib.parse.urlencode({"goods_id": item_id, "account_id": account_id})
+    return f"{origin}/#/game/{account_id}/detail?{query}"
+
+
 def _keyword_forms(keyword: str) -> list[str]:
     """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词。"""
     value = keyword.strip().lower()
@@ -264,7 +272,6 @@ def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple
             break
 
     raw_items.sort(key=lambda item: _rank_key(item, filters, game_id is not None))
-    source_url = website_url or "https://yxjyzh.com/"
     items = []
     for item in raw_items[:limit]:
         score, matched_conditions, missed_conditions = _requirement_match(item, filters, game_id is not None)
@@ -274,7 +281,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple
             price=str(item.get("price") or ""),
             sub_title=str(item.get("sub_title") or ""),
             image=image_proxy.signed_url((item.get("images") or [None])[0] if item.get("images") else None),
-            source_url=f"{source_url.split('#')[0]}#/goods/detail?id={item.get('id')}",
+            source_url=_detail_url(website_url, int(item.get("id")), account_id),
             match_score=score,
             matched_conditions=matched_conditions,
             missed_conditions=missed_conditions,
@@ -314,7 +321,6 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         if value and value not in screenshots:
             screenshots.append(str(value))
 
-    origin = (website_url or "https://yxjyzh.com/").split("#")[0]
     screenshots = [signed for url in screenshots if (signed := image_proxy.signed_url(url))]
     return FinderDetailOut(
         id=int(data["id"]),
@@ -330,5 +336,5 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         properties=pairs("basePropertyPairs"),
         safety=pairs("safePropertyPairs"),
         listed_at=data.get("upper_at"),
-        source_url=f"{origin}#/goods/detail?id={data['id']}",
+        source_url=_detail_url(website_url, int(data["id"]), account_id),
     )

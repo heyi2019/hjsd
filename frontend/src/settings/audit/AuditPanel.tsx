@@ -182,11 +182,11 @@ export function AuditPanel() {
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
     { title: "动作", dataIndex: "action", width: 120, render: (_value, row) => auditActionLabel(row) },
     { title: "对象类型", dataIndex: "entity_type", width: 110, render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
-    { title: "对象编号", dataIndex: "entity_id", width: 140, ellipsis: true },
+    { title: "对象编号", dataIndex: "entity_id", width: 128, ellipsis: true },
     {
       title: "原因",
       dataIndex: "reason",
-      width: 140,
+      width: 126,
       ellipsis: true,
       render: (v: string | null) => v || "-",
     },

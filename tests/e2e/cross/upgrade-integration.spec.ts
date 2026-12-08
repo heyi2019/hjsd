@@ -1,3 +1,4 @@
+import { selectParty } from "../support/party-selection";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
@@ -431,7 +432,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await createModal.getByLabel("账号密码").fill("E2E-pass");
     await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
-    await createModal.getByLabel("客户昵称").fill(`委托客户-${Date.now()}`);
+    await selectParty(page, request, createModal, "customer", `委托客户-${Date.now()}`);
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await createModal.getByRole("button", { name: "创建订单" }).click();
     const sourceOrder = await created;
@@ -503,7 +504,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
 
     // 后端按委托方昵称复用或建立客户并关联原订单。
     const buyerName = `E2E买家-${Date.now()}`;
-    await saleModal.getByLabel("委托方昵称").fill(buyerName);
+    await selectParty(page, request, saleModal, "customer", buyerName);
     await saleModal.locator('.ant-form-item:has(.ant-form-item-label:has-text("售出操作人")) .ant-select-selector').click();
     await page.getByTitle("系统管理员", { exact: true }).last().click();
     await saleModal.getByRole("heading", { name: "委托方信息" }).click();
@@ -675,7 +676,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
     await targetRow.getByRole("button", { name: "售出" }).click();
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
-    await resale.getByLabel("委托方昵称").fill(buyerName);
+    await selectParty(page, request, resale, "customer", buyerName);
     await resale.getByLabel("售出金额（仅记录）").fill("1500");
     await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
@@ -737,7 +738,7 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
-  await create.getByLabel("客户昵称").fill(`代挂客户-${suffix}`);
+  await selectParty(page, request, create, "customer", `代挂客户-${suffix}`);
   const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
   await create.getByRole("button", { name: "创建订单" }).click();
   const response = await created;
@@ -887,7 +888,7 @@ test.describe("手机提号分期链路", () => {
     await create.locator("#th_purchase_amount").fill("100");
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").tap();
     await page.locator("#payment_pool_id_list [role=option]").first().tap();
-    await create.getByLabel("供货方昵称").fill(`供货商-${suffix}`);
+    await selectParty(page, request, create, "counterparty", `供货商-${suffix}`);
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await create.getByRole("button", { name: "创建订单" }).tap();
     const response = await created;
@@ -902,7 +903,7 @@ test.describe("手机提号分期链路", () => {
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出提号账号" });
-    await sale.getByLabel("客户昵称").fill(buyer);
+    await selectParty(page, request, sale, "customer", buyer);
     await sale.getByLabel("售出金额").fill("200");
     await sale.getByText("分期付款").tap();
     await sale.getByLabel("首付金额").fill("50");
@@ -976,7 +977,7 @@ test.describe("手机代挂退款链路", () => {
     await create.getByLabel("账号密码").fill("E2E-pass");
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").tap();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).tap();
-    await create.getByLabel("客户昵称").fill(customer);
+    await selectParty(page, request, create, "customer", customer);
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await create.getByRole("button", { name: "创建订单" }).tap();
     const createResponse = await created;
@@ -989,7 +990,7 @@ test.describe("手机代挂退款链路", () => {
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出代挂账号" });
-    await sale.getByLabel("委托方昵称").fill(customer);
+    await selectParty(page, request, sale, "customer", customer);
     await sale.getByPlaceholder("请输入利润（代挂佣金）").fill("200");
     const sold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await sale.getByRole("button", { name: "确认售出" }).tap();
@@ -1028,7 +1029,7 @@ test.describe("手机代挂退款链路", () => {
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const resale = page.getByRole("dialog", { name: "售出代挂账号" });
-    await resale.getByLabel("委托方昵称").fill(customer);
+    await selectParty(page, request, resale, "customer", customer);
     await resale.getByPlaceholder("请输入利润（代挂佣金）").fill("300");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).tap();
@@ -1076,7 +1077,7 @@ test.describe("手机回收分期退款链路", () => {
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).tap();
     await create.getByLabel("有无二次").tap();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).tap();
-    await create.getByLabel("客户昵称").fill(`回收客户-${suffix}`);
+    await selectParty(page, request, create, "customer", `回收客户-${suffix}`);
     await create.locator("#recovery_price").fill("100");
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").tap();
     await page.locator("#payment_pool_id_list [role=option]").first().tap();
@@ -1092,7 +1093,7 @@ test.describe("手机回收分期退款链路", () => {
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出回收账号" });
-    await sale.getByLabel("客户昵称").fill(buyer);
+    await selectParty(page, request, sale, "customer", buyer);
     await sale.getByLabel("售出金额").fill("200");
     await sale.getByText("分期付款").tap();
     await sale.getByLabel("首付金额").fill("50");
@@ -1135,7 +1136,7 @@ test.describe("手机回收分期退款链路", () => {
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const resale = page.getByRole("dialog", { name: "售出回收账号" });
-    await resale.getByLabel("客户昵称").fill(buyer);
+    await selectParty(page, request, resale, "customer", buyer);
     await resale.getByLabel("售出金额").fill("250");
     const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await resale.getByRole("button", { name: "确认售出" }).tap();

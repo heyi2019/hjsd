@@ -19,6 +19,7 @@ export function usePartyPicker<Row extends { id: number; display_name: string }>
   const [selected, setSelected] = useState<{ id: number; label: string } | null>(null);
   const picker = useRef<ElementRef<typeof Select>>(null);
   const resumeSearch = useRef(false);
+  const restoringSearch = useRef(false);
   const savedDraft = useRef<Record<string, unknown> | null>(null);
   const options = usePartyOptionSearch(load, !creating && (!loadOnlyWhenOpen || open));
 
@@ -26,10 +27,13 @@ export function usePartyPicker<Row extends { id: number; display_name: string }>
     if (!creating && resumeSearch.current) {
       resumeSearch.current = false;
       picker.current?.focus();
+      const frame = requestAnimationFrame(() => { restoringSearch.current = false; });
+      return () => { cancelAnimationFrame(frame); restoringSearch.current = false; };
     }
   }, [creating]);
 
-  function search(value: string) {
+  function search(value: string, explicit = false) {
+    if (!explicit && restoringSearch.current && !value) return;
     setSearchText(value);
     options.search(value);
   }
@@ -39,13 +43,14 @@ export function usePartyPicker<Row extends { id: number; display_name: string }>
     setSelected(row ? { id: row.id, label: label(row) } : null);
     form.setFieldValue(`${kind}_selected_name`, row?.display_name);
     savedDraft.current = null;
-    search("");
+    search("", true);
   }
 
   function editName(name: string) {
     savedDraft.current = { ...form.getFieldValue(inputField), display_name: name };
     resumeSearch.current = true;
-    search(name);
+    restoringSearch.current = true;
+    search(name, true);
     setOpen(true);
     form.setFieldValue(modeField, "existing");
   }
@@ -57,7 +62,7 @@ export function usePartyPicker<Row extends { id: number; display_name: string }>
     form.setFieldValue(modeField, "new");
     savedDraft.current = null;
     setOpen(false);
-    search("");
+    search("", true);
   }
 
   return { form, creating, open, setOpen, searchText, selected, picker, options, search, select, editName, create };

@@ -845,9 +845,11 @@ test.describe("UI visual baseline", () => {
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeHidden();
       await main.getByRole("link", { name: "业务提醒", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/config-center\/business\/business-reminders$/);
+      await main.getByRole("button", { name: "编辑", exact: true }).tap();
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
       await page.setViewportSize({ width: 844, height: 390 });
       await page.reload();
+      await main.getByRole("button", { name: "编辑", exact: true }).tap();
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
       await expect(nav).toBeHidden();
       await main.getByRole("button", { name: "返回业务规则", exact: true }).tap();

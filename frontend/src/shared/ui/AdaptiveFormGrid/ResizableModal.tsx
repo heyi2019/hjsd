@@ -85,6 +85,7 @@ export function ResizableModal({
 
     event.preventDefault();
     event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     const initial = modal.getBoundingClientRect();
     const startX = event.clientX;
     const startY = event.clientY;

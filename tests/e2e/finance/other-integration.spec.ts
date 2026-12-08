@@ -1,3 +1,4 @@
+import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
@@ -49,7 +50,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await createModal.getByLabel("有无二次").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
-  await createModal.getByLabel("客户昵称").fill(`回收客户-${Date.now()}`);
+  await selectParty(page, request, createModal, "customer", `回收客户-${Date.now()}`);
   await createModal.locator("#recovery_price").fill("100");
   await createModal.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
@@ -62,7 +63,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await page.getByRole("row").filter({ has: page.getByText(gameAccount, { exact: true }) }).getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出回收账号" });
-  await sale.getByLabel("客户昵称").fill(buyer);
+  await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");

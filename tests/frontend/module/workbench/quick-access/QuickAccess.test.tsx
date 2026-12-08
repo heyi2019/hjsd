@@ -97,6 +97,23 @@ describe("QuickAccess 快捷入口", () => {
     expect(within(dialog).getByText("已命中：游戏:王者荣耀、皮肤")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "查看详情（不用跳站）" })).toBeInTheDocument();
   });
+  it("模糊要求待核实时不显示百分百命中", async () => {
+    vi.mocked(aiFinderApi.search).mockResolvedValue({
+      filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["皮肤多"], exclude_keywords: [] },
+      items: [{ id: 1, title: "安卓QQ", price: "1888", sub_title: "皮肤数: 499", skin_count: 499, image: null, source_url: "", match_score: null, matched_conditions: ["游戏:王者荣耀"], missed_conditions: [], unverified_conditions: ["皮肤多"] }],
+      scanned: 1, matched: 1, ai_parsed: true, notice: null,
+    });
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者皮肤多");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    expect(await within(dialog).findByText("待核实：皮肤多")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/命中 100%/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/皮肤数: 499/)).toBeInTheDocument();
+    expect(within(dialog).getByText("皮肤数量：499")).toBeInTheDocument();
+  });
   it("AI 找号零结果后改写命中时自动上报简称候选", async () => {
     const searchResult = (keywords: string[], matched: number) => ({
       filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords, exclude_keywords: [] },

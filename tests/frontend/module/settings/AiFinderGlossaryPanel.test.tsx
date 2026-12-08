@@ -31,13 +31,29 @@ beforeEach(() => {
   ] as never);
   vi.mocked(aiFinderApi.glossary.get).mockResolvedValue(entries);
   vi.mocked(aiFinderApi.glossary.save).mockImplementation(async (next) => next);
-  vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({ entries, added: 0, skipped: 0 });
+  vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({ proposed: [], skipped: 0 });
   vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
   vi.mocked(aiFinderApi.glossary.candidates.accept).mockImplementation(async () => entries);
   vi.mocked(aiFinderApi.glossary.candidates.dismiss).mockImplementation(async () => []);
 });
 
 describe("AI 找号简称库", () => {
+  it("同一简称在不同游戏可分别保存", async () => {
+    vi.mocked(gameTypesApi.list).mockResolvedValue([
+      { id: 1, value: "game_001", name: "王者荣耀", sort_order: 0, is_active: true, is_default: true, channel_regions: [] },
+      { id: 2, value: "game_002", name: "光遇", sort_order: 1, is_active: true, is_default: false, channel_regions: [] },
+    ] as never);
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await screen.findByText("瑶瑶");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("button", { name: "新增训练词" }));
+    await ui.type(screen.getByLabelText("训练词"), "瑶瑶");
+    await ui.type(screen.getByLabelText("标准词"), "光遇别名");
+    await ui.click(screen.getByRole("combobox", { name: "游戏类型" }));
+    await ui.click(await screen.findByRole("option", { name: "光遇" }));
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(aiFinderApi.glossary.save).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ alias: "瑶瑶", game: "光遇", canonical: "光遇别名" })])));
+  });
   it("AI 识别填写需确认，结果供人工核对且不会自动保存", async () => {
     const suggested = { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: ["封号"] };
     vi.mocked(aiFinderApi.samples.suggest).mockResolvedValue(suggested);
@@ -400,11 +416,9 @@ describe("AI 找号简称库", () => {
 
   it("AI 补充：按所选游戏生成词条并写入训练库", async () => {
     vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({
-      entries: [...entries, {
-        alias: "青莲", canonical: "青莲剑仙", game: "王者荣耀", type: "skin", hero: "李白",
-      }],
-      added: 1, skipped: 0,
+      proposed: [{ alias: "青莲", canonical: "青莲剑仙", game: "王者荣耀", type: "hero", hero: "" }], skipped: 0,
     });
+    vi.mocked(aiFinderApi.glossary.confirmSupplement).mockResolvedValue({ entries: [...entries, { alias: "青莲", canonical: "青莲剑仙", game: "王者荣耀", type: "hero", hero: "" }], added: 1, skipped: 0 });
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
     await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -413,12 +427,19 @@ describe("AI 找号简称库", () => {
     await ui.click(screen.getByRole("button", { name: "AI 补充" }));
     // 只选游戏 → subject 范围补英雄/道具
     await waitFor(() => expect(aiFinderApi.glossary.supplement).toHaveBeenCalledWith("王者荣耀", "subject", ""));
+    expect(await screen.findByText(/青莲 → 青莲剑仙/)).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "找号模型训练列表" })).queryByText("青莲")).not.toBeInTheDocument();
+    expect(aiFinderApi.glossary.confirmSupplement).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "确认加入选中词条" })).toBeDisabled();
+    await ui.click(screen.getByRole("checkbox", { name: "青莲 → 青莲剑仙" }));
+    await ui.click(screen.getByRole("button", { name: "确认加入选中词条" }));
+    await waitFor(() => expect(aiFinderApi.glossary.confirmSupplement).toHaveBeenCalledWith("王者荣耀", "subject", "", expect.arrayContaining([expect.objectContaining({ alias: "青莲" })])));
     await waitFor(() => expect(inTable().getByText("青莲")).toBeInTheDocument());
   });
 
   it("AI 补充：选了英雄后按 skin 范围补该英雄的皮肤", async () => {
     vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({
-      entries, added: 2, skipped: 0,
+      proposed: [], skipped: 0,
     });
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
     await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());

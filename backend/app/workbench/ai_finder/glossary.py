@@ -140,6 +140,13 @@ class SupplementIn(BaseModel):
     hero: str = Field(default="", max_length=50)
 
 
+class SupplementConfirmIn(BaseModel):
+    game: str = Field(min_length=1, max_length=50)
+    scope: str = Field(default="subject", max_length=20)
+    hero: str = Field(default="", max_length=50)
+    entries: list[GlossaryEntry] = Field(max_length=50)
+
+
 def _option_row(db: Session, code: str, label: str, actor: str) -> OptionSet:
     """取并锁定 option_set 行，不存在则先插入空行。"""
     db.execute(insert(OptionSet).values(
@@ -150,16 +157,20 @@ def _option_row(db: Session, code: str, label: str, actor: str) -> OptionSet:
                      .with_for_update().execution_options(populate_existing=True))
 
 
+def _locked_glossary(db: Session, actor: str) -> OptionSet:
+    """首次落库保留种子词，后续修改在读取前锁定当前词库。"""
+    db.execute(insert(OptionSet).values(code=CODE, label="AI 找号简称库", group="SYSTEM",
+               editable=False, options=SEED_ENTRIES, created_by=actor, updated_by=actor)
+               .on_conflict_do_nothing(index_elements=["code"]))
+    return _option_row(db, CODE, "AI 找号简称库", actor)
+
+
 def _normalize(entries: list[GlossaryEntry]) -> list[dict]:
-    """归一化：去首尾空白、按 alias 去重（保留首次），限制条数。"""
-    seen: set[str] = set()
+    """归一化已通过校验的词条，不静默丢弃重复数据。"""
     result: list[dict] = []
     for entry in entries:
         alias = entry.alias.strip()
         canonical = entry.canonical.strip()
-        if not alias or alias in seen:
-            continue
-        seen.add(alias)
         result.append({
             "alias": alias,
             "canonical": canonical,
@@ -167,8 +178,6 @@ def _normalize(entries: list[GlossaryEntry]) -> list[dict]:
             "type": entry.type.strip() or "term",
             "hero": entry.hero.strip() if entry.type.strip() == "skin" else "",
         })
-        if len(result) >= MAX_ENTRIES:
-            break
     return result
 
 
@@ -188,6 +197,7 @@ def load(db: Session) -> list[dict]:
 
 def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
     """全量替换词库并留审计。"""
+    validate_payload(GlossaryIn(entries=entries))
     value = _normalize(entries)
     row = _option_row(db, CODE, "AI 找号简称库", actor)
     before = list(row.options or [])
@@ -204,18 +214,24 @@ SUPPLEMENT_TYPES = {"hero", "skin", "item"}
 
 def merge_entries(
     db: Session, generated: list[dict], game: str, actor: str,
-    scope: str = "subject", hero: str = "",
+    scope: str = "subject", hero: str = "", preview: bool = False,
 ) -> dict:
-    """把 AI 生成的词条合并进词库：过滤非法项、按 alias 去重、不覆盖人工词。
+    """把 AI 生成的词条合并进词库：过滤非法项及游戏范围内的冲突，不覆盖人工词。
 
-    AI 输出不直接信任：只收 hero/skin/item，皮肤必须有归属，alias 不得与
-    现有词重复（与 _normalize 的去重口径一致）。并按 scope 二次过滤——
+    AI 输出不直接信任：只收 hero/skin/item，皮肤必须有归属。并按 scope 二次过滤——
     subject 只收英雄/道具，skin 只收指定英雄名下的皮肤，防 AI 幻觉串类型。
     返回 added/skipped 供界面提示。
     """
     allowed = {"skin"} if scope == "skin" and hero.strip() else {"hero", "item"}
-    current = load(db)
-    seen = {str(item.get("alias") or "").strip() for item in current}
+    if preview:
+        current = load(db)
+    else:
+        # 先锁词库再读取，首次创建时保留尚未落库的默认词。
+        row = _locked_glossary(db, actor)
+        current = [{**item, "hero": str(item.get("hero") or "")}
+                   for item in (row.options or [])
+                   if isinstance(item, dict) and item.get("alias") and item.get("canonical")]
+    seen = [(str(item.get("alias") or ""), str(item.get("game") or "")) for item in current]
     merged = [GlossaryEntry(
         alias=str(item["alias"]), canonical=str(item["canonical"]),
         game=str(item.get("game") or ""), type=str(item.get("type") or "term"),
@@ -224,6 +240,9 @@ def merge_entries(
     added = 0
     skipped = 0
     for item in generated:
+        if len(merged) >= MAX_ENTRIES:
+            skipped += 1
+            continue
         if not isinstance(item, dict):
             skipped += 1
             continue
@@ -231,7 +250,7 @@ def merge_entries(
         canonical = str(item.get("canonical") or "").strip()
         type_ = str(item.get("type") or "").strip()
         if (not alias or not canonical or len(alias) > 50 or len(canonical) > 50
-                or type_ not in allowed or alias in seen):
+                or type_ not in allowed or any(_aliases_conflict(alias, game, a, g) for a, g in seen)):
             skipped += 1
             continue
         # skin 范围：AI 必须明确标注归属且等于请求的英雄，否则跳过（不信任、不纠正）。
@@ -244,12 +263,12 @@ def merge_entries(
         if alias == canonical and (type_ != "skin" or not final_hero):
             skipped += 1
             continue
-        seen.add(alias)
+        seen.append((alias, game))
         merged.append(GlossaryEntry(alias=alias, canonical=canonical, game=game,
                                     type=type_, hero=final_hero))
         added += 1
-        if len(merged) >= MAX_ENTRIES:
-            break
+    if preview:
+        return {"proposed": [item.model_dump() for item in merged[len(current):]], "skipped": skipped}
     saved = save(db, merged, actor)
     return {"entries": saved, "added": added, "skipped": skipped}
 
@@ -257,15 +276,22 @@ def merge_entries(
 def scope_entries(entries: list[dict], game: str | None) -> list[dict]:
     """按游戏取词：通用词（game 为空）+ 当前游戏的专属词。
 
-    game 为 None 时返回全部，用于解析阶段（此时尚未确定游戏）。
+    游戏未知时保留含义一致的词，避免同一简称被扩展为多个不同标准词。
     """
-    if not game:
-        return list(entries)
-    target = game.strip().lower()
+    if not game or not game.strip():
+        meanings: dict[str, set[str]] = {}
+        for item in entries:
+            alias = str(item.get("alias") or "").strip().casefold()
+            canonical = str(item.get("canonical") or "").strip().casefold()
+            if alias and canonical:
+                meanings.setdefault(alias, set()).add(canonical)
+        return [item for item in entries
+                if len(meanings.get(str(item.get("alias") or "").strip().casefold(), set())) <= 1]
+    target = game.strip().casefold()
     return [
         item for item in entries
         if not str(item.get("game") or "").strip()
-        or str(item.get("game") or "").strip().lower() == target
+        or str(item.get("game") or "").strip().casefold() == target
     ]
 
 
@@ -284,6 +310,7 @@ def prompt_hint(entries: list[dict], requirement: str = "") -> str:
         return ""
     lines = [
         "已知简称对照表：用户用简称时，请在 keywords 中输出对应的标准词。",
+        "同一简称可能因游戏不同而含义不同：先判断游戏，只使用该游戏和通用词；有歧义且无法确定游戏时保留原词，不要猜测。",
         "皮肤归属：某英雄的皮肤可以用「英雄名+皮肤名」描述，请用标准词输出。",
     ]
     for item in usable:
@@ -318,14 +345,20 @@ def expand_term(keyword: str, entries: list[dict]) -> list[str]:
     return list(dict.fromkeys(forms))
 
 
+def _aliases_conflict(alias: str, game: str, other_alias: str, other_game: str) -> bool:
+    """同一游戏内或通用词与专属词的同名会造成歧义。"""
+    a, b = game.strip().casefold(), other_game.strip().casefold()
+    return alias.strip().casefold() == other_alias.strip().casefold() and (not a or not b or a == b)
+
+
 def validate_payload(payload: GlossaryIn) -> None:
-    """保存前的业务校验：简称与标准词不能为空、不能自映射、alias 不重复。
+    """同一简称可分属不同游戏，通用词不得与专属词重名。
 
     例外：皮肤（type=skin）允许 alias==canonical 且已填所属英雄——此时这条词
     登记的是「标准皮肤名 → 所属英雄」的归属关系（如 凤求凰 → 李白的皮肤），
     用于 prompt 注入，不是无意义的自映射。
     """
-    seen: set[str] = set()
+    seen: list[tuple[str, str]] = []
     for entry in payload.entries:
         alias = entry.alias.strip()
         canonical = entry.canonical.strip()
@@ -334,9 +367,9 @@ def validate_payload(payload: GlossaryIn) -> None:
         skin_ownership = entry.type.strip() == "skin" and bool(entry.hero.strip())
         if alias == canonical and not skin_ownership:
             raise Validation(f"简称与标准词相同，无需登记：{alias}")
-        if alias in seen:
-            raise Validation(f"简称重复：{alias}")
-        seen.add(alias)
+        if any(_aliases_conflict(alias, entry.game, other_alias, other_game) for other_alias, other_game in seen):
+            raise Validation(f"简称重复或与通用词冲突：{alias}")
+        seen.append((alias, entry.game))
 
 
 def load_candidates(db: Session) -> list[dict]:
@@ -398,24 +431,28 @@ def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
                    if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game)), None)
     if target is None:
         raise Validation("候选不存在或已被处理")
-    row.options = [item for item in items if item is not target]
-    flag_modified(row, "options")
-    db.flush()
-
-    entries = load(db)
-    if not any(str(item.get("alias") or "") == alias and str(item.get("game") or "") == game
-               for item in entries):
-        entries = entries + [{
-            "alias": alias, "canonical": str(target.get("canonical") or ""),
-            "game": game, "type": str(target.get("type") or "term"),
-            "hero": str(target.get("hero") or ""),
-        }]
+    glossary_row = _locked_glossary(db, actor)
+    entries = [{**item, "hero": str(item.get("hero") or "")}
+               for item in (glossary_row.options or [])
+               if isinstance(item, dict) and item.get("alias") and item.get("canonical")]
+    if any(_aliases_conflict(alias, game, str(item.get("alias") or ""), str(item.get("game") or "")) for item in entries):
+        raise Validation("候选简称与已有词条冲突，请先核对")
+    if len(entries) >= MAX_ENTRIES:
+        raise Validation("训练词已达上限，请整理后再采纳")
+    entries = entries + [{
+        "alias": alias, "canonical": str(target.get("canonical") or ""),
+        "game": game, "type": str(target.get("type") or "term"),
+        "hero": str(target.get("hero") or ""),
+    }]
     payload_entries = [GlossaryEntry(
         alias=str(item["alias"]), canonical=str(item["canonical"]),
         game=str(item.get("game") or ""), type=str(item.get("type") or "term"),
         hero=str(item.get("hero") or ""),
     ) for item in entries]
     saved = save(db, payload_entries, actor)
+    row.options = [item for item in items if item is not target]
+    flag_modified(row, "options")
+    db.flush()
     return {"entries": saved, "candidates": row.options}
 
 

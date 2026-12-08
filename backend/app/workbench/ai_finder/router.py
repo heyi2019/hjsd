@@ -90,8 +90,7 @@ def ai_finder_glossary_supplement(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = glossary_access,
 ) -> dict:
-    """让 AI 按筛选层级补充训练词，去重过滤后写入词库并留审计。"""
-    from app.core.errors import Validation
+    """生成训练词预览；确认前不写入词库。"""
     game = payload.game.strip()
     scope = payload.scope if payload.scope in ("subject", "skin") else "subject"
     hero = payload.hero.strip() if scope == "skin" else ""
@@ -100,7 +99,21 @@ def ai_finder_glossary_supplement(
     generated = service.supplement_with_ai(db, game, payload.limit, scope, hero)
     if generated is None:
         raise Validation("AI 未配置或生成失败，请先在 AI 设置中配置密钥")
-    return glossary.merge_entries(db, generated, game, user.username, scope, hero)
+    return glossary.merge_entries(db, generated, game, user.username, scope, hero, preview=True)
+
+
+@router.post("/ai-finder/glossary/supplement/confirm")
+def ai_finder_glossary_supplement_confirm(
+    payload: glossary.SupplementConfirmIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    game = payload.game.strip()
+    scope = payload.scope if payload.scope in ("subject", "skin") else "subject"
+    hero = payload.hero.strip() if scope == "skin" else ""
+    if not game or (scope == "skin" and not hero):
+        raise Validation("请选择游戏和皮肤所属英雄")
+    return glossary.merge_entries(db, [item.model_dump() for item in payload.entries], game, user.username, scope, hero)
 
 
 @router.get("/ai-finder/glossary/candidates")

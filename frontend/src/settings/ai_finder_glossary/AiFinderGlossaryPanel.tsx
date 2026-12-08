@@ -1,4 +1,4 @@
-import { Alert, Card, Form, Input, Space, Typography } from "antd";
+import { Alert, Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiFinderApi, type AiFinderGlossaryCandidate, type AiFinderGlossaryEntry } from "../../shared/api/aiFinder.api";
 import type { GameTypeOption } from "../../shared/api/types/org";
@@ -58,6 +58,8 @@ export function AiFinderGlossaryPanel() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<AiFinderGlossaryCandidate[]>([]);
+  const [preview, setPreview] = useState<{ game: string; scope: "subject" | "skin"; hero: string; entries: AiFinderGlossaryEntry[] } | null>(null);
+  const [selectedPreview, setSelectedPreview] = useState<string[]>([]);
   const loadCandidates = useCallback(() => aiFinderApi.glossary.candidates.list(), []);
 
   useEffect(() => { if (data) setRows(toRows(data)); }, [data]);
@@ -145,12 +147,28 @@ export function AiFinderGlossaryPanel() {
     const scope = heroSelected ? "skin" : "subject";
     const hero = heroSelected ?? "";
     const token = session.start();
+    setPreview(null);
+    setSelectedPreview([]);
     await supplement.run(async () => {
       const result = await aiFinderApi.glossary.supplement(gameFilter, scope, hero);
       if (!session.isCurrent(token)) return;
-      setRows(toRows(result.entries));
       const target = scope === "skin" ? `${hero}的皮肤` : "英雄/道具";
-      appMessage.success(`AI 补充${target}完成：新增 ${result.added} 条，跳过 ${result.skipped} 条重复/无效词`);
+      setSelectedPreview([]);
+      setPreview({ game: gameFilter, scope, hero, entries: result.proposed });
+      appMessage.success(`AI 已生成${target}候选 ${result.proposed.length} 条，跳过 ${result.skipped} 条重复/无效词，请核对后选择`);
+    });
+  };
+
+  const confirmPreview = async () => {
+    if (!preview || write.isPending() || supplement.isPending() || !selectedPreview.length) return;
+    const token = session.start();
+    const selected = preview.entries.filter((item) => selectedPreview.includes(item.alias));
+    await write.run(async () => {
+      const result = await aiFinderApi.glossary.confirmSupplement(preview.game, preview.scope, preview.hero, selected);
+      if (!session.isCurrent(token)) return;
+      setRows(toRows(result.entries));
+      setPreview(null); setSelectedPreview([]);
+      appMessage.success(`已加入 ${result.added} 条，跳过 ${result.skipped} 条重复/无效词`);
     });
   };
 
@@ -181,8 +199,9 @@ export function AiFinderGlossaryPanel() {
       return;
     }
     const rest = editingKey ? rows.filter((row) => row.key !== editingKey) : rows;
-    if (rest.some((row) => row.alias === entry.alias)) {
-      appMessage.warning(`简称重复：${entry.alias}`);
+    if (rest.some((row) => row.alias.trim().toLowerCase() === entry.alias.toLowerCase() &&
+      (!row.game.trim() || !entry.game || row.game.trim().toLowerCase() === entry.game.toLowerCase()))) {
+      appMessage.warning(`简称重复或与通用词冲突：${entry.alias}`);
       return;
     }
     void persist([...rest, { ...entry, key: `new-${entry.alias}-${Date.now()}` }]);
@@ -238,6 +257,12 @@ export function AiFinderGlossaryPanel() {
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />
       <ErrorBanner error={supplement.error} />
+      {preview && <div className="ai-glossary__candidates">
+        <Typography.Text strong>AI 补充预览：{preview.game}{preview.hero ? ` · ${preview.hero}的皮肤` : " · 英雄/道具"}</Typography.Text>
+        <Typography.Text>请逐项核对并勾选，确认后才会生效。</Typography.Text>
+        {preview.entries.map((item) => <Checkbox key={item.alias} checked={selectedPreview.includes(item.alias)} disabled={write.pending || supplement.pending} onChange={(event) => setSelectedPreview((items) => event.target.checked ? [...items, item.alias] : items.filter((alias) => alias !== item.alias))}>{item.alias} → {item.canonical}{item.hero ? `（${item.hero}）` : ""}</Checkbox>)}
+        <Space><PermissionButton permission="option-set.manage" disabled={!selectedPreview.length || supplement.pending} loading={write.pending} onClick={() => void confirmPreview()}>确认加入选中词条</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending || supplement.pending} onClick={() => { setPreview(null); setSelectedPreview([]); }}>取消预览</PermissionButton></Space>
+      </div>}
       <Alert type="info" showIcon message="训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置"
         description="皮肤归属到所属英雄；样本会在解析阶段指导 AI，并在匹配阶段自动展开为同义词。通用样本对所有游戏生效。" />
       {candidates.length > 0 && (

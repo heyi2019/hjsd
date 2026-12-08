@@ -25,8 +25,138 @@ def test_parse_and_search_use_confirmed_filters(client, headers):
     assert result.json()['matched'] == 1
 
 
+def test_search_does_not_recommend_other_games_when_game_is_unknown(client, headers):
+    from app.workbench.ai_finder import service
+
+    with patch.object(service.client, 'call_api', return_value={
+        'data': {'list': [{'id': 1, 'title': '王者荣耀'}]},
+    }) as upstream:
+        response = client.post('/api/ai-finder/search', headers=headers, json={
+            'requirement': '不存在的游戏', 'filters': {'game': '不存在的游戏'},
+        })
+    assert response.status_code == 200
+    result = response.json()
+    assert result['items'] == []
+    assert result['scanned'] == result['matched'] == 0
+    assert '游戏' in result['notice'] and '不存在的游戏' in result['notice']
+    assert upstream.call_count == 1
+
+
+def test_game_resolution_prefers_exact_names_and_rejects_ambiguous_abbreviations():
+    from app.workbench.ai_finder.service import _resolve_game_id
+
+    games = [
+        {'id': 2, 'title': '王者荣耀体验服', 'synonyms': '体验服'},
+        {'id': 1, 'title': '王者荣耀', 'synonyms': '王者手游'},
+        {'id': 3, 'title': '和平精英', 'synonyms': '吃鸡'},
+    ]
+    assert _resolve_game_id(games, '王者荣耀') == 1
+    assert _resolve_game_id(games, '吃鸡') == 3
+    assert _resolve_game_id(games, '王者') is None
+    assert _resolve_game_id(games, '   ') is None
+
+
 URL = "/api/ai-finder/glossary"
 CAND_URL = f"{URL}/candidates"
+
+
+def test_same_alias_can_be_saved_for_different_games_without_cross_matching(client, headers):
+    from app.workbench.ai_finder import glossary
+
+    entries = [
+        {"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"},
+        {"alias": "龙王", "canonical": "光遇龙王", "game": "光遇", "type": "item"},
+    ]
+    response = client.put(URL, headers=headers, json={"entries": entries})
+    assert response.status_code == 200, response.text
+    stored = client.get(URL, headers=headers).json()["entries"]
+    assert len(stored) == 2
+    assert "王者龙王" in glossary.expand_term("龙王", glossary.scope_entries(stored, "王者荣耀"))
+    assert "光遇龙王" not in glossary.expand_term("龙王", glossary.scope_entries(stored, "王者荣耀"))
+
+
+def test_ambiguous_alias_is_not_expanded_when_game_is_unknown():
+    from app.workbench.ai_finder import glossary
+
+    entries = [
+        {"alias": "龙王", "canonical": "王者角色", "game": "王者荣耀"},
+        {"alias": "龙王", "canonical": "光遇道具", "game": "光遇"},
+        {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀"},
+        {"alias": "全皮", "canonical": "皮肤", "game": ""},
+    ]
+    unknown_game_entries = glossary.scope_entries(entries, None)
+    assert glossary.expand_term("龙王", unknown_game_entries) == ["龙王"]
+    assert "孙悟空" in glossary.expand_term("猴子", unknown_game_entries)
+    assert "皮肤" in glossary.expand_term("全皮", unknown_game_entries)
+
+
+def test_search_does_not_expand_ambiguous_alias_without_game(client, headers):
+    from app.workbench.ai_finder import client as finder_client
+
+    entries = [
+        {"alias": "龙王", "canonical": "王者角色", "game": "王者荣耀"},
+        {"alias": "龙王", "canonical": "光遇道具", "game": "光遇"},
+    ]
+    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
+    goods = {"data": {"list": [
+        {"id": 1, "title": "王者角色", "price": "100"},
+        {"id": 2, "title": "光遇道具", "price": "100"},
+        {"id": 3, "title": "龙王", "price": "100"},
+    ]}}
+
+    def fake_call(path, params, api_origin=None):
+        if path.endswith("/goods/lists") and params["page"] == 1:
+            return goods
+        return {"data": {"list": []}}
+
+    with patch.object(finder_client, "call_api", side_effect=fake_call):
+        result = client.post("/api/ai-finder/search", headers=headers,
+                             json={"requirement": "龙王", "filters": {"keywords": ["龙王"]}})
+    assert result.status_code == 200, result.text
+    assert [item["id"] for item in result.json()["items"]] == [3]
+
+
+def test_candidate_with_same_alias_in_another_game_is_not_lost(client, headers):
+    existing = [{"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"}]
+    assert client.put(URL, headers=headers, json={"entries": existing}).status_code == 200
+    candidate = {"alias": "龙王", "canonical": "光遇龙王", "game": "光遇", "type": "item"}
+    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
+    result = client.post(f"{CAND_URL}/accept", headers=headers, json={"alias": "龙王", "game": "光遇"})
+    assert result.status_code == 200, result.text
+    assert {(item["game"], item["canonical"]) for item in result.json()["entries"]} == {
+        ("王者荣耀", "王者龙王"), ("光遇", "光遇龙王"),
+    }
+
+
+def test_common_alias_conflicting_with_game_specific_is_rejected_without_overwrite(client, headers):
+    entries = [{"alias": "龙王", "canonical": "通用龙王", "game": "", "type": "term"}]
+    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
+    conflicting = entries + [{"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"}]
+    assert client.put(URL, headers=headers, json={"entries": conflicting}).status_code == 422
+    assert len(client.get(URL, headers=headers).json()["entries"]) == 1
+
+
+def test_candidate_conflict_stays_pending_for_review(client, headers):
+    existing = [{"alias": "龙王", "canonical": "通用龙王", "game": "", "type": "term"}]
+    assert client.put(URL, headers=headers, json={"entries": existing}).status_code == 200
+    candidate = {"alias": "龙王", "canonical": "游戏龙王", "game": "王者荣耀", "type": "hero"}
+    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
+    response = client.post(f"{CAND_URL}/accept", headers=headers, json={"alias": "龙王", "game": "王者荣耀"})
+    assert response.status_code == 422
+    assert any(item["alias"] == "龙王" for item in client.get(CAND_URL, headers=headers).json()["candidates"])
+
+
+def test_candidate_is_not_removed_when_glossary_is_full(client, headers):
+    entries = [{"alias": f"简称{i}", "canonical": f"标准{i}", "game": "王者荣耀"}
+               for i in range(500)]
+    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
+    candidate = {"alias": "新词", "canonical": "新标准", "game": "王者荣耀"}
+    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
+    response = client.post(f"{CAND_URL}/accept", headers=headers,
+                           json={"alias": "新词", "game": "王者荣耀"})
+    assert response.status_code == 422
+    assert len(client.get(URL, headers=headers).json()["entries"]) == 500
+    assert any(item["alias"] == "新词" for item in client.get(CAND_URL, headers=headers).json()["candidates"])
 
 
 def test_sample_suggest_requires_permission_and_does_not_save(client, headers, viewer_headers):
@@ -181,6 +311,226 @@ def test_search_parser_uses_only_training_examples():
     assert "王者安卓QQ要天鹅和猴子" not in prompt
 
 
+def test_search_matches_ownership_words_without_losing_exclusions():
+    from app.workbench.ai_finder import service
+    from app.workbench.ai_finder.service import _matches, _rank_key, _requirement_match
+
+    filters = FinderFilters(keywords=["有武则天"], exclude_keywords=["带封号"])
+    good = {"title": "安卓QQ 武则天", "price": "200"}
+    bad = {"title": "安卓QQ 武则天 有封号记录", "price": "200"}
+    assert _matches(good, filters)
+    score, _, _, unverified = _requirement_match(good, filters, False)
+    assert score is None and unverified == ["排除:带封号"]
+    assert not _matches(bad, filters)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
+        required = service.parse_with_ai(None, '必须有武则天和天鹅之梦', [])
+    assert not _matches({'title': '武则天'}, required)
+    assert not _matches({'title': '天鹅之梦'}, required)
+    assert _matches({'title': '武则天 天鹅之梦'}, required)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
+        preferred = service.parse_with_ai(None, '必须有武则天，最好有天鹅之梦', [])
+    assert _matches({'title': '武则天'}, preferred)
+    assert not _matches({'title': '天鹅之梦'}, preferred)
+    assert _rank_key({'title': '武则天 天鹅之梦'}, preferred, False) < _rank_key({'title': '武则天'}, preferred, False)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
+        alternatives = service.parse_with_ai(None, '必须有武则天或者天鹅之梦', [])
+    assert _matches({'title': '武则天'}, alternatives)
+    assert _matches({'title': '天鹅之梦'}, alternatives)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['实名可改', '武则天'])):
+        identity = service.parse_with_ai(None, '实名必须可改，最好有武则天', [])
+    assert '必须:实名可改' in identity.keywords
+    assert not _matches({'title': '实名不可改 武则天'}, identity)
+    assert _matches({'title': '实名可改 武则天'}, identity)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次'])):
+        face = service.parse_with_ai(None, '不要二次，实名必须可改', [])
+    assert face.exclude_keywords == ['二次人脸']
+    assert not _matches({'title': '需要二次人脸验证'}, face)
+    assert _matches({'title': '无需二次人脸验证'}, face)
+    assert _requirement_match({'title': '无需二次人脸验证'}, face, False)[0] == 100
+    assert _requirement_match({'title': '未说明'}, face, False)[3] == ['排除:二次人脸']
+    assert _matches({'title': '需要二次实名'}, face)
+    assert _requirement_match({'title': '需要二次实名'}, face, False)[3] == ['排除:二次人脸']
+    assert _requirement_match({'title': '没有二次人脸记录'}, face, False)[3] == ['排除:二次人脸']
+    assert _requirement_match({'title': '无需二次人脸，需要二次人脸'}, face, False)[3] == ['排除:二次人脸']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次实名'])):
+        other = service.parse_with_ai(None, '不要二次实名', [])
+    assert other.exclude_keywords == ['二次实名']
+    for request in ('可以二次，实名必须可改', '二次无所谓，实名必须可改'):
+        with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['二次人脸', '实名可改'])):
+            allowed = service.parse_with_ai(None, request, [])
+        assert allowed.keywords == ['必须:实名可改']
+        assert _matches({'title': '实名可改 无需二次人脸'}, allowed)
+        assert _matches({'title': '实名可改 需要二次人脸'}, allowed)
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次'])):
+        mixed = service.parse_with_ai(None, '可以二次实名，不要二次', [])
+    assert mixed.exclude_keywords
+    assert _matches({'title': '实名可以修改 武则天'}, identity)
+    assert not _matches({'title': '实名不能修改 武则天'}, identity)
+    unknown = {'title': '武则天'}
+    assert _matches(unknown, identity)
+    assert '必须:实名可改' in _requirement_match(unknown, identity, False)[3]
+    assert '必须:实名可改' in _requirement_match({'title': '实名可改，实名不可改'}, identity, False)[3]
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['实名可改', '武则天'])):
+        identity = service.parse_with_ai(None, '实名可改就行，武则天最好有', [])
+    assert not _matches({'title': '实名不可改 武则天'}, identity)
+    assert _matches({'title': '实名可改 武则天'}, identity)
+
+
+def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
+    import json
+    from unittest.mock import MagicMock
+    from app.workbench.ai_finder import service
+
+    parsed = FinderFilters(game="王者荣耀", keywords=["皮肤"])
+    with patch.object(service, '_call_llm_json', return_value=parsed):
+        result = service.parse_with_ai(None, '王者荣耀皮肤多', [])
+    assert result.keywords == ['皮肤多']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(game='王者荣耀', keywords=['皮肤'])):
+        result = service.parse_with_ai(None, '王者荣耀皮肤要多', [])
+    assert result.keywords == ['皮肤多']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(game='王者荣耀', keywords=['皮肤'])):
+        result = service.parse_with_ai(None, '王者荣耀至少500个皮肤', [])
+    assert result.keywords == ['皮肤至少500个']
+    def respond(request, timeout):
+        limit = json.loads(request.data)['max_tokens']
+        content = '' if limit <= 500 else '{"game":"王者荣耀","keywords":["皮肤多"]}'
+        payload = {'choices': [{'finish_reason': 'length' if not content else 'stop', 'message': {'content': content}}]}
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+        return response
+
+    with patch.object(service, '_load_llm', return_value=('test-key', 'test-model')), \
+         patch.object(service._LLM_OPENER, 'open', side_effect=respond):
+        result = service.parse_with_ai(None, '王者荣耀皮肤多', [])
+    assert result is not None and result.keywords == ['皮肤多']
+
+
+def test_qualitative_skin_request_stays_unverified_without_fixed_threshold():
+    from app.workbench.ai_finder.service import _matches, _requirement_match
+
+    filters = FinderFilters(game='王者荣耀', keywords=['皮肤多', '天鹅'])
+    for count in (499, 500):
+        item = {'title': '安卓QQ', 'sub_title': f'{count}皮肤 天鹅', 'price': '100'}
+        assert _matches(item, filters)
+        score, matched, missed, unverified = _requirement_match(item, filters, True)
+        assert score is None
+        assert '天鹅' in matched and '皮肤多' not in matched
+        assert '皮肤多' in unverified and '皮肤多' not in missed
+    assert _matches({'title': '天鹅 皮肤丰富', 'price': '100'}, filters)
+
+
+def test_explicit_skin_count_compares_actual_quantity():
+    from app.workbench.ai_finder import service
+    from app.workbench.ai_finder.service import _matches, _rank_key, _requirement_match
+
+    filters = FinderFilters(game='王者荣耀', keywords=['皮肤至少500个'])
+    assert _matches({'title': '500皮肤'}, filters)
+    assert not _matches({'title': '499皮肤'}, filters)
+    unknown = {'title': '皮肤丰富'}
+    assert _matches(unknown, filters)
+    assert _requirement_match(unknown, filters, True)[3] == ['皮肤至少500个']
+    assert _matches({'title': '500皮肤'}, FinderFilters(game='王者荣耀', keywords=['至少500个皮肤']))
+    combined = FinderFilters(game='王者荣耀', keywords=['皮肤至少500个', '武则天'])
+    assert not _matches({'title': '499皮肤 武则天'}, combined)
+    assert _matches({'title': '500皮肤 武则天'}, combined)
+    assert _matches({'title': '武则天'}, combined)
+    assert _requirement_match({'title': '武则天'}, combined, True)[3] == ['皮肤至少500个']
+    cases = [
+        ('皮肤不少于500，也可以400以上', ['皮肤至少500个', '皮肤400以上'], 400, 500),
+        ('皮肤至少500，最好600以上', ['皮肤至少500个', '皮肤600以上'], 500, 600),
+    ]
+    for request, parsed, minimum, preferred in cases:
+        with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=parsed)):
+            filters = service.parse_with_ai(None, request, [])
+        assert f'皮肤至少{minimum}个' in filters.keywords
+        assert f'皮肤偏好{preferred}个' in filters.keywords
+        below = {'title': f'{minimum - 1}皮肤', 'price': '100'}
+        acceptable = {'title': f'{minimum}皮肤', 'price': '100'}
+        ideal = {'title': f'{preferred}皮肤', 'price': '100'}
+        assert not _matches(below, filters)
+        assert _matches(acceptable, filters) and _matches(ideal, filters)
+        assert _rank_key(ideal, filters, True) < _rank_key(acceptable, filters, True)
+        assert _requirement_match({'title': '皮肤丰富'}, filters, True)[3]
+    for request in ('最好皮肤500个以上', '皮肤最好500个以上', '皮肤最好有500个以上', '最好有500个皮肤以上'):
+        with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤至少500个'])):
+            preference = service.parse_with_ai(None, request, [])
+        assert preference.keywords == ['皮肤偏好500个']
+        fewer = {'title': '400皮肤', 'price': '100'}
+        ideal = {'title': '500皮肤', 'price': '100'}
+        assert _matches(fewer, preference) and _matches(ideal, preference)
+        assert _rank_key(ideal, preference, True) < _rank_key(fewer, preference, True)
+        assert _requirement_match({'title': '皮肤丰富'}, preference, True)[3] == ['皮肤偏好500个']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤至少500个'])):
+        minimum = service.parse_with_ai(None, '至少500个皮肤，最好皮肤500个以上', [])
+    assert not _matches({'title': '400皮肤'}, minimum)
+    for parsed in (['皮肤500左右'], ['皮肤至少500个']):
+        with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=parsed)):
+            approximate = service.parse_with_ai(None, '王者500皮左右', [])
+        for title in ('400皮肤', '500皮肤', '皮肤丰富'):
+            assert _matches({'title': title}, approximate)
+            assert _requirement_match({'title': title}, approximate, True)[3] == ['皮肤500左右']
+
+
+def test_search_returns_reported_skin_count_without_claiming_vague_match(client, headers):
+    from app.workbench.ai_finder import service
+
+    def upstream(path, params):
+        if path.endswith('/home/game'):
+            return {'data': {'list': [{'id': 1, 'title': '王者荣耀'}]}}
+        return {'data': {'list': [{'id': 1, 'title': '安卓QQ', 'sub_title': '499皮肤', 'price': '100'}] if params['page'] == 1 else []}}
+    with patch.object(service.client, 'call_api', side_effect=upstream):
+        response = client.post('/api/ai-finder/search', headers=headers, json={
+            'requirement': '王者皮肤多', 'filters': {'game': '王者荣耀', 'keywords': ['皮肤多']},
+        })
+    assert response.status_code == 200, response.text
+    item, = response.json()['items']
+    assert item['skin_count'] == 499
+    assert item['match_score'] is None and item['unverified_conditions'] == ['皮肤多']
+
+
+def test_search_uses_subtitle_for_platform_and_region_consistently():
+    from app.workbench.ai_finder.service import _matches, _requirement_match
+
+    filters = FinderFilters(platform="安卓QQ", region="华东一区")
+    matching = {"title": "王者荣耀账号", "sub_title": "安卓QQ 华东一区", "price": "100"}
+    other = {"title": "王者荣耀账号", "sub_title": "苹果微信 华东一区", "price": "100"}
+    assert _matches(matching, filters)
+    score, matched, missed, unverified = _requirement_match(matching, filters, False)
+    assert score == 100 and len(matched) == 2 and not missed and not unverified
+    assert not _matches(other, filters)
+
+
+def test_search_excludes_unknown_price_when_budget_is_required():
+    from app.workbench.ai_finder.service import _matches
+
+    filters = FinderFilters(price_max=3000)
+    assert _matches({"title": "账号", "price": "2999"}, filters)
+    for price in (None, "", "未知", "NaN", "Infinity"):
+        assert not _matches({"title": "账号", "price": price}, filters)
+
+
+def test_search_distinguishes_explicitly_absent_items_from_owned_items():
+    from app.workbench.ai_finder.service import _matches, _requirement_match
+
+    filters = FinderFilters(keywords=["有武则天"], exclude_keywords=["封号"])
+    missing = {"title": "安卓QQ 没有武则天，无封号", "price": "200"}
+    present = {"title": "安卓QQ 武则天，无封号", "price": "200"}
+    banned = {"title": "安卓QQ 武则天，有封号记录", "price": "200"}
+    assert not _matches(missing, filters)
+    assert not _matches(missing, FinderFilters(keywords=["有武则天"]))
+    assert _matches(present, filters)
+    assert _requirement_match(present, filters, False)[0] == 100
+    assert not _matches(banned, filters)
+    assert _matches({"title": "没有天鹅，但有武则天，无封号"}, filters)
+    assert not _matches({"title": "没有武则天，有封号"}, filters)
+    unknown = {"title": "安卓QQ 武则天", "price": "200"}
+    assert _matches(unknown, filters)
+    score, matched, missed, unverified = _requirement_match(unknown, filters, False)
+    assert score is None
+    assert "排除:封号" in unverified and "排除:封号" not in matched
+    assert not missed
+
+
 def test_fallback_extracts_game_budget_platform_and_exclusion():
     from app.workbench.ai_finder.service import parse_fallback
 
@@ -204,6 +554,45 @@ def test_fallback_recognizes_budget_units_and_preserves_positive_words():
     ten_thousand = parse_fallback("王者荣耀 预算1.5万元 要天鹅")
     assert ten_thousand.price_max == 15000
     assert ten_thousand.keywords == ["天鹅"]
+
+
+def test_fallback_recognizes_budget_ranges_without_changing_other_conditions():
+    from app.workbench.ai_finder.service import parse_fallback, _matches
+
+    filters = parse_fallback("王者荣耀 安卓QQ 预算1000到3000，要天鹅，不要封号")
+    assert (filters.price_min, filters.price_max) == (1000, 3000)
+    assert filters.keywords == ["天鹅"]
+    assert filters.exclude_keywords == ["封号"]
+    assert _matches({"title": "安卓QQ 天鹅", "price": "2000"}, filters)
+    assert not _matches({"title": "安卓QQ 天鹅", "price": "999"}, filters)
+    assert not _matches({"title": "安卓QQ 天鹅", "price": "3001"}, filters)
+    units = parse_fallback("王者荣耀 预算1万到2万 要天鹅")
+    assert (units.price_min, units.price_max) == (10000, 20000)
+    shared_unit = parse_fallback("王者荣耀 预算1到2万元 要天鹅")
+    assert (shared_unit.price_min, shared_unit.price_max) == (10000, 20000)
+    mixed_unit = parse_fallback("王者荣耀 预算5000到1万 要天鹅")
+    assert (mixed_unit.price_min, mixed_unit.price_max) == (5000, 10000)
+    no_label = parse_fallback("王者荣耀 1000到3000元 要天鹅")
+    assert (no_label.price_min, no_label.price_max, no_label.keywords) == (1000, 3000, ["天鹅"])
+    skins = parse_fallback("王者荣耀 100到200皮肤")
+    assert (skins.price_min, skins.price_max) == (None, None)
+
+
+def test_fallback_recognizes_minimum_price_without_turning_it_into_maximum():
+    from app.workbench.ai_finder.service import parse_fallback, _matches
+
+    for text in ("王者荣耀 预算5000以上 要天鹅", "王者荣耀 5000元以上 要天鹅"):
+        filters = parse_fallback(text)
+        assert (filters.price_min, filters.price_max) == (5000, None)
+        assert filters.keywords == ["天鹅"]
+        assert _matches({"title": "天鹅", "price": "5000"}, filters)
+        assert not _matches({"title": "天鹅", "price": "4999"}, filters)
+    normal = parse_fallback("王者荣耀 预算5000以内 要天鹅")
+    assert (normal.price_min, normal.price_max) == (None, 5000)
+    upper = parse_fallback("王者荣耀 预算不超过1万元 要天鹅")
+    assert (upper.price_min, upper.price_max, upper.keywords) == (None, 10000, ["天鹅"])
+    lower = parse_fallback("王者荣耀 价格不低于5000元 要天鹅")
+    assert (lower.price_min, lower.price_max, lower.keywords) == (5000, None, ["天鹅"])
 
 
 def test_glossary_requires_permission_and_seeds_when_empty(client, headers, viewer_headers):
@@ -327,6 +716,10 @@ def test_search_expands_synonym_and_respects_game_scope(client, headers):
     ]}}
 
     def fake_call(path, params, api_origin=None):
+        if path.endswith('/home/game'):
+            return {'data': {'list': [
+                {'id': 1, 'title': '王者荣耀'}, {'id': 2, 'title': '和平精英'},
+            ]}}
         if path.endswith("/goods/lists"):
             return goods if params["page"] == 1 else {"data": {"list": []}}
         return {"data": {"list": []}}
@@ -390,6 +783,48 @@ def test_candidate_dismiss_keeps_glossary_unchanged(client, headers):
 SUPPLEMENT_URL = f"{URL}/supplement"
 
 
+def test_ai_supplement_preview_requires_explicit_confirmation(client, headers):
+    from app.workbench.ai_finder import service
+
+    generated = [{"alias": "小兰", "canonical": "兰陵王", "type": "hero"}]
+    with patch.object(service, "supplement_with_ai", return_value=generated):
+        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀"})
+    assert preview.status_code == 200, preview.text
+    assert [item["alias"] for item in preview.json()["proposed"]] == ["小兰"]
+    assert not any(item["alias"] == "小兰" for item in client.get(URL, headers=headers).json()["entries"])
+    confirm = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers,
+                          json={"game": "王者荣耀", "scope": "subject", "entries": preview.json()["proposed"]})
+    assert confirm.status_code == 200, confirm.text
+    assert any(item["alias"] == "小兰" for item in client.get(URL, headers=headers).json()["entries"])
+
+
+def test_ai_supplement_can_preview_same_alias_for_different_game(client, headers):
+    from app.workbench.ai_finder import service
+
+    assert client.put(URL, headers=headers, json={"entries": [{"alias": "小兰", "canonical": "王者角色", "game": "王者荣耀", "type": "hero"}]}).status_code == 200
+    with patch.object(service, "supplement_with_ai", return_value=[{"alias": "小兰", "canonical": "光遇角色", "type": "hero"}]):
+        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "光遇"})
+    assert preview.status_code == 200, preview.text
+    assert [item["alias"] for item in preview.json()["proposed"]] == ["小兰"]
+    confirm = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "光遇", "entries": preview.json()["proposed"]})
+    assert confirm.status_code == 200, confirm.text
+    assert {(item["game"], item["canonical"]) for item in confirm.json()["entries"]} == {("王者荣耀", "王者角色"), ("光遇", "光遇角色")}
+
+
+def test_ai_supplement_confirmation_rechecks_existing_words(client, headers):
+    from app.workbench.ai_finder import service
+
+    with patch.object(service, "supplement_with_ai", return_value=[{"alias": "青鸾", "canonical": "青鸾皮肤", "type": "skin", "hero": "李白"}]):
+        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白"}).json()
+    original = client.get(URL, headers=headers).json()["entries"]
+    saved = client.put(URL, headers=headers, json={"entries": original + [{"alias": "青鸾", "canonical": "人工配置", "game": "王者荣耀", "type": "hero"}]})
+    assert saved.status_code == 200, saved.text
+    result = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "entries": preview["proposed"]})
+    assert result.status_code == 200, result.text
+    assert result.json()["added"] == 0 and result.json()["skipped"] == 1
+    assert next(item for item in result.json()["entries"] if item["alias"] == "青鸾")["canonical"] == "人工配置"
+
+
 def test_ai_supplement_merges_without_overwrite(client, headers, viewer_headers):
     """AI 补充：非法/重复项跳过，人工词不被覆盖，新增皮肤带归属落库。"""
     from app.workbench.ai_finder import service
@@ -408,8 +843,11 @@ def test_ai_supplement_merges_without_overwrite(client, headers, viewer_headers)
         result = client.post(SUPPLEMENT_URL, headers=headers,
                              json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "limit": 20})
     assert result.status_code == 200, result.text
+    preview = result.json()
+    result = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "entries": preview["proposed"]})
+    assert result.status_code == 200, result.text
     body = result.json()
-    assert body["added"] == 2 and body["skipped"] == 4
+    assert body["added"] == 2 and preview["skipped"] == 4
     entries = {item["alias"]: item for item in body["entries"]}
     assert entries["青莲"]["hero"] == "李白"
     assert entries["孔明"]["canonical"] == "诸葛亮"  # 人工维护词未被 AI 幻觉覆盖
@@ -432,8 +870,9 @@ def test_ai_supplement_scope_filters_by_layer(client, headers):
         subject_result = client.post(SUPPLEMENT_URL, headers=headers,
                                      json={"game": "王者荣耀", "scope": "subject"})
     assert subject_result.status_code == 200, subject_result.text
-    body = subject_result.json()
-    assert body["added"] == 2 and body["skipped"] == 1
+    preview = subject_result.json()
+    body = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "subject", "entries": preview["proposed"]}).json()
+    assert body["added"] == 2 and preview["skipped"] == 1
     aliases = {item["alias"] for item in body["entries"]}
     assert {"新英雄甲", "新道具乙"} <= aliases and "串类型皮" not in aliases
 
@@ -447,8 +886,9 @@ def test_ai_supplement_scope_filters_by_layer(client, headers):
         skin_result = client.post(SUPPLEMENT_URL, headers=headers,
                                   json={"game": "王者荣耀", "scope": "skin", "hero": "瑶"})
     assert skin_result.status_code == 200, skin_result.text
-    skin_body = skin_result.json()
-    assert skin_body["added"] == 1 and skin_body["skipped"] == 2
+    skin_preview = skin_result.json()
+    skin_body = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "瑶", "entries": skin_preview["proposed"]}).json()
+    assert skin_body["added"] == 1 and skin_preview["skipped"] == 2
     added = next(item for item in skin_body["entries"] if item["alias"] == "真新皮")
     assert added["hero"] == "瑶"  # 归属被强制改为请求的英雄，不信任 AI 返回的李白
 

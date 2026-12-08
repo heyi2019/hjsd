@@ -27,11 +27,13 @@ class FinderItem(BaseModel):
     title: str
     price: str
     sub_title: str
+    skin_count: int | None = Field(default=None, description="商品中明确提供的皮肤总数，无法确认时为空")
     image: str | None = None
     source_url: str
-    match_score: int = Field(description="要求命中度百分比：AI 识别出的条件中该账号命中的占比")
+    match_score: int | None = Field(description="要求命中度百分比；存在待核实条件时为空")
     matched_conditions: list[str] = Field(default_factory=list, description="命中的条件")
     missed_conditions: list[str] = Field(default_factory=list, description="未命中的条件")
+    unverified_conditions: list[str] = Field(default_factory=list, description="无法仅凭现有信息确认的条件")
 
 
 class FinderSearchOut(BaseModel):

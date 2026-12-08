@@ -217,11 +217,16 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
               <button type="button" className="ai-finder__expand" onClick={() => setEditingConditions((value) => !value)}>
                 {editingConditions ? "收起条件" : "修改条件"}
               </button>
-              <Typography.Text type="secondary">扫描 {result.scanned} 个候选，命中 {result.matched} 个</Typography.Text>
-              {result.items.length > 0 && (
+              <Typography.Text type="secondary">{result.items.some((item) => item.match_score === null)
+                ? `扫描 ${result.scanned} 个账号，找到 ${result.matched} 个候选`
+                : `扫描 ${result.scanned} 个候选，命中 ${result.matched} 个`}</Typography.Text>
+              {result.items.length > 0 && result.items.some((item) => item.match_score === null) && (
+                <Typography.Text>部分要求待核实，请查看账号详情。</Typography.Text>
+              )}
+              {result.items.length > 0 && result.items.every((item) => item.match_score !== null) && (
                 <Typography.Text>
                   要求命中度：
-                  <strong className="ai-finder__best-score">{Math.max(...result.items.map((item) => item.match_score))}%</strong>
+                  <strong className="ai-finder__best-score">{Math.max(...result.items.map((item) => item.match_score ?? 0))}%</strong>
                   <span className="ai-finder__hint">（按你提的要求逐项核对，越高越贴合）</span>
                 </Typography.Text>
               )}
@@ -240,16 +245,20 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                         <div className="ai-finder__detail">
                           <div className="ai-finder__card-head">
                             <Typography.Text strong>{item.title}</Typography.Text>
-                            <span className="ai-finder__score" title={`命中：${item.matched_conditions.join("、") || "无"}`}>
-                              命中 {item.match_score}%
+                            <span className="ai-finder__score" title={item.match_score === null ? "部分要求待核实" : `命中：${item.matched_conditions.join("、") || "无"}`}>
+                              {item.match_score === null ? "待核实" : `命中 ${item.match_score}%`}
                             </span>
                             <Typography.Text className="ai-finder__price">¥{item.price}</Typography.Text>
                           </div>
+                          {item.skin_count != null && <Typography.Text type="secondary">皮肤数量：{item.skin_count}</Typography.Text>}
                           {item.matched_conditions.length > 0 && (
                             <div className="ai-finder__matched">已命中：{item.matched_conditions.join("、")}</div>
                           )}
                           {item.missed_conditions.length > 0 && (
                             <div className="ai-finder__missed">未满足：{item.missed_conditions.join("、")}</div>
+                          )}
+                          {(item.unverified_conditions?.length ?? 0) > 0 && (
+                            <div className="ai-finder__missed">待核实：{item.unverified_conditions?.join("、")}</div>
                           )}
                           <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} className="ai-finder__desc">
                             {item.sub_title}

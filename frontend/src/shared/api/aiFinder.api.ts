@@ -24,11 +24,13 @@ export interface AiFinderItem {
   title: string;
   price: string;
   sub_title: string;
+  skin_count?: number | null;
   image: string | null;
   source_url: string;
-  match_score: number;
+  match_score: number | null;
   matched_conditions: string[];
   missed_conditions: string[];
+  unverified_conditions?: string[];
 }
 
 export interface AiFinderResult {
@@ -57,6 +59,8 @@ export interface AiFinderSupplementResult {
   added: number;
   skipped: number;
 }
+
+export interface AiFinderSupplementPreview { proposed: AiFinderGlossaryEntry[]; skipped: number }
 
 export interface AiFinderProperty { name: string; value: string }
 
@@ -101,9 +105,11 @@ export const aiFinderApi = {
     save: (entries: AiFinderGlossaryEntry[]) => api.put<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { entries })
       .then((response) => response.data.entries),
     supplement: (game: string, scope: "subject" | "skin" = "subject", hero = "", limit = 10) =>
-      api.post<AiFinderSupplementResult>(
+      api.post<AiFinderSupplementPreview>(
         "/ai-finder/glossary/supplement", { game, scope, hero, limit }, { timeout: 90_000 },
       ).then((response) => response.data),
+    confirmSupplement: (game: string, scope: "subject" | "skin", hero: string, entries: AiFinderGlossaryEntry[]) =>
+      api.post<AiFinderSupplementResult>("/ai-finder/glossary/supplement/confirm", { game, scope, hero, entries }).then((response) => response.data),
     candidates: {
       list: () => api.get<{ candidates: AiFinderGlossaryCandidate[] }>(
         "/ai-finder/glossary/candidates", { bypassCache: true } as CacheAwareRequestConfig,

@@ -674,8 +674,8 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.getByRole("tab", { name: "订单利润" }).click();
   const report = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(report.getByRole("cell", { name: "350.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "250.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
+  await expect(report.getByRole("cell", { name: "150.00", exact: true })).toBeVisible();
+  await expect(report.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
 
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
@@ -687,10 +687,10 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   expect(viewResponse.status()).toBe(200);
   const allocationView = await viewResponse.json();
   expect(allocationView.allocation_allowed).toBe(true);
-  expect(Number(allocationView.order_profit)).toBe(100);
+  expect(Number(allocationView.order_profit)).toBe(200);
   const companyRate = Number(allocationView.company_rate);
   await allocation.getByLabel("比例").nth(0).fill((100 - companyRate).toFixed(2));
-  await expect(allocation.getByLabel("金额").nth(0)).toHaveValue((100 * (100 - companyRate) / 100).toFixed(2));
+  await expect(allocation.getByLabel("金额").nth(0)).toHaveValue((200 * (100 - companyRate) / 100).toFixed(2));
   const allocationSaved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/profit-allocations`) && r.request().method() === "PUT");
   await allocation.locator(".ant-modal-footer .ant-btn-primary").click();
   expect((await allocationSaved).status()).toBe(200);
@@ -701,19 +701,19 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.getByText("全员分润", { exact: true }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const commission = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  await expect(commission).toContainText("100.00");
+  await expect(commission).toContainText("200.00");
   await page.getByRole("tab", { name: "经营损益" }).click();
   const month = String(allocationView.sale_date).slice(0, 7);
   const monthly = page.getByRole("row").filter({ hasText: month }).first();
   const previousMonth = beforeMonthly.items.find((item: { month: string }) => item.month === month);
   await expect(monthly).toContainText(money(Number(previousMonth?.sales_income ?? 0) + 350));
-  await expect(monthly).toContainText(money(Number(previousMonth?.cost ?? 0) + 250));
-  await expect(monthly).toContainText(money(Number(previousMonth?.net_profit ?? 0) + 100));
+  await expect(monthly).toContainText(money(Number(previousMonth?.cost ?? 0) + 150));
+  await expect(monthly).toContainText(money(Number(previousMonth?.net_profit ?? 0) + 200));
   await page.getByRole("tab", { name: "数据中心" }).click();
   const soldCost = page.getByText("售出成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
   const saleProfit = page.getByText("账号售出利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
-  await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 100));
+  await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 200));
 });
 
 test("回收入库登记买号返点后售出，在途成本与利润按流水核算", async ({ page, request }) => {

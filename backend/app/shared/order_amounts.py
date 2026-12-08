@@ -11,7 +11,7 @@
 - PROFIT（2026-11-05 用户裁决）：该订单**收入大类 − 支出大类**，可正、可负、可为 0。
   **只有收入、支出两个大类**；业务名词都是大类下的子类型，地位平等、同类同规则：
   · 收入大类：售出价（SELL）、返点、其他一切流入及回收估值。
-  · 支出大类：提号价 / 回收价（BUY）、其他费用、非现金回收成本和回库再售成本。
+  · 支出大类：提号价 / 回收价（BUY）、其他费用、非现金回收成本。
   子类型只在报表里作「其中项」展示（如「其中返点」「其中账号成本」），不是独立的钱，
   绝不再加回净利。
   资金走向不以「有没有生成 cashflow 行」为界：生成流水走流水汇总；不生成流水的
@@ -167,7 +167,7 @@ def cashflow_buckets_by_order(
     这是分润基数（``order_cashflow_profit_by_order``）与报表取数
     （``operations._shared.cashflow_totals_by_order``）共用的**唯一聚合原语**——
     两者从同一个 bucket 投影，杜绝「利润说 100、报表说 90」的口径漂移（PROFIT-02 /
-    REPORT-01 铁律）。收入含流水 IN、未入流水返点及回收估值；支出含流水 OUT、非现金回收成本及回库再售成本；
+    REPORT-01 铁律）。收入含流水 IN、未入流水返点及回收估值；支出含流水 OUT、非现金回收成本；
     其中账号成本 = category=BUY 的 OUT 流水 + 非现金回收成本（仅展示，不重复参与净额）。
     押金损失重分类流水由 ``business_cashflow_filter`` 排除；冲销是反向流水自然计入。
     """
@@ -223,7 +223,7 @@ def order_cashflow_profit_by_order(
     """按订单批量汇总现金流利润，供列表与报表复用。
 
     收入 = 资金流水 IN + 尚无对应流水的返点 + 原订单回收估值；
-    支出 = 资金流水 OUT + 分期回收和回库再售的非现金库存成本。
+    支出 = 资金流水 OUT + 分期回收的非现金库存成本。
     与 :func:`order_cashflow_profit` 使用同一口径，避免订单列表逐行回查或复制利润公式。
     """
     ids = _resolved_ids(order_ids)
@@ -243,7 +243,7 @@ def order_cashflow_profit(session: Session, order_id: int) -> Decimal:
     """订单利润：所有收入 − 所有支出（可正、可负、可为 0）。
 
     收入 = 资金流水 IN + 未入流水返点 + 原订单回收估值；
-    支出 = 资金流水 OUT + 分期回收和回库再售的非现金库存成本。
+    支出 = 资金流水 OUT + 分期回收的非现金库存成本。
     不过滤审核状态；冲销流水本身是反向流水，自然被计入。
     """
     return order_cashflow_profit_by_order(session, order_ids=[order_id]).get(order_id, ZERO)

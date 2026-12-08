@@ -1155,9 +1155,9 @@ test.describe("手机回收分期退款链路", () => {
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).tap();
     const report = page.locator(".mobile-record").filter({ hasText: order.order_no });
-    await expect(report).toContainText("100.00");
+    await expect(report).toContainText("200.00");
     await report.getByRole("button", { name: "更多字段" }).tap();
-    for (const amount of ["350.00", "250.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
+    for (const amount of ["350.00", "150.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
   });
 });
 

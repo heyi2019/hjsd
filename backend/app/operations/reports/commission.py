@@ -56,7 +56,7 @@ def _commission_rows_and_bases(
     reasons = allocation_block_reasons(session, list({order.id: order for _, order in rows}.values()))
     rows = [(allocation, order) for allocation, order in rows if reasons[order.id] is None]
     # 利润 = 该订单所有收入 − 所有支出（2026-11-05 用户裁决）。
-    # 走报表唯一取数口，与分润弹窗同源：收入含返点，支出含非现金回收及回库再售成本；
+    # 走报表唯一取数口，与分润弹窗同源：收入含返点，支出含非现金回收成本；
     # 不再由 SELL/BUY 事件单独推导，也不按「是否生成流水」排除有资金走向的事实。
     per_order_profit: dict[int, Decimal] = defaultdict(lambda: ZERO)
     scoped_order_ids = {order.id for _, order in rows}

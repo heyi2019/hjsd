@@ -106,6 +106,27 @@ def _add_rebate(seeded_db, order_id: int, amount: str) -> None:
     seeded_db.flush()
 
 
+@pytest.mark.parametrize(("buy", "first_sale", "refund", "resale", "rebate", "expense", "profit"), [
+    ("13700", "14535", "13005", "14060", "0", "0", "1890"),
+    ("9500", "9999", "9999", "9999", "499.95", "18.88", "980.07"),
+])
+def test_refunded_resale_counts_original_cost_once(seeded_client, seeded_db, headers, buy, first_sale, refund, resale, rebate, expense, profit):
+    order_id = _order_with_events(seeded_db, buy=buy, sell=first_sale)
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
+    response = seeded_client.post(f"/api/orders/{order_id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": refund, "occurred_on": D.isoformat(), "offset_event_id": sale.id,
+        "pool_id": sale.pool_id, "reason": "退款回库", "finalize_sale_cancel": True,
+    })
+    assert response.status_code == 201, response.text
+    post_event(seeded_db, order_id, event_type="SELL", amount=Decimal(resale), occurred_on=D, actor="pytest", pool_id=1)
+    if Decimal(rebate):
+        _add_rebate(seeded_db, order_id, rebate)
+    if Decimal(expense):
+        _add_flow(seeded_db, order_id, "OUT", expense)
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order_id])[order_id] == Decimal(profit)
+    assert cashflow_totals_by_order(seeded_db, order_ids=[order_id])[order_id][0] - cashflow_totals_by_order(seeded_db, order_ids=[order_id])[order_id][1] == Decimal(profit)
+
+
 def _add_bad_debt(seeded_db, order_id: int, amount: str) -> None:
     """分期回收确认坏账损失，同样不生成资金流水。"""
     order = seeded_db.get(Order, order_id)

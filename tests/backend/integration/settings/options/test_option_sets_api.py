@@ -12,6 +12,50 @@ from app.domain.trade_models.form_config import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
+def test_option_set_list_remains_usable_after_ai_finder_data_is_saved(client, headers, viewer_headers):
+    entry = {"alias": "猴哥", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"}
+    candidate = {"alias": "小猴", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"}
+    assert client.put("/api/ai-finder/glossary", headers=headers, json={"entries": [entry]}).status_code == 200
+    assert client.post("/api/ai-finder/glossary/candidates", headers=headers, json=candidate).status_code == 200
+    assert client.post("/api/ai-finder/samples", headers=headers, json={
+        "requirement": "王者要猴哥", "expected": {"game": "王者荣耀"}, "purpose": "train",
+    }).status_code == 200
+    assert client.post(OPTION_SETS, headers=headers, json={
+        "code": "PUBLIC_TEST", "label": "普通词典", "options": [{"value": "A", "label": "选项 A"}],
+    }).status_code == 201
+
+    for params in ({}, {"group": "SYSTEM"}, {"editable": False}):
+        response = client.get(OPTION_SETS, headers=viewer_headers, params=params)
+        assert response.status_code == 200, response.text
+        codes = {item["code"] for item in response.json()["items"]}
+        assert not codes.intersection({"AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES", "AI_FINDER_SAMPLES"})
+        if not params:
+            assert "PUBLIC_TEST" in codes
+
+    assert client.get("/api/ai-finder/glossary", headers=headers).json()["entries"][0]["alias"] == "猴哥"
+    assert client.get("/api/ai-finder/glossary/candidates", headers=headers).json()["candidates"][0]["alias"] == "小猴"
+
+
+@pytest.mark.parametrize("code", ["AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES"])
+def test_ai_finder_records_are_protected_from_generic_dictionary_api(client, db, headers, code):
+    original = [{"alias": "猴哥", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"}]
+    db.add(OptionSet(code=code, label="AI 内部配置", group="SYSTEM", editable=False, options=original))
+    db.commit()
+    url = f"{OPTION_SETS}/{code}"
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.put(url, headers=headers, json={"label": "被篡改"}).status_code == 422
+    assert client.post(f"{url}/items", headers=headers, json={"label": "无关选项"}).status_code == 422
+    assert client.delete(url, headers=headers).status_code == 422
+    row = db.scalar(select(OptionSet).where(OptionSet.code == code).execution_options(populate_existing=True))
+    assert row.label == "AI 内部配置" and row.options == original
+
+
+@pytest.mark.parametrize("code", ["AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES"])
+def test_generic_dictionary_api_cannot_create_reserved_ai_finder_code(client, headers, code):
+    response = client.post(OPTION_SETS, headers=headers, json={"code": code, "label": "普通词典"})
+    assert response.status_code == 422
+
+
 def test_description_can_be_cleared_and_changes_are_audited(seeded_client, seeded_db, headers):
     from app.domain.foundation import AuditLog
 

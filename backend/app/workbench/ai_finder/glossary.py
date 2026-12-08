@@ -19,9 +19,10 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
+from app.shared.fixed_option_codes import AI_FINDER_GLOSSARY_CODE, AI_FINDER_GLOSSARY_CANDIDATES_CODE
 
-CODE = "AI_FINDER_GLOSSARY"
-CANDIDATE_CODE = "AI_FINDER_GLOSSARY_CANDIDATES"
+CODE = AI_FINDER_GLOSSARY_CODE
+CANDIDATE_CODE = AI_FINDER_GLOSSARY_CANDIDATES_CODE
 MAX_ENTRIES = 500
 MAX_CANDIDATES = 100
 PROMPT_LIMIT = 50

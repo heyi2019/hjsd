@@ -334,3 +334,51 @@ describe("AppShell：业务中心首页落点", () => {
     expect(inventoryTab).toHaveAttribute("aria-selected", "true");
   });
 });
+
+/** 审计「处理」列深链：目标页已在 keep-alive 缓存中时，URL 参数变化仍须生效。
+ *  HashRouter 下改 location.hash 即模拟页面内点 <a href="/#/..."> 的导航。 */
+describe("AppShell：审计处理列二次深链", () => {
+  const originalHref = window.location.href;
+  function goHash(hash: string) {
+    act(() => { window.location.hash = hash; });
+  }
+  async function renderShellAt(hash: string) {
+    window.history.replaceState(null, "", hash);
+    await act(async () => {
+      renderApp(<HashRouter><AppShell /></HashRouter>, { user: "admin" });
+      await Promise.resolve();
+    });
+  }
+  afterEach(() => window.history.replaceState(null, "", originalHref));
+
+  it("资金页已访问过：二次深链切到资金明细并预填流水关键词", async () => {
+    await renderShellAt("#/funds");
+    expect(await screen.findByRole("tab", { name: "资金明细" })).toBeTruthy();
+    // 资金页已 mount（keep-alive），此时从审计页跳来带 tab/keyword 参数。
+    goHash("#/funds?tab=cashflows&keyword=TH0090");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "资金明细" })).toHaveAttribute("aria-selected", "true"),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("流水搜索", { selector: "input" })).toHaveValue("TH0090"),
+    );
+  });
+
+  it("资金页已访问过：二次深链切到押金页签", async () => {
+    await renderShellAt("#/funds");
+    expect(await screen.findByRole("tab", { name: "资金明细" })).toBeTruthy();
+    goHash("#/funds?tab=deposits");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "押金" })).toHaveAttribute("aria-selected", "true"),
+    );
+  });
+
+  it("业务中心已访问过：二次深链跳库存并按账号编号预填搜索", async () => {
+    await renderShellAt("#/business/inventory");
+    expect(await screen.findByRole("tab", { name: "库存中心" })).toBeTruthy();
+    goHash("#/business/inventory?keyword=KU00123");
+    await waitFor(() =>
+      expect(screen.getByLabelText("搜索库存账号", { selector: "input" })).toHaveValue("KU00123"),
+    );
+  });
+});

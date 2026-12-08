@@ -11,7 +11,7 @@ import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useInventoryExport } from "./useInventoryExport";
 import { assertPageResponse } from "../../../shared/lib/pageResponse";
 
-export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number }) {
+export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays, initialKeyword }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number; initialKeyword?: string }) {
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
   const [inventoryStats, setInventoryStats] = useState<InventoryStats | null>(null);
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
@@ -23,7 +23,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [inventoryOperatorIds, setInventoryOperatorIds] = useState<number[]>([]);
   const [ageGtDays, setAgeGtDays] = useState<number | undefined>(initialAgeGtDays);
   const [nonzeroTransitCost, setNonzeroTransitCost] = useState(false);
-  const [keyword, setKeyword] = useState("");
+  const [keyword, setKeyword] = useState(initialKeyword ?? "");
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -146,6 +146,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
 
   const wasActiveRef = useRef(false);
   const previousInitialAgeRef = useRef(initialAgeGtDays);
+  const previousInitialKeywordRef = useRef(initialKeyword);
   const previousSearchRef = useRef<{ keyword: string | undefined; filters: string; refreshKey: number; revision: number } | null>(null);
   useEffect(() => {
     if (!active) {
@@ -153,11 +154,16 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       previousSearchRef.current = null;
       return loadSequence.invalidate;
     }
-    const reset = !wasActiveRef.current || previousInitialAgeRef.current !== initialAgeGtDays;
+    // keep-alive 下审计「处理」列可能二次跳到库存并带新的账号编号关键词，
+    // initialKeyword 变化须与 ageGtDays 同等对待：重置筛选+分页后重新加载。
+    const reset = !wasActiveRef.current || previousInitialAgeRef.current !== initialAgeGtDays
+      || previousInitialKeywordRef.current !== initialKeyword;
     wasActiveRef.current = true;
     previousInitialAgeRef.current = initialAgeGtDays;
-    if (reset && (page !== 1 || ageGtDays !== initialAgeGtDays)) {
+    previousInitialKeywordRef.current = initialKeyword;
+    if (reset && (page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? ""))) {
       setAgeGtDays(initialAgeGtDays);
+      setKeyword(initialKeyword ?? "");
       setPage(1);
       return loadSequence.invalidate;
     }
@@ -174,7 +180,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (timer !== undefined) window.clearTimeout(timer);
       loadSequence.invalidate();
     };
-  }, [active, ageGtDays, filters, initialAgeGtDays, load, loadSequence, page, refreshKey, searchRevision]);
+  }, [active, ageGtDays, filters, initialAgeGtDays, initialKeyword, load, loadSequence, page, refreshKey, searchRevision]);
 
   const countInventoryRows = useCallback((type?: string) => {
     if (type) return typeCounts[type] ?? 0;

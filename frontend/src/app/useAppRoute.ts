@@ -50,6 +50,10 @@ export function useAppRoute(pathname: string, search: string) {
     && Number.isInteger(parsedInventoryAgeGtDays) && parsedInventoryAgeGtDays > 0
     ? parsedInventoryAgeGtDays
     : undefined;
+  // 库存深链：审计「处理」列跳库存时带账号编号关键词，直达筛选结果。
+  const initialInventoryKeyword = active === "business" && rawBizTab === "inventory"
+    ? query.get("keyword") || undefined
+    : undefined;
   const initialInstallmentStatus = active === "business" && rawBizTab === "collections"
     ? query.get("status") || undefined
     : undefined;
@@ -66,7 +70,7 @@ export function useAppRoute(pathname: string, search: string) {
   const businessTab = active === "business" ? (rawBizTab ?? "inventory") : undefined;
   return {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
-    initialAllocationNotificationId, initialInventoryAgeGtDays, initialInstallmentStatus,
+    initialAllocationNotificationId, initialInventoryAgeGtDays, initialInventoryKeyword, initialInstallmentStatus,
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll: active === "operations" && query.get("period") === "all",
     initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,

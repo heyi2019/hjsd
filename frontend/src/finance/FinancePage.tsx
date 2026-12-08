@@ -3,7 +3,7 @@
 import "@h5/finance/MobileFinance.css";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { Tabs } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
@@ -29,6 +29,11 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
   const { can } = useSession();
   const periodState = useBusinessPeriod();
   const [activeTab, setActiveTab] = useState(initialFundsTab ?? "overview");
+  // keep-alive 下资金页不重挂载，URL 深链参数变化须同步进本地 state（审计「处理」列二次跳转场景）。
+  // 只在传值非空时覆盖：普通导航回资金页（无 tab 参数）保留用户当前所在页签。
+  useEffect(() => {
+    if (initialFundsTab) setActiveTab(initialFundsTab);
+  }, [initialFundsTab]);
   const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows", initialCashflowKeyword);
   const waitingForPeriod = active && !periodState.ready && !periodState.error && ["cashflows", "studio-operations"].includes(activeTab);
   return (

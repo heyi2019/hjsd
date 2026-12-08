@@ -8,12 +8,12 @@ import { useExecutionCache } from "./useExecutionCache";
 import { useInventoryActions } from "./useInventoryActions";
 import { useInventoryColumns } from "./useInventoryColumns";
 
-export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
+export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, initialKeyword, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; initialKeyword?: string; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
   const { username } = useSession();
   const mobile = useMobileViewport();
 
   // —— 列表域：加载 / 筛选 / 分页 / 排序 / 统计 / 派生行 / 导出 ——
-  const list = useInventoryList({ active, refreshKey, initialAgeGtDays });
+  const list = useInventoryList({ active, refreshKey, initialAgeGtDays, initialKeyword });
   const {
   rows,
   setRows,

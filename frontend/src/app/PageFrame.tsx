@@ -24,6 +24,7 @@ export type PageProps = {
   onAllocationExit?: () => void;
   initialAllocationNotificationId?: number;
   initialInventoryAgeGtDays?: number;
+  initialInventoryKeyword?: string;
   initialInstallmentStatus?: string;
   initialReportTab?: "commission" | "my-earnings";
   initialReportFrom?: string;
@@ -70,6 +71,7 @@ export type PageSlotProps = {
   onAllocationExit?: () => void;
   initialAllocationNotificationId?: number;
   initialInventoryAgeGtDays?: number;
+  initialInventoryKeyword?: string;
   initialInstallmentStatus?: string;
   initialReportTab?: "commission" | "my-earnings";
   initialReportFrom?: string;
@@ -97,6 +99,7 @@ export const PageSlot = memo(function PageSlot({
   onAllocationExit,
   initialAllocationNotificationId,
   initialInventoryAgeGtDays,
+  initialInventoryKeyword,
   initialInstallmentStatus,
   initialReportTab,
   initialReportFrom,
@@ -132,6 +135,7 @@ export const PageSlot = memo(function PageSlot({
               initialAllocationOrderId={initialAllocationOrderId}
               initialAllocationNotificationId={initialAllocationNotificationId}
               initialInventoryAgeGtDays={initialInventoryAgeGtDays}
+              initialInventoryKeyword={initialInventoryKeyword}
               initialInstallmentStatus={initialInstallmentStatus}
               initialReportTab={initialReportTab}
               initialReportFrom={initialReportFrom}

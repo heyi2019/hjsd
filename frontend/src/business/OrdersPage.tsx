@@ -22,7 +22,7 @@ const InstallmentsPanel = lazy(() => import("./installments/InstallmentsPanel")
   .then(({ InstallmentsPanel }) => ({ default: InstallmentsPanel })));
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
 
-export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, active = true, onNavigate }: {
+export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, initialInventoryKeyword, active = true, onNavigate }: {
   initialTab?: BusinessCenterEntryTab;
   initialMine?: boolean;
   initialLedgerFilters?: InitialLedgerFilters;
@@ -31,6 +31,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   onAllocationExit?: () => void;
   initialInstallmentStatus?: string;
   initialInventoryAgeGtDays?: number;
+  initialInventoryKeyword?: string;
   active?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 } = {}) {
@@ -102,7 +103,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "库存中心",
             children: (
               <Suspense fallback={loadingTab}>
-                <InventoryPanel active={active} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} onNavigate={onNavigate} createAction={createOrderAction} />
+                <InventoryPanel active={active} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={createOrderAction} />
               </Suspense>
             ),
           },

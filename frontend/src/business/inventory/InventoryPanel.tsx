@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import { InventoryView } from "./InventoryPanel/InventoryView";
 import { useInventoryController } from "./InventoryPanel/useInventoryController";
 
-export function InventoryPanel({ refreshKey = 0, active = true, initialAgeGtDays, onNavigate, createAction }: {
+export function InventoryPanel({ refreshKey = 0, active = true, initialAgeGtDays, initialKeyword, onNavigate, createAction }: {
   refreshKey?: number;
   active?: boolean;
   initialAgeGtDays?: number;
+  initialKeyword?: string;
   createAction?: ReactNode;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 }) {
-  const controller = useInventoryController({ refreshKey, active, initialAgeGtDays, onNavigate });
+  const controller = useInventoryController({ refreshKey, active, initialAgeGtDays, initialKeyword, onNavigate });
   return <InventoryView list={controller.list} detail={controller.detail} actions={controller.actions} createAction={createAction} />;
 }

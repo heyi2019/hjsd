@@ -27,6 +27,11 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const [cashflowLoading, setCashflowLoading] = useState(false);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
   const [cashflowKeyword, setCashflowKeyword] = useState(initialKeyword ?? "");
+  // keep-alive 下本 hook 不重挂载，审计深链的 keyword 参数变化须同步进搜索框并触发查询。
+  // 传值非空才覆盖：无参数导航回资金页时保留用户当前筛选，不清空。
+  useEffect(() => {
+    if (initialKeyword !== undefined && initialKeyword !== "") setCashflowKeyword(initialKeyword);
+  }, [initialKeyword]);
   const [searchRevision, setSearchRevision] = useState(0);
   const submitCashflowSearch = () => setSearchRevision((value) => value + 1);
   const [cashflowPoolId, setCashflowPoolId] = useState<number | undefined>();

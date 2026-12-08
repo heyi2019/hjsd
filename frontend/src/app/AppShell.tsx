@@ -45,7 +45,7 @@ function SignedInShell() {
   }, []);
   const {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
-    initialAllocationNotificationId, initialInventoryAgeGtDays, initialInstallmentStatus,
+    initialAllocationNotificationId, initialInventoryAgeGtDays, initialInventoryKeyword, initialInstallmentStatus,
     initialReportTab, initialReportFrom, initialReportTo, initialReportAll,
     initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
@@ -240,6 +240,7 @@ function SignedInShell() {
                   initialAllocationOrderId={key === "business" && active === "business" ? initialAllocationOrderId : undefined}
                   initialAllocationNotificationId={key === "business" && active === "business" ? initialAllocationNotificationId : undefined}
                   initialInventoryAgeGtDays={key === "business" && active === "business" ? initialInventoryAgeGtDays : undefined}
+                  initialInventoryKeyword={key === "business" && active === "business" ? initialInventoryKeyword : undefined}
                   initialInstallmentStatus={key === "business" && active === "business" ? initialInstallmentStatus : undefined}
                   initialReportTab={key === "operations" && active === "operations" ? initialReportTab : undefined}
                   initialReportFrom={key === "operations" && active === "operations" ? initialReportFrom : undefined}

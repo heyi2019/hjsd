@@ -478,6 +478,22 @@ module.run_gates('a' * 40, '1.0.1')
                     pass
 
 
+def test_income_options_drill_allows_only_declared_0012_creation():
+    from scripts.release_form_field_impact import verify_0012_income_options
+
+    defaults = [{"value": "studio_income_item_01", "label": "货款"}, {"value": "studio_income_item_02", "label": "其他"}]
+    custom = [{"value": "custom", "label": "既有配置"}]
+    verify_0012_income_options(None, defaults, migration_applied=True)
+    verify_0012_income_options(custom, custom, migration_applied=True)
+    verify_0012_income_options(None, None, migration_applied=False)
+    for before, after, applied in [(None, defaults, False), (custom, defaults, True), (None, defaults[:1], True), (custom, None, True)]:
+        with pytest.raises(ValueError):
+            verify_0012_income_options(before, after, migration_applied=applied)
+    drill = (PROJECT_ROOT / "scripts/ops/production_drill_remote.sh").read_text(encoding="utf-8")
+    assert "verify_0012_income_options(before_income[0] if before_income else None" in drill
+    assert "migration_applied=crossed_0012" in drill
+
+
 def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
     import hashlib
     import importlib.util

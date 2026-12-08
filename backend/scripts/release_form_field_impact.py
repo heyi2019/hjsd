@@ -9,6 +9,20 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
+def verify_0012_income_options(before, after, *, migration_applied):
+    """仅允许 0012 首次创建收入科目；已有配置必须原样保留。"""
+    if before is not None and not isinstance(before, list):
+        raise ValueError("收入科目快照格式异常")
+    expected = before
+    if before is None and migration_applied:
+        expected = [
+            {"value": "studio_income_item_01", "label": "货款"},
+            {"value": "studio_income_item_02", "label": "其他"},
+        ]
+    if after != expected:
+        raise ValueError("收入科目存在未声明的变更")
+
+
 def verify_0011_options(before, after, *, migration_applied):
     """仅允许合并迁移声明的字典删除、账户状态文案和废弃属性移除。"""
     retired = {"STUDIO_EXPENSE_POOL", "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY"}

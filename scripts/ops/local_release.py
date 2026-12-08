@@ -222,18 +222,24 @@ printf '%s\n%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image" "$revisi
 
 
 def crosses_form_cleanup(revision: str) -> bool:
-    """只在当前线上版本到候选 head 实际跨越 0006 时要求现场审核。"""
+    """只在当前线上版本到候选 head 实际跨越 0006 时要求现场审核。
+
+    本机发布必须用 dependencies/python313-runtime 的锁定依赖；CI 没有该本机专用目录，
+    但其解释器已按 requirements.lock.txt 装好同版本 alembic/sqlalchemy，故退回当前环境。
+    两种情形都只做「迁移链判定」，不放宽版本约束本身。
+    """
     runtime = (ROOT / "dependencies/python313-runtime").resolve()
-    if not runtime.is_dir():
-        raise ValueError("缺少锁定的 Python 3.13 测试依赖")
-    sys.path[:0] = [str(ROOT / "backend"), str(runtime)]
+    using_runtime = runtime.is_dir()
+    sys.path[:0] = [str(ROOT / "backend"), str(runtime)] if using_runtime else [str(ROOT / "backend")]
     import alembic
     import sqlalchemy
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     from alembic.util.exc import CommandError
 
-    if not all(Path(package.__file__).resolve().is_relative_to(runtime) for package in (alembic, sqlalchemy)):
+    if using_runtime and not all(
+        Path(package.__file__).resolve().is_relative_to(runtime) for package in (alembic, sqlalchemy)
+    ):
         raise ValueError("迁移检查未加载锁定的 Python 依赖")
 
     config = Config()

@@ -86,6 +86,13 @@ beforeEach(() => {
   });
 });
 
+// 顶层恢复：vi.spyOn 的 mock 实现会跨用例残留，必须每个用例后清理，
+// 否则上面的 usersApi.list mock 会污染后续用例的「暂无用户」断言。
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
 describe("基础资料变更后的选项", () => {
   it("切换业务类型时不显示上一类型的板块标题，迟到响应不能覆盖当前标题", async () => {
     let finishOld!: (value: Record<string, string>) => void;
@@ -453,11 +460,6 @@ describe("基础资料变更后的选项", () => {
     await act(async () => { await orderFormFieldsApi.saveSectionLabels({ order_type_code: "HS", labels: { EXTRA: "新板块" } }); });
     await waitFor(() => expect(screen.getByTestId("板块标题")).toHaveTextContent("新板块"));
   });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
 });
 
 describe("员工变更后的操作人选项", () => {

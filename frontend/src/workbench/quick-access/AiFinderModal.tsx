@@ -152,6 +152,9 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                             </span>
                             <Typography.Text className="ai-finder__price">¥{item.price}</Typography.Text>
                           </div>
+                          {item.matched_conditions.length > 0 && (
+                            <div className="ai-finder__matched">已命中：{item.matched_conditions.join("、")}</div>
+                          )}
                           {item.missed_conditions.length > 0 && (
                             <div className="ai-finder__missed">未满足：{item.missed_conditions.join("、")}</div>
                           )}

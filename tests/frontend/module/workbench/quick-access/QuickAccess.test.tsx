@@ -55,6 +55,7 @@ describe("QuickAccess 快捷入口", () => {
     expect(await within(dialog).findByText(/扫描 160 个候选，命中 20 个/)).toBeInTheDocument();
     expect(within(dialog).getByText("100%")).toBeInTheDocument();
     expect(within(dialog).getByText(/命中 100%/)).toBeInTheDocument();
+    expect(within(dialog).getByText("已命中：游戏:王者荣耀、皮肤")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "查看详情（不用跳站）" })).toBeInTheDocument();
   });
   it("AI 找号空输入时搜索按钮禁用", async () => {

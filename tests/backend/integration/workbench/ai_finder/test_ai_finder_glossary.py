@@ -29,6 +29,25 @@ URL = "/api/ai-finder/glossary"
 CAND_URL = f"{URL}/candidates"
 
 
+def test_sample_suggest_requires_permission_and_does_not_save(client, headers, viewer_headers):
+    from app.workbench.ai_finder import service
+
+    url = "/api/ai-finder/samples/suggest"
+    assert client.post(url, headers=viewer_headers, json={"requirement": "王者要猴子"}).status_code == 403
+    with patch.object(service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀", keywords=["孙悟空"])) as parse:
+        response = client.post(url, headers=headers, json={"requirement": "王者要猴子"})
+    assert response.status_code == 200, response.text
+    assert response.json()["filters"]["keywords"] == ["孙悟空"]
+    assert parse.call_args.kwargs["include_training_examples"] is False
+    assert client.get("/api/ai-finder/samples", headers=headers).json()["items"] == []
+
+
+def test_sample_suggest_rejects_model_failure(client, headers):
+    with patch("app.workbench.ai_finder.service.parse_with_ai", return_value=None):
+        response = client.post("/api/ai-finder/samples/suggest", headers=headers, json={"requirement": "王者要猴子"})
+    assert response.status_code == 422
+
+
 def test_pending_training_sample_is_not_used_until_approved():
     from app.workbench.ai_finder.samples import prompt_examples
 

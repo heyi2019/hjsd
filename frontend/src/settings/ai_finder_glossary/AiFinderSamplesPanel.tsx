@@ -1,10 +1,12 @@
 import { Alert, Card, Form, Input, InputNumber, Popconfirm, Space } from "antd";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
+import { downloadBlob } from "../../shared/api/download";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderBatchEvaluation } from "./AiFinderBatchEvaluation";
 
 type Values = { requirement: string; purpose: "train" | "validation" | "test"; game?: string; platform?: string; region?: string; price_min?: number | null; price_max?: number | null; keywords?: string; exclude_keywords?: string };
@@ -12,6 +14,26 @@ const words = (value?: string) => (value ?? "").split(/[，,、\n]/).map((x) => 
 const text = (value?: string) => value?.trim() || null;
 const group = (purpose: AiFinderSample["purpose"]) => purpose === "train" ? "训练集" : purpose === "validation" ? "验证集" : "测试集";
 const status = (value: AiFinderSample["status"]) => value === "approved" ? "已审核" : value === "pending" ? "待审核" : value === "rejected" ? "已拒绝" : "历史沿用";
+type SimilarPair = { first: AiFinderSample; second: AiFinderSample; score: number };
+
+function findCrossGroupSimilar(samples: AiFinderSample[]): SimilarPair[] {
+  const items = samples.filter((sample) => sample.status !== "rejected").map((sample) => {
+    const text = sample.requirement.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+    return { sample, grams: new Set(Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2))) };
+  });
+  const pairs: SimilarPair[] = [];
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i], b = items[j];
+    const aGroup = a.sample.purpose === "eval" ? "test" : a.sample.purpose;
+    const bGroup = b.sample.purpose === "eval" ? "test" : b.sample.purpose;
+    if (aGroup === bGroup || !a.grams.size || !b.grams.size) continue;
+    let intersection = 0;
+    for (const gram of a.grams) if (b.grams.has(gram)) intersection++;
+    const score = 2 * intersection / (a.grams.size + b.grams.size);
+    if (score >= 0.72) pairs.push({ first: a.sample, second: b.sample, score });
+  }
+  return pairs.sort((a, b) => b.score - a.score);
+}
 
 export function AiFinderSamplesPanel() {
   const load = useCallback(() => aiFinderApi.samples.list(), []);
@@ -19,10 +41,14 @@ export function AiFinderSamplesPanel() {
   const action = useAsyncAction();
   const session = useRequestSession("ai-finder-samples");
   const [form] = Form.useForm<Values>();
+  const requirement = Form.useWatch("requirement", form);
   const [editing, setEditing] = useState<AiFinderSample | null | undefined>(undefined);
   const [evaluation, setEvaluation] = useState<AiFinderEvaluation | null>(null);
   const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
+  const [similar, setSimilar] = useState<SimilarPair[] | null>(null);
+  const [similarPage, setSimilarPage] = useState(0);
+  useEffect(() => { setSimilar(null); }, [data]);
   const open = (sample: AiFinderSample | null) => {
     session.start();
     action.clearError(); setEditing(sample); setEvaluation(null);
@@ -47,12 +73,50 @@ export function AiFinderSamplesPanel() {
       setEditing(undefined); await reload();
     });
   };
+  const suggest = async () => {
+    const value = String(form.getFieldValue("requirement") || "").trim();
+    if (!value || action.isPending() || batchRunning) return;
+    const token = session.start();
+    await action.run(async () => {
+      const result = await aiFinderApi.samples.suggest(value);
+      if (!session.isCurrent(token)) return;
+      form.setFieldsValue({ game: result.game ?? "", platform: result.platform ?? "", region: result.region ?? "", price_min: result.price_min, price_max: result.price_max, keywords: result.keywords.join("，"), exclude_keywords: result.exclude_keywords.join("，") });
+      appMessage.success("AI 已填写建议，请核对后保存并审核");
+    });
+  };
+  const exportSamples = async (purpose: "train" | "validation" | "test", label: string) => {
+    if (action.isPending() || batchRunning) return;
+    const token = session.start();
+    await action.run(async () => {
+      const fresh = await aiFinderApi.samples.list();
+      if (!session.isCurrent(token)) return;
+      const selected = fresh.filter((sample) => sample.purpose === purpose && sample.status === "approved");
+      if (!selected.length) { appMessage.warning(`当前${label}没有已审核样本`); return; }
+      const jsonl = selected.map(({ id, version, purpose: samplePurpose, requirement, expected }) => JSON.stringify({ id, version, purpose: samplePurpose, requirement, expected })).join("\n") + "\n";
+      downloadBlob(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }), `AI找号_${label}.jsonl`);
+    });
+  };
+  const checkSimilar = async () => {
+    if (action.isPending() || batchRunning) return;
+    const token = session.start();
+    setSimilar(null);
+    setSimilarPage(0);
+    await action.run(async () => {
+      const fresh = await aiFinderApi.samples.list();
+      if (session.isCurrent(token)) setSimilar(findCrossGroupSimilar(fresh));
+    });
+  };
   return <Card className="glass" title="找号话术样本" extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     <p>记录真实找号原话和正确条件。训练样本审核通过后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。新增或修改样本须重新审核。</p>
+    <p>按组导出已审核样本为 JSONL，历史沿用样本需先审核；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</p>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <ErrorBanner error={action.error} />
+    <Space wrap>{([ ["train", "训练集"], ["validation", "验证集"], ["test", "测试集"] ] as const).map(([purpose, label]) => <PermissionButton key={purpose} permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined || !data?.some((item) => item.purpose === purpose && item.status === "approved")} onClick={() => void exportSamples(purpose, label)}>导出{label}</PermissionButton>)}</Space>
+    <PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined} onClick={() => void checkSimilar()}>检查跨组相似话术</PermissionButton>
+    {similar && <section aria-label="跨组相似话术检查结果"><p>发现 {similar.length} 组可能相似的话术，按文字相似度提示，需人工判断；样本变化后请重新检查。</p>{similar.slice(similarPage * 20, (similarPage + 1) * 20).map(({ first, second, score }) => <p key={`${first.id}-${second.id}`}>{group(first.purpose)}（{status(first.status)}）：{first.requirement}；{group(second.purpose)}（{status(second.status)}）：{second.requirement}（相似度 {Math.round(score * 100)}%）</p>)}{similar.length > 20 && <Space><PermissionButton permission="option-set.manage" disabled={similarPage === 0} onClick={() => setSimilarPage((page) => page - 1)}>上一页相似话术</PermissionButton><span>第 {similarPage + 1} / {Math.ceil(similar.length / 20)} 页</span><PermissionButton permission="option-set.manage" disabled={(similarPage + 1) * 20 >= similar.length} onClick={() => setSimilarPage((page) => page + 1)}>下一页相似话术</PermissionButton></Space>}</section>}
     {editing !== undefined && <Form form={form} layout="vertical" disabled={action.pending || batchRunning} onFinish={(value: Values) => void save(value)}>
       <Form.Item name="requirement" label="找号原话" rules={[{ required: true, whitespace: true, message: "请输入找号原话" }]}><Input.TextArea maxLength={500} /></Form.Item>
+      <Popconfirm title="将原话和相关词库发送给 DeepSeek，可能产生费用；识别结果会覆盖当前条件。请独立核对，尤其验证集和测试集不能把 AI 建议直接当成标准答案。" okText="确认识别" onConfirm={() => void suggest()}><PermissionButton permission="option-set.manage" disabled={!requirement?.trim() || action.pending || batchRunning} loading={action.pending}>AI 识别填写</PermissionButton></Popconfirm>
       <Form.Item name="purpose" label="样本用途" rules={[{ required: true }]}><Select options={[{ value: "train", label: "训练集" }, { value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} /></Form.Item>
       <Form.Item name="game" label="游戏"><Input /></Form.Item><Form.Item name="platform" label="平台"><Input /></Form.Item><Form.Item name="region" label="区服"><Input /></Form.Item>
       <Form.Item name="price_min" label="最低预算"><InputNumber min={0} /></Form.Item><Form.Item name="price_max" label="最高预算"><InputNumber min={0} /></Form.Item>

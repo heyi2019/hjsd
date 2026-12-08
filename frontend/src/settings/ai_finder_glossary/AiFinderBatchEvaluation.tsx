@@ -1,11 +1,17 @@
 import { Alert, Checkbox, Popconfirm, Space } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
+import { downloadBlob } from "../../shared/api/download";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
 import { PermissionButton, Select } from "../../shared/ui";
 
 type Outcome = { version: number; result?: AiFinderEvaluation; error?: string; stale?: boolean };
 const fields = { game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" } as const;
+const csvCell = (value: unknown) => {
+  const content = value == null ? "" : Array.isArray(value) ? value.join("、") : String(value);
+  const safe = /^[\s\u0000-\u001f]*[=+\-@\t\r]/.test(content) ? `'${content}` : content;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
 
 export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: { samples: AiFinderSample[]; disabled: boolean; onRunningChange: (running: boolean) => void }) {
   const [group, setGroup] = useState<"validation" | "test">("test");
@@ -53,12 +59,28 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
   const elapsed = timed.reduce((sum, value) => sum + value, 0);
   const fraction = (hits: number, total: number) => `${hits}/${total}（${total ? Math.round(hits * 100 / total) : 0}%）`;
   const signatures = new Set(success.map((item) => item.model_signature || "未知"));
+  const exportReport = () => {
+    const rows: unknown[][] = [["导出时间", "样本分组", "样本编号", "样本版本", "样本原话", "评测状态", "提示", "耗时毫秒", "全句一致", "模型及词库指纹", ...Object.values(fields).flatMap((label) => [`${label}期望`, `${label}识别`, `${label}一致`])]];
+    const exportedAt = new Date();
+    for (const sample of eligible) {
+      const outcome = outcomes[sample.id];
+      if (!outcome || outcome.version !== sample.version) continue;
+      const result = outcome.result;
+      rows.push([exportedAt.toISOString(), group === "test" ? "测试集" : "验证集", sample.id, sample.version, sample.requirement,
+        outcome.stale ? "已失效" : result?.status === "success" ? "识别完成" : result?.status === "stale" ? "已失效" : "识别失败",
+        outcome.error || result?.notice || "", result?.elapsed_ms, result?.whole_match == null ? "" : result.whole_match ? "是" : "否", result?.model_signature,
+        ...Object.keys(fields).flatMap((field) => { const key = field as keyof typeof fields; return [result?.expected[key] ?? sample.expected[key], result?.actual?.[key], result?.fields[key] == null ? "" : result.fields[key] ? "是" : "否"]; })]);
+    }
+    const csv = "\ufeff" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `AI找号评测_${group === "test" ? "测试集" : "验证集"}.csv`);
+  };
   return <section aria-label="批量评测">
     <h4>批量评测</h4>
     <p>按组手动选择审核通过或历史沿用的样本，逐条将样本和相关词库发送给 DeepSeek；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</p>
     <Space wrap>
       <span>评测分组</span><Select aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); }} />
       <PermissionButton permission="option-set.manage" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
+      <PermissionButton permission="option-set.manage" disabled={running || !completed.length} onClick={exportReport}>导出本组报告</PermissionButton>
       <Popconfirm title="清空本组当前页面的评测结果？之后可以重新选择并付费评测。" okText="确认清空" onConfirm={() => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>
         <PermissionButton permission="option-set.manage" disabled={running || !completed.length}>清空本组结果</PermissionButton>
       </Popconfirm>

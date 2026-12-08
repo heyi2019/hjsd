@@ -22,6 +22,10 @@ from app.workbench.ai_finder.schemas import FinderFilters
 MAX_SAMPLES = 500
 
 
+class SampleSuggestionIn(BaseModel):
+    requirement: str = Field(min_length=1, max_length=500)
+
+
 class SampleIn(BaseModel):
     requirement: str = Field(min_length=1, max_length=500)
     expected: FinderFilters

@@ -79,6 +79,7 @@ export interface AiFinderDetail {
 
 export const aiFinderApi = {
   samples: {
+    suggest: (requirement: string) => api.post<{ filters: AiFinderFilters }>("/ai-finder/samples/suggest", { requirement }, { timeout: 70_000 }).then((r) => r.data.filters),
     list: () => api.get<{ items: AiFinderSample[] }>("/ai-finder/samples", { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data.items),
     create: (value: Pick<AiFinderSample, "requirement" | "expected" | "purpose">) => api.post<AiFinderSample>("/ai-finder/samples", value).then((r) => r.data),
     update: (sample: AiFinderSample) => api.put<AiFinderSample>(`/ai-finder/samples/${sample.id}`, { requirement: sample.requirement, expected: sample.expected, purpose: sample.purpose, version: sample.version }).then((r) => r.data),

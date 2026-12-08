@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE
 from app.domain.options import OptionSet
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CODE
@@ -30,6 +31,18 @@ def ai_finder_samples_get(db: Annotated[Session, Depends(get_db)], user: Current
 def ai_finder_samples_create(payload: samples.SampleIn, db: Annotated[Session, Depends(get_db)],
                              user: CurrentUser = glossary_access) -> dict:
     return samples.save(db, payload, user.username)
+
+
+@router.post("/ai-finder/samples/suggest")
+def ai_finder_sample_suggest(payload: samples.SampleSuggestionIn, db: Annotated[Session, Depends(get_db)],
+                             user: CurrentUser = glossary_access) -> dict:
+    requirement = payload.requirement.strip()
+    if not requirement or "\x00" in requirement:
+        raise Validation("请输入有效的找号原话")
+    filters = service.parse_with_ai(db, requirement, glossary.load(db), include_training_examples=False)
+    if filters is None:
+        raise Validation("AI 未配置或识别失败，请检查配置后重试")
+    return {"filters": filters}
 
 
 @router.put("/ai-finder/samples/{sample_id}")

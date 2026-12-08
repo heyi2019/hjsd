@@ -13,6 +13,15 @@ def test_ai_search_website_configuration_owned_by_finder():
     assert find_spec("app.workbench.ai_finder.website_configuration") is not None
 
 
+def test_ai_finder_detail_url_matches_site_native_route():
+    """深链必须走站点原生 `#/game/detail`，path 不带账号段，否则被重定向到列表页。"""
+    from app.workbench.ai_finder.service import _detail_url
+
+    url = _detail_url("https://yxjyzh.com/#/game/nnOv?id=1", 27057428, "nnOv")
+    assert url == "https://yxjyzh.com/#/game/detail?goods_id=27057428&account_id=nnOv"
+    assert "/game/nnOv/" not in url
+
+
 def test_ai_search_website_configuration(client, headers, viewer_headers, db):
     from sqlalchemy import select
     from app.domain.foundation import AuditLog

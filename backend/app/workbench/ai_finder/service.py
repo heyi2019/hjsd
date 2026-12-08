@@ -258,10 +258,14 @@ def _resolve_game_id(games: list[dict], name: str | None) -> int | None:
 
 
 def _detail_url(website_url: str, item_id: int, account_id: str) -> str:
-    """生成选号站详情深链：真实路由是 `#/game/{account_id}/detail`，query 用 goods_id。"""
+    """生成选号站详情深链：真实路由是 `#/game/detail`，账号只在 query 传，path 不带账号段。
+
+    path 若插入账号段（如 `#/game/nnOv/detail`）会被站点当成游戏 id 参数重定向到列表页，
+    导致跳不到目标账号。query 用 goods_id + account_id 与站点原生点击一致。
+    """
     origin = (website_url or "https://yxjyzh.com/").split("#")[0].rstrip("/")
     query = urllib.parse.urlencode({"goods_id": item_id, "account_id": account_id})
-    return f"{origin}/#/game/{account_id}/detail?{query}"
+    return f"{origin}/#/game/detail?{query}"
 
 
 def _keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:

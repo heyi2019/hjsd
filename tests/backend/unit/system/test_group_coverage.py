@@ -49,6 +49,9 @@ def test_macos_regression_uses_isolated_python313(monkeypatch, tmp_path):
     assert runner == str(python)
     assert env["PYTHONPATH"] == f"{dependencies}:/existing"
     assert env["TEST_REDIS_URL"] == "redis://127.0.0.1:6389/0"
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("HEIJIN_LOCAL_RELEASE", "1")
+    assert rr.pytest_runtime()[0] == str(python)
     checked = []
     monkeypatch.setattr(rr, "runtime_mismatches", lambda lock, _runtime: checked.append(lock.name) or [])
     rr.pytest_runtime()

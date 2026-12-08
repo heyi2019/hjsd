@@ -885,6 +885,8 @@ def test_selected_release_gates_use_same_complete_diff():
     gates = {name: args for name, _, args in module.gate_commands(plan)}
     paths = ','.join(plan['paths'])
     assert gates['后端选测'][-2:] == ['--changed-paths', paths]
+    assert 'CI=true' in gates['后端选测']
+    assert 'HEIJIN_LOCAL_RELEASE=1' in gates['后端选测']
     assert 'TEST_CHANGED_PATHS=' + paths in gates['前端选测']
     assert gates['前端选测'][-2:] == ['run', 'test:changed']
     assert 'test:e2e:parallel' in gates['浏览器 E2E']

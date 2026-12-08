@@ -397,7 +397,7 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
         ("导入分层", backend, [str(venv / "lint-imports")]),
         ("共享层检查", backend, [str(venv / "python3"), "scripts/check_shared_layer.py"]),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
-        ("后端选测" if selected else "后端全量", backend, [*(["env", "CI=true"] if selected else []), PY313, "run_regression.py", "changed" if selected else "ci", "--backend-only", "--parallel", *(["--changed-paths", paths] if selected else [])]),
+        ("后端选测" if selected else "后端全量", backend, [*(["env", "CI=true", "HEIJIN_LOCAL_RELEASE=1"] if selected else []), PY313, "run_regression.py", "changed" if selected else "ci", "--backend-only", "--parallel", *(["--changed-paths", paths] if selected else [])]),
         ("前端类型检查", frontend, ["npm", "run", "check"]),
         ("前端选测" if selected else "前端全量", frontend, (["env", "TEST_CHANGED_PATHS=" + paths, "npm", "run", "test:changed"] if selected else ["npm", "run", "test:full:all"])),
         ("浏览器 E2E", frontend, ["npm", "run", "test:e2e:parallel"]),

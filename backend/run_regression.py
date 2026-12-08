@@ -135,7 +135,8 @@ def regression_environment() -> dict[str, str]:
 def pytest_runtime() -> tuple[str, dict[str, str]]:
     """本机使用隔离的 Python 3.13 测试环境；CI 保持自身运行环境。"""
     env = regression_environment()
-    if sys.platform == "darwin" and Path.home() == Path("/Users/aries") and not env.get("CI"):
+    if (sys.platform == "darwin" and Path.home() == Path("/Users/aries")
+            and (not env.get("CI") or env.get("HEIJIN_LOCAL_RELEASE") == "1")):
         if not LOCAL_TEST_PYTHON.is_file() or not LOCAL_TEST_DEPENDENCIES.is_dir():
             raise SystemExit("缺少 Python 3.13 或本项目隔离依赖，请先运行 python3 backend/scripts/setup_test_environment.py")
         mismatches = (runtime_mismatches(ROOT / "requirements.lock.txt", LOCAL_TEST_DEPENDENCIES)

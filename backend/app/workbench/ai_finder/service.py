@@ -456,7 +456,8 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         server=str(data.get("server") or ""),
         price=str(data.get("price") or ""),
         status=str(data.get("status_desc") or ""),
-        title=str(data.get("game_nickname") or ""),
+        # 选号站详情接口无 game_nickname 字段；账号名与站点详情页/列表卡片一致，取 area + server。
+        title=" ".join(part for part in (str(data.get("area") or ""), str(data.get("server") or "")) if part),
         description=str(data.get("sub_title") or ""),
         cover=image_proxy.signed_url(data.get("first_image") or data.get("image")),
         screenshots=screenshots[:9],

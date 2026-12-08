@@ -22,6 +22,19 @@ def test_ai_finder_detail_url_matches_site_native_route():
     assert "/game/nnOv/" not in url
 
 
+def test_ai_finder_detail_title_uses_area_and_server():
+    """详情接口无 game_nickname 字段；账号名取 area+server，与站点详情页一致。"""
+    from app.workbench.ai_finder import service
+
+    raw = {
+        "id": 27057428, "area": "安卓QQ", "server": "默认服", "game_title": "王者荣耀",
+        "price": "1888", "status_desc": "已上架", "sub_title": "实名: 不可修改",
+    }
+    with patch("app.workbench.ai_finder.client.call_api", return_value={"data": raw}):
+        detail = service.get_detail(27057428, "https://yxjyzh.com/#/game/nnOv?id=1")
+    assert detail.title == "安卓QQ 默认服"
+
+
 def test_ai_search_website_configuration(client, headers, viewer_headers, db):
     from sqlalchemy import select
     from app.domain.foundation import AuditLog

@@ -16,10 +16,13 @@
   row-gap: 8px;
 }
 
-.ai-glossary__game-filter { width: 220px; }
-.ai-glossary__type-filter { width: 140px; }
+.ai-glossary__game-filter { width: 180px; }
+.ai-glossary__subject-filter { width: 180px; }
+.ai-glossary__skin-filter { width: 160px; }
+.ai-glossary__type-filter { width: 120px; }
 .ai-glossary__draft-game { width: 170px; }
 .ai-glossary__draft-type { width: 120px; }
+.ai-glossary__draft-hero { width: 170px; }
 
 .ai-glossary__candidates {
   display: flex;

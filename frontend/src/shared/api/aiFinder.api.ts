@@ -37,6 +37,7 @@ export interface AiFinderGlossaryEntry {
   canonical: string;
   game: string;
   type: string;
+  hero?: string;
 }
 
 export interface AiFinderGlossaryCandidate extends AiFinderGlossaryEntry {

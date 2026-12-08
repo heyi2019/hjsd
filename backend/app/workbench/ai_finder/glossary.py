@@ -4,6 +4,9 @@
 不改 ORM、不加迁移。生效点有两处：
   1. 解析阶段：把简称对照注入 DeepSeek system prompt，让 AI 输出标准词；
   2. 匹配阶段：把关键词按词库做 alias↔canonical 双向扩展，降级切词也能命中。
+
+词条层级：游戏 → 英雄/道具（同级）→ 皮肤。皮肤用 hero 字段记录所属英雄的
+标准名，仅在 type=skin 时有意义；该归属会注入 prompt 帮助 AI 理解「某英雄的皮肤」。
 """
 from __future__ import annotations
 
@@ -25,16 +28,16 @@ PROMPT_LIMIT = 50
 
 # 首次使用（库中无记录）时的种子词。用户保存后即以其为准，清空保存也会落库为空。
 SEED_ENTRIES: list[dict] = [
-    {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero"},
-    {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"},
-    {"alias": "鲁班", "canonical": "鲁班七号", "game": "王者荣耀", "type": "hero"},
-    {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin"},
-    {"alias": "凤求凰", "canonical": "凤求凰", "game": "王者荣耀", "type": "skin"},
-    {"alias": "至尊宝", "canonical": "至尊宝", "game": "王者荣耀", "type": "skin"},
-    {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term"},
-    {"alias": "荣耀贵族", "canonical": "贵族", "game": "", "type": "term"},
-    {"alias": "典藏", "canonical": "荣耀典藏", "game": "", "type": "term"},
-    {"alias": "段位高", "canonical": "段位", "game": "", "type": "term"},
+    {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "鲁班", "canonical": "鲁班七号", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
+    {"alias": "凤求凰", "canonical": "凤求凰", "game": "王者荣耀", "type": "skin", "hero": "李白"},
+    {"alias": "至尊宝", "canonical": "至尊宝", "game": "王者荣耀", "type": "skin", "hero": "孙悟空"},
+    {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term", "hero": ""},
+    {"alias": "荣耀贵族", "canonical": "贵族", "game": "", "type": "term", "hero": ""},
+    {"alias": "典藏", "canonical": "荣耀典藏", "game": "", "type": "term", "hero": ""},
+    {"alias": "段位高", "canonical": "段位", "game": "", "type": "term", "hero": ""},
 ]
 
 
@@ -43,6 +46,7 @@ class GlossaryEntry(BaseModel):
     canonical: str = Field(min_length=1, max_length=50, description="标准词")
     game: str = Field(default="", max_length=50, description="适用游戏，空为通用")
     type: str = Field(default="term", max_length=20, description="分组：game/hero/skin/item（term=旧通用词兼容）")
+    hero: str = Field(default="", max_length=50, description="所属英雄标准名，仅皮肤(type=skin)有意义")
 
 
 class GlossaryIn(BaseModel):
@@ -55,6 +59,7 @@ class CandidateIn(BaseModel):
     canonical: str = Field(min_length=1, max_length=50)
     game: str = Field(default="", max_length=50)
     type: str = Field(default="term", max_length=20, description="分组：game/hero/skin/item（term=旧通用词兼容）")
+    hero: str = Field(default="", max_length=50, description="所属英雄标准名，仅皮肤(type=skin)有意义")
 
 
 class CandidateDecision(BaseModel):
@@ -87,6 +92,7 @@ def _normalize(entries: list[GlossaryEntry]) -> list[dict]:
             "canonical": canonical,
             "game": entry.game.strip(),
             "type": entry.type.strip() or "term",
+            "hero": entry.hero.strip() if entry.type.strip() == "skin" else "",
         })
         if len(result) >= MAX_ENTRIES:
             break
@@ -99,7 +105,12 @@ def load(db: Session) -> list[dict]:
     if row is None:
         return [dict(item) for item in SEED_ENTRIES]
     raw = row.options or []
-    return [item for item in raw if isinstance(item, dict) and item.get("alias") and item.get("canonical")]
+    # 兼容历史数据：旧词条无 hero 字段时补空串，避免前端 undefined。
+    return [
+        {**item, "hero": str(item.get("hero") or "")}
+        for item in raw
+        if isinstance(item, dict) and item.get("alias") and item.get("canonical")
+    ]
 
 
 def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
@@ -135,11 +146,20 @@ def prompt_hint(entries: list[dict]) -> str:
     usable = [item for item in entries if item.get("alias") and item.get("canonical")][:PROMPT_LIMIT]
     if not usable:
         return ""
-    lines = ["已知简称对照表：用户用简称时，请在 keywords 中输出对应的标准词。"]
-    lines.extend(
-        f"- {item['alias']} → {item['canonical']}" + (f"（{item['game']}）" if item.get("game") else "")
-        for item in usable
-    )
+    lines = [
+        "已知简称对照表：用户用简称时，请在 keywords 中输出对应的标准词。",
+        "皮肤归属：某英雄的皮肤可以用「英雄名+皮肤名」描述，请用标准词输出。",
+    ]
+    for item in usable:
+        line = f"- {item['alias']} → {item['canonical']}"
+        tags: list[str] = []
+        if str(item.get("type") or "") == "skin" and item.get("hero"):
+            tags.append(f"{item['hero']}的皮肤")
+        if item.get("game"):
+            tags.append(str(item["game"]))
+        if tags:
+            line += f"（{'，'.join(tags)}）"
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -183,7 +203,8 @@ def load_candidates(db: Session) -> list[dict]:
     if row is None:
         return []
     return [
-        item for item in (row.options or [])
+        {**item, "hero": str(item.get("hero") or "")}
+        for item in (row.options or [])
         if isinstance(item, dict) and item.get("alias") and item.get("canonical")
     ]
 
@@ -194,6 +215,7 @@ def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
     canonical = payload.canonical.strip()
     game = payload.game.strip()
     type_ = payload.type.strip() or "term"
+    hero = payload.hero.strip() if type_ == "skin" else ""
     if not alias or not canonical or alias == canonical:
         raise Validation("候选简称与标准词不能为空且不能相同")
     row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
@@ -203,11 +225,13 @@ def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
         if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game):
             item["canonical"] = canonical
             item["type"] = type_
+            item["hero"] = hero
             item["hits"] = int(item.get("hits") or 0) + 1
             exists = True
             break
     if not exists:
-        items.append({"alias": alias, "canonical": canonical, "game": game, "type": type_, "hits": 1})
+        items.append({"alias": alias, "canonical": canonical, "game": game,
+                      "type": type_, "hero": hero, "hits": 1})
     row.options = items[-MAX_CANDIDATES:]
     flag_modified(row, "options")  # 原地改了嵌套 dict，必须显式标记 JSONB 已变更
     row.updated_by = actor
@@ -242,10 +266,12 @@ def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
         entries = entries + [{
             "alias": alias, "canonical": str(target.get("canonical") or ""),
             "game": game, "type": str(target.get("type") or "term"),
+            "hero": str(target.get("hero") or ""),
         }]
     payload_entries = [GlossaryEntry(
         alias=str(item["alias"]), canonical=str(item["canonical"]),
         game=str(item.get("game") or ""), type=str(item.get("type") or "term"),
+        hero=str(item.get("hero") or ""),
     ) for item in entries]
     saved = save(db, payload_entries, actor)
     return {"entries": saved, "candidates": row.options}

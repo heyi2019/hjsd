@@ -63,6 +63,29 @@ def test_glossary_scope_and_expand_are_game_aware():
     assert "瑶瑶 → 瑶" in glossary.prompt_hint(entries)
 
 
+def test_glossary_skin_hero_persists_and_prompt_carries_ownership(client, headers):
+    """皮肤所属英雄随保存落库并在 prompt 中体现；非皮肤词的 hero 被归零。"""
+    from app.workbench.ai_finder import glossary
+
+    payload = {"entries": [
+        {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
+        {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero", "hero": "不该保留"},
+    ]}
+    saved = client.put(URL, headers=headers, json=payload)
+    assert saved.status_code == 200, saved.text
+    skin = next(item for item in saved.json()["entries"] if item["alias"] == "天鹅")
+    hero = next(item for item in saved.json()["entries"] if item["alias"] == "瑶瑶")
+    assert skin["hero"] == "小乔"
+    assert hero["hero"] == ""  # 英雄词不挂所属英雄
+
+    # 重新读取确认落库（而非仅回显请求），再验证 prompt 带出归属
+    stored = client.get(URL, headers=headers).json()["entries"]
+    hint = glossary.prompt_hint(stored)
+    assert "小乔的皮肤" in hint
+    assert "天鹅 → 天鹅之梦（小乔的皮肤，王者荣耀）" in hint
+
+
+
 def test_search_expands_synonym_and_respects_game_scope(client, headers):
     from app.workbench.ai_finder import client as finder_client
 
@@ -102,10 +125,11 @@ def test_candidate_suggest_dedupe_and_accept(client, headers, viewer_headers):
     assert len(first) == 1 and first[0]["hits"] == 1
     assert first[0]["type"] == "hero"  # 上报的分组必须保留，不能被吞掉
 
-    # 同 (alias, game) 重复上报只累加次数，不产生新候选；分组以后报的为准
-    client.post(CAND_URL, headers=headers, json={**candidate, "type": "skin"})
+    # 同 (alias, game) 重复上报只累加次数，不产生新候选；分组/归属以后报的为准
+    client.post(CAND_URL, headers=headers, json={**candidate, "type": "skin", "hero": "小乔"})
     again = client.get(CAND_URL, headers=headers).json()["candidates"]
     assert len(again) == 1 and again[0]["hits"] == 2 and again[0]["type"] == "skin"
+    assert again[0]["hero"] == "小乔"  # 皮肤候选的所属英雄必须保留
 
     decision = {"alias": "瑶妹妹", "game": "王者荣耀"}
     assert client.post(CAND_URL + "/accept", headers=viewer_headers, json=decision).status_code == 403
@@ -115,6 +139,7 @@ def test_candidate_suggest_dedupe_and_accept(client, headers, viewer_headers):
     entries = client.get(URL, headers=headers).json()["entries"]
     adopted = next(item for item in entries if item["alias"] == "瑶妹妹")
     assert adopted["canonical"] == "瑶" and adopted["type"] == "skin"  # 采纳后分组仍保留
+    assert adopted["hero"] == "小乔"  # 候选的所属英雄随采纳进入正式词库
     # 已处理的候选不能重复采纳
     assert client.post(CAND_URL + "/accept", headers=headers, json=decision).status_code == 422
 

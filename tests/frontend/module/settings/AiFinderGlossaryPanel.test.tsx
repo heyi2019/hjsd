@@ -15,8 +15,10 @@ vi.mock("@/shared/api/aiSearchConfiguration.api");
 vi.mock("@/shared/api/options.api");
 
 const entries: AiFinderGlossaryEntry[] = [
-  { alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "hero" },
-  { alias: "全皮", canonical: "皮肤", game: "", type: "item" },
+  { alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "hero", hero: "" },
+  { alias: "天鹅", canonical: "天鹅之梦", game: "王者荣耀", type: "skin", hero: "瑶" },
+  { alias: "暴击铭文", canonical: "暴击铭文", game: "王者荣耀", type: "item", hero: "" },
+  { alias: "全皮", canonical: "皮肤", game: "", type: "item", hero: "" },
 ];
 
 beforeEach(() => {
@@ -49,20 +51,20 @@ describe("AI 找号简称库", () => {
     expect(await screen.findByText("瑶瑶")).toBeInTheDocument();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("button", { name: "新增训练词" }));
-    await ui.type(screen.getByLabelText("训练词"), "天鹅");
-    await ui.type(screen.getByLabelText("标准词"), "天鹅之梦");
+    await ui.type(screen.getByLabelText("训练词"), "瑶妹妹");
+    await ui.type(screen.getByLabelText("标准词"), "瑶");
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(aiFinderApi.glossary.save).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.objectContaining({ alias: "天鹅", canonical: "天鹅之梦" })]),
+      expect.arrayContaining([expect.objectContaining({ alias: "瑶妹妹", canonical: "瑶" })]),
     ));
-    expect(await screen.findByText("天鹅之梦")).toBeInTheDocument();
+    expect(await screen.findByText("瑶妹妹")).toBeInTheDocument();
   });
 
   it("AI 设置中提供简称库页签", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const panel = screen.getByRole("tab", { name: "模型训练" });
     await userEvent.setup({ pointerEventsCheck: 0 }).click(panel);
-    expect(await within(screen.getByRole("tabpanel")).findByText("训练样本按游戏类型配置")).toBeInTheDocument();
+    expect(await within(screen.getByRole("tabpanel")).findByText("训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置")).toBeInTheDocument();
   });
 
   it("按分组筛选训练词，游戏/英雄/皮肤/道具四组可选", async () => {
@@ -106,5 +108,74 @@ describe("AI 找号简称库", () => {
       alias: "瑶瑶", game: "王者荣耀",
     }));
     expect(aiFinderApi.glossary.save).toHaveBeenCalledTimes(before);
+  });
+
+  // antd 在数据到达后会重建 <table> 节点，切勿缓存 table 引用，每次重新查询。
+  const inTable = () => within(screen.getByRole("table", { name: "找号模型训练列表" }));
+
+  it("三级联动：选游戏解锁英雄/道具，选英雄解锁皮肤", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const subject = screen.getByRole("combobox", { name: "按英雄或道具筛选" });
+    const skin = screen.getByRole("combobox", { name: "按皮肤筛选" });
+    expect(subject).toBeDisabled();  // 未选游戏时二级锁定
+    expect(skin).toBeDisabled();     // 未选英雄时三级锁定
+
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("王者荣耀"));
+    await waitFor(() => expect(subject).not.toBeDisabled());
+    expect(skin).toBeDisabled();
+
+    await ui.click(subject);
+    await ui.click(await screen.findByTitle("英雄·瑶"));
+    await waitFor(() => expect(skin).not.toBeDisabled());
+    // 选中英雄后展示该英雄与其名下皮肤，道具被排除
+    expect(inTable().getByText("瑶瑶")).toBeInTheDocument();
+    expect(inTable().getByText("天鹅之梦")).toBeInTheDocument();
+    expect(inTable().queryByText("暴击铭文")).not.toBeInTheDocument();
+
+    await ui.click(skin);
+    await ui.click(await screen.findByRole("option", { name: "天鹅之梦" }));
+    await waitFor(() => expect(inTable().queryByText("瑶瑶")).not.toBeInTheDocument());
+    expect(inTable().getByText("天鹅之梦")).toBeInTheDocument();
+  });
+
+  it("切换游戏会重置英雄与皮肤筛选", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("王者荣耀"));
+    await ui.click(screen.getByRole("combobox", { name: "按英雄或道具筛选" }));
+    await ui.click(await screen.findByTitle("英雄·瑶"));
+    await waitFor(() => expect(inTable().queryByText("暴击铭文")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("通用（不限游戏）"));
+    await waitFor(() => expect(inTable().getByText("全皮")).toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: "按英雄或道具筛选" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "按皮肤筛选" })).toBeDisabled();
+  });
+
+  it("皮肤训练词可配置所属英雄并在表格展示", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("天鹅之梦")).toBeInTheDocument());
+    expect(inTable().getByRole("columnheader", { name: "所属英雄" })).toBeInTheDocument();  // 表格新增列
+
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("button", { name: "新增训练词" }));
+    await ui.type(screen.getByLabelText("训练词"), "凤凰");
+    await ui.type(screen.getByLabelText("标准词"), "凤求凰");
+    expect(screen.queryByLabelText("所属英雄")).not.toBeInTheDocument();  // 非皮肤不显示
+    await ui.click(screen.getByRole("combobox", { name: /^分组$/ }));
+    await ui.click(await screen.findByRole("option", { name: "皮肤" }));
+    await ui.type(await screen.findByLabelText("所属英雄"), "李白");
+    await ui.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(aiFinderApi.glossary.save).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({
+        alias: "凤凰", canonical: "凤求凰", type: "skin", hero: "李白",
+      })]),
+    ));
   });
 });

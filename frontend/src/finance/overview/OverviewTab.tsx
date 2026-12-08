@@ -48,6 +48,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         mobileSummary={["pool_code", "status", "available"]}
         columns={arrangeFundPoolColumns(poolColumns)}
         rows={fundsReady ? pools : []}
+        pagination={false}
         page={1}
         pageSize={10}
         total={fundsReady ? pools.length : 0}

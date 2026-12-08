@@ -48,6 +48,21 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it("资金总览不分页并完整显示超过十个资金账户", async () => {
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      ...balance, pool_id: index + 1, pool_code: `POOL-${index + 1}`,
+      pool_name: `账户${index + 1}`, pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null,
+    }));
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({
+      items, available: "8400.00", deposit_held: "1200.00", in_transit_cost: "0.00", total_funds: "9600.00",
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
+    const overview = screen.getByRole("tabpanel", { name: "总览" });
+    expect(within(overview).getAllByRole("row")).toHaveLength(13);
+    expect(overview.querySelector(".ant-pagination")).toBeNull();
+  });
+
   it("资金分页卸载后旧回调不再发起请求", async () => {
     const fetchPage = vi.fn().mockResolvedValue({ items: [], total: 0 });
     const { result, unmount } = renderHook(() => useFinancePagination<{ id: number }>(fetchPage));

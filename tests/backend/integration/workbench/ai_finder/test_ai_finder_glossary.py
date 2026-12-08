@@ -170,3 +170,145 @@ def test_candidate_dismiss_keeps_glossary_unchanged(client, headers):
     assert dismissed.status_code == 200, dismissed.text
     assert dismissed.json()["candidates"] == []
     assert client.get(URL, headers=headers).json()["entries"] == before
+
+
+SUPPLEMENT_URL = f"{URL}/supplement"
+
+
+def test_ai_supplement_merges_without_overwrite(client, headers, viewer_headers):
+    """AI 补充：非法/重复项跳过，人工词不被覆盖，新增皮肤带归属落库。"""
+    from app.workbench.ai_finder import service
+
+    assert client.post(SUPPLEMENT_URL, headers=viewer_headers,
+                       json={"game": "王者荣耀"}).status_code == 403
+    generated = [
+        {"alias": "老夫子", "canonical": "老夫子", "type": "hero"},  # 自映射 → 跳过
+        {"alias": "孔明", "canonical": "被覆盖", "type": "hero"},      # 已存在 → 跳过且不覆盖
+        {"alias": "小乔", "canonical": "小乔", "type": "skin", "hero": ""},  # 皮肤无归属 → 跳过
+        {"alias": "乱写", "canonical": "X", "type": "bogus"},          # 非法分组 → 跳过
+        {"alias": "青莲", "canonical": "青莲剑仙", "type": "skin", "hero": "李白"},
+        {"alias": "冰霜", "canonical": "冰霜恋舞曲", "type": "skin", "hero": "李白"},
+    ]
+    with patch.object(service, "supplement_with_ai", return_value=generated):
+        result = client.post(SUPPLEMENT_URL, headers=headers,
+                             json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "limit": 20})
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert body["added"] == 2 and body["skipped"] == 4
+    entries = {item["alias"]: item for item in body["entries"]}
+    assert entries["青莲"]["hero"] == "李白"
+    assert entries["孔明"]["canonical"] == "诸葛亮"  # 人工维护词未被 AI 幻觉覆盖
+    assert "老夫子" not in entries and "小乔" not in entries and "乱写" not in entries
+    stored = client.get(URL, headers=headers).json()["entries"]
+    assert any(item["alias"] == "冰霜" and item["hero"] == "李白" for item in stored)
+
+
+def test_ai_supplement_scope_filters_by_layer(client, headers):
+    """分层口径：subject 只收英雄/道具，skin 只收指定英雄的皮肤（防 AI 串类型）。"""
+    from app.workbench.ai_finder import service
+
+    generated = [
+        {"alias": "新英雄甲", "canonical": "新英雄甲标准", "type": "hero"},
+        {"alias": "新道具乙", "canonical": "新道具乙标准", "type": "item"},
+        {"alias": "串类型皮", "canonical": "串类型皮标准", "type": "skin", "hero": "李白"},
+    ]
+    # subject 范围：英雄/道具收下，皮肤被拒
+    with patch.object(service, "supplement_with_ai", return_value=generated):
+        subject_result = client.post(SUPPLEMENT_URL, headers=headers,
+                                     json={"game": "王者荣耀", "scope": "subject"})
+    assert subject_result.status_code == 200, subject_result.text
+    body = subject_result.json()
+    assert body["added"] == 2 and body["skipped"] == 1
+    aliases = {item["alias"] for item in body["entries"]}
+    assert {"新英雄甲", "新道具乙"} <= aliases and "串类型皮" not in aliases
+
+    # skin 范围（限定英雄=瑶）：只收瑶的皮肤，英雄/道具及非瑶皮肤被拒
+    skin_generated = [
+        {"alias": "瑶新皮", "canonical": "瑶新皮肤标准", "type": "skin", "hero": "李白"},  # AI 乱写归属
+        {"alias": "真新皮", "canonical": "真新皮肤标准", "type": "skin", "hero": "瑶"},
+        {"alias": "串英雄", "canonical": "X", "type": "hero"},
+    ]
+    with patch.object(service, "supplement_with_ai", return_value=skin_generated):
+        skin_result = client.post(SUPPLEMENT_URL, headers=headers,
+                                  json={"game": "王者荣耀", "scope": "skin", "hero": "瑶"})
+    assert skin_result.status_code == 200, skin_result.text
+    skin_body = skin_result.json()
+    assert skin_body["added"] == 1 and skin_body["skipped"] == 2
+    added = next(item for item in skin_body["entries"] if item["alias"] == "真新皮")
+    assert added["hero"] == "瑶"  # 归属被强制改为请求的英雄，不信任 AI 返回的李白
+
+
+def test_ai_supplement_skin_scope_requires_hero(client, headers):
+    """skin 范围未指定英雄时 422，不发起生成。"""
+    from app.workbench.ai_finder import service
+
+    with patch.object(service, "supplement_with_ai", return_value=[]) as call:
+        result = client.post(SUPPLEMENT_URL, headers=headers,
+                             json={"game": "王者荣耀", "scope": "skin", "hero": ""})
+    assert result.status_code == 422
+    assert "英雄" in result.json()["message"]
+    call.assert_not_called()
+
+
+def test_ai_supplement_without_llm_returns_validation(client, headers):
+    """AI 未配置或生成失败时返回 422 友好文案，且不改动词库。"""
+    from app.workbench.ai_finder import service
+
+    before = client.get(URL, headers=headers).json()["entries"]
+    with patch.object(service, "supplement_with_ai", return_value=None):
+        result = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀"})
+    assert result.status_code == 422
+    assert "AI" in result.json()["message"]
+    assert client.get(URL, headers=headers).json()["entries"] == before
+
+
+def test_ai_supplement_prompt_keeps_json_example_and_limit(db):
+    """回归锁：prompt 含 JSON 示例花括号，limit 注入不得用 str.format（曾致 500）。"""
+    from app.workbench.ai_finder import service
+
+    captured: dict = {}
+
+    def fake_call(session, system_prompt, user_prompt, max_tokens=500, validate=None):
+        captured.update(system=system_prompt, user=user_prompt, max_tokens=max_tokens)
+        return {"entries": []}
+
+    with patch.object(service, "_call_llm_json", side_effect=fake_call):
+        result = service.supplement_with_ai(db, "王者荣耀", limit=7)
+
+    assert result == []
+    assert '"entries"' in captured["system"]  # JSON 示例花括号未被 format 吞掉
+    assert "最多 7 条" in captured["system"]
+    assert "这些词跳过" in captured["system"]
+    # subject 范围只注入英雄/道具训练词，不注入皮肤（如 天鹅）
+    injected = captured["system"].split("训练库已有训练词")[1]
+    assert "太白" in injected  # 英雄简称
+    assert "皮碎" in injected  # 道具简称
+    assert "天鹅" not in injected  # 皮肤不属 subject 范围
+    # 标准词不算训练词、不跳过：李白只是标准词（alias 是「太白」），不该进跳过列表
+    assert "李白" not in injected
+    assert captured["user"] == "游戏：王者荣耀"
+    assert "不要生成皮肤" in captured["system"]  # 默认 subject 范围
+    assert captured["max_tokens"] == 4000  # 思考型模型需留足 reasoning token，否则 JSON 被截断
+
+
+def test_ai_supplement_skin_prompt_targets_hero(db):
+    """skin 范围：prompt 锁定该英雄皮肤、注入该英雄已有皮肤词，user 带英雄名。"""
+    from app.workbench.ai_finder import service
+
+    captured: dict = {}
+
+    def fake_call(session, system_prompt, user_prompt, max_tokens=500, validate=None):
+        captured.update(system=system_prompt, user=user_prompt, max_tokens=max_tokens)
+        return {"entries": []}
+
+    with patch.object(service, "_call_llm_json", side_effect=fake_call):
+        result = service.supplement_with_ai(db, "王者荣耀", limit=5, scope="skin", hero="瑶")
+
+    assert result == []
+    assert "瑶" in captured["user"]
+    assert "瑶" in captured["system"] and "皮肤" in captured["system"]
+    assert "只生成英雄和道具" not in captured["system"]
+    # 注入的跳过词只含瑶名下皮肤（如 遇见神鹿），不含其他英雄的皮肤（如 凤求凰→李白）
+    injected = captured["system"].split("训练库已有训练词")[1]
+    assert "遇见神鹿" in injected  # 瑶的皮肤训练词
+    assert "凤求凰" not in injected  # 李白的皮肤，不该进瑶的范围

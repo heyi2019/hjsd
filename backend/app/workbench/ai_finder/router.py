@@ -41,6 +41,25 @@ def ai_finder_glossary_save(
     return {"entries": glossary.save(db, payload.entries, user.username)}
 
 
+@router.post("/ai-finder/glossary/supplement")
+def ai_finder_glossary_supplement(
+    payload: glossary.SupplementIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    """让 AI 按筛选层级补充训练词，去重过滤后写入词库并留审计。"""
+    from app.core.errors import Validation
+    game = payload.game.strip()
+    scope = payload.scope if payload.scope in ("subject", "skin") else "subject"
+    hero = payload.hero.strip() if scope == "skin" else ""
+    if scope == "skin" and not hero:
+        raise Validation("请先选择一个英雄，再补充该英雄的皮肤")
+    generated = service.supplement_with_ai(db, game, payload.limit, scope, hero)
+    if generated is None:
+        raise Validation("AI 未配置或生成失败，请先在 AI 设置中配置密钥")
+    return glossary.merge_entries(db, generated, game, user.username, scope, hero)
+
+
 @router.get("/ai-finder/glossary/candidates")
 def ai_finder_candidates_get(
     db: Annotated[Session, Depends(get_db)],

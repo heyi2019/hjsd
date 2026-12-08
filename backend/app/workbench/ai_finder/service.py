@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
 from decimal import Decimal, InvalidOperation
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +27,26 @@ LLM_MAX_ATTEMPTS = 3
 MAX_PAGES = 8
 PAGE_SIZE = 20
 SCAN_CAP = MAX_PAGES * PAGE_SIZE
+
+
+def _build_deepseek_ssl_context() -> ssl.SSLContext:
+    """DeepSeek 前的网关会断连 Python urllib 默认 TLS 握手（实测 SSL EOF 约 60%）。
+
+    锁死 TLS 1.2 + ALPN http/1.1 模拟 curl 指纹，实测成功率 10/10（默认 3/10）。
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.set_alpn_protocols(["http/1.1"])
+    return context
+
+
+# 绕过进程继承的代理（详见 client.call_api 注释），并加固 TLS 握手避免随机 422。
+_LLM_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    urllib.request.HTTPSHandler(context=_build_deepseek_ssl_context()),
+)
 
 FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要求解析为 JSON，字段：
 - game: 游戏名字符串（保留用户原文，如"王者荣耀"）
@@ -48,33 +70,33 @@ def _load_llm(db: Session) -> tuple[str, str] | None:
     return api_key, row.label or "deepseek-flash"
 
 
-def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None) -> FinderFilters | None:
-    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。
+def _call_llm_json(
+    db: Session,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = 500,
+    validate: Callable[[dict], Any] | None = None,
+) -> Any | None:
+    """调用 DeepSeek 返回 JSON 对象；未配置或最终失败返回 None。
 
-    DeepSeek 偶发返回空 content（实测 5 次中 2 次），单次调用即降级会误伤，
-    故对空响应/JSON 异常做短重试，最多 LLM_MAX_ATTEMPTS 次。
+    DeepSeek 偶发返回空 content（实测 5 次中 2 次），故对空响应/JSON 异常做
+    短重试，最多 LLM_MAX_ATTEMPTS 次。validate 在循环内执行，格式不合格也重试。
     """
     llm = _load_llm(db)
     if llm is None:
         return None
     api_key, model = llm
-    system_prompt = FILTER_SYSTEM_PROMPT
-    hint = glossary.prompt_hint(entries or [])
-    if hint:
-        system_prompt = f"{system_prompt}\n\n{hint}"
     body = json.dumps({
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": requirement},
+            {"role": "user", "content": user_prompt},
         ],
-        "max_tokens": 500,
+        "max_tokens": max_tokens,
         "stream": False,
         "response_format": {"type": "json_object"},
     }).encode()
-    # 绕过进程继承的代理（详见 client.call_api 注释）。
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for attempt in range(LLM_MAX_ATTEMPTS):
+    for _ in range(LLM_MAX_ATTEMPTS):
         request = urllib.request.Request(
             DEEPSEEK_URL,
             data=body,
@@ -82,7 +104,7 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         )
         try:
-            with opener.open(request, timeout=20) as response:
+            with _LLM_OPENER.open(request, timeout=20) as response:
                 payload = json.loads(response.read(65536))
             content = payload["choices"][0]["message"]["content"]
             if not content or not content.strip():
@@ -90,10 +112,74 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
             raw = json.loads(content)
             if not isinstance(raw, dict):
                 continue
-            return FinderFilters.model_validate(raw)
+            return validate(raw) if validate else raw
         except Exception:
             continue  # 网络/格式异常，重试；耗尽后由调用方降级
     return None
+
+
+def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None) -> FinderFilters | None:
+    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
+    system_prompt = FILTER_SYSTEM_PROMPT
+    hint = glossary.prompt_hint(entries or [])
+    if hint:
+        system_prompt = f"{system_prompt}\n\n{hint}"
+    result = _call_llm_json(db, system_prompt, requirement, validate=FinderFilters.model_validate)
+    return result if isinstance(result, FinderFilters) else None
+
+
+SUPPLEMENT_SYSTEM_PROMPT = """你是游戏账号交易训练词典的构建助手。按用户给出的游戏名，生成该游戏账号交易常用的简称对照，只输出 JSON：
+{"entries":[{"alias":"简称或黑话","canonical":"标准词","type":"hero或skin或item","hero":"所属英雄标准名"}]}
+规则：
+- type 只能是 __TYPES__ 之一，不要输出其他类型。
+- hero 只对 skin 有意义，皮肤必须填写所属英雄的标准名（如「凤求凰」填「李白」）。
+- alias 与 canonical 尽量不同；皮肤若用标准名作 alias，hero 必须填写。
+- __EXTRA__
+- 只输出 JSON，不要解释，最多 __LIMIT__ 条。"""
+
+
+def supplement_with_ai(
+    db: Session, game: str, limit: int = 20, scope: str = "subject", hero: str = "",
+) -> list[dict] | None:
+    """让 AI 按筛选层级生成训练词候选；未配置或生成失败返回 None。
+
+    scope=subject（只选游戏）→ 英雄/道具；scope=skin（选了英雄）→ 该英雄的皮肤。
+    把该游戏已有训练词注入 prompt 避免重复生成；生成结果不在此处写库，
+    交由 glossary.merge_entries 过滤非法项与去重后再落库。
+    """
+    is_skin = scope == "skin" and bool(hero.strip())
+    if is_skin:
+        types_rule = "skin"
+        extra = f"本次只生成「{hero.strip()}」名下的皮肤（type 固定为 skin，hero 固定为「{hero.strip()}」），不要生成英雄或道具。"
+    else:
+        types_rule = "hero、item"
+        extra = "本次只生成英雄（hero）和道具（item），不要生成皮肤（skin）。"
+    scoped = glossary.scope_entries(glossary.load(db), game)
+    # 只注入「训练词」（已登记的简称）：训练词跳过，标准词不算训练词、不跳过——
+    # 指向已有标准词的新简称仍是有效样本，不该被 prompt 拦下。
+    # 皮肤范围下只注入该英雄名下的皮肤训练词，避免用其他英雄的词挤占生成额度。
+    if is_skin:
+        known_items = [item for item in scoped
+                       if item.get("type") == "skin" and item.get("hero") == hero.strip()]
+    else:
+        known_items = [item for item in scoped if item.get("type") in ("hero", "item")]
+    known = "、".join(dict.fromkeys(
+        str(item.get("alias") or "") for item in known_items if item.get("alias")
+    )) or "（无）"
+    # 不能用 str.format：prompt 内的 JSON 示例花括号会被当成占位符（曾致 500）。
+    system_prompt = (SUPPLEMENT_SYSTEM_PROMPT
+                     .replace("__TYPES__", types_rule)
+                     .replace("__EXTRA__", extra)
+                     .replace("__LIMIT__", str(limit))
+                     + f"\n训练库已有训练词（简称），这些词跳过、换其他词生成：{known}")
+    # 该模型会先输出大量 reasoning_tokens（实测 20 条约 2300），max_tokens 太小
+    # 会把 JSON 截断导致解析失败。4000 留足思考+正文空间。
+    user_prompt = (f"游戏：{game}，英雄：{hero.strip()}" if is_skin else f"游戏：{game}")
+    raw = _call_llm_json(db, system_prompt, user_prompt, max_tokens=4000)
+    if raw is None:
+        return None
+    entries = raw.get("entries")
+    return entries if isinstance(entries, list) else None
 
 
 def parse_fallback(requirement: str) -> FinderFilters:

@@ -28,6 +28,7 @@ beforeEach(() => {
   ] as never);
   vi.mocked(aiFinderApi.glossary.get).mockResolvedValue(entries);
   vi.mocked(aiFinderApi.glossary.save).mockImplementation(async (next) => next);
+  vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({ entries, added: 0, skipped: 0 });
   vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
   vi.mocked(aiFinderApi.glossary.candidates.accept).mockImplementation(async () => entries);
   vi.mocked(aiFinderApi.glossary.candidates.dismiss).mockImplementation(async () => []);
@@ -177,5 +178,45 @@ describe("AI 找号简称库", () => {
         alias: "凤凰", canonical: "凤求凰", type: "skin", hero: "李白",
       })]),
     ));
+  });
+
+  it("AI 补充：按所选游戏生成词条并写入训练库", async () => {
+    vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({
+      entries: [...entries, {
+        alias: "青莲", canonical: "青莲剑仙", game: "王者荣耀", type: "skin", hero: "李白",
+      }],
+      added: 1, skipped: 0,
+    });
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("王者荣耀"));
+    await ui.click(screen.getByRole("button", { name: "AI 补充" }));
+    // 只选游戏 → subject 范围补英雄/道具
+    await waitFor(() => expect(aiFinderApi.glossary.supplement).toHaveBeenCalledWith("王者荣耀", "subject", ""));
+    await waitFor(() => expect(inTable().getByText("青莲")).toBeInTheDocument());
+  });
+
+  it("AI 补充：选了英雄后按 skin 范围补该英雄的皮肤", async () => {
+    vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({
+      entries, added: 2, skipped: 0,
+    });
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByRole("option", { name: "王者荣耀" }));
+    await ui.click(screen.getByRole("combobox", { name: "按英雄或道具筛选" }));
+    await ui.click(await screen.findByRole("option", { name: "英雄·瑶" }));
+    await ui.click(screen.getByRole("button", { name: "AI 补充" }));
+    await waitFor(() => expect(aiFinderApi.glossary.supplement).toHaveBeenCalledWith("王者荣耀", "skin", "瑶"));
+  });
+
+  it("AI 补充：未选具体游戏时提示先选择，不发起请求", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "AI 补充" }));
+    expect(aiFinderApi.glossary.supplement).not.toHaveBeenCalled();
   });
 });

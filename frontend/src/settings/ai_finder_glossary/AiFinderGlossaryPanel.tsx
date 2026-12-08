@@ -46,6 +46,7 @@ export function AiFinderGlossaryPanel() {
   const { data, loading, error, reload } = useSettingsResource(load);
   const { data: games } = useGameReferences();
   const write = useAsyncAction();
+  const supplement = useAsyncAction();
   const session = useRequestSession("ai-finder-glossary");
   const [form] = Form.useForm<Draft>();
   const watchedType = Form.useWatch("type", form);
@@ -134,6 +135,25 @@ export function AiFinderGlossaryPanel() {
     setSkinFilter(ALL_SKIN);
   };
 
+  const runSupplement = async () => {
+    if (write.isPending() || supplement.isPending() || !!draft) return;
+    if (!specificGame) {
+      appMessage.warning("请先在上方选择具体游戏，再让 AI 补充训练词");
+      return;
+    }
+    // 按筛选层级决定生成范围：选了英雄→补该英雄的皮肤；只选游戏→补英雄+道具。
+    const scope = heroSelected ? "skin" : "subject";
+    const hero = heroSelected ?? "";
+    const token = session.start();
+    await supplement.run(async () => {
+      const result = await aiFinderApi.glossary.supplement(gameFilter, scope, hero);
+      if (!session.isCurrent(token)) return;
+      setRows(toRows(result.entries));
+      const target = scope === "skin" ? `${hero}的皮肤` : "英雄/道具";
+      appMessage.success(`AI 补充${target}完成：新增 ${result.added} 条，跳过 ${result.skipped} 条重复/无效词`);
+    });
+  };
+
   const persist = async (next: Row[]) => {
     if (write.isPending()) return;
     const token = session.start();
@@ -205,12 +225,19 @@ export function AiFinderGlossaryPanel() {
   };
 
   return <Card className="glass" title={<h3 className="ui-card-heading">找号模型训练</h3>} extra={
-    <PermissionButton permission="option-set.manage" disabled={!canManage || !!draft}
-      onClick={() => openDraft({ ...EMPTY_DRAFT }, null)}>新增训练词</PermissionButton>
+    <Space>
+      <PermissionButton permission="option-set.manage" loading={supplement.pending}
+        disabled={!canManage || !!draft || write.pending}
+        title={heroSelected ? `补充「${heroSelected}」的皮肤` : "补充英雄与道具"}
+        onClick={() => void runSupplement()}>AI 补充</PermissionButton>
+      <PermissionButton permission="option-set.manage" disabled={!canManage || !!draft || supplement.pending}
+        onClick={() => openDraft({ ...EMPTY_DRAFT }, null)}>新增训练词</PermissionButton>
+    </Space>
   }>
     <Space direction="vertical" size="middle" className="ai-glossary">
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />
+      <ErrorBanner error={supplement.error} />
       <Alert type="info" showIcon message="训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置"
         description="皮肤归属到所属英雄；样本会在解析阶段指导 AI，并在匹配阶段自动展开为同义词。通用样本对所有游戏生效。" />
       {candidates.length > 0 && (

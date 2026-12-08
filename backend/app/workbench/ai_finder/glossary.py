@@ -128,6 +128,18 @@ class CandidateDecision(BaseModel):
     game: str = Field(default="", max_length=50)
 
 
+class SupplementIn(BaseModel):
+    """AI 补充请求：按筛选层级批量生成训练词。
+
+    scope=subject（只选游戏）→ 生成英雄/道具；
+    scope=skin（选了英雄）→ 生成 hero 名下的皮肤。
+    """
+    game: str = Field(min_length=1, max_length=50)
+    limit: int = Field(default=10, ge=1, le=50)
+    scope: str = Field(default="subject", max_length=20)
+    hero: str = Field(default="", max_length=50)
+
+
 def _option_row(db: Session, code: str, label: str, actor: str) -> OptionSet:
     """取并锁定 option_set 行，不存在则先插入空行。"""
     db.execute(insert(OptionSet).values(
@@ -185,6 +197,61 @@ def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
                  entity_id=CODE, actor=actor, before={"entries": before}, after={"entries": value})
     db.flush()
     return value
+
+
+SUPPLEMENT_TYPES = {"hero", "skin", "item"}
+
+
+def merge_entries(
+    db: Session, generated: list[dict], game: str, actor: str,
+    scope: str = "subject", hero: str = "",
+) -> dict:
+    """把 AI 生成的词条合并进词库：过滤非法项、按 alias 去重、不覆盖人工词。
+
+    AI 输出不直接信任：只收 hero/skin/item，皮肤必须有归属，alias 不得与
+    现有词重复（与 _normalize 的去重口径一致）。并按 scope 二次过滤——
+    subject 只收英雄/道具，skin 只收指定英雄名下的皮肤，防 AI 幻觉串类型。
+    返回 added/skipped 供界面提示。
+    """
+    allowed = {"skin"} if scope == "skin" and hero.strip() else {"hero", "item"}
+    current = load(db)
+    seen = {str(item.get("alias") or "").strip() for item in current}
+    merged = [GlossaryEntry(
+        alias=str(item["alias"]), canonical=str(item["canonical"]),
+        game=str(item.get("game") or ""), type=str(item.get("type") or "term"),
+        hero=str(item.get("hero") or ""),
+    ) for item in current]
+    added = 0
+    skipped = 0
+    for item in generated:
+        if not isinstance(item, dict):
+            skipped += 1
+            continue
+        alias = str(item.get("alias") or "").strip()
+        canonical = str(item.get("canonical") or "").strip()
+        type_ = str(item.get("type") or "").strip()
+        if (not alias or not canonical or len(alias) > 50 or len(canonical) > 50
+                or type_ not in allowed or alias in seen):
+            skipped += 1
+            continue
+        # skin 范围：AI 必须明确标注归属且等于请求的英雄，否则跳过（不信任、不纠正）。
+        final_hero = hero.strip() if type_ == "skin" else ""
+        if type_ == "skin":
+            ai_hero = str(item.get("hero") or "").strip()
+            if ai_hero != hero.strip():
+                skipped += 1
+                continue
+        if alias == canonical and (type_ != "skin" or not final_hero):
+            skipped += 1
+            continue
+        seen.add(alias)
+        merged.append(GlossaryEntry(alias=alias, canonical=canonical, game=game,
+                                    type=type_, hero=final_hero))
+        added += 1
+        if len(merged) >= MAX_ENTRIES:
+            break
+    saved = save(db, merged, actor)
+    return {"entries": saved, "added": added, "skipped": skipped}
 
 
 def scope_entries(entries: list[dict], game: str | None) -> list[dict]:

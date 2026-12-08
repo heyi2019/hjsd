@@ -44,6 +44,12 @@ export interface AiFinderGlossaryCandidate extends AiFinderGlossaryEntry {
   hits: number;
 }
 
+export interface AiFinderSupplementResult {
+  entries: AiFinderGlossaryEntry[];
+  added: number;
+  skipped: number;
+}
+
 export interface AiFinderProperty { name: string; value: string }
 
 export interface AiFinderDetail {
@@ -77,6 +83,10 @@ export const aiFinderApi = {
       .then((response) => response.data.entries),
     save: (entries: AiFinderGlossaryEntry[]) => api.put<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { entries })
       .then((response) => response.data.entries),
+    supplement: (game: string, scope: "subject" | "skin" = "subject", hero = "", limit = 10) =>
+      api.post<AiFinderSupplementResult>(
+        "/ai-finder/glossary/supplement", { game, scope, hero, limit }, { timeout: 90_000 },
+      ).then((response) => response.data),
     candidates: {
       list: () => api.get<{ candidates: AiFinderGlossaryCandidate[] }>(
         "/ai-finder/glossary/candidates", { bypassCache: true } as CacheAwareRequestConfig,

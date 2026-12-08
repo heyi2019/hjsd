@@ -49,6 +49,21 @@ def test_glossary_save_persists_scoped_entries_and_audit(client, headers, viewer
     ]}).status_code == 422
 
 
+def test_glossary_seed_entries_can_be_saved_back(client, headers):
+    """种子词整表可原样保存：皮肤的同名归属注册（凤求凰→李白）不被自映射校验拦截。"""
+    from app.workbench.ai_finder import glossary
+
+    seeds = glossary.SEED_ENTRIES
+    assert len(seeds) > 50  # 王者荣耀词条已扩充
+    payload = {"entries": seeds}
+    saved = client.put(URL, headers=headers, json=payload)
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["entries"]) == len(seeds)
+    stored = client.get(URL, headers=headers).json()["entries"]
+    fenghuang = next(item for item in stored if item["alias"] == "凤求凰")
+    assert fenghuang["canonical"] == "凤求凰" and fenghuang["hero"] == "李白"
+
+
 def test_glossary_scope_and_expand_are_game_aware():
     from app.workbench.ai_finder import glossary
 

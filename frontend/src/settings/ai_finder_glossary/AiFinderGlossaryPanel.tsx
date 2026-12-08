@@ -155,8 +155,9 @@ export function AiFinderGlossaryPanel() {
       game: values.game?.trim() ?? "", type: values.type || "item",
       hero: values.type === "skin" ? (values.hero?.trim() ?? "") : "",
     };
-    if (!entry.alias || !entry.canonical || entry.alias === entry.canonical) {
-      appMessage.warning("简称和标准词不能为空且不能相同");
+    const skinOwnership = entry.type === "skin" && !!entry.hero;
+    if (!entry.alias || !entry.canonical || (entry.alias === entry.canonical && !skinOwnership)) {
+      appMessage.warning("简称和标准词不能为空且不能相同（皮肤填写所属英雄时可同名）");
       return;
     }
     const rest = editingKey ? rows.filter((row) => row.key !== editingKey) : rows;

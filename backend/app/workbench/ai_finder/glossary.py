@@ -27,17 +27,78 @@ MAX_CANDIDATES = 100
 PROMPT_LIMIT = 50
 
 # 首次使用（库中无记录）时的种子词。用户保存后即以其为准，清空保存也会落库为空。
+# 按「英雄 / 道具 / 皮肤」分组，皮肤用 hero 记录所属英雄，供三级联动与 prompt 归属使用。
 SEED_ENTRIES: list[dict] = [
-    {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero", "hero": ""},
-    {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero", "hero": ""},
-    {"alias": "鲁班", "canonical": "鲁班七号", "game": "王者荣耀", "type": "hero", "hero": ""},
-    {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
-    {"alias": "凤求凰", "canonical": "凤求凰", "game": "王者荣耀", "type": "skin", "hero": "李白"},
-    {"alias": "至尊宝", "canonical": "至尊宝", "game": "王者荣耀", "type": "skin", "hero": "孙悟空"},
+    # —— 通用词（不限游戏）——
     {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term", "hero": ""},
     {"alias": "荣耀贵族", "canonical": "贵族", "game": "", "type": "term", "hero": ""},
     {"alias": "典藏", "canonical": "荣耀典藏", "game": "", "type": "term", "hero": ""},
     {"alias": "段位高", "canonical": "段位", "game": "", "type": "term", "hero": ""},
+
+    # —— 王者荣耀 · 英雄（别名 → 标准英雄名）——
+    {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "大圣", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "鲁班", "canonical": "鲁班七号", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "小鲁班", "canonical": "鲁班七号", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "昭君", "canonical": "王昭君", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "香香", "canonical": "孙尚香", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "大小姐", "canonical": "孙尚香", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "乔乔", "canonical": "小乔", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "太白", "canonical": "李白", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "孔明", "canonical": "诸葛亮", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "子龙", "canonical": "赵云", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "云长", "canonical": "关羽", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "木兰", "canonical": "花木兰", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "荆轲", "canonical": "阿轲", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "东皇", "canonical": "东皇太一", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "守约", "canonical": "百里守约", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "玄策", "canonical": "百里玄策", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "马可", "canonical": "马可波罗", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "宫本", "canonical": "宫本武藏", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "露露", "canonical": "娜可露露", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "火舞", "canonical": "不知火舞", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "元芳", "canonical": "李元芳", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "婉儿", "canonical": "上官婉儿", "game": "王者荣耀", "type": "hero", "hero": ""},
+    {"alias": "二郎神", "canonical": "杨戬", "game": "王者荣耀", "type": "hero", "hero": ""},
+
+    # —— 王者荣耀 · 道具（简称/黑话 → 标准词）——
+    {"alias": "五级铭文", "canonical": "铭文", "game": "王者荣耀", "type": "item", "hero": ""},
+    {"alias": "皮碎", "canonical": "皮肤碎片", "game": "王者荣耀", "type": "item", "hero": ""},
+    {"alias": "英碎", "canonical": "英雄碎片", "game": "王者荣耀", "type": "item", "hero": ""},
+    {"alias": "水晶", "canonical": "荣耀水晶", "game": "王者荣耀", "type": "item", "hero": ""},
+    {"alias": "通行证", "canonical": "战令", "game": "王者荣耀", "type": "item", "hero": ""},
+    {"alias": "贵族分", "canonical": "贵族积分", "game": "王者荣耀", "type": "item", "hero": ""},
+
+    # —— 王者荣耀 · 皮肤（简称 → 标准皮肤名，hero = 所属英雄）——
+    {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
+    {"alias": "凤求凰", "canonical": "凤求凰", "game": "王者荣耀", "type": "skin", "hero": "李白"},
+    {"alias": "至尊宝", "canonical": "至尊宝", "game": "王者荣耀", "type": "skin", "hero": "孙悟空"},
+    {"alias": "美猴王", "canonical": "美猴王", "game": "王者荣耀", "type": "skin", "hero": "孙悟空"},
+    {"alias": "女仆咖啡", "canonical": "女仆咖啡", "game": "王者荣耀", "type": "skin", "hero": "妲己"},
+    {"alias": "仲夏夜", "canonical": "仲夏夜之梦", "game": "王者荣耀", "type": "skin", "hero": "貂蝉"},
+    {"alias": "闭月", "canonical": "闭月", "game": "王者荣耀", "type": "skin", "hero": "貂蝉"},
+    {"alias": "凤凰于飞", "canonical": "凤凰于飞", "game": "王者荣耀", "type": "skin", "hero": "王昭君"},
+    {"alias": "千年之狐", "canonical": "千年之狐", "game": "王者荣耀", "type": "skin", "hero": "李白"},
+    {"alias": "白龙吟", "canonical": "白龙吟", "game": "王者荣耀", "type": "skin", "hero": "韩信"},
+    {"alias": "飞衡", "canonical": "飞衡", "game": "王者荣耀", "type": "skin", "hero": "韩信"},
+    {"alias": "龙胆", "canonical": "龙胆", "game": "王者荣耀", "type": "skin", "hero": "赵云"},
+    {"alias": "引擎之心", "canonical": "引擎之心", "game": "王者荣耀", "type": "skin", "hero": "赵云"},
+    {"alias": "冰锋战神", "canonical": "冰锋战神", "game": "王者荣耀", "type": "skin", "hero": "关羽"},
+    {"alias": "水晶猎龙者", "canonical": "水晶猎龙者", "game": "王者荣耀", "type": "skin", "hero": "花木兰"},
+    {"alias": "青龙志", "canonical": "青龙志", "game": "王者荣耀", "type": "skin", "hero": "铠"},
+    {"alias": "末日机甲", "canonical": "末日机甲", "game": "王者荣耀", "type": "skin", "hero": "孙尚香"},
+    {"alias": "水果甜心", "canonical": "水果甜心", "game": "王者荣耀", "type": "skin", "hero": "孙尚香"},
+    {"alias": "电玩小子", "canonical": "电玩小子", "game": "王者荣耀", "type": "skin", "hero": "鲁班七号"},
+    {"alias": "星空梦想", "canonical": "星空梦想", "game": "王者荣耀", "type": "skin", "hero": "鲁班七号"},
+    {"alias": "朱雀志", "canonical": "朱雀志", "game": "王者荣耀", "type": "skin", "hero": "百里守约"},
+    {"alias": "魔法小厨娘", "canonical": "魔法小厨娘", "game": "王者荣耀", "type": "skin", "hero": "安琪拉"},
+    {"alias": "功夫厨神", "canonical": "功夫厨神", "game": "王者荣耀", "type": "skin", "hero": "程咬金"},
+    {"alias": "乱世虎臣", "canonical": "乱世虎臣", "game": "王者荣耀", "type": "skin", "hero": "张飞"},
+    {"alias": "遇见神鹿", "canonical": "遇见神鹿", "game": "王者荣耀", "type": "skin", "hero": "瑶"},
+    {"alias": "超时空战士", "canonical": "超时空战士", "game": "王者荣耀", "type": "skin", "hero": "狄仁杰"},
+    {"alias": "暗影游猎", "canonical": "暗影游猎", "game": "王者荣耀", "type": "skin", "hero": "马可波罗"},
+    {"alias": "云霓雀翎", "canonical": "云霓雀翎", "game": "王者荣耀", "type": "skin", "hero": "虞姬"},
 ]
 
 
@@ -183,14 +244,20 @@ def expand_term(keyword: str, entries: list[dict]) -> list[str]:
 
 
 def validate_payload(payload: GlossaryIn) -> None:
-    """保存前的业务校验：简称与标准词不能为空、不能自映射、alias 不重复。"""
+    """保存前的业务校验：简称与标准词不能为空、不能自映射、alias 不重复。
+
+    例外：皮肤（type=skin）允许 alias==canonical 且已填所属英雄——此时这条词
+    登记的是「标准皮肤名 → 所属英雄」的归属关系（如 凤求凰 → 李白的皮肤），
+    用于 prompt 注入，不是无意义的自映射。
+    """
     seen: set[str] = set()
     for entry in payload.entries:
         alias = entry.alias.strip()
         canonical = entry.canonical.strip()
         if not alias or not canonical:
             raise Validation("简称和标准词都不能为空")
-        if alias == canonical:
+        skin_ownership = entry.type.strip() == "skin" and bool(entry.hero.strip())
+        if alias == canonical and not skin_ownership:
             raise Validation(f"简称与标准词相同，无需登记：{alias}")
         if alias in seen:
             raise Validation(f"简称重复：{alias}")

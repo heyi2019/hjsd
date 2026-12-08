@@ -462,6 +462,15 @@ def test_local_release_provisions_only_restored_drill_before_schema_check():
     assert "trap cleanup EXIT" in source
 
 
+def test_server_drill_uses_candidate_runtime_and_cleans_it_before_exit():
+    """新依赖使用候选镜像演练，镜像构建不得接触生产快照。"""
+    source = (PROJECT_ROOT / "scripts/ops/production_drill_remote.sh").read_text(encoding="utf-8")
+    assert source.index('docker build ') < source.index('pg_dump')
+    assert 'heijin-drill:$token' in source
+    assert 'docker image rm "$candidate_image"' in source
+    assert '--entrypoint python3 "$candidate_image"' in source
+
+
 def test_drill_provision_rejects_nonlocal_or_unowned_database():
     """补表连接只允许本机 5433 和精确生成的演练库名。"""
     from scripts.ensure_idempotency_records import drill_database_url

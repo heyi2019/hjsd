@@ -7,9 +7,11 @@ expected_archive_hash="${2:-}"
 stage="/tmp/heijin-server-drill-$token"
 database="heijin_erp_drill_$token"
 dump="/tmp/heijin-drill-$token.dump"
+candidate_image="heijin-drill:$token"
 [[ -d "$stage" && ! -L "$stage" && -f "$stage/source.tar" ]] || exit 2
 created=0
 snapshot_created=0
+image_created=0
 cleanup() {
   status=$?
   trap - EXIT HUP INT TERM
@@ -20,6 +22,9 @@ cleanup() {
   fi
   if [[ "$snapshot_created" == 1 ]]; then
     docker compose exec -T db sh -c 'case "$1" in /tmp/heijin-drill-*.dump) rm -f -- "$1";; *) exit 2;; esac' sh "$dump" </dev/null || cleanup_status=1
+  fi
+  if [[ "$image_created" == 1 ]]; then
+    docker image rm "$candidate_image" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [[ "$stage" == "/tmp/heijin-server-drill-$token" && ! -L "$stage" ]]; then
     rm -rf -- "$stage" || cleanup_status=1
@@ -41,9 +46,13 @@ tar -xf "$stage/source.tar" -C "$stage"
 [[ -f "$stage/VERSION" && -f "$stage/backend/alembic.ini" && -f "$stage/deploy/scripts/schema_diff.py" ]] || exit 1
 backend_container="$(docker compose ps -q backend)"
 [[ -n "$backend_container" ]]
-backend_image="$(docker inspect --format '{{.Image}}' "$backend_container")"
 network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$backend_container")"
-[[ "$backend_image" =~ ^sha256:[0-9a-f]{64}$ && "$network" =~ ^[a-zA-Z0-9_.-]+$ ]] || { echo '无法确认服务器运行时' >&2; exit 1; }
+[[ "$network" =~ ^[a-zA-Z0-9_.-]+$ ]] || { echo '无法确认服务器网络' >&2; exit 1; }
+
+echo '==> 使用候选源码构建隔离演练镜像'
+docker build -t "$candidate_image" -f "$stage/backend/Dockerfile" "$stage" >"$stage/image-build.log" 2>&1 || { echo '候选演练镜像构建失败' >&2; exit 1; }
+image_created=1
+[[ "$(docker image inspect --format '{{.Architecture}}' "$candidate_image")" == amd64 ]] || { echo '候选演练镜像架构不正确' >&2; exit 1; }
 
 echo '==> 服务器内部创建生产快照，不传输数据'
 docker compose exec -T db sh -c '
@@ -167,7 +176,7 @@ chmod 600 "$stage/run_migration.py"
 if ! docker run --rm --network "$network" --env-file /opt/heijin/deploy/.env -e "DRILL_DATABASE=$database" \
   -v "$stage/VERSION:/candidate/VERSION:ro" -v "$stage/backend:/candidate/backend:ro" -v "$stage/deploy:/candidate/deploy:ro" \
   -v "$stage/run_migration.py:/candidate/run_migration.py:ro" -w /candidate/backend \
-  --entrypoint python3 "$backend_image" /candidate/run_migration.py </dev/null >"$stage/migration.log" 2>&1; then
+  --entrypoint python3 "$candidate_image" /candidate/run_migration.py </dev/null >"$stage/migration.log" 2>&1; then
   echo '候选代码迁移或结构比对失败' >&2
   sed -n '/ORM 表数/p; /^    -/p' "$stage/migration.log" >&2
   python3 - "$stage/migration.log" <<'PY'

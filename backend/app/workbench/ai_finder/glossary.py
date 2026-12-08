@@ -11,13 +11,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 
 CODE = "AI_FINDER_GLOSSARY"
+CANDIDATE_CODE = "AI_FINDER_GLOSSARY_CANDIDATES"
 MAX_ENTRIES = 500
+MAX_CANDIDATES = 100
 PROMPT_LIMIT = 50
 
 # 首次使用（库中无记录）时的种子词。用户保存后即以其为准，清空保存也会落库为空。
@@ -44,6 +47,28 @@ class GlossaryEntry(BaseModel):
 
 class GlossaryIn(BaseModel):
     entries: list[GlossaryEntry] = Field(max_length=MAX_ENTRIES)
+
+
+class CandidateIn(BaseModel):
+    """搜索改写学到的候选：alias 是用户原词，canonical 是改写后找到结果的词。"""
+    alias: str = Field(min_length=1, max_length=50)
+    canonical: str = Field(min_length=1, max_length=50)
+    game: str = Field(default="", max_length=50)
+
+
+class CandidateDecision(BaseModel):
+    alias: str = Field(min_length=1, max_length=50)
+    game: str = Field(default="", max_length=50)
+
+
+def _option_row(db: Session, code: str, label: str, actor: str) -> OptionSet:
+    """取并锁定 option_set 行，不存在则先插入空行。"""
+    db.execute(insert(OptionSet).values(
+        code=code, label=label, group="SYSTEM", editable=False,
+        options=[], created_by=actor, updated_by=actor,
+    ).on_conflict_do_nothing(index_elements=["code"]))
+    return db.scalar(select(OptionSet).where(OptionSet.code == code)
+                     .with_for_update().execution_options(populate_existing=True))
 
 
 def _normalize(entries: list[GlossaryEntry]) -> list[dict]:
@@ -79,12 +104,7 @@ def load(db: Session) -> list[dict]:
 def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
     """全量替换词库并留审计。"""
     value = _normalize(entries)
-    db.execute(insert(OptionSet).values(
-        code=CODE, label="AI 找号简称库", group="SYSTEM", editable=False,
-        options=[], created_by=actor, updated_by=actor,
-    ).on_conflict_do_nothing(index_elements=["code"]))
-    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE)
-                    .with_for_update().execution_options(populate_existing=True))
+    row = _option_row(db, CODE, "AI 找号简称库", actor)
     before = list(row.options or [])
     row.options = value
     row.updated_by = actor
@@ -154,3 +174,96 @@ def validate_payload(payload: GlossaryIn) -> None:
         if alias in seen:
             raise Validation(f"简称重复：{alias}")
         seen.add(alias)
+
+
+def load_candidates(db: Session) -> list[dict]:
+    """读取待确认的改写候选（由前端上报，人工采纳后才进正式词库）。"""
+    row = db.scalar(select(OptionSet).where(OptionSet.code == CANDIDATE_CODE))
+    if row is None:
+        return []
+    return [
+        item for item in (row.options or [])
+        if isinstance(item, dict) and item.get("alias") and item.get("canonical")
+    ]
+
+
+def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
+    """上报候选；同 (alias, game) 累加命中次数，标准词以后报的为准。"""
+    alias = payload.alias.strip()
+    canonical = payload.canonical.strip()
+    game = payload.game.strip()
+    if not alias or not canonical or alias == canonical:
+        raise Validation("候选简称与标准词不能为空且不能相同")
+    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    items = [item for item in (row.options or []) if isinstance(item, dict)]
+    exists = False
+    for item in items:
+        if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game):
+            item["canonical"] = canonical
+            item["hits"] = int(item.get("hits") or 0) + 1
+            exists = True
+            break
+    if not exists:
+        items.append({"alias": alias, "canonical": canonical, "game": game, "hits": 1})
+    row.options = items[-MAX_CANDIDATES:]
+    flag_modified(row, "options")  # 原地改了嵌套 dict，必须显式标记 JSONB 已变更
+    row.updated_by = actor
+    if not exists:  # 重复上报只累加次数，不重复写审计
+        record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_finder_glossary_candidate",
+                     entity_id=CANDIDATE_CODE, actor=actor,
+                     after={"alias": alias, "canonical": canonical, "game": game})
+    db.flush()
+    return list(row.options)
+
+
+def _candidate_key(payload: CandidateDecision) -> tuple[str, str]:
+    return payload.alias.strip(), payload.game.strip()
+
+
+def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
+    """采纳候选：写入正式词库并从候选移除；alias 已存在时不覆盖人工维护的词。"""
+    alias, game = _candidate_key(payload)
+    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    items = [item for item in (row.options or []) if isinstance(item, dict)]
+    target = next((item for item in items
+                   if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game)), None)
+    if target is None:
+        raise Validation("候选不存在或已被处理")
+    row.options = [item for item in items if item is not target]
+    flag_modified(row, "options")
+    db.flush()
+
+    entries = load(db)
+    if not any(str(item.get("alias") or "") == alias and str(item.get("game") or "") == game
+               for item in entries):
+        entries = entries + [{
+            "alias": alias, "canonical": str(target.get("canonical") or ""),
+            "game": game, "type": "term",
+        }]
+    payload_entries = [GlossaryEntry(
+        alias=str(item["alias"]), canonical=str(item["canonical"]),
+        game=str(item.get("game") or ""), type=str(item.get("type") or "term"),
+    ) for item in entries]
+    saved = save(db, payload_entries, actor)
+    return {"entries": saved, "candidates": row.options}
+
+
+def dismiss(db: Session, payload: CandidateDecision, actor: str) -> list[dict]:
+    """忽略候选：只从候选移除，不动正式词库。"""
+    alias, game = _candidate_key(payload)
+    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    items = [item for item in (row.options or []) if isinstance(item, dict)]
+    remaining = [
+        item for item in items
+        if (str(item.get("alias") or ""), str(item.get("game") or "")) != (alias, game)
+    ]
+    if len(remaining) == len(items):
+        raise Validation("候选不存在或已被处理")
+    row.options = remaining
+    flag_modified(row, "options")
+    row.updated_by = actor
+    record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_finder_glossary_candidate",
+                 entity_id=CANDIDATE_CODE, actor=actor,
+                 before={"candidates": items}, after={"candidates": remaining})
+    db.flush()
+    return remaining

@@ -1,21 +1,55 @@
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { aiFinderApi, type AiFinderResult } from "../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { ErrorBanner, PermissionButton } from "../../shared/ui";
+import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderDetail } from "./AiFinderDetail";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
+const TRAINING_TYPES = [
+  { value: "hero", label: "英雄" },
+  { value: "skin", label: "皮肤" },
+  { value: "item", label: "道具" },
+];
+
+type LastSearch = { requirement: string; matched: number; game: string | null };
+
+/** 仅在两次搜索只差一个词时提取改写词对，避免把无关改写学成简称。 */
+function diffSingleToken(before: string, after: string): { alias: string; canonical: string } | null {
+  const from = before.trim().split(/\s+/).filter(Boolean);
+  const to = after.trim().split(/\s+/).filter(Boolean);
+  if (from.length !== to.length) return null;
+  const changes: Array<[string, string]> = [];
+  for (let i = 0; i < from.length; i += 1) {
+    if (from[i] !== to[i]) changes.push([from[i], to[i]]);
+  }
+  if (changes.length !== 1) return null;
+  const [alias, canonical] = changes[0];
+  if (!alias || !canonical || alias.length > 30 || canonical.length > 30) return null;
+  return { alias, canonical };
+}
 
 export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [requirement, setRequirement] = useState("");
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [learningItemId, setLearningItemId] = useState<number | null>(null);
+  const [learning, setLearning] = useState({ canonical: "", alias: "", type: "item" });
   const action = useAsyncAction();
   const session = useRequestSession("ai-finder");
+  const lastSearch = useRef<LastSearch | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    void aiFinderApi.glossary.candidates.list()
+      .then((list) => setPendingCount(list.length))
+      .catch(() => undefined);
+  }, [open]);
 
   const search = useCallback(async () => {
     const value = requirement.trim();
@@ -24,10 +58,49 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
     await action.run(async () => {
       const data = await aiFinderApi.search(value);
       if (!session.isCurrent(token)) return;
+      const previous = lastSearch.current;
+      const pair = previous && previous.matched === 0 && data.matched > 0
+        && previous.game === data.filters.game
+        ? diffSingleToken(previous.requirement, value)
+        : null;
+      if (pair) {
+        void aiFinderApi.glossary.candidates.suggest({
+          ...pair, game: data.filters.game ?? "", type: "item",
+        }).then(() => aiFinderApi.glossary.candidates.list())
+          .then((list) => setPendingCount(list.length))
+          .catch(() => undefined);
+      }
+      lastSearch.current = { requirement: value, matched: data.matched, game: data.filters.game };
       setResult(data);
       setExpandedId(null);
     });
   }, [requirement, action, session]);
+
+  const openLearning = (itemId: number) => {
+    const selected = typeof window === "undefined" ? "" : window.getSelection()?.toString().trim() ?? "";
+    setLearning({ canonical: selected.length > 0 && selected.length <= 50 ? selected : "", alias: "", type: "item" });
+    setLearningItemId(itemId);
+  };
+
+  const submitLearning = async (game: string | null) => {
+    const canonical = learning.canonical.trim();
+    const alias = learning.alias.trim();
+    if (!canonical || !alias || alias === canonical) {
+      appMessage.warning("请填写标准词和训练词，且两者不能相同");
+      return;
+    }
+    try {
+      await aiFinderApi.glossary.candidates.suggest({
+        alias, canonical, game: game ?? "", type: learning.type,
+      });
+      const list = await aiFinderApi.glossary.candidates.list();
+      setPendingCount(list.length);
+      setLearningItemId(null);
+      appMessage.success("已加入训练样本，到「设置 > AI 设置 > 模型训练」确认后生效");
+    } catch {
+      appMessage.warning("训练样本上报失败，请稍后重试");
+    }
+  };
 
   const filters = result?.filters;
   const conditionSummary = filters
@@ -115,6 +188,10 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
           ))}
         </div>
         <ErrorBanner error={action.error} />
+        {pendingCount > 0 && (
+          <Alert type="info" showIcon message={`发现 ${pendingCount} 个新训练样本`}
+            description="到「设置 > AI 设置 > 模型训练」确认后才生效" />
+        )}
         {result?.notice && <Alert type="info" showIcon message={result.notice} />}
 
         {action.pending && <div className="ai-finder__loading"><Spin /> 正在筛选账号…</div>}
@@ -168,6 +245,41 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                           >
                             {expanded ? "收起详情" : "查看详情（不用跳站）"}
                           </button>
+                          <button
+                            type="button"
+                            className="ai-finder__learn-trigger"
+                            onClick={() => openLearning(item.id)}
+                          >
+                            学这个词
+                          </button>
+                          {learningItemId === item.id && (
+                            <div className="ai-finder__learn">
+                              <Typography.Text type="secondary">选中描述词会自动填入标准词，也可以直接输入。</Typography.Text>
+                              <div className="ai-finder__learn-row">
+                                <Input
+                                  value={learning.canonical}
+                                  onChange={(event) => setLearning((prev) => ({ ...prev, canonical: event.target.value }))}
+                                  placeholder="标准词，如：天鹅之梦" aria-label="学习标准词" maxLength={50}
+                                />
+                                <Input
+                                  value={learning.alias}
+                                  onChange={(event) => setLearning((prev) => ({ ...prev, alias: event.target.value }))}
+                                  placeholder="训练词，如：天鹅" aria-label="学习训练词" maxLength={50}
+                                />
+                                <Select
+                                  value={learning.type}
+                                  onChange={(value) => setLearning((prev) => ({ ...prev, type: value }))}
+                                  options={TRAINING_TYPES}
+                                  className="ai-finder__learn-type"
+                                  aria-label="训练词分组"
+                                />
+                                <button type="button" className="ai-finder__learn-submit"
+                                  onClick={() => void submitLearning(filters?.game ?? null)}>加入训练</button>
+                                <button type="button" className="ai-finder__learn-cancel"
+                                  onClick={() => setLearningItemId(null)}>取消</button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                       {expanded && <AiFinderDetail itemId={item.id} fullscreen={fullscreen} />}

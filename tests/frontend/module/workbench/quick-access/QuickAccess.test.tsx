@@ -35,6 +35,8 @@ vi.mock("@/shared/api/stocks.api");
 beforeEach(() => {
   vi.clearAllMocks();
   seedOrderFormFields();
+  vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
+  vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
 });
 
 describe("QuickAccess 快捷入口", () => {
@@ -57,6 +59,64 @@ describe("QuickAccess 快捷入口", () => {
     expect(within(dialog).getByText(/命中 100%/)).toBeInTheDocument();
     expect(within(dialog).getByText("已命中：游戏:王者荣耀、皮肤")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "查看详情（不用跳站）" })).toBeInTheDocument();
+  });
+  it("AI 找号零结果后改写命中时自动上报简称候选", async () => {
+    const searchResult = (keywords: string[], matched: number) => ({
+      filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords, exclude_keywords: [] },
+      items: matched > 0 ? [{ id: 1, title: "安卓QQ", price: "100", sub_title: "英雄 瑶", image: null, source_url: "", match_score: 100, matched_conditions: ["瑶"], missed_conditions: [] }] : [],
+      scanned: 160, matched, ai_parsed: false, notice: null,
+    });
+    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
+    vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
+    vi.mocked(aiFinderApi.search)
+      .mockResolvedValueOnce(searchResult(["瑶瑶"], 0) as never)
+      .mockResolvedValueOnce(searchResult(["瑶"], 3) as never);
+
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+
+    await ui.type(input, "王者荣耀 瑶瑶");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledTimes(1));
+
+    await ui.clear(input);
+    await ui.type(input, "王者荣耀 瑶");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    await waitFor(() => expect(aiFinderApi.glossary.candidates.suggest).toHaveBeenCalledWith({
+      alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "item",
+    }));
+  });
+  it("从账号描述选中词后加入训练样本", async () => {
+    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
+    vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
+    vi.mocked(aiFinderApi.search).mockResolvedValue({
+      filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] },
+      items: [{ id: 1, title: "安卓QQ", price: "100", sub_title: "皮肤数 天鹅之梦", image: null, source_url: "", match_score: 100, matched_conditions: [], missed_conditions: [] }],
+      scanned: 160, matched: 1, ai_parsed: false, notice: null,
+    } as never);
+    const selection = vi.spyOn(window, "getSelection").mockReturnValue({
+      toString: () => "天鹅之梦",
+    } as Selection);
+
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者荣耀 天鹅");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    expect(await within(dialog).findByText(/天鹅之梦/)).toBeInTheDocument();
+
+    await ui.click(within(dialog).getByRole("button", { name: "学这个词" }));
+    expect(within(dialog).getByRole("textbox", { name: "学习标准词" })).toHaveValue("天鹅之梦");
+    await ui.type(within(dialog).getByRole("textbox", { name: "学习训练词" }), "天鹅");
+    await ui.click(within(dialog).getByRole("button", { name: "加入训练" }));
+    await waitFor(() => expect(aiFinderApi.glossary.candidates.suggest).toHaveBeenCalledWith({
+      alias: "天鹅", canonical: "天鹅之梦", game: "王者荣耀", type: "item",
+    }));
+    selection.mockRestore();
   });
   it("AI 找号空输入时搜索按钮禁用", async () => {
     renderLight(<QuickAccess />, { user: "employee" });

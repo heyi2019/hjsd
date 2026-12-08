@@ -1,4 +1,4 @@
-// AIFINDER-01 找号简称库：按游戏分类配置、解析与匹配双阶段生效。
+// AIFINDER-01 找号模型训练：按游戏分组、英雄/皮肤/道具分类配置，双阶段生效。
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ vi.mock("@/shared/api/options.api");
 
 const entries: AiFinderGlossaryEntry[] = [
   { alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "hero" },
-  { alias: "全皮", canonical: "皮肤", game: "", type: "term" },
+  { alias: "全皮", canonical: "皮肤", game: "", type: "item" },
 ];
 
 beforeEach(() => {
@@ -26,6 +26,9 @@ beforeEach(() => {
   ] as never);
   vi.mocked(aiFinderApi.glossary.get).mockResolvedValue(entries);
   vi.mocked(aiFinderApi.glossary.save).mockImplementation(async (next) => next);
+  vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
+  vi.mocked(aiFinderApi.glossary.candidates.accept).mockImplementation(async () => entries);
+  vi.mocked(aiFinderApi.glossary.candidates.dismiss).mockImplementation(async () => []);
 });
 
 describe("AI 找号简称库", () => {
@@ -45,8 +48,8 @@ describe("AI 找号简称库", () => {
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
     expect(await screen.findByText("瑶瑶")).toBeInTheDocument();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.click(screen.getByRole("button", { name: "新增简称" }));
-    await ui.type(screen.getByLabelText("简称"), "天鹅");
+    await ui.click(screen.getByRole("button", { name: "新增训练词" }));
+    await ui.type(screen.getByLabelText("训练词"), "天鹅");
     await ui.type(screen.getByLabelText("标准词"), "天鹅之梦");
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(aiFinderApi.glossary.save).toHaveBeenCalledWith(
@@ -57,8 +60,50 @@ describe("AI 找号简称库", () => {
 
   it("AI 设置中提供简称库页签", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
-    const panel = screen.getByRole("tab", { name: "简称库" });
+    const panel = screen.getByRole("tab", { name: "模型训练" });
     await userEvent.setup({ pointerEventsCheck: 0 }).click(panel);
-    expect(await within(screen.getByRole("tabpanel")).findByText("按游戏类型维护简称")).toBeInTheDocument();
+    expect(await within(screen.getByRole("tabpanel")).findByText("训练样本按游戏类型配置")).toBeInTheDocument();
+  });
+
+  it("按分组筛选训练词，英雄/皮肤/道具三组可选", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    expect(await screen.findByText("瑶瑶")).toBeInTheDocument();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按分组筛选" }));
+    expect(screen.getByTitle("英雄")).toBeInTheDocument();
+    expect(screen.getByTitle("皮肤")).toBeInTheDocument();
+    expect(screen.getByTitle("道具")).toBeInTheDocument();
+    await ui.click(screen.getByTitle("道具"));
+    await waitFor(() => expect(screen.queryByText("瑶瑶")).not.toBeInTheDocument());
+    expect(screen.getByText("全皮")).toBeInTheDocument();
+  });
+
+  it("AI 学到的样本需人工采纳后才进训练库", async () => {
+    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([
+      { alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "hero", hits: 3 },
+    ]);
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    expect(await screen.findByText(/AI 学到的新样本/)).toBeInTheDocument();
+    expect(screen.getByText(/命中 3 次/)).toBeInTheDocument();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("button", { name: "采纳" }));
+    await waitFor(() => expect(aiFinderApi.glossary.candidates.accept).toHaveBeenCalledWith({
+      alias: "瑶瑶", game: "王者荣耀",
+    }));
+    await waitFor(() => expect(screen.queryByText(/AI 学到的新样本/)).not.toBeInTheDocument());
+  });
+
+  it("忽略样本不会写入训练库", async () => {
+    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([
+      { alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "hero", hits: 1 },
+    ]);
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    expect(await screen.findByText(/AI 学到的新样本/)).toBeInTheDocument();
+    const before = vi.mocked(aiFinderApi.glossary.save).mock.calls.length;
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "忽略" }));
+    await waitFor(() => expect(aiFinderApi.glossary.candidates.dismiss).toHaveBeenCalledWith({
+      alias: "瑶瑶", game: "王者荣耀",
+    }));
+    expect(aiFinderApi.glossary.save).toHaveBeenCalledTimes(before);
   });
 });

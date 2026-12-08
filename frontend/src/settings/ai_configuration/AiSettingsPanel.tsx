@@ -7,6 +7,6 @@ export function AiSettingsPanel() {
   return <Tabs destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiConfigurationPanel /> },
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
-    { key: "glossary", label: "简称库", children: <AiFinderGlossaryPanel /> },
+    { key: "glossary", label: "模型训练", children: <AiFinderGlossaryPanel /> },
   ]} />;
 }

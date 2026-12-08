@@ -1,4 +1,4 @@
-"""AIFINDER-01 找号简称库：按游戏分类保存、权限保护与匹配/解析双阶段生效。
+"""AIFINDER-01 找号简称库：按游戏分类保存、权限保护、双阶段生效与改写候选词学习。
 
 db 标记由 client/db 夹具经 v1_engine 自动派生，不手工声明。
 """
@@ -9,6 +9,7 @@ from app.workbench.ai_finder.schemas import FinderFilters
 
 
 URL = "/api/ai-finder/glossary"
+CAND_URL = f"{URL}/candidates"
 
 
 def test_glossary_requires_permission_and_seeds_when_empty(client, headers, viewer_headers):
@@ -91,3 +92,38 @@ def test_search_expands_synonym_and_respects_game_scope(client, headers):
                            json={"requirement": "和平精英 瑶瑶", "limit": 20})
         assert miss.status_code == 200, miss.text
         assert miss.json()["items"] == []
+
+
+def test_candidate_suggest_dedupe_and_accept(client, headers, viewer_headers):
+    candidate = {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀"}
+    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
+    first = client.get(CAND_URL, headers=headers).json()["candidates"]
+    assert len(first) == 1 and first[0]["hits"] == 1
+
+    # 同 (alias, game) 重复上报只累加次数，不产生新候选
+    client.post(CAND_URL, headers=headers, json=candidate)
+    again = client.get(CAND_URL, headers=headers).json()["candidates"]
+    assert len(again) == 1 and again[0]["hits"] == 2
+
+    decision = {"alias": "瑶瑶", "game": "王者荣耀"}
+    assert client.post(CAND_URL + "/accept", headers=viewer_headers, json=decision).status_code == 403
+    accepted = client.post(CAND_URL + "/accept", headers=headers, json=decision)
+    assert accepted.status_code == 200, accepted.text
+    assert all(item["alias"] != "瑶瑶" for item in accepted.json()["candidates"])
+    entries = client.get(URL, headers=headers).json()["entries"]
+    assert any(item["alias"] == "瑶瑶" and item["canonical"] == "瑶" for item in entries)
+    # 已处理的候选不能重复采纳
+    assert client.post(CAND_URL + "/accept", headers=headers, json=decision).status_code == 422
+
+
+def test_candidate_dismiss_keeps_glossary_unchanged(client, headers):
+    client.post(CAND_URL, headers=headers, json={
+        "alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀",
+    })
+    before = client.get(URL, headers=headers).json()["entries"]
+    dismissed = client.post(CAND_URL + "/dismiss", headers=headers, json={
+        "alias": "天鹅", "game": "王者荣耀",
+    })
+    assert dismissed.status_code == 200, dismissed.text
+    assert dismissed.json()["candidates"] == []
+    assert client.get(URL, headers=headers).json()["entries"] == before

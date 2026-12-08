@@ -17,8 +17,27 @@
 }
 
 .ai-glossary__game-filter { width: 220px; }
+.ai-glossary__type-filter { width: 140px; }
 .ai-glossary__draft-game { width: 170px; }
 .ai-glossary__draft-type { width: 120px; }
+
+.ai-glossary__candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.ai-glossary__candidate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 36px;
+}
 
 @media (max-width: 640px) {
   .ai-glossary__form {

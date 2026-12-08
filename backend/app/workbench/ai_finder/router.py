@@ -1,4 +1,4 @@
-"""AI 找号接口：自然语言找号（只读查询，不写库）。"""
+"""AI 找号接口：自然语言找号与简称库、改写候选词管理。"""
 from __future__ import annotations
 
 from typing import Annotated
@@ -39,6 +39,45 @@ def ai_finder_glossary_save(
     """全量保存简称库并留审计。"""
     glossary.validate_payload(payload)
     return {"entries": glossary.save(db, payload.entries, user.username)}
+
+
+@router.get("/ai-finder/glossary/candidates")
+def ai_finder_candidates_get(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> dict:
+    """读取搜索改写学到的待确认候选词。"""
+    return {"candidates": glossary.load_candidates(db)}
+
+
+@router.post("/ai-finder/glossary/candidates")
+def ai_finder_candidates_suggest(
+    payload: glossary.CandidateIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> dict:
+    """上报候选词；重复上报只累加命中次数，需人工采纳才生效。"""
+    return {"candidates": glossary.suggest(db, payload, user.username)}
+
+
+@router.post("/ai-finder/glossary/candidates/accept")
+def ai_finder_candidates_accept(
+    payload: glossary.CandidateDecision,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    """采纳候选词，写入正式简称库并留审计。"""
+    return glossary.accept(db, payload, user.username)
+
+
+@router.post("/ai-finder/glossary/candidates/dismiss")
+def ai_finder_candidates_dismiss(
+    payload: glossary.CandidateDecision,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    """忽略候选词，不写入简称库。"""
+    return {"candidates": glossary.dismiss(db, payload, user.username)}
 
 
 @router.post("/ai-finder/search", response_model=FinderSearchOut)

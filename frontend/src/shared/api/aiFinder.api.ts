@@ -39,6 +39,10 @@ export interface AiFinderGlossaryEntry {
   type: string;
 }
 
+export interface AiFinderGlossaryCandidate extends AiFinderGlossaryEntry {
+  hits: number;
+}
+
 export interface AiFinderProperty { name: string; value: string }
 
 export interface AiFinderDetail {
@@ -72,5 +76,17 @@ export const aiFinderApi = {
       .then((response) => response.data.entries),
     save: (entries: AiFinderGlossaryEntry[]) => api.put<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { entries })
       .then((response) => response.data.entries),
+    candidates: {
+      list: () => api.get<{ candidates: AiFinderGlossaryCandidate[] }>(
+        "/ai-finder/glossary/candidates", { bypassCache: true } as CacheAwareRequestConfig,
+      ).then((response) => response.data.candidates),
+      suggest: (entry: AiFinderGlossaryEntry) => api.post("/ai-finder/glossary/candidates", entry),
+      accept: (entry: Pick<AiFinderGlossaryEntry, "alias" | "game">) =>
+        api.post<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary/candidates/accept", entry)
+          .then((response) => response.data.entries),
+      dismiss: (entry: Pick<AiFinderGlossaryEntry, "alias" | "game">) =>
+        api.post<{ candidates: AiFinderGlossaryCandidate[] }>("/ai-finder/glossary/candidates/dismiss", entry)
+          .then((response) => response.data.candidates),
+    },
   },
 };

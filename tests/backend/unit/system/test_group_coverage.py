@@ -73,6 +73,7 @@ def test_ci_regression_uses_its_own_python(monkeypatch, tmp_path):
     monkeypatch.setattr(rr.sys, "platform", "linux")
     monkeypatch.setattr(rr, "PYTHON", python)
     monkeypatch.setenv("CI", "true")
+    monkeypatch.delenv("HEIJIN_LOCAL_RELEASE", raising=False)
     monkeypatch.setenv("PYTHONPATH", "/ci")
     runner, env = rr.pytest_runtime()
     assert runner == str(python)

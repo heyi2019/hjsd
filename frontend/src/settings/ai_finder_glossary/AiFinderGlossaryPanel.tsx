@@ -257,18 +257,14 @@ export function AiFinderGlossaryPanel() {
         </div>
       )}
       <div className="ai-glossary__filter">
-        <Typography.Text>游戏类型：</Typography.Text>
         <Select className="ai-glossary__game-filter" value={gameFilter} onChange={onGameChange}
           options={gameOptions} aria-label="按游戏类型筛选" />
-        <Typography.Text>英雄/道具：</Typography.Text>
         <Select className="ai-glossary__subject-filter" value={subjectFilter} onChange={onSubjectChange}
           disabled={!specificGame} options={[{ value: ALL_SUBJECT, label: "全部英雄/道具" }, ...subjectOptions]}
           aria-label="按英雄或道具筛选" />
-        <Typography.Text>皮肤：</Typography.Text>
         <Select className="ai-glossary__skin-filter" value={skinFilter} onChange={setSkinFilter}
           disabled={!heroSelected} options={[{ value: ALL_SKIN, label: "全部皮肤" }, ...skinOptions]}
           aria-label="按皮肤筛选" />
-        <Typography.Text>分组：</Typography.Text>
         <Select className="ai-glossary__type-filter" value={typeFilter} onChange={setTypeFilter}
           options={[{ value: ALL_TYPES, label: "全部分组" }, ...TYPE_OPTIONS]} aria-label="按分组筛选" />
         <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>

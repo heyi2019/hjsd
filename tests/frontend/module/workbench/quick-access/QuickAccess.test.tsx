@@ -86,7 +86,7 @@ describe("QuickAccess 快捷入口", () => {
     await ui.type(input, "王者荣耀 瑶");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
     await waitFor(() => expect(aiFinderApi.glossary.candidates.suggest).toHaveBeenCalledWith({
-      alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "item",
+      alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "term",
     }));
   });
   it("从账号描述选中词后加入训练样本", async () => {

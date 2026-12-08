@@ -95,23 +95,26 @@ def test_search_expands_synonym_and_respects_game_scope(client, headers):
 
 
 def test_candidate_suggest_dedupe_and_accept(client, headers, viewer_headers):
-    candidate = {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀"}
+    # 用不在种子词里的 alias，避免触发「已存在不覆盖」逻辑，专注验证分组透传
+    candidate = {"alias": "瑶妹妹", "canonical": "瑶", "game": "王者荣耀", "type": "hero"}
     assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
     first = client.get(CAND_URL, headers=headers).json()["candidates"]
     assert len(first) == 1 and first[0]["hits"] == 1
+    assert first[0]["type"] == "hero"  # 上报的分组必须保留，不能被吞掉
 
-    # 同 (alias, game) 重复上报只累加次数，不产生新候选
-    client.post(CAND_URL, headers=headers, json=candidate)
+    # 同 (alias, game) 重复上报只累加次数，不产生新候选；分组以后报的为准
+    client.post(CAND_URL, headers=headers, json={**candidate, "type": "skin"})
     again = client.get(CAND_URL, headers=headers).json()["candidates"]
-    assert len(again) == 1 and again[0]["hits"] == 2
+    assert len(again) == 1 and again[0]["hits"] == 2 and again[0]["type"] == "skin"
 
-    decision = {"alias": "瑶瑶", "game": "王者荣耀"}
+    decision = {"alias": "瑶妹妹", "game": "王者荣耀"}
     assert client.post(CAND_URL + "/accept", headers=viewer_headers, json=decision).status_code == 403
     accepted = client.post(CAND_URL + "/accept", headers=headers, json=decision)
     assert accepted.status_code == 200, accepted.text
-    assert all(item["alias"] != "瑶瑶" for item in accepted.json()["candidates"])
+    assert all(item["alias"] != "瑶妹妹" for item in accepted.json()["candidates"])
     entries = client.get(URL, headers=headers).json()["entries"]
-    assert any(item["alias"] == "瑶瑶" and item["canonical"] == "瑶" for item in entries)
+    adopted = next(item for item in entries if item["alias"] == "瑶妹妹")
+    assert adopted["canonical"] == "瑶" and adopted["type"] == "skin"  # 采纳后分组仍保留
     # 已处理的候选不能重复采纳
     assert client.post(CAND_URL + "/accept", headers=headers, json=decision).status_code == 422
 

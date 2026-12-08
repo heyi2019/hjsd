@@ -65,7 +65,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
         : null;
       if (pair) {
         void aiFinderApi.glossary.candidates.suggest({
-          ...pair, game: data.filters.game ?? "", type: "item",
+          ...pair, game: data.filters.game ?? "", type: "term",
         }).then(() => aiFinderApi.glossary.candidates.list())
           .then((list) => setPendingCount(list.length))
           .catch(() => undefined);

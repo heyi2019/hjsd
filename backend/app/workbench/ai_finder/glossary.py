@@ -54,6 +54,7 @@ class CandidateIn(BaseModel):
     alias: str = Field(min_length=1, max_length=50)
     canonical: str = Field(min_length=1, max_length=50)
     game: str = Field(default="", max_length=50)
+    type: str = Field(default="term", max_length=20, description="分组：hero/skin/item/term")
 
 
 class CandidateDecision(BaseModel):
@@ -192,6 +193,7 @@ def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
     alias = payload.alias.strip()
     canonical = payload.canonical.strip()
     game = payload.game.strip()
+    type_ = payload.type.strip() or "term"
     if not alias or not canonical or alias == canonical:
         raise Validation("候选简称与标准词不能为空且不能相同")
     row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
@@ -200,11 +202,12 @@ def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
     for item in items:
         if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game):
             item["canonical"] = canonical
+            item["type"] = type_
             item["hits"] = int(item.get("hits") or 0) + 1
             exists = True
             break
     if not exists:
-        items.append({"alias": alias, "canonical": canonical, "game": game, "hits": 1})
+        items.append({"alias": alias, "canonical": canonical, "game": game, "type": type_, "hits": 1})
     row.options = items[-MAX_CANDIDATES:]
     flag_modified(row, "options")  # 原地改了嵌套 dict，必须显式标记 JSONB 已变更
     row.updated_by = actor
@@ -238,7 +241,7 @@ def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
                for item in entries):
         entries = entries + [{
             "alias": alias, "canonical": str(target.get("canonical") or ""),
-            "game": game, "type": "term",
+            "game": game, "type": str(target.get("type") or "term"),
         }]
     payload_entries = [GlossaryEntry(
         alias=str(item["alias"]), canonical=str(item["canonical"]),

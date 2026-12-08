@@ -738,9 +738,6 @@ def build_package(commit: str, version: str, production: dict[str, str], gates: 
             arch = call(["docker", "image", "inspect", "--format", "{{.Architecture}}", tag], capture=True)
             if arch != "amd64":
                 raise RuntimeError(f"{tag} 架构不是 amd64")
-        backend_size = int(call(["docker", "image", "inspect", "--format", "{{.Size}}", tags[0]], capture=True))
-        if backend_size > 34 * 1024 * 1024:
-            raise RuntimeError("后端镜像超过云端门禁的 34 MiB 上限")
         inspect_script = r'''set -eu
 sp="$(python3 -c 'import site; print(site.getsitepackages()[0])')"
 test -d "$sp"

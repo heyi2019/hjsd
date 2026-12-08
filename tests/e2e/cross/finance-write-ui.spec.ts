@@ -1,5 +1,6 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { navItem } from "../support/api-stub";
+import { selectParty } from "../support/party-selection";
 
 /**
  * 资金 / 返点 / 分期 UI 主写路径端到端联测（真实浏览器 + 真实后端）。
@@ -548,10 +549,8 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const buyerRecord = (await buyerResponse.json()).customer;
   const sellerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: `回收客户-${suffix}` } });
   expect(sellerResponse.status()).toBe(201);
-  const sellerRecord = (await sellerResponse.json()).customer;
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const create = page.getByRole("dialog");
@@ -564,9 +563,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.getByLabel("有无二次").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
-  await create.locator("#customer_id").click();
-  await create.locator("#customer_id").fill(sellerRecord.customer_no);
-  await page.getByTitle(`${sellerRecord.customer_no} · 回收客户-${suffix}`, { exact: true }).click();
+  await selectParty(page, request, create, "customer", `回收客户-${suffix}`);
   await create.locator("#recovery_price").fill("100");
   await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
@@ -581,9 +578,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   const stock = page.getByRole("row").filter({ has: page.getByText(gameAccount, { exact: true }) });
   await stock.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出回收账号" });
-  await sale.getByRole("combobox", { name: /客户/ }).click();
-  await sale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
@@ -654,9 +649,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await stock.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出回收账号" });
-  await resale.getByRole("combobox", { name: /客户/ }).click();
-  await resale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, resale, "customer", buyer);
   await resale.getByLabel("售出金额").fill("250");
   const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
   await resale.getByRole("button", { name: "确认售出" }).click();
@@ -733,10 +726,8 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const buyerRecord = (await buyerResponse.json()).customer;
   const sellerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: `回收上家-${suffix}` } });
   expect(sellerResponse.status()).toBe(201);
-  const sellerRecord = (await sellerResponse.json()).customer;
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const create = page.getByRole("dialog");
@@ -749,9 +740,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.getByLabel("有无二次").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
-  await create.locator("#customer_id").click();
-  await create.locator("#customer_id").fill(sellerRecord.customer_no);
-  await page.getByTitle(`${sellerRecord.customer_no} · 回收上家-${suffix}`, { exact: true }).click();
+  await selectParty(page, request, create, "customer", `回收上家-${suffix}`);
   await create.locator("#recovery_price").fill("100");
   await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
@@ -795,9 +784,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await expect(transit).toContainText("110.00");
   await row.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出回收账号" });
-  await sale.getByRole("combobox", { name: /客户/ }).click();
-  await sale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   const sold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
   await sale.getByRole("button", { name: "确认售出" }).click();
@@ -829,7 +816,6 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const buyerRecord = (await buyerResponse.json()).customer;
   const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `供货方-${suffix}` } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
@@ -861,9 +847,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   const stock = page.getByRole("row").filter({ has: page.getByText(account, { exact: true }) });
   await stock.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
-  await sale.getByRole("combobox", { name: /客户/ }).click();
-  await sale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
@@ -946,9 +930,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await expect(stock).toContainText("80.00");
   await stock.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出提号账号" });
-  await resale.getByRole("combobox", { name: /客户/ }).click();
-  await resale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, resale, "customer", buyer);
   await resale.getByLabel("售出金额").fill("150");
   const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${newOrder.id}/stock-sale`) && r.request().method() === "POST");
   await resale.getByRole("button", { name: "确认售出" }).click();
@@ -987,7 +969,6 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const buyerRecord = (await buyerResponse.json()).customer;
   const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `展期供货方-${suffix}` } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
@@ -1019,9 +1000,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   const stock = page.getByRole("row").filter({ has: page.getByText(account, { exact: true }) });
   await stock.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
-  await sale.getByRole("combobox", { name: /客户/ }).click();
-  await sale.getByRole("combobox", { name: /客户/ }).fill(buyerRecord.customer_no);
-  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");

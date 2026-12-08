@@ -1,4 +1,4 @@
-"""AI 找号样本评测不依赖选号站，模型失败不能作为识别错误。"""
+"""AIFINDER-01 AI 找号样本评测不依赖选号站，模型失败不能作为识别错误。"""
 from unittest.mock import MagicMock, patch
 
 from app.workbench.ai_finder.schemas import FinderFilters

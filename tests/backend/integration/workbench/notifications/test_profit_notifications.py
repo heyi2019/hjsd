@@ -525,7 +525,8 @@ def test_profit_notification_suspends_amount_after_sale_return(seeded_client, se
     pay(seeded_db, contract.id, amount=Decimal("800"), paid_on=TODAY2, period_no=1, actor="pytest")
     detail, = seeded_client.get("/api/notifications/profit-details", params={"ids": notification.id}, headers={"X-Dev-User": "admin"}).json()
     assert detail["allocation_block_reason"] is None
-    assert Decimal(detail["allocatable_profit"]) == Decimal("-50")
+    # 售出收退各 800，再售收 900，买入支出 500；公司比例为 60%。
+    assert Decimal(detail["allocatable_profit"]) == Decimal("240")
 
 
 def test_profit_notification_does_not_guess_missing_rule_one_company_rate(seeded_client, seeded_db):

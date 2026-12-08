@@ -279,7 +279,8 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     assert any(flow.source_id == first.inst_no for flow in flows)
     assert any(flow.source_id == second.inst_no for flow in flows)
     seeded_db.flush()
-    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-150")
+    # 买入 100、第一次收退各 50、再次收款 50；不重复扣回库成本。
+    assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == Decimal("-50")
     contract_rows = []
 
     def record_rows(_conn, cursor, statement, _params, _context, _many):
@@ -298,7 +299,7 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     assert ledger["installment_paid"] == Decimal("50")
     assert ledger["installment_periods"] == 1
     assert ledger["installment_status"] == second.status
-    assert ledger["profit_base"] == Decimal("-150")
+    assert ledger["profit_base"] == Decimal("-50")
     other_order = _order(seeded_db)
     other_contract = _contract(seeded_db, other_order.id, principal="700", down_payment="100", periods=2, per_period="300")
     both = {item["id"]: item for item in order_list_payload(seeded_db, [order, other_order])}

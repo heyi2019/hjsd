@@ -323,7 +323,7 @@ def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, see
                     direction="OUT", amount="200", accounting_attribute="TH_DIRECT_COST", category="OTHER")
     check("9200.05", "0", "0")
     event("SELL", "10000")
-    check("0", "799.95", "-8700.05")
+    check("0", "799.95", "799.95")
 
 
 def test_finance_overview_preserves_pool_metadata(seeded_client, seeded_db, headers):

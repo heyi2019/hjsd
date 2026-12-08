@@ -11,6 +11,7 @@ NON_JSON_ROUTES = frozenset(
     {
         ("GET", "/api/reports/{report_name}/export.csv"),
         ("GET", "/api/attachments/{attachment_id}/download"),
+        ("GET", "/api/ai-finder/image"),
         ("GET", "/api/orders/export.csv"),
         ("GET", "/api/orders/export.xlsx"),
         ("GET", "/api/order-imports/template.xlsx"),

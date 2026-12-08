@@ -14,6 +14,7 @@ type Row = AiFinderGlossaryEntry & { key: string };
 type Draft = AiFinderGlossaryEntry;
 const EMPTY_DRAFT: Draft = { alias: "", canonical: "", game: "", type: "item" };
 const TYPE_OPTIONS = [
+  { value: "game", label: "游戏" },
   { value: "hero", label: "英雄" },
   { value: "skin", label: "皮肤" },
   { value: "item", label: "道具" },

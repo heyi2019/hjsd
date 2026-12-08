@@ -42,7 +42,7 @@ class GlossaryEntry(BaseModel):
     alias: str = Field(min_length=1, max_length=50, description="简称/黑话")
     canonical: str = Field(min_length=1, max_length=50, description="标准词")
     game: str = Field(default="", max_length=50, description="适用游戏，空为通用")
-    type: str = Field(default="term", max_length=20, description="分类：hero/skin/term")
+    type: str = Field(default="term", max_length=20, description="分组：game/hero/skin/item（term=旧通用词兼容）")
 
 
 class GlossaryIn(BaseModel):
@@ -54,7 +54,7 @@ class CandidateIn(BaseModel):
     alias: str = Field(min_length=1, max_length=50)
     canonical: str = Field(min_length=1, max_length=50)
     game: str = Field(default="", max_length=50)
-    type: str = Field(default="term", max_length=20, description="分组：hero/skin/item/term")
+    type: str = Field(default="term", max_length=20, description="分组：game/hero/skin/item（term=旧通用词兼容）")
 
 
 class CandidateDecision(BaseModel):

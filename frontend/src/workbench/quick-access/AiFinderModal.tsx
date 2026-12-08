@@ -10,6 +10,7 @@ import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
 const TRAINING_TYPES = [
+  { value: "game", label: "游戏" },
   { value: "hero", label: "英雄" },
   { value: "skin", label: "皮肤" },
   { value: "item", label: "道具" },

@@ -1,4 +1,4 @@
-// AIFINDER-01 找号模型训练：按游戏分组、英雄/皮肤/道具分类配置，双阶段生效。
+// AIFINDER-01 找号模型训练：按游戏分组、游戏/英雄/皮肤/道具四类别配置，双阶段生效。
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,11 +65,12 @@ describe("AI 找号简称库", () => {
     expect(await within(screen.getByRole("tabpanel")).findByText("训练样本按游戏类型配置")).toBeInTheDocument();
   });
 
-  it("按分组筛选训练词，英雄/皮肤/道具三组可选", async () => {
+  it("按分组筛选训练词，游戏/英雄/皮肤/道具四组可选", async () => {
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
     expect(await screen.findByText("瑶瑶")).toBeInTheDocument();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("combobox", { name: "按分组筛选" }));
+    expect(screen.getByTitle("游戏")).toBeInTheDocument();
     expect(screen.getByTitle("英雄")).toBeInTheDocument();
     expect(screen.getByTitle("皮肤")).toBeInTheDocument();
     expect(screen.getByTitle("道具")).toBeInTheDocument();

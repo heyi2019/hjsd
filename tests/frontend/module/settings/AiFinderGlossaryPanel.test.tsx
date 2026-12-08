@@ -36,6 +36,83 @@ beforeEach(() => {
 });
 
 describe("AI 找号简称库", () => {
+  it("待审核样本可以查看标准条件并审核，旧评测样本归入测试组", async () => {
+    const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue([
+      { id: "one", requirement: "王者找猴子", purpose: "train", status: "pending", version: 1, expected },
+      { id: "old", requirement: "历史评测", purpose: "eval", version: 1, expected },
+    ]);
+    vi.mocked(aiFinderApi.samples.review).mockResolvedValue({ id: "one", requirement: "王者找猴子", purpose: "train", status: "approved", version: 2, expected });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    expect(await screen.findByText(/王者找猴子/)).toBeInTheDocument();
+    expect(screen.getByText(/历史评测 · 测试集 · 历史沿用/)).toBeInTheDocument();
+    const sample = screen.getByText(/王者找猴子/).parentElement!;
+    expect(within(sample).getByText(/需要包含：孙悟空/)).toBeInTheDocument();
+    await ui.click(within(sample).getByRole("button", { name: "审核通过" }));
+    await waitFor(() => expect(aiFinderApi.samples.review).toHaveBeenCalledWith("one", 1, "approved"));
+  });
+  it("批量评测须确认费用，逐项执行并可停止后续请求", async () => {
+    const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue([
+      { id: "one", requirement: "测试一", purpose: "test", status: "approved", version: 1, expected },
+      { id: "two", requirement: "测试二", purpose: "test", status: "approved", version: 2, expected },
+    ]);
+    let finish!: (value: Awaited<ReturnType<typeof aiFinderApi.samples.evaluate>>) => void;
+    vi.mocked(aiFinderApi.samples.evaluate).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    await ui.click(await screen.findByRole("checkbox", { name: "选择评测 测试一" }));
+    await ui.click(screen.getByRole("checkbox", { name: "选择评测 测试二" }));
+    await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
+    expect(aiFinderApi.samples.evaluate).not.toHaveBeenCalled();
+    expect(await screen.findByText(/将逐条发送 2 条样本及相关词库至 DeepSeek/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "确认开始评测" }));
+    await waitFor(() => expect(aiFinderApi.samples.evaluate).toHaveBeenCalledTimes(1));
+    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledWith("one", 1);
+    await ui.click(screen.getByRole("button", { name: "停止后续评测" }));
+    finish({ sample_id: "one", success: true, elapsed_ms: 100, expected, actual: expected, fields: {}, notice: null, status: "success", sample_version: 1, purpose: "test", whole_match: true, model_signature: "same" });
+    expect(await screen.findByText(/已停止，未开始的样本未发送/)).toBeInTheDocument();
+    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledTimes(1);
+  });
+  it("成功的样本默认不重复评测，清空本组结果后可手动重跑", async () => {
+    const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue([{ id: "one", requirement: "重复评测样本", purpose: "test", status: "approved", version: 1, expected }]);
+    vi.mocked(aiFinderApi.samples.evaluate).mockResolvedValue({ sample_id: "one", success: true, elapsed_ms: 100, expected, actual: expected, fields: { game: true }, notice: null, status: "success", sample_version: 1, purpose: "test", whole_match: true, model_signature: "same" });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    await ui.click(await screen.findByRole("checkbox", { name: "选择评测 重复评测样本" }));
+    await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
+    await ui.click(await screen.findByRole("button", { name: "确认开始评测" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "选择评测 重复评测样本" })).toBeDisabled());
+    expect(screen.getByText(/全句一致 1\/1/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "清空本组结果" }));
+    await ui.click(await screen.findByRole("button", { name: "确认清空" }));
+    expect(screen.getByRole("checkbox", { name: "选择评测 重复评测样本" })).toBeEnabled();
+    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledTimes(1);
+  });
+  it("评测区分失败和失效，不合并不同配置的正确率", async () => {
+    const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue(["甲", "乙", "丙", "丁"].map((name, index) => ({ id: String(index), requirement: name, purpose: "test" as const, status: "approved" as const, version: 1, expected })));
+    const response = (id: string, signature: string) => ({ sample_id: id, success: true, elapsed_ms: 100, expected, actual: expected, fields: { game: true }, notice: null, status: "success" as const, sample_version: 1, purpose: "test" as const, whole_match: true, model_signature: signature });
+    vi.mocked(aiFinderApi.samples.evaluate)
+      .mockResolvedValueOnce(response("0", "first"))
+      .mockResolvedValueOnce(response("1", "second"))
+      .mockResolvedValueOnce({ ...response("2", "second"), success: false, status: "model_failed", notice: "模型调用失败" })
+      .mockResolvedValueOnce({ ...response("3", "second"), success: false, status: "stale", notice: "样本已变更" });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    await ui.click(await screen.findByRole("button", { name: "选择本组未完成" }));
+    await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
+    await ui.click(await screen.findByRole("button", { name: "确认开始评测" }));
+    expect(await screen.findByText(/不同配置的结果不能合并比较/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/有效识别 2 条，失败 1 条，已失效 1 条/)).toBeInTheDocument());
+    expect(screen.queryByText(/全句一致 \d+\//)).not.toBeInTheDocument();
+  });
   it("模型训练中可录入完整找号话术及期望条件", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -48,7 +125,7 @@ describe("AI 找号简称库", () => {
     await ui.type(screen.getByLabelText("需要包含（逗号分隔）"), "孙悟空");
     await ui.click(screen.getByRole("button", { name: "保存样本" }));
     await waitFor(() => expect(aiFinderApi.samples.create).toHaveBeenCalledWith({
-      requirement: "王者3000内要猴子", purpose: "eval", expected: {
+      requirement: "王者3000内要猴子", purpose: "test", expected: {
         game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000,
         keywords: ["孙悟空"], exclude_keywords: [],
       },
@@ -68,8 +145,9 @@ describe("AI 找号简称库", () => {
     expect(await screen.findByText(/王者要猴子/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "测试识别" })).toHaveLength(1);
     await ui.click(screen.getByRole("button", { name: "测试识别" }));
+    await ui.click(await screen.findByRole("button", { name: "确认测试" }));
     expect(await screen.findByText(/期望 3000，识别为 1000/)).toBeInTheDocument();
-    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledWith("eval1");
+    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledWith("eval1", 1);
   });
   it("按游戏类型分类展示，通用词在所有筛选下可见", async () => {
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });

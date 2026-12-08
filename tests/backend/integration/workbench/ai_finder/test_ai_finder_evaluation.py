@@ -1,7 +1,75 @@
 """AI 找号样本评测不依赖选号站，模型失败不能作为识别错误。"""
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app.workbench.ai_finder.schemas import FinderFilters
+
+
+def test_evaluation_context_changes_with_model_and_glossary_without_reading_key():
+    from sqlalchemy.orm import Session
+    from app.workbench.ai_finder import evaluation
+
+    db = MagicMock(spec=Session)
+    db.execute.return_value.first.return_value = ("model-a", "time-1")
+    first = evaluation._evaluation_context(db, [{"alias": "猴子", "canonical": "孙悟空"}])
+    query = str(db.execute.call_args.args[0])
+    assert "description" not in query
+    db.execute.return_value.first.return_value = ("model-b", "time-1")
+    assert first != evaluation._evaluation_context(db, [{"alias": "猴子", "canonical": "孙悟空"}])
+    db.execute.return_value.first.return_value = ("model-a", "time-1")
+    assert first != evaluation._evaluation_context(db, [{"alias": "猴子", "canonical": "别的"}])
+
+
+def test_evaluation_approved_validation_reports_snapshot_and_whole_match():
+    from app.workbench.ai_finder import evaluation
+
+    sample = {"id": "v1", "version": 2, "status": "approved", "purpose": "validation",
+              "requirement": "王者", "expected": {"game": "王者荣耀"}}
+    with patch.object(evaluation.samples, "load", return_value=[sample]), \
+         patch.object(evaluation.glossary, "load", return_value=[]), \
+         patch.object(evaluation, "_evaluation_context", return_value="snapshot-a", create=True), \
+         patch.object(evaluation.service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
+        result = evaluation.evaluate_saved_sample(None, "v1", version=2)
+    assert result["status"] == "success"
+    assert result["purpose"] == "validation"
+    assert result["sample_version"] == 2
+    assert result["model_signature"] == "snapshot-a"
+    assert result["whole_match"] is True
+
+
+def test_evaluation_detects_changed_model_or_glossary_during_call():
+    from app.workbench.ai_finder import evaluation
+
+    sample = {"id": "v1", "version": 1, "status": "approved", "purpose": "test",
+              "requirement": "王者", "expected": {"game": "王者荣耀"}}
+    with patch.object(evaluation.samples, "load", return_value=[sample]), \
+         patch.object(evaluation.glossary, "load", return_value=[]), \
+         patch.object(evaluation, "_evaluation_context", side_effect=["before", "after"], create=True), \
+         patch.object(evaluation.service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
+        result = evaluation.evaluate_saved_sample(None, "v1", version=1)
+    assert result["status"] == "stale"
+    assert result["success"] is False
+    assert result["whole_match"] is None
+    assert result["fields"] == {}
+
+
+def test_evaluation_rejects_unapproved_and_changed_snapshot_before_call():
+    from app.core.errors import Conflict, Validation
+    from app.workbench.ai_finder import evaluation
+    import pytest
+
+    sample = {"id": "s1", "version": 2, "status": "pending", "purpose": "test",
+              "requirement": "王者", "expected": {}}
+    with patch.object(evaluation.samples, "load", return_value=[sample]), \
+         patch.object(evaluation.service, "parse_with_ai") as call:
+        with pytest.raises(Validation):
+            evaluation.evaluate_saved_sample(None, "s1", version=2)
+        call.assert_not_called()
+    sample["status"] = "approved"
+    with patch.object(evaluation.samples, "load", return_value=[sample]), \
+         patch.object(evaluation.service, "parse_with_ai") as call:
+        with pytest.raises(Conflict):
+            evaluation.evaluate_saved_sample(None, "s1", version=1)
+        call.assert_not_called()
 
 
 def test_evaluation_rejects_result_when_sample_changed_during_request():
@@ -104,10 +172,13 @@ def test_evaluation_endpoint_uses_saved_sample_without_contacting_website(client
     created = client.post("/api/ai-finder/samples", headers=headers, json={
         "requirement": "王者三千内要猴子", "expected": {
             "game": "王者荣耀", "price_max": 3000, "keywords": ["孙悟空"]},
-        "purpose": "eval",
+        "purpose": "test",
     })
     assert created.status_code == 200, created.text
     sample_id = created.json()["id"]
+    reviewed = client.post(f"/api/ai-finder/samples/{sample_id}/review", headers=headers,
+                           json={"version": created.json()["version"], "decision": "approved"})
+    assert reviewed.status_code == 200, reviewed.text
     with patch("app.workbench.ai_finder.service.parse_with_ai", return_value=FinderFilters(
         game="王者荣耀", price_max=3000, keywords=["孙悟空"])), \
          patch("app.workbench.ai_finder.client.call_api", side_effect=AssertionError("不得访问选号站")):

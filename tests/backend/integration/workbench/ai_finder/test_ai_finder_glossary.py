@@ -29,6 +29,66 @@ URL = "/api/ai-finder/glossary"
 CAND_URL = f"{URL}/candidates"
 
 
+def test_pending_training_sample_is_not_used_until_approved():
+    from app.workbench.ai_finder.samples import prompt_examples
+
+    item = {"requirement": "王者要天鹅", "expected": {"game": "王者荣耀"}, "purpose": "train", "status": "pending"}
+    assert prompt_examples([item], item["requirement"]) == ""
+    assert "王者要天鹅" in prompt_examples([{**item, "status": "approved"}], item["requirement"])
+    assert prompt_examples([{**item, "status": "rejected"}], item["requirement"]) == ""
+    assert "王者要天鹅" in prompt_examples([{k: v for k, v in item.items() if k != "status"}], item["requirement"])
+
+
+def test_sample_review_version_and_edit_lifecycle(client, headers, viewer_headers):
+    url = "/api/ai-finder/samples"
+    payload = {"requirement": "王者要天鹅", "purpose": "train", "expected": {"game": "王者荣耀"}}
+    created = client.post(url, headers=headers, json=payload).json()
+    assert created["status"] == "pending"
+    review = f"{url}/{created['id']}/review"
+    assert client.post(review, headers=viewer_headers, json={"version": 1, "decision": "approved"}).status_code == 403
+    accepted = client.post(review, headers=headers, json={"version": 1, "decision": "approved"})
+    assert accepted.status_code == 200 and accepted.json()["status"] == "approved"
+    assert accepted.json()["version"] == 2
+    assert client.post(review, headers=headers, json={"version": 1, "decision": "rejected"}).status_code == 409
+    edited = client.put(f"{url}/{created['id']}", headers=headers, json={**payload, "version": 2})
+    assert edited.status_code == 200 and edited.json()["status"] == "pending"
+    rejected = client.post(review, headers=headers, json={"version": 3, "decision": "rejected"})
+    assert rejected.status_code == 200 and rejected.json()["status"] == "rejected"
+
+
+def test_sample_groups_prevent_punctuation_only_duplicates(client, headers):
+    url = "/api/ai-finder/samples"
+    sample = {"requirement": "王者，要天鹅", "purpose": "train", "expected": {}}
+    assert client.post(url, headers=headers, json=sample).status_code == 200
+    assert client.post(url, headers=headers, json={**sample, "requirement": "王者要天鹅", "purpose": "validation"}).status_code == 422
+    assert client.post(url, headers=headers, json={**sample, "requirement": "王者不要天鹅", "purpose": "test"}).status_code == 200
+
+
+def test_historical_samples_keep_raw_data_and_are_marked_legacy(client, headers, db):
+    from app.domain.options import OptionSet
+    from app.workbench.ai_finder.samples import CODE
+
+    original = [
+        {"id": "one", "requirement": "王者要猴子", "expected": {}, "purpose": "train", "version": 1},
+        {"id": "two", "requirement": "王者要天鹅", "expected": {}, "purpose": "eval", "version": 1},
+    ]
+    db.add(OptionSet(code=CODE, label="历史样本", group="SYSTEM", editable=False, options=original))
+    db.flush()
+    response = client.get("/api/ai-finder/samples", headers=headers)
+    assert response.status_code == 200
+    assert [(item["purpose"], item["status"]) for item in response.json()["items"]] == [("train", "legacy"), ("test", "legacy")]
+    from sqlalchemy import select
+    assert db.scalar(select(OptionSet).where(OptionSet.code == CODE)).options == original
+
+
+def test_sample_duplicate_key_preserves_decimal_and_sign():
+    from app.workbench.ai_finder.samples import _duplicate_key
+
+    assert _duplicate_key("预算 1.5 万") != _duplicate_key("预算 15 万")
+    assert _duplicate_key("预算 -500") != _duplicate_key("预算 500")
+    assert _duplicate_key("王者，要天鹅") == _duplicate_key("王者 要天鹅")
+
+
 def test_training_examples_do_not_apply_to_different_game_or_opposite_requirement():
     from app.workbench.ai_finder.samples import prompt_examples
 
@@ -56,7 +116,8 @@ def test_requirement_samples_protect_access_and_keep_individual_versions(client,
     assert first["requirement"] == sample["requirement"]
     assert first["expected"]["price_max"] == 10000
     assert first["version"] == 1
-    assert first["purpose"] == "eval"
+    assert first["purpose"] == "test"
+    assert first["status"] == "pending"
     assert client.post(url, headers=headers, json={**sample, "purpose": "train"}).status_code == 422
     second = client.post(url, headers=headers, json={**sample, "requirement": "王者要猴子"}).json()
     changed = client.put(f"{url}/{first['id']}", headers=headers,

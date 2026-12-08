@@ -1,0 +1,90 @@
+import { Alert, Checkbox, Popconfirm, Space } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { normalizeError } from "../../shared/api/client";
+import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
+import { PermissionButton, Select } from "../../shared/ui";
+
+type Outcome = { version: number; result?: AiFinderEvaluation; error?: string; stale?: boolean };
+const fields = { game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" } as const;
+
+export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: { samples: AiFinderSample[]; disabled: boolean; onRunningChange: (running: boolean) => void }) {
+  const [group, setGroup] = useState<"validation" | "test">("test");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
+  const [running, setRunning] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [progress, setProgress] = useState({ completed: 0, total: 0, stopped: false });
+  const busy = useRef(false);
+  const stopped = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; stopped.current = true; }; }, []);
+  const eligible = samples.filter((sample) => (sample.purpose === group || (group === "test" && sample.purpose === "eval")) && (sample.status === "approved" || sample.status === "legacy" || !sample.status));
+  const available = eligible.filter((sample) => !(outcomes[sample.id]?.version === sample.version && outcomes[sample.id]?.result?.status === "success"));
+  const chosen = available.filter((sample) => selected.includes(sample.id));
+  const start = async () => {
+    if (busy.current || disabled || !chosen.length) return;
+    busy.current = true; stopped.current = false;
+    setRunning(true); onRunningChange(true); setProgress({ completed: 0, total: chosen.length, stopped: false });
+    let completed = 0;
+    for (const sample of chosen) {
+      if (stopped.current) break;
+      setCurrent(sample.requirement);
+      let outcome: Outcome;
+      try {
+        outcome = { version: sample.version, result: await aiFinderApi.samples.evaluate(sample.id, sample.version) };
+      } catch (error) {
+        const normalized = normalizeError(error);
+        outcome = { version: sample.version, error: normalized.message, stale: normalized.code === "VERSION_CONFLICT" };
+      }
+      completed += 1;
+      if (!mounted.current) break;
+      setOutcomes((previous) => ({ ...previous, [sample.id]: outcome }));
+      setSelected((previous) => outcome.result?.status === "success" ? previous.filter((id) => id !== sample.id) : previous);
+      setProgress({ completed, total: chosen.length, stopped: false });
+    }
+    busy.current = false;
+    if (mounted.current) { setRunning(false); setCurrent(""); onRunningChange(false); setProgress({ completed, total: chosen.length, stopped: stopped.current }); }
+  };
+  const completed = eligible.flatMap((sample) => outcomes[sample.id]?.version === sample.version ? [outcomes[sample.id]] : []);
+  const success = completed.flatMap((item) => item.result?.status === "success" ? [item.result] : []);
+  const stale = completed.filter((item) => item.stale || item.result?.status === "stale").length;
+  const failed = completed.filter((item) => (!!item.error && !item.stale) || item.result?.status === "model_failed").length;
+  const timed = completed.flatMap((item) => item.result && (item.result.status === "success" || item.result.status === "model_failed") ? [item.result.elapsed_ms] : []);
+  const elapsed = timed.reduce((sum, value) => sum + value, 0);
+  const fraction = (hits: number, total: number) => `${hits}/${total}（${total ? Math.round(hits * 100 / total) : 0}%）`;
+  const signatures = new Set(success.map((item) => item.model_signature || "未知"));
+  return <section aria-label="批量评测">
+    <h4>批量评测</h4>
+    <p>按组手动选择审核通过或历史沿用的样本，逐条将样本和相关词库发送给 DeepSeek；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</p>
+    <Space wrap>
+      <span>评测分组</span><Select aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); }} />
+      <PermissionButton permission="option-set.manage" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
+      <Popconfirm title="清空本组当前页面的评测结果？之后可以重新选择并付费评测。" okText="确认清空" onConfirm={() => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>
+        <PermissionButton permission="option-set.manage" disabled={running || !completed.length}>清空本组结果</PermissionButton>
+      </Popconfirm>
+      <Popconfirm title={`将逐条发送 ${chosen.length} 条样本及相关词库至 DeepSeek，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={() => void start()}>
+        <PermissionButton permission="option-set.manage" type="primary" disabled={running || !chosen.length || disabled}>开始批量评测</PermissionButton>
+      </Popconfirm>
+      {running && <PermissionButton permission="option-set.manage" onClick={() => { stopped.current = true; }}>停止后续评测</PermissionButton>}
+    </Space>
+    {progress.total > 0 && <p>已完成 {progress.completed}/{progress.total}。{progress.stopped && "已停止，未开始的样本未发送。"}</p>}
+    {running && <p>正在评测：{current}。停止后当前请求仍会完成。</p>}
+    {signatures.size > 1 && <Alert type="warning" showIcon message="模型或词库配置已变化，不同配置的结果不能合并比较。" />}
+    {completed.length > 0 && <p>有效识别 {success.length} 条，失败 {failed} 条，已失效 {stale} 条；累计耗时 {elapsed} 毫秒，平均耗时 {timed.length ? Math.round(elapsed / timed.length) : "无"} 毫秒（{timed.length} 条有耗时记录）。</p>}
+    {success.length > 0 && signatures.size === 1 && <p>全句一致 {fraction(success.filter((value) => value.whole_match).length, success.length)}；字段一致率以成功样本为分母，包含双方均为不限（空值也是期望不限）：{Object.entries(fields).map(([field, label]) => `${label}一致 ${fraction(success.filter((value) => value.fields[field as keyof typeof fields]).length, success.length)}`).join("，")}</p>}
+    {eligible.map((sample) => {
+      const outcome = outcomes[sample.id]?.version === sample.version ? outcomes[sample.id] : undefined;
+      const result = outcome?.result;
+      const done = result?.status === "success";
+      return <div key={sample.id}>
+        <Checkbox aria-label={`选择评测 ${sample.requirement}`} disabled={running || disabled || done} checked={selected.includes(sample.id)} onChange={(event) => setSelected((previous) => event.target.checked ? [...previous, sample.id] : previous.filter((id) => id !== sample.id))}>{sample.requirement}</Checkbox>
+        {outcome && <span> · {outcome.error || (result?.status === "stale" ? "样本或配置已变化，请刷新后重试" : result?.status === "model_failed" || !result?.success ? result?.notice || "识别失败" : `识别完成，用时 ${result.elapsed_ms} 毫秒，全句${result.whole_match ? "一致" : "不一致"}`)}</span>}
+        {result?.success && result.actual && <div>{Object.entries(fields).map(([field, label]) => {
+          const key = field as keyof typeof fields;
+          const show = (value: unknown) => Array.isArray(value) ? value.join("、") || "不限" : value ?? "不限";
+          return <div key={field}>{label}：{result.fields[key] ? "一致" : `期望 ${show(result.expected[key])}，识别为 ${show(result.actual?.[key])}`}</div>;
+        })}</div>}
+      </div>;
+    })}
+  </section>;
+}

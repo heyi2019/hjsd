@@ -45,6 +45,12 @@ def ai_finder_samples_delete(sample_id: str, db: Annotated[Session, Depends(get_
     return {"deleted": True}
 
 
+@router.post("/ai-finder/samples/{sample_id}/review")
+def ai_finder_samples_review(sample_id: str, payload: samples.SampleReview,
+                             db: Annotated[Session, Depends(get_db)], user: CurrentUser = glossary_access) -> dict:
+    return samples.review(db, sample_id, payload, user.username)
+
+
 @router.get("/ai-finder/glossary")
 def ai_finder_glossary_get(
     db: Annotated[Session, Depends(get_db)],

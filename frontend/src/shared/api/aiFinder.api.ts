@@ -11,10 +11,12 @@ export interface AiFinderFilters {
   exclude_keywords: string[];
 }
 
-export interface AiFinderSample { id: string; requirement: string; expected: AiFinderFilters; version: number; purpose: "train" | "eval" }
+export interface AiFinderSample { id: string; requirement: string; expected: AiFinderFilters; version: number; purpose: "train" | "validation" | "test" | "eval"; status?: "legacy" | "pending" | "approved" | "rejected" }
 export interface AiFinderEvaluation {
   sample_id: string; success: boolean; elapsed_ms: number; expected: AiFinderFilters;
   actual: AiFinderFilters | null; fields: Partial<Record<keyof AiFinderFilters, boolean>>; notice: string | null;
+  status?: "success" | "model_failed" | "stale"; sample_version?: number;
+  purpose?: "validation" | "test"; whole_match?: boolean | null; model_signature?: string | null;
 }
 
 export interface AiFinderItem {
@@ -81,7 +83,8 @@ export const aiFinderApi = {
     create: (value: Pick<AiFinderSample, "requirement" | "expected" | "purpose">) => api.post<AiFinderSample>("/ai-finder/samples", value).then((r) => r.data),
     update: (sample: AiFinderSample) => api.put<AiFinderSample>(`/ai-finder/samples/${sample.id}`, { requirement: sample.requirement, expected: sample.expected, purpose: sample.purpose, version: sample.version }).then((r) => r.data),
     remove: (sample: AiFinderSample) => api.delete(`/ai-finder/samples/${sample.id}`, { params: { version: sample.version } }),
-    evaluate: (id: string) => api.post<AiFinderEvaluation>(`/ai-finder/samples/${id}/evaluate`, {}, { timeout: 70_000 }).then((r) => r.data),
+    review: (id: string, version: number, decision: "approved" | "rejected") => api.post<AiFinderSample>(`/ai-finder/samples/${id}/review`, { version, decision }).then((r) => r.data),
+    evaluate: (id: string, version?: number) => api.post<AiFinderEvaluation>(`/ai-finder/samples/${id}/evaluate`, {}, { timeout: 70_000, params: version == null ? undefined : { version } }).then((r) => r.data),
   },
   search: (requirement: string, limit = 20, filters?: AiFinderFilters) =>
     api.post<AiFinderResult>(
